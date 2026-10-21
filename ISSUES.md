@@ -1,0 +1,210 @@
+# Open issues
+
+Local tracker. This repo has no GitHub remote yet; it will become a public
+repo, so nothing personal, private or confidential goes in here.
+
+Issue IDs are stable and append-only. The table is the reading order; the
+issues stay in numeric order underneath it.
+
+## Priority order (2026-10-21)
+
+| Rank | Issue | Theme | Blocked by | Effort |
+|------|-------|-------|------------|--------|
+| 1 | #1 — charter: a reusable transit-search pipeline (this study is only the prototype) | Scope | — | Small |
+| 2 | #2 — TESS data products: what exists, sizes, which layer to start from | Data | — | Done (survey); open for HF layout |
+| 3 | #4 — stack: T over Nix, R first, compiled kernel for the search | Stack | #1 | Medium |
+| 4 | #3 — why the search is slow, and the levers | Compute | #4 | Small (benchmark done) |
+| 5 | #5 — output hierarchy and dashboard (reuse an existing dashboard) | Output | #2, #4 | Medium |
+
+Origin: moved here from [JohnGavin/llm#1505](https://github.com/JohnGavin/llm/issues/1505)
+on 2026-10-21. That issue should be closed from an llm session.
+
+---
+
+## 1. Charter: a reusable transit-search pipeline
+
+**Sources** (read 2026-10-21):
+
+- Gizmodo, 2026-10-09: <https://gizmodo.com/did-claude-help-an-amateur-astronomer-discover-a-new-planet-2000824393>
+- TESS Sector 98: <https://tess.mit.edu/observations/sector-98/>
+
+**What the article describes.** An amateur with no telescope used AI coding
+agents (Claude Code, Codex and one other) on public
+[Transiting Exoplanet Survey Satellite (TESS)](https://tess.mit.edu/) data
+from Sector 98. He reported one candidate, TIC 4206066: a dip every 3.18 days,
+consistent with a planet about 1.4 Earth radii. Claude Code ran 74 tests,
+mostly trying to disprove the signal. The same dips appear in the star's 2018
+and 2020 data. Predicted transit times were posted on Zenodo before new TESS
+2-minute observations (31 Oct to 26 Nov 2026), so the prediction can fail.
+The expert caveat: ruling out false positives (eclipsing binaries, light
+from a neighbouring star) is the hard part, and AI does not solve it. The
+article gives no code, algorithm or compute details.
+
+**What this project is.** We are not replicating that study. The product is
+the **pipeline**: ingest a large set of light curves, search each for
+periodic dips, score and vet the signals statistically, and present them
+in a drill-down dashboard. Sector 98 is the prototype dataset only; the
+pipeline must be dataset-agnostic so the real analysis can run on a dataset
+we choose, independently of his.
+
+**Question.** Can a reproducible, tested pipeline find and rank periodic
+transit-like signals across hundreds of thousands of light curves, with
+honest false-alarm rates?
+
+**Out of scope.**
+
+- Confirming planets (needs follow-up spectroscopy and radial velocities).
+- Reproducing TIC 4206066. Use it as a positive control only if it costs
+  little (one star, one public file); drop it if it distracts.
+- Building our own photometry from pixel images (see #2).
+- Full astrophysical false-positive vetting (centroid shifts, Gaia
+  neighbours) in the prototype. Park it as a later stage.
+
+**Done (prototype).** One sector processed end to end; injection-recovery
+gives detection efficiency and false-alarm rate; dashboard shows the
+hierarchy in #5.
+
+**Audience.** Us first; public repo later.
+
+---
+
+## 2. TESS data products: categories, sizes, starting layer
+
+Measured 2026-10-21 for Sector 98. File counts come from the MAST bulk
+download scripts. Per-file sizes come from HEAD requests on 2 sampled files
+(3 for QLP). **Totals are estimates (count × sampled size)**; target pixel
+files vary a lot in size, so their total is a range.
+
+Grouped by similarity, ordered from simplest to most complex to use:
+
+| Group | Product | Files (stars) | Sampled size / file | Est. total | What it is |
+|---|---|---|---|---|---|
+| **A. Catalogues** | QLP target list `s0098.csv` | 628,730 rows | — | ~MB | TIC id, RA, Dec per star |
+| | 2-minute target list | ~13,000 rows | — | ~MB | stars chosen for 2-min cadence |
+| **B. Pipeline verdicts** | SPOC Data Validation (DV) reports (`dv`) | 5,517 files | 8–13 MB (PDF) | tens of GB | NASA's own transit search: threshold-crossing events, fits, diagnostics |
+| **C. Light curves** (1-D time series) | SPOC 2-min (`lc`) | 12,992 | 4.16 MB | ~54 GB | flux every 2 min, ~41k rows |
+| | SPOC 20-s (`fast-lc`) | 2,435 | 24.8 MB | ~60 GB | flux every 20 s |
+| | QLP FFI light curves (200 s) | 628,730 | 1.46 MB | ~918 GB | flux every 200 s, 24,165 rows × 14 cols |
+| **D. Pixel cut-outs** | 2-min target pixel files (`tp`) | 13,000 | 101–665 MB | ~1.3–8.6 TB | small image stamp per star per cadence |
+| | 20-s target pixel files (`fast-tp`) | 2,438 | ~717 MB | ~1.75 TB | same at 20 s |
+| **E. Full-frame images** | calibrated FFIs (`ffic`) | 386,616 | 35.5 MB | ~13.7 TB | whole CCD every 200 s, 16 CCDs |
+| | raw FFIs (`ffir`) | 386,616 | 17.8 MB | ~6.9 TB | uncalibrated |
+
+Abbreviations: Mikulski Archive for Space Telescopes
+([MAST](https://archive.stsci.edu/)); Science Processing Operations Center
+([SPOC](https://heasarc.gsfc.nasa.gov/docs/tess/pipeline.html)) pipeline;
+Quick-Look Pipeline ([QLP](https://archive.stsci.edu/hlsp/qlp));
+full-frame image (FFI); high-level science product (HLSP).
+
+**Findings.**
+
+- For Sector 98 only QLP has FFI light curves on MAST. Other HLSPs stop
+  earlier: TESS-SPOC at s0085, TGLC at s0055, GSFC-eleanor-lite at s0026.
+- QLP covers 628,730 stars, not the article's 126,000. Which subset the
+  article used is **INDETERMINATE** (perhaps a magnitude cut).
+- Group B matters: SPOC already runs a transit search on the 2-min stars.
+  Its threshold-crossing events are a ready benchmark for our pipeline.
+
+**Decision: start at group C (light curves).** Groups D–E mean doing our
+own photometry, which is out of scope (#1).
+
+**Storage (no local datasets).** Follow an existing data project's pattern: raw
+FITS stays at MAST; a fetch step outside the pipeline writes slim parquet
+(time, flux, flux_err, quality, plus star id) partitioned by sector and
+camera/CCD, uploaded to Hugging Face, read through duckdb `hf://`.
+Rough size for QLP S98: 628,730 × 24,165 ≈ 15.2 billion rows; at ~20 bytes
+per row that is ~300 GB before parquet compression. **Unmeasured:** convert
+one CCD and record the real parquet size before deciding whether to bin
+(30-min bins cut rows ~9×) or keep full cadence.
+
+---
+
+## 3. Why the search is slow, and the levers
+
+**A light curve is small** (24,165 rows for one QLP star). The cost is the
+search: box least squares (BLS) tests every trial period × every trial
+duration × every phase against all points.
+
+**Benchmark, 2026-10-21** (astropy 8.0.0 `BoxLeastSquares`, `method="fast"`,
+one core, Apple M2 Max, synthetic 24,165-point light curve with an injected
+3.18-day transit):
+
+```
+n_points=24165 n_periods=203369 n_durations=5 seconds=10.35 best_period=3.1800
+```
+
+The injected period was recovered (positive control). Script:
+`bench/bls_bench.py` (to be committed with the first code).
+
+Projection on this one laptop (12 cores): 628,730 stars × 10.35 s / 12
+≈ 6 days; 126,000 stars ≈ 30 hours. Projections only.
+
+**Levers** (none measured yet):
+
+- Period grid: `autoperiod(frequency_factor=1)` gives 203k periods. A grid
+  tuned to the baseline (Ofir 2014) should be far smaller.
+- Bin to 10–30 min before searching (transits last hours).
+- Compiled kernel (Rust or C++) on a binned, phase-folded grid.
+- Parallel: crew workers locally, or a GitHub Actions matrix per CCD.
+- Cheap first pass (coarse BLS on everything), expensive pass (fine grid,
+  transit model fit) only on the top few percent.
+
+---
+
+## 4. Stack: T over Nix, R first, compiled kernel for the search
+
+**R packages that exist** (checked against CRAN, r-universe and nixpkgs
+`rPackages`, 2026-10-21):
+
+| Need | R package | In nixpkgs | Note |
+|---|---|---|---|
+| Read FITS | `FITSio` | yes (2.1-6) | pure R; `Rfits` (ASGR, CFITSIO) is faster but not in nixpkgs |
+| Periodograms | `RobPer` | yes (1.2.3) | fits periodic **step** functions to light curves (box-like); robust regression, slow per period |
+| | `lomb`, `peacots`, `spectr` | yes / yes / — | Lomb-Scargle; `peacots` tests periodogram peaks under red noise |
+| Coordinates, time | `celestial`, `astroFns`, `SPADAR` | yes | |
+| Exoplanet catalogues | `exoplanets` (rOpenSci), `REXoplanets` | yes | NASA Exoplanet Archive; for known-object cross-match |
+| Bayesian fit | `brms`, Stan | `brms` yes; `cmdstanr` no | transit model fit on shortlisted signals |
+| Pipeline / data | `targets`, `crew`, `duckdb`, `arrow` | yes | as in other projects |
+| Compiled code | `rextendr` (Rust), `Rcpp` | yes | |
+
+**Gap:** no R package does fast BLS or the Mandel–Agol transit light-curve
+model. Both are short, well-documented algorithms (Kovács et al. 2002;
+Mandel & Agol 2002). Per our zero-trust rule we would re-implement them
+from the papers rather than copy code. A Rust BLS kernel via `rextendr`
+fits the "compiled language for speed" idea.
+
+Python (astropy, lightkurve) stays useful as an **oracle**: run both on the
+same light curves and require agreement, so our kernel is tested against an
+independent implementation.
+
+**T language as the base layer?** Plausible. An existing T project is the
+precedent: `tproject.toml` declares R and Python dependencies over Nix,
+fetch happens outside the sandbox (T nodes have no network), analysis
+inside, outputs to parquet. That split matches this project: fetch from
+MAST → parquet on HF (outside); search, vetting and dashboard data (inside).
+Open questions: T's one-data-frame-per-node Arrow serializer versus large
+per-star outputs; whether a Rust crate can be a node dependency or must be
+wrapped as an R package; T-lang closure-rebuild shellHook (llm#303).
+
+---
+
+## 5. Output hierarchy and dashboard
+
+Reuse an existing private dashboard project (session → drill → rally →
+stroke): a page per hierarchy level, a chart catalogue
+driving tabsets, Shiny drill-down. The hierarchy maps cleanly:
+
+| Template level | Light curves | Grain | Example page content |
+|---|---|---|---|
+| Stroke | **Cadence**: one flux measurement | one row (200 s) | raw and detrended flux, quality flags |
+| Rally | **Transit event**: one dip | a few hours of cadences | depth, duration, shape (U vs V), per-event SNR |
+| Drill | **Signal**: events sharing a period | a period/epoch/duration triple | folded light curve, odd/even depths, BLS power, false-alarm probability |
+| Session | **Star × sector**: one light curve | ~57 days | all signals for the star, noise level, stellar parameters |
+| (season / career) | **Star across sectors**, or **sector** across stars | multi-sector | signal persistence across years; sector-level detection efficiency |
+
+Pipeline targets would mirror the levels: `cadences` (ingest/detrend) →
+`events` → `signals` (search + score) → `stars` (summaries) →
+`sector_summary` (injection-recovery, false-alarm calibration).
+
+**Not yet decided:** which template components apply (audit them per the
+`follow-the-reference-fully` rule before building).

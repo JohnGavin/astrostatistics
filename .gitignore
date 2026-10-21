@@ -1,0 +1,20 @@
+# Personal notes (symlink outside the repo; holds private links). Never commit.
+astrostatistics.md
+
+# Data never lives in git: raw files stay at MAST, derived parquet goes to Hugging Face
+data/
+*.fits
+*.fits.gz
+*.parquet
+*.duckdb
+*.duckdb.wal
+
+# Pipeline and environment state
+_targets/
+_pipeline/
+.Rhistory
+.RData
+.Rproj.user/
+.Renviron
+.env
+secrets.env
