@@ -15,6 +15,8 @@ issues stay in numeric order underneath it.
 | 3 | #4 — stack: T over Nix, R first, compiled kernel for the search | Stack | #1 | Medium |
 | 4 | #3 — why the search is slow, and the levers | Compute | #4 | Small (benchmark done) |
 | 5 | #5 — output hierarchy and dashboard (reuse an existing dashboard) | Output | #2, #4 | Medium |
+| 2a | #7 — storage prototype: does parquet + duckdb on Hugging Face scale? | Data | #2 | Medium |
+| — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
 
 Origin: moved here from [JohnGavin/llm#1505](https://github.com/JohnGavin/llm/issues/1505)
 on 2026-10-21. That issue should be closed from an llm session.
@@ -183,8 +185,31 @@ fetch happens outside the sandbox (T nodes have no network), analysis
 inside, outputs to parquet. That split matches this project: fetch from
 MAST → parquet on HF (outside); search, vetting and dashboard data (inside).
 Open questions: T's one-data-frame-per-node Arrow serializer versus large
-per-star outputs; whether a Rust crate can be a node dependency or must be
+per-star outputs (options below); whether a Rust crate can be a node dependency or must be
 wrapped as an R package; T-lang closure-rebuild shellHook (llm#303).
+
+**`rextendr`** (CRAN, in nixpkgs as 0.5.0) is to Rust what Rcpp is to C++:
+it scaffolds an R package whose functions are written in Rust using the
+`extendr` crates, compiles them with cargo, and generates the R wrappers
+(`rextendr::use_extendr()` for a package, `rust_function()` for a quick
+inline function). The result is an ordinary R package, so a T node or a
+targets step calls it like any other R function. Needs `rustc` and `cargo`
+in the Nix shell.
+
+**Per-star output versus one table per T node** (user idea, 2026-10-21):
+write a DSL class derived from `data.frame` that carries the extra levels
+and models. Options to compare:
+
+1. **One table per hierarchy level** (cadences, events, signals, stars)
+   joined by keys. Each T node returns one plain table, so no serializer
+   problem; the hierarchy in #5 is just the join path.
+2. **Nested data.frame subclass** (S7 or vctrs) with list-columns for
+   events/signals and fitted models. Nicer to use; must test that Arrow
+   IPC round-trips the list-columns and the class attribute.
+3. Option 1 as storage, option 2 as the user-facing view built from it.
+
+Test before choosing: does an R data.frame subclass with list-columns
+survive T's `^arrow` serializer with its class intact?
 
 ---
 
@@ -208,3 +233,43 @@ Pipeline targets would mirror the levels: `cadences` (ingest/detrend) →
 
 **Not yet decided:** which template components apply (audit them per the
 `follow-the-reference-fully` rule before building).
+
+---
+
+## 6. Tidy the personal notes file (outside the repo)
+
+`astrostatistics.md` is a symlink to a personal notes file outside this
+repo. It is gitignored and stays private. It also holds links unrelated to
+astrostatistics (the sections from line 12 onwards). Move those to their
+own notes so this file holds only astrostatistics references, and so
+nothing unrelated is one `git add -f` away from a public repo.
+
+Done when: the notes file holds only astrostatistics links, and the moved
+links are reachable from wherever they now live.
+
+---
+
+## 7. Storage prototype: does parquet + duckdb on Hugging Face scale?
+
+The full QLP Sector 98 set is ~918 GB as FITS (#2). That may be too big for
+the parquet-on-Hugging-Face plus duckdb pattern used elsewhere. Prove it on
+a slice before committing to it.
+
+**Prototype.** One slice, e.g. one camera/CCD (about 1/16 of the sector,
+~39k stars, ~57 GB as FITS: an estimate from #2). Measure:
+
+- parquet size at full cadence and at 10- and 30-minute bins
+- upload time to Hugging Face, and any repo or file limits hit
+  (check HF's current published limits; not yet checked)
+- duckdb `hf://` query time for: one star; one CCD's summary; a filter
+  that prunes partitions versus one that scans everything
+
+**Design idea to test alongside.** The cadence level may not need hosting
+at all: fetch each star's FITS from MAST, search it, and keep only the
+derived levels (events, signals, star summaries), which are small. The
+dashboard's cadence view would fetch one star on demand. Then only
+the derived tables go to Hugging Face.
+
+**Then.** When we move to our own dataset or problem, filter to a scale
+the measured limits allow (magnitude cut, star type, sky region, binned
+cadence) and record the filter in the charter (#1).
