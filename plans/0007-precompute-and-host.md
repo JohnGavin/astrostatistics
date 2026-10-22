@@ -1,6 +1,7 @@
 # Plan: precompute, host small tables, read them in the browser (ISSUES #7)
 
-Status: agreed, 2026-10-22. Nothing built yet.
+Status: agreed, 2026-10-22. Stage 1a built and run (see "Stage 1a result");
+later stages not started.
 
 ## Goal
 
@@ -159,6 +160,86 @@ Pass criteria (agreed): in the browser, the `stars` table loads in under
 A static page reading HF through duckdb-wasm, one page per level in #5.
 Audit the existing dashboard's components first and give each a use /
 not-applicable verdict.
+
+## Stage 1a result (measured 2026-10-22, 10 stars, one laptop, 2 crew workers)
+
+Code: `_targets.R`, `config.R` (every setting, including `n_stars`), `R/`.
+Environment: `default.R` generates `default.nix` (R 4.5.2, Python 3.13 with
+astropy 7.1.1). The full run (`tar_make()`) took 52.9 s wall time, all
+targets green. Tests: 64 pass, 0 fail, 0 skipped.
+
+| Measurement | Value |
+|---|---|
+| Manifest status | 10 ok, 0 download_failed, 0 parse_failed |
+| Bytes downloaded | 1,460,160 per star (14,601,600 in total) |
+| Fetch + read + reduce | 2.13 s per star (mean of 10; includes the download) |
+| Rows read / kept (`QUALITY == 0`, finite flux) | 241,641 / 102,203 (42%) |
+| Stars with zero kept rows | 2 of 10 (every row flagged); recorded as `no_good_rows`, not searched |
+| Binned points per searched star | 4,380 to 4,727 |
+| BLS, real light curve (top 3 peaks) | 3.79 s per star (mean of 8) |
+| BLS, flipped light curve (best peak) | 3.51 s per star (mean of 8) |
+| Injection controls | positive 3.76 s, negative 3.73 s |
+| Parquet sizes | cadences 1,326,507 B (102,203 rows); stars 3,055; signals 3,808; events 3,400; manifest 2,232; calibration 1,891 |
+| Events | 103 rows for 24 signals |
+
+BLS here is faster than the 10.35 s in `bench/bls_bench.py` because the
+search runs on 10-minute bins (about 4,400 points) instead of 24,165.
+
+Calibration at n = 10 (positive control on the quietest star, 308396776):
+
+- Injected 3.18 d box, depth 2.09e-3 (2 times the binned point scatter):
+  best period 3.1800 d, SNR 17.4, recovered.
+- Same star, depth 0: best period 9.1644 d, SNR 5.2, not recovered at 3.18 d.
+- Flipped light curves (8 stars) best SNR: 4.6, 4.9, 19.1, 24.3, 24.9, 33.9,
+  38.4, 45.8.
+
+Top real signal per star (period d, SNR; flipped-twin best SNR in brackets):
+
+| TIC id | Top period | SNR | Flipped best SNR |
+|---|---|---|---|
+| 349519894 | 18.69 | 8.6 | 19.1 |
+| 29828662 | 10.74 | 18.3 | 24.9 |
+| 306506199 | 19.08 | 34.3 | 45.8 |
+| 308396776 | 9.16 | 5.2 | 4.9 |
+| 121504484 | 7.27 | 25.1 | 38.4 |
+| 279641086 | 17.56 | 28.1 | 24.3 |
+| 9341324 | 9.62 | 36.8 | 34.0 |
+| 13914461 | 20.00 | 4.9 | 4.6 |
+| 431695782, 434238040 | not searched | | |
+
+Each check was made to fail once on purpose (break the code, run its test
+file, confirm red for the expected reason, restore):
+
+| Break | Test that went red |
+|---|---|
+| URL zero-pad 16 to 15 digits | `test-urls.R` (2 failures) |
+| Sampler seed depends on n | `test-sample.R` superset test |
+| Binning sums instead of averaging | `test-bin.R` (2 failures) |
+| BLS reports period 5% too long | `test-bls.R` positive control |
+| Reduction keeps flagged rows | `test-fetch.R` reduce test |
+| Integrity ignores orphan signals | `test-integrity.R` orphan test |
+
+The negative control (injected depth 0 must not be found at 3.18 d) was
+checked in the other direction by the positive control: the same search
+finds 3.18 d when depth is 2e-3 and does not when depth is 0.
+
+What this shows and does not show:
+
+- Every step runs end to end, including stars with no usable rows.
+- In 4 of 8 stars the flipped light curve reaches a higher SNR than the real
+  one, and in 3 more it is within 10% of it. At this sample size no real
+  signal stands above the noise; this stage makes no detection claim. In 4
+  of 8 stars the top period is 17 to 20 d (the search ceiling is 20 d) and
+  in 5 of 8 the top duration is the 0.2 d top of the grid, which is what slow
+  trends and single dips look like.
+  Whether that is systematics in `DET_FLUX` is **INDETERMINATE** at n = 10;
+  stage 1b's 100 flipped curves are the first place a threshold can be read.
+- The `QUALITY == 0` rule removes 58% of rows and all rows of 2 stars. QLP
+  quality flags include bits set on large parts of the sector; whether a
+  looser mask (for example, keep rows whose only flags are benign) is
+  justified is an open question for 1b, not decided here.
+- `crew` with 2 local workers worked; the parallel branches are why wall time
+  (52.9 s) is less than the summed per-step times.
 
 ## Checks that must be able to fail
 
