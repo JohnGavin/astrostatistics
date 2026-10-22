@@ -1,6 +1,6 @@
 # Plan: precompute, host small tables, read them in the browser (ISSUES #7)
 
-Status: draft, 2026-10-22. Nothing built yet.
+Status: agreed, 2026-10-22. Nothing built yet.
 
 ## Goal
 
@@ -51,14 +51,22 @@ QLP target list ──► batches of 1,000 stars
 
 ### 1. Pick the slice
 
-Choose by sky region from the QLP target list (`s0098.csv` has TIC id, RA,
-Dec), not by camera/CCD, because the list has no CCD column. Sizes:
+A random sample of the QLP target list (`s0098.csv`: TIC id, RA, Dec),
+drawn by committed code with a fixed seed. Each stage is a superset of
+the one before (take the first n rows of one shuffled list), so results
+carry forward. Stages grow only when the previous one passes:
 
-- **1a. Smoke test:** 1,000 stars (~1.5 GB of downloads). Proves every step
-  end to end and gives a measured per-star cost.
-- **1b. Prototype slice:** ~39,000 stars (~1/16 of the sector, ~57 GB of
-  downloads, an estimate). Run only if 1a's measured cost projects to an
-  acceptable run time.
+| Stage | Stars | Downloads | What it proves |
+|---|---|---|---|
+| 1a | 10 | ~15 MB | every step runs end to end, including the case where no star has a signal |
+| 1b | 100 | ~150 MB | per-star time and failure modes (download errors, bad files); a rough false-alarm threshold |
+| 1c | 1,000 | ~1.5 GB | storage and browser measurements (step 7) on files big enough to have many row groups; a false-alarm threshold good to about 1 in 1,000 |
+| 1d | ~39,000 | ~57 GB (estimate) | only if 1c's measured cost projects to an acceptable run time |
+
+10 and 100 stars are enough to test the pipeline. 1c exists because two
+of #7's questions need more stars: whether the browser can skip most of a
+large sorted file, and where the noise tail sits (100 flipped light
+curves can't place a 1-in-1,000 threshold).
 
 ### 2. Fetch and reduce (the only step needing the network)
 
@@ -143,8 +151,8 @@ written to a file in the repo.
 | duckdb (R) over `hf://`: one star; all of `stars`; a filter that scans everything | server-side query cost |
 | duckdb-wasm in a browser: load `stars`; one star's cadences | the dashboard's real experience |
 
-Proposed pass criteria, to confirm before running: in the browser, the
-`stars` table loads in under 5 s and one star's cadences in under 2 s.
+Pass criteria (agreed): in the browser, the `stars` table loads in under
+5 s and one star's cadences in under 2 s.
 
 ### 8. Dashboard (only after step 7 passes)
 
@@ -161,13 +169,13 @@ not-applicable verdict.
   the manifest.
 - The manifest has a row for every star in the slice; none silently absent.
 
-## Decisions needed from the owner
+## Owner decisions (2026-10-22)
 
-1. Slice: which sky region, or a random sample instead?
-2. Prototype search engine: astropy via `reticulate` first (recommended),
-   or write the R/Rust version first?
-3. HF location: personal account or an organisation for the public dataset?
-4. The browser pass criteria in step 7.
+1. Slice: random sample, staged 10 → 100 → 1,000 (step 1).
+2. Prototype search engine: astropy via `reticulate` first.
+3. HF location: the owner's personal account.
+4. Browser pass criteria: `stars` loads in under 5 s; one star's cadences
+   in under 2 s.
 
 ## Out of scope here
 
