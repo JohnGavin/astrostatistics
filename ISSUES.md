@@ -251,6 +251,8 @@ links are reachable from wherever they now live.
 
 ## 7. Storage prototype: does parquet + duckdb on Hugging Face scale?
 
+Plan: [plans/0007-precompute-and-host.md](plans/0007-precompute-and-host.md).
+
 The full QLP Sector 98 set is ~918 GB as FITS (#2). That may be too big for
 the parquet-on-Hugging-Face plus duckdb pattern used elsewhere. Prove it on
 a slice before committing to it.
