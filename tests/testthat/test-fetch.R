@@ -14,6 +14,15 @@ test_that("FITS header cards parse to stellar values; absent cards give NA", {
   expect_true(is.na(s$teff)) # no TEFF card
 })
 
+test_that("QLP sentinel -1 radius/teff becomes NA", {
+  pad <- function(x) formatC(x, width = -80, flag = "-")
+  p <- parse_fits_cards(c(pad("RADIUS  =                 -1.0 / unknown"),
+                          pad("TEFF    =                 -1.0 / unknown")))
+  s <- header_stellar(p)
+  expect_true(is.na(s$radius))
+  expect_true(is.na(s$teff))
+})
+
 test_that("reduce_cadences drops flagged and non-finite rows", {
   d <- tibble::tibble(
     time = c(1, 2, 3, 4, NA), flux = c(1, 1, NA, 1, 1),

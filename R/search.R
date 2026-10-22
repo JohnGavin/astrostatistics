@@ -31,6 +31,9 @@ search_one <- function(item, cfg = CONFIG) {
   if (is.null(item$cadences)) {
     return(empty_search(tic_id, "no_data"))
   }
+  if (nrow(item$cadences) == 0) {
+    return(empty_search(tic_id, "no_good_rows"))
+  }
   b <- prepare_binned(item$cadences, cfg$bin_minutes)
   if (nrow(b) < cfg$min_binned_points) {
     return(empty_search(tic_id, "too_few_points"))

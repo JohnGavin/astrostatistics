@@ -24,7 +24,10 @@ header_stellar <- function(cards) {
     v <- cards[[key]]
     if (is.null(v) || !grepl("^[-+0-9.eE]+$", v)) NA_real_ else as.numeric(v)
   }
-  list(tessmag = num("TESSMAG"), radius = num("RADIUS"), teff = num("TEFF"))
+  # QLP writes -1.0 for "unknown" radius/temperature; that is NA, not a value.
+  positive <- function(x) if (is.finite(x) && x > 0) x else NA_real_
+  list(tessmag = num("TESSMAG"), radius = positive(num("RADIUS")),
+       teff = positive(num("TEFF")))
 }
 
 # Read the four needed columns plus stellar header values.
