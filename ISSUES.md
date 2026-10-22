@@ -266,9 +266,18 @@ a slice before committing to it.
 
 **Design idea to test alongside.** The cadence level may not need hosting
 at all: fetch each star's FITS from MAST, search it, and keep only the
-derived levels (events, signals, star summaries), which are small. The
-dashboard's cadence view would fetch one star on demand. Then only
-the derived tables go to Hugging Face.
+derived levels (events, signals, star summaries), which are small. Then only the derived tables go to Hugging Face, plus the
+cadence data for the stars with a signal worth drilling into (a small
+fraction).
+
+A browser cannot fetch from MAST directly: a cross-origin request on
+2026-10-22 returned no `Access-Control-Allow-Origin` header, so a static
+or Shinylive page would be blocked. Live per-star fetching works only from
+a server (a Shiny server running R). One QLP star is one 1.46 MB file.
+
+Binning means averaging consecutive 200 s points in software after
+download; the exposure is unchanged. It is safe while bins stay well under
+the transit duration (hours); 30-min bins start to blur ingress and egress.
 
 **Then.** When we move to our own dataset or problem, filter to a scale
 the measured limits allow (magnitude cut, star type, sky region, binned
