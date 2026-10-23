@@ -234,10 +234,8 @@ What this shows and does not show:
   trends and single dips look like.
   Whether that is systematics in `DET_FLUX` is **INDETERMINATE** at n = 10;
   stage 1b's 100 flipped curves are the first place a threshold can be read.
-- The `QUALITY == 0` rule removes 58% of rows and all rows of 2 stars. QLP
-  quality flags include bits set on large parts of the sector; whether a
-  looser mask (for example, keep rows whose only flags are benign) is
-  justified is an open question for 1b, not decided here.
+- The `QUALITY == 0` rule removes 58% of rows and all rows of 2 stars.
+  Which flag bits cause this is not yet measured.
 - `crew` with 2 local workers worked; the parallel branches are why wall time
   (52.9 s) is less than the summed per-step times.
 
@@ -257,6 +255,9 @@ What this shows and does not show:
 3. HF location: the owner's personal account.
 4. Browser pass criteria: `stars` loads in under 5 s; one star's cadences
    in under 2 s.
+5. (2026-10-23) Quality mask: keep `QUALITY == 0` for now. In stage 1b,
+   count rows dropped per flag bit (and per orbit) before choosing which
+   bits, if any, to ignore. Do not loosen the mask before that count.
 
 ## Out of scope here
 
