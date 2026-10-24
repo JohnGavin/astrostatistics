@@ -46,5 +46,5 @@ top <- sg[sg$rank == 1, ]
 cat("n top signals", nrow(top), "\n")
 cat("top period within 5% of ceiling:", sum(top$period >= 0.95 * ceiling_d), "\n")
 cat("top period >= 99% of ceiling:", sum(top$period >= 0.99 * ceiling_d), "\n")
-cat("top duration at 0.2 d edge:", sum(abs(top$duration - 0.2) < 1e-9), "\n")
+cat("top duration at 0.2 d edge:", sum(abs(top$duration - 0.2) < 0.005), "\n")
 cat("top period quantiles\n"); print(quantile(top$period, c(0, .25, .5, .75, 1)))

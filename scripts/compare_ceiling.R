@@ -15,8 +15,8 @@ m$at_ceiling_run1 <- m$period_run1 >= 0.99 * c1
 m$at_ceiling_run2 <- m$period_run2 >= 0.99 * c2
 m$within5_run1 <- m$period_run1 >= 0.95 * c1
 m$within5_run2 <- m$period_run2 >= 0.95 * c2
-m$edge_run1 <- abs(m$duration_run1 - 0.2) < 1e-9
-m$edge_run2 <- abs(m$duration_run2 - 0.2) < 1e-9
+m$edge_run1 <- abs(m$duration_run1 - 0.2) < 0.005
+m$edge_run2 <- abs(m$duration_run2 - 0.2) < 0.005
 m$same_period <- abs(m$period_run1 - m$period_run2) / m$period_run1 < 0.01
 write.csv(m, "plans/ceiling_comparison.csv", row.names = FALSE)
 options(width = 200, digits = 5)
