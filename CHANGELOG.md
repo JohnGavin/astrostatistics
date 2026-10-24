@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-24
+
+- Stage 1b of plans/0007: 100 stars (superset of 1a, asserted), 8 `crew`
+  workers. Added quality-flag accounting per star, orbit and bit (the
+  `QUALITY == 0` mask is unchanged), a noise threshold from the flipped light
+  curves, injection-recovery on 10 random stars x 3 depths, and a `run_log`
+  (committed `plans/run_log.csv`) of timings and file sizes per stage, run and
+  step.
+- Two runs differing only in the BLS period ceiling (20 d, 28 d); results in
+  plans/0007 "Stage 1b result". No detection claim.
+- Finding: of 2.42 million rows, 47.7% have `QUALITY != 0` and a further 9.8%
+  pass it but have non-finite values; bit 29 is set on 89% of flagged rows. Bit meanings are not in the FITS header and are not guessed.
+- Finding: injection workers crashed under `crew` unless worker logging was
+  on (cause INDETERMINATE); `_targets.R` now logs to `data/crewlogs`.
+
 ## 2026-10-22
 
 - Stage 1a of plans/0007: a `targets` pipeline (R, `crew` with 2 local

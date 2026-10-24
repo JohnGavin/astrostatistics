@@ -1,7 +1,7 @@
 # Plan: precompute, host small tables, read them in the browser (ISSUES #7)
 
-Status: agreed, 2026-10-22. Stage 1a built and run (see "Stage 1a result");
-later stages not started.
+Status: agreed, 2026-10-22. Stages 1a and 1b built and run (see "Stage 1a
+result" and "Stage 1b result"); later stages not started.
 
 ## Goal
 
@@ -238,6 +238,135 @@ What this shows and does not show:
   Which flag bits cause this is not yet measured.
 - `crew` with 2 local workers worked; the parallel branches are why wall time
   (52.9 s) is less than the summed per-step times.
+
+## Stage 1b result (measured 2026-10-24, 100 stars, 8 crew workers)
+
+Two runs of `tar_make()` that differ in ONE `config.R` value, the BLS period
+ceiling: run 1 `ceiling20` (control, 20 d), run 2 `ceiling28` (28 d). Both
+searched the same 100 stars: the first 100 of the seeded shuffle, asserted to
+start with stage 1a's 10 (target `superset_check`, green). Tests: 120 pass,
+0 fail, 0 skipped, 0 warnings.
+
+**Timings and sizes live in `plans/run_log.csv`** (also
+`data/run_log.parquet`, derived from it): one row per stage, run and step, with
+seconds (sum and per star), bytes in and out, UTC time and git commit. It is
+appended to by `scripts/record_run.R` and never overwritten. Numbers below that
+are in the log are not retyped; read them there. Stage 1a rows are NOT in the
+log: 1a's per-step timings were not recorded per step and its data directory
+is gone, so they cannot be regenerated from code.
+
+Notes on reading the log: `download` and `reduce` are summed from the manifest
+(per-star seconds); `bin`, `bls_real`, `bls_flipped` from the search summary,
+over the 84 searched stars; `injection` from `targets` metadata, 30 runs (its
+`n_stars` column counts runs); `total_wall` is the sum of the `ended pipeline`
+times of every `tar_make()` call needed to finish the run (3 calls in run 1,
+4 in run 2, because of the crash below, so it is not the time of one clean run:
+**a clean single-call wall time is INDETERMINATE**). Per-star seconds at 8
+workers are higher than at 2 (BLS about 4.6 s against 3.8 s); the workers
+compete for cores.
+
+### Manifest and quality accounting (identical in both runs)
+
+| Measurement | Value |
+|---|---|
+| Manifest status | 100 ok, 0 download_failed, 0 parse_failed |
+| Rows read / kept | 2,416,335 / 1,026,355 (42.5%) |
+| Rows with `QUALITY != 0` | 1,152,162 (47.7%) |
+| Rows with `QUALITY == 0` but non-finite time, flux or error | 237,818 (9.8%) |
+| Rows with an undecodable `QUALITY` (NA, negative, 2^32 or more) | 0 |
+| Stars searched / stars with zero kept rows | 84 / 16 |
+| Orbit labels | from the `ORBITID` column (205 to 208), not derived |
+
+The identity holds: 1,026,355 + 1,152,162 + 237,818 = 2,416,335. Stage 1a's
+"58% of rows dropped by the QUALITY mask" mixed the two causes: about 48% is
+`QUALITY != 0` and about 10% is non-finite values on rows that passed it.
+
+Flag bits by rows with the bit set (`data/quality_bits.parquet`, one row per
+star, orbit and bit; "alone" = that is the only bit set):
+
+| Bit (value) | Rows with | Rows alone | Stars |
+|---|---|---|---|
+| 29 (536,870,912) | 1,028,804 | 753,106 | 100 |
+| 30 (1,073,741,824) | 336,031 | 108,638 | 100 |
+| 11 (2,048) | 155,317 | 2,940 | 49 |
+| 5 (32) | 2,535 | 233 | 100 |
+| 2 (4) | 535 | 0 | 100 |
+
+No other bit occurs. Bit meanings are NOT stated: the FITS header gives column
+names (`TTYPE6 = 'QUALITY'`) and no bit definitions, so the meaning column is NA.
+Rows flagged in each orbit (flagged / total): 205 285,990 / 608,745; 206
+266,776 / 590,445; 207 289,285 / 617,045; 208 310,111 / 600,100. Per the owner
+decision the mask is unchanged. Bit 29 is set on 89% of flagged rows and bit
+30 on 29%; whether either may be ignored needs its documented meaning first.
+
+### Noise threshold from the 84 flipped light curves
+
+| Quantity | Run 1 (20 d) | Run 2 (28 d) |
+|---|---|---|
+| Flipped best SNR, median | 5.354 | 5.354 |
+| 90th percentile | 20.016 | 20.826 |
+| 95th percentile | 34.106 | 34.106 |
+| 99th percentile | 51.053 | 51.053 |
+| Maximum | 76.750 | 76.750 |
+| Real stars' top SNR, median / maximum | 5.200 / 51.858 | 5.414 / 51.858 |
+| Real stars whose top SNR exceeds the flipped 99th percentile | 1 of 84 | 1 of 84 |
+| Real stars whose top SNR exceeds the flipped maximum | 0 of 84 | 0 of 84 |
+| Real stars whose top SNR exceeds their own flipped twin | 39 of 84 | 41 of 84 |
+
+With 84 values the 99th percentile is an interpolation between the top two
+or three values, not a measured 1-in-100 tail. The real stars' top SNR
+does not stand above the flipped one (medians 5.2 and 5.4; real maximum 51.9
+against flipped maximum 76.7). This stage makes no detection claim.
+
+### Injection recovery (10 random searched stars x 3 depths, one random period in 1 to 10 d each; recovered = period within 1%)
+
+| Depth | Run 1 recovered | Run 2 recovered |
+|---|---|---|
+| 1e-3 | 4 of 10 | 3 of 10 |
+| 3e-3 | 9 of 10 | 9 of 10 |
+| 1e-2 | 10 of 10 | 10 of 10 |
+
+Controls (star 279088861, 3.18 d box at 2 times the binned scatter,
+depth 7.36e-4): found at 3.1803 d, SNR 28.75, recovered in both runs; depth 0
+is not found at 3.18 d (best 19.90 d in run 1, within 1% of the 20 d ceiling;
+20.66 d in run 2; SNR 13.5 both times). Which 1e-3 injections were lost differs between runs
+because the period grid changed; ten injections per depth cannot say more.
+
+### Period ceiling, run 1 against run 2 (per star in `plans/ceiling_comparison.csv`)
+
+| Quantity (84 searched stars, rank-1 signal) | Run 1 (20 d) | Run 2 (28 d) |
+|---|---|---|
+| Top period within 5% of the ceiling | 7 | 1 |
+| Top period within 1% of the ceiling | 2 | 1 |
+| Top duration at the 0.2 d edge of the grid | 39 | 41 |
+| Top period unchanged (within 1%) between runs | 71 | 71 |
+| Top period above 20 d | 0 | 13 |
+
+(The 0.2 d grid value comes back from astropy as 0.201 d; the edge test
+allows 0.005 d.) So the ceiling mattered: 13 stars moved their top peak into
+20 to 28 d, and the pile-up near the ceiling shrank from 7 to 1. The top
+duration at the grid edge did not change (39 to 41), so that pile-up is not a
+ceiling effect: stage 1a's 5 of 8 became 39 of 84, which is what slow trends
+and single dips look like. Whether the long-period peaks are systematics in
+`DET_FLUX` is **INDETERMINATE** here; the data span was not measured in this
+stage, so how many transits a 20 to 28 d period gives is not stated.
+
+### Operational finding: crew workers crashed
+
+Without a worker log directory the injection-recovery workers crashed ("the
+crew worker ... crashed 6 consecutive time(s)") on 4 of 4 `tar_make()` attempts
+(2 per run); each attempt completed some branches, and the cached results were
+kept. With `log_directory` set both re-runs completed. `_targets.R` now sets it
+(`data/crewlogs`, gitignored). Cause **INDETERMINATE**: the same 30 injections
+run one after another in a plain R session without error, and no crash
+message reached the worker logs. The controller is not part of any target hash,
+so results are unaffected. In run 2, changing `config.R` re-ran everything
+(`CONFIG` is a global every function depends on), so run 2 downloaded the 100
+files again.
+
+Checks made to fail once on purpose: bit decoding (shifted every bit by one):
+`test-quality.R` went red with 8 failures, restored, green. Not falsified in
+this stage: the threshold, injection-design, run-log and prefix tests.
 
 ## Checks that must be able to fail
 
