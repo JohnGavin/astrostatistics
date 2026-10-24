@@ -38,7 +38,7 @@ test_that("a failed download is recorded, not skipped", {
       list(ok = FALSE, bytes = 0, message = "HTTP 404")
     }
   )
-  r <- fetch_reduce_star(123456)
+  r <- fetch_reduce_star(123456, CONFIG)
   expect_equal(r$manifest$status, "download_failed")
   expect_equal(r$manifest$message, "HTTP 404")
   expect_null(r$cadences)
@@ -51,7 +51,7 @@ test_that("an unreadable file is recorded as parse_failed", {
       list(ok = TRUE, bytes = file.size(dest), message = NA_character_)
     }
   )
-  r <- fetch_reduce_star(123456)
+  r <- fetch_reduce_star(123456, CONFIG)
   expect_equal(r$manifest$status, "parse_failed")
   expect_null(r$cadences)
 })

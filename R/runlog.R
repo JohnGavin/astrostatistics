@@ -1,5 +1,5 @@
 # Run log: one row per (stage, run, step), appended stage after stage.
-# The committed CSV (CONFIG$run_log_csv) is the single home; the parquet in
+# The committed CSV (config run_log_csv) is the single home; the parquet in
 # data/ is derived from it. Timings come from the manifest, the search
 # summary and targets metadata; sizes from file.size() on the written parquet.
 
@@ -85,8 +85,7 @@ build_run_log_rows <- function(stage, run, n_workers, manifest, summary,
 
 # Append rows to the CSV; refuses to overwrite an existing (stage, run).
 # Rewrites the derived parquet from the whole CSV.
-append_run_log <- function(rows, csv = CONFIG$run_log_csv,
-                           parquet_dir = CONFIG$data_dir) {
+append_run_log <- function(rows, csv, parquet_dir) {
   old <- if (file.exists(csv)) {
     utils::read.csv(csv, stringsAsFactors = FALSE,
                     colClasses = c(stage = "character", run = "character",

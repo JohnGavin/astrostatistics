@@ -1,7 +1,7 @@
 # Plan: precompute, host small tables, read them in the browser (ISSUES #7)
 
 Status: agreed, 2026-10-22. Stages 1a and 1b built and run (see "Stage 1a
-result" and "Stage 1b result"); later stages not started.
+result", "Stage 1b result" and "Stage 1b fixes"); later stages not started.
 
 ## Goal
 
@@ -353,6 +353,9 @@ stage, so how many transits a 20 to 28 d period gives is not stated.
 
 ### Operational finding: crew workers crashed
 
+**Superseded by "Stage 1b fixes" below:** the cause was found (a worker's
+process handle being garbage collected) and logging was not the fix.
+
 Without a worker log directory the injection-recovery workers crashed ("the
 crew worker ... crashed 6 consecutive time(s)") on 4 of 4 `tar_make()` attempts
 (2 per run); each attempt completed some branches, and the cached results were
@@ -367,6 +370,348 @@ files again.
 Checks made to fail once on purpose: bit decoding (shifted every bit by one):
 `test-quality.R` went red with 8 failures, restored, green. Not falsified in
 this stage: the threshold, injection-design, run-log and prefix tests.
+
+## Stage 1b fixes (measured 2026-10-24, same 100 stars, 8 crew workers)
+
+Four problems left by stage 1b, fixed in this order, one change per
+verification run. Timings and sizes of the two full runs are in
+`plans/run_log.csv` (stage `1b`, runs `fixes_control` and `fixes_quality`).
+No detection claim is made anywhere here; no bit meaning is stated.
+
+**Reading the run log.** `fixes_control` is the clean timing run (one
+`tar_make()` call, 159.6 s wall). `fixes_quality` ran while the machine was
+heavily loaded by other jobs (`uptime` showed load averages of 82 on 12 cores),
+its per-star BLS time is 46.5 s against 4.24 s in `fixes_control`, and 12 of
+100 downloads failed (11 "Could not resolve host", 1 timeout, all recorded as
+`download_failed`, none skipped). Those 12 branches were re-run in a second
+`tar_make()` call (32.1 s); `total_wall` is the sum of the two calls (1,950.7
+s). Do not compare its step seconds with other runs. Its `injection` row counts
+60 runs because the injection design depends on which stars were searched, so it
+ran twice. After the retry every output matches the reference exactly (below).
+
+### 1. Each target depends only on the settings it uses
+
+Cause: functions read the global `CONFIG` (often in default arguments), and
+`targets` hashes every global a function uses, so any setting change made every
+target outdated.
+
+Change (`config.R`, `R/config_stage.R`, `_targets.R`, and the `R/` functions):
+no function in `R/` mentions `CONFIG` any more; each takes the settings it needs
+as an argument. `_targets.R` has eight small settings targets (`cfg_fetch`,
+`cfg_search`, `cfg_calibrate`, ...), each a subset of `CONFIG` named in
+`CONFIG_STAGES`. Fetch and reduce receive the star list and `cfg_fetch` (sector,
+URL base, download tries and timeout, orbit gap) only. Calibration receives the
+search settings as well as its own, because it runs the search. Settings
+targets are the only targets that read `CONFIG`; they re-run on any edit, and a
+target downstream of one re-runs only if the value changed.
+
+Control run (settings identical to 1b run 2), one `tar_make()` call: 263
+targets completed, wall 2 min 39.6 s. Compared with the 1b run-2 reference in
+`stage-1b-pipeline/data/` by `identical()` on the parquet tables, after
+re-downloading all 100 files:
+
+| Table | Rows x columns | `identical()` | Max abs difference |
+|---|---|---|---|
+| signals | 252 x 12 | TRUE | 0 |
+| stars | 100 x 13 | TRUE | 0 |
+| events | 3,269 x 6 | TRUE | 0 |
+| threshold | 12 x 2 | TRUE | 0 |
+| quality_bits | 3,611 x 9 | TRUE | 0 |
+| cadences | 1,026,355 x 5 | TRUE | 0 |
+| calibration (116 rows) | without the `seconds` column | TRUE | not computed |
+
+Proof that the fix works, three edits to `config.R` (each followed by
+`tar_make()` of the settings targets only, then `tar_outdated()`; this order
+matters, because `tar_outdated()` is static and cannot know that a setting
+target's value is unchanged until that target has re-run):
+
+| Edit | Outdated targets | `fetched`, `stacked`, `cadences`, `manifest` outdated |
+|---|---|---|
+| reorder two keys (no-op), full `tar_make()` | 8 completed (settings), 255 skipped, 2.7 s | not re-run |
+| `bls_max_period` 28 to 30 | 15 (`searched`, `inj_*`, `calibration`, `threshold`, `stars`, ...) | no |
+| `n_stars` 100 to 101 (falsification) | 26 | yes |
+| `download_tries` 3 to 4 (falsification) | 23 | yes |
+| all edits reverted | 0 | no |
+
+Each of the three edits was reverted before the next, and the last row shows
+all settings targets back in sync. `tests/testthat/test-config-deps.R` (13
+expectations) fails if any function in `R/` mentions `CONFIG`, and checks that
+every `CONFIG` key belongs to a stage or is listed as unused by targets. It was
+seen to fail on purpose: a `CONFIG` default put back into `bin_lightcurve()`
+gave "Expected `names(own)[uses]` to be identical to `character(0)`", restored.
+
+### 2. crew workers died on the injection targets
+
+Symptom reproduced: with the 1b controller minus its log directory, running
+only `inj_results` (30 branches) failed 4 of 4 times in the first four attempts
+(3 `tar_make()` calls and 1 in-process call) with `the crew worker of task
+'inj_results_...' crashed 6 consecutive time(s)`, after 36 to 44 s. The failing
+branch differed from run to run.
+
+| # | Hypothesis | Experiment | Result |
+|---|---|---|---|
+| 1 | The task itself fails (Python, bad star, warnings) | All 30 design rows run one after another in a plain R session, capturing warnings, messages and stdout | 30 of 30 complete, 3.4 to 8.5 s each, 0 warnings, 0 messages, 0 stdout bytes. Rejected. |
+| 2 | Memory | Sampled total resident memory of all `R` processes every 2 s during a crashing run | Largest single process 585 MB, all `R` processes together up to 4.1 GB on a 32 GB machine. Not shown to be the cause (an out-of-memory kill is not excluded by this alone). |
+| 3 | Python or the payload in a fresh worker | `crew` alone, no `targets`: 8 workers, 30 injection tasks each shipping the full `cadences` table, no worker log | 30 of 30 succeed, 0 crashes, 140 s of summed task time, the same 8 worker processes throughout. Rejected: the failure needs `targets` plus `crew`. |
+| 4 | Missing worker logs cause it | The same crashing run with a log directory, plus a per-task trace file (task start, task done, process id, resident memory) | Workers still died: 29 of 37 worker log files lack the final "finished normally" line, and tasks restarted on new process ids. The run completed only because `crew` retries a crashed task and each task survived within the limit of 5 retries. Logging is not the fix. The 1b note that logs were "required in practice" is withdrawn. |
+| 5 | A process kills workers | Worker logs of the killed workers | End after the `dplyr` attach message; no error, no segfault text. A silent kill. |
+| 6 | `crew` launches workers with `processx` `cleanup = TRUE` (kill the child when its handle object is garbage collected) and drops the handle | Replace the launcher's `launch_worker()` with an identical copy, three arms differing in one thing | see below |
+
+Arm results (`inj_results` only, in-process `tar_make()`, no worker logs):
+
+| Arm | Worker launches | Crashed tasks | Outcome |
+|---|---|---|---|
+| handles dropped, cleanup on (the `crew` default; control for the copy) | 39 | 28 | `tar_make()` error after 33.2 s |
+| handles kept in a registry, cleanup on | 8 | 0 | 30 of 30, 23.8 s |
+| handles dropped, `processx` cleanup off | 8 | 0 | 30 of 30, 23.4 s |
+
+Conclusion: workers were killed when `processx` garbage-collected the handle
+`crew` no longer held. The injection targets ship the 1,026,355-row `cadences`
+table, so the main process collects garbage often; the search targets ship small
+inputs, which is the likely reason only injection failed. That `crew` drops the
+handle is inferred from the arms; I did not read where. The same picture fits
+the 1b run, where I could not tell the cause.
+
+**Superseded fix (removed 2026-10-24).** The first fix was `R/crew_handles.R`, a
+copy of `crew` 1.3.0's internal `launch_worker()` (it called `crew:::`) that kept
+the handles. The owner ruled that this is copied third-party code and
+removed it: the file, its call in `_targets.R` and `test-crew-handles.R` are gone.
+The arm measurements above stay as findings; the code does not.
+
+**Fix (owner decision A, 2026-10-24): stop sending the whole table.** The
+reason the main process collects garbage so often, and the likely reason only
+injection failed, is the payload: each of the 30 injection branches was sent
+the full 1,026,355-row `cadences` table. Design (`R/calibrate.R`, `_targets.R`):
+
+- New target `inj_lcs` = `split_injection_lcs(cadences, inj_design)`: a list with
+  one data frame per design row (that star's rows only, about 12,000 rows), in
+  design order, `iteration = "list"`.
+- `inj_results` is `run_injection_row(inj_design, inj_lcs, cfg_calibrate)` with
+  `pattern = map(inj_design, inj_lcs)`, so each branch is sent one design row and
+  one star's light curve. Chosen over a per-star split plus a lookup because
+  `map()` over two aligned targets needs no lookup inside the branch and
+  makes "a branch sees one star" checkable. A star used at 3 depths is
+  held 3 times (about 30 x 12,000 rows, small).
+- `run_injection_row()` aborts if its light curve holds anything other than
+  exactly its own star.
+- The search targets already ship one star (`fetched` branch); `calibration`
+  is one target that needs the control star's rows and is sent `cadences`
+  once; `inj_lcs` is also a single task sent `cadences` once. Neither is a
+  per-star branch, and neither crashed.
+
+Control (the crash is still reachable without the fix): with the copy removed
+and the OLD payload (`inj_results` on the full table, the state just before the
+change), `inj_results` invalidated, one `tar_make()` call: `tar_make()` error
+"the crew worker of task 'inj_results_...' crashed 6 consecutive time(s)" after
+33 s, 33 worker launches (8 expected), none of the 33 worker logs reaching
+"finished normally". So the failure is reproducible with no patch.
+
+Verification with the payload change, no patch, 8 workers, `inj_results`
+invalidated, one `tar_make()` call each (launches = worker log files in
+`data/crewlogs`, emptied before each run; a crash shows as a log without
+"finished normally" and as launches above 8):
+
+| Run | Outcome | Worker launches | Logs without "finished normally" | Wall | Load average at end |
+|---|---|---|---|---|---|
+| control (old payload, no patch) | error, crashed 6 times | 33 | 33 | 33.4 s | 5.4 |
+| 1 (`inj_lcs` built too: 33 targets) | 30 of 30 | 8 | 0 | 33.7 s | 8.6 |
+| 2 | 30 of 30 | 8 | 0 | 32.3 s | 12.5 |
+| 3 | 30 of 30 | 8 | 0 | 31.9 s | 15.3 |
+
+Crashes: 0 in 3 of 3 with the payload change, against a crash in the control.
+Path taken: **payload only**; `deployment = "main"` was not needed. The
+control was taken in the state just before the change (not by reverting the
+change afterwards); the same code with the old payload had also crashed in 4
+of 4 attempts earlier. Timings are not inflated by this stage's own load, but
+other jobs were running (load rising from 5 to 15); the wall times are within 2
+s of each other. Not shown: that the garbage collection of the handle is the
+mechanism (the arms above show it for the old payload; this fix only shows
+the smaller payload avoids it). Worker logs stay on, as a diagnostic.
+
+Tests (`test-calibrate.R`): each branch gets one star's rows in design order;
+`run_injection_row()` refuses the whole table, another star's rows and an empty
+table; `_targets.R`'s `inj_results` definition maps over `inj_lcs` and does not
+mention `cadences`. Seen to fail on purpose: guard disabled and the split
+returning the whole table gave 10 failures (limit reached); `inj_results`
+switched back to `cadences` gave "Expected `inj` to match regexp
+`map\(inj_design, inj_lcs\)`" and "Expected `grepl("cadences", inj)` to be FALSE".
+All restored.
+
+### 3. Undocumented flag values 2^29, 2^30 and 2^11
+
+The QLP data-product description (https://archive.stsci.edu/hlsps/qlp/hlsp_qlp_tess_ffi_all_tess_v1_data-prod-desc.pdf)
+lists 9 bits, highest value 4096, so none of these values is defined there.
+This section measures; it does not interpret.
+
+New target `quality_cadences` (`data/quality_cadences.parquet`, 2,416,335 rows,
+29,097,075 bytes, not hosted): one row per file row with `tic_id`, `cadenceno`,
+`orbit`, `time`, `quality`, and `finite` (time, flux and flux error all finite).
+`stars` and `manifest` now also carry `camera` and `ccd` from the FITS primary
+header (cameras 1 to 4 hold 26, 23, 29 and 22 of the 100 stars). Row counts
+flagged per item equal the independent per-bit accounting made at fetch time
+(`quality_bits`) in all four cases (difference 0). Code: `R/flag_analysis.R`
+(sharing and runs, tested on synthetic data), `scripts/flag_findings.R`; tables
+`plans/quality_flag_findings.csv` and `plans/quality_flag_by_camera.csv`.
+
+"Share" of a cadence = stars with the flag / stars that have a row at that
+cadence. A whole-cadence flag would be near 1 for every flagged cadence; a flag
+tied to one star's pixels would not.
+
+| | 2^29 (bit 29) | 2^30 (bit 30) | 2^11 (bit 11) | non-finite rows with `QUALITY == 0` |
+|---|---|---|---|---|
+| Rows / stars | 1,028,804 / 100 | 336,031 / 100 | 155,317 / 49 | 237,818 / 25 |
+| Cadences (of 24,165) flagged on at least one star | 11,687 | 6,319 | 5,757 | 13,979 |
+| Share among those cadences, 10th / 50th / 90th percentile (all stars pooled) | 0.52 / 0.99 / 1.00 | 0.12 / 0.39 / 1.00 | 0.26 / 0.26 / 0.26 | 0.07 / 0.17 / 0.25 |
+| Flagged rows on cadences with share >= 0.9, all stars pooled | 89.7% | 56.7% | 0% | 0% |
+| ... share >= 0.9 within the star's camera | 88.3% | 88.2% | 100% | 31.6% |
+| ... share >= 0.99 within the star's camera and CCD | 92.9% | 100% | 100% | 19.8% |
+| Fraction of a star's rows flagged, range over stars | 0.314 to 0.468 | 0.085 to 0.230 | 0 to 0.238 | 0 to 0.533 |
+| ... largest spread among stars on the same camera and CCD | 0.122 | 0 (identical) | 0 (identical) | 0.527 |
+| Contiguous runs per star (consecutive `cadenceno`): total, median per star | 556, 5 | 73,457, 820.5 | 127, 4 | 10,755, 635 |
+| Run length, median / maximum (cadences = 200 s) | 2,514.5 (5.82 d) / 2,984 (6.91 d) | 1 / 1,680 (3.89 d) | 1,215 (2.81 d) / 2,100 (4.86 d) | 2 / 2,643 (6.12 d) |
+| Fraction of rows flagged, orbit 205 / 206 / 207 / 208 | 43.6% / 43.6% / 39.1% / 44.1% | 25.4% / 3.6% / 11.4% / 14.9% | 9.9% / 5.3% / 5.1% / 5.4% | 14.3% / 9.5% / 8.4% / 7.1% |
+| Runs where >= 50% of stars have the flag (consensus) | 5 runs, 10,555 cadences | 757 runs, 2,829 cadences | none | none |
+
+What the numbers show, and what they do not:
+
+- **2^29** is set on about 43% of rows. It is mostly a cadence-level flag: the
+  median flagged cadence is flagged on 99% of the stars that have it, and 93%
+  of flagged rows are on cadences flagged on at least 99% of the stars on the
+  same camera and CCD. It is not purely so: the flagged fraction differs by up
+  to 0.122 between stars on the same camera and CCD, and 10% of flagged rows sit
+  on cadences flagged on fewer than 90% of stars. It comes in long runs
+  (median 5.8 d, about 5 per star) in every orbit.
+- **2^30** is a camera-and-CCD-level flag: every star on the same camera and CCD
+  has exactly the same flagged fraction (spread 0 to the printed digits) and
+  100% of flagged rows are on cadences flagged on all stars of that CCD. The
+  fraction differs between camera and CCD (cameras 1 to 4 means about 0.22,
+  0.12, 0.09 and 0.11), and it is mostly single isolated cadences (median run
+  1 cadence) with a few long runs (longest 3.89 d); orbit 205 has 25.4% flagged,
+  orbit 206 only 3.6%.
+- **2^11** appears only on cameras 1 (23.8% of rows, identical on all four CCDs)
+  and 2 (1.0%), and on no star of cameras 3 and 4; so pooled over all stars its
+  share is 0.26, which is camera 1's share of the sample, and within a camera it
+  is 100%. It comes in long runs (about 4 per star, median 2.8 d).
+- **Non-finite rows that pass `QUALITY == 0`** are star-level, not
+  cadence-level: no cadence has a share of 0.5 across all stars, and none
+  reaches 0.99 even within a camera. They are concentrated on camera 1 (24 of
+  its 26 stars; the other is one star on camera 4, CCD 3). Thirteen stars have
+  more than half their rows non-finite; all 16 stars with zero kept rows are on
+  camera 1 (non-finite fraction 0.49 to 0.53 on those, the rest of their rows
+  carry a non-zero `QUALITY`). Cameras 2, 3 and 4 searched 74 of 74 stars;
+  camera 1 searched 10 of 26.
+- Not shown: what any bit means, why camera 1 loses so many rows, whether
+  masking or keeping these rows would change a result. Owner decision 5 stands:
+  the mask is `QUALITY == 0`. The camera pattern (n = 100, 26 to 29 stars per
+  camera, 2 to 12 per camera and CCD) is a description of this sample, not a
+  test of a hypothesis; the Kruskal-Wallis p-values in the CSV (1.3e-7 for 2^29,
+  4.6e-18 for 2^30, 2.5e-21 for 2^11 across cameras) only say the spread is not
+  small.
+
+The sharing and run code was tested on synthetic data (10 stars, a flag on
+three cadences on every star, one on a single star, one star missing a
+cadence, a two-camera case). Seen to fail on purpose twice: dividing the share
+by the largest star count instead of the stars present gave `0.9 - 1 == -0.1`
+at the cadence star 10 lacks; pooling all stars instead of splitting by group
+in the grouped sharing gave `0 - 1 == -1`. Both restored.
+
+### 4. Duration pile-up at the 0.2 d grid edge
+
+One `config.R` value changed, `bls_durations`: 0.03, 0.05, 0.08, 0.12, 0.2 d
+became 0.03, 0.05, 0.08, 0.12, 0.2, 0.3, 0.4 d. 0.6 d could not be added:
+astropy refuses it ("ValueError: The maximum transit duration must be shorter
+than the minimum period", checked on synthetic data with a 0.6 d duration and
+`minimum_period = 0.5`), and raising `bls_min_period` would be a second change.
+Run label `duration_grid`; the baseline is `fixes_quality` (identical settings
+otherwise, same 84 searched stars).
+
+Before running, after the settings targets were refreshed: `tar_outdated()`
+listed 15 targets (`searched`, `inj_*`, `calibration`, `threshold`, `stars`,
+`signals`, `events`, `search_tables`, `integrity` and their files);
+`fetched`, `stacked`, `cadences` and `manifest` were not outdated. The run was
+one `tar_make()` call: 143 completed, 122 skipped, 2 min 12.5 s wall, no
+download, no crash. Table: `plans/duration_comparison.csv`
+(`scripts/compare_durations.R`).
+
+| Quantity (84 searched stars) | 5-value grid, max 0.2 d | 7-value grid, max 0.4 d |
+|---|---|---|
+| Top signal's duration at the grid's own maximum | 41 (0.2 d) | 38 (0.4 d) |
+| ... at 0.2 d | 41 | 6 |
+| ... at 0.3 d / 0.4 d | n/a | 4 / 38 |
+| ... above 0.2 d | 0 | 42 |
+| Median top duration (d) | 0.12 | 0.2505 |
+| Top period, same star in both runs: unchanged within 1% / changed by 1% or more | 57 / 27 (of 84) | (same pairs) |
+| Real top SNR, median / maximum | 5.414 / 51.858 | 5.659 / 62.333 |
+| Flipped best SNR, 50th / 90th / 95th / 99th percentile | 5.354 / 20.826 / 34.106 / 51.053 | 5.672 / 22.978 / 42.434 / 60.440 |
+| Flipped best SNR, maximum | 76.750 | 76.750 |
+| Real stars above the flipped 99th percentile | 1 of 84 | 1 of 84 |
+| Real stars above the flipped maximum | 0 of 84 | 0 of 84 |
+| Real stars above their own flipped twin | 41 of 84 | 38 of 84 |
+| Injection recovery, depth 1e-3 / 3e-3 / 1e-2 (same 30 injections) | 3 / 9 / 10 of 10 | 3 / 9 / 10 of 10 |
+| Controls: positive, found at 3.18 d | SNR 28.751, recovered | SNR 28.751, recovered |
+| Controls: depth 0, best period / SNR | 20.657 d / 13.47, not found at 3.18 d | 20.602 d / 15.95, not found at 3.18 d |
+
+What this shows: the pile-up follows the edge of the grid. With 0.2 d as the
+maximum, 41 of 84 top signals sat at 0.2 d; with 0.4 d as the maximum, 38 sit at
+0.4 d, 4 at 0.3 d, and only 6 remain at 0.2 d. So the preference for the longest
+allowed box is not about 0.2 d specifically: for about half the stars a wider
+box always scores higher, up to whatever the grid allows. Longer boxes also raise
+the whole flipped-noise distribution (95th percentile 34.1 to 42.4, 99th 51.1 to
+60.4) and the real maximum (51.9 to 62.3), so the real-against-flipped counts do
+not move (1 above the 99th percentile, 0 above the maximum; 41 to 38 above their
+own twin). The 0.08 d injections are found equally often. 27 of 84 stars change
+their top period when the grid changes. No detection claim. What the wide boxes
+are fitting (slow trends left in `DET_FLUX`, a single long dip, or something else)
+is **INDETERMINATE**; this run did not look at the light curves.
+
+**Owner decision B (2026-10-24): reverted.** `bls_durations` is back to the 1b
+grid (0.03, 0.05, 0.08, 0.12, 0.2 d). The longer limit raised the noise threshold
+(flipped 99th percentile 51 to 60) without improving injection recovery
+(3 / 9 / 10 of 10 either way). `plans/duration_comparison.csv` stays as the record
+of the experiment. The next lever is detrending slow drifts before the search;
+that is not done here.
+
+Run-log caveat: because the download and reduce steps were skipped, the
+`duration_grid` rows `download`, `reduce` and `targets_seconds_sum` repeat the
+per-star seconds stored in the manifest (and the `targets` metadata) from the
+earlier fetch; they are not time spent in this run, which is `total_wall`
+(132.5 s). The `injection` row counts 60 runs because the metadata still holds
+the 30 records of an earlier injection design; this run re-ran 30. `bin`,
+`bls_real` and `bls_flipped` are fresh (4.51 s and 4.33 s per star).
+
+### 5. Final run after decisions A and B (`fixes_nopatch`)
+
+Settings equal to `fixes_control` (grid max 0.2 d, ceiling 28 d), no crew patch,
+per-star injection payload. Before the run, after the settings targets were
+refreshed, `tar_outdated()` listed 16 targets (`searched`, `inj_*`, `calibration`,
+`threshold`, `stars`, `signals`, `events`, `search_tables`, `integrity` and their
+files); `fetched`, `stacked`, `cadences`, `manifest`, `sampled` and `target_list`
+were not outdated, and the run downloaded nothing. One `tar_make()` call: 143
+completed, 123 skipped, 1 min 57.7 s wall, no crash. Load average 16.6 at the
+start and 15.2 at the end (other jobs on the machine), so timings are inflated
+by an unknown amount: per-star BLS 4.22 s (real) and 3.91 s (flipped), against
+4.24 s in `fixes_control` for the real search. Run-log caveats: the `download`,
+`reduce` rows repeat the manifest's seconds from the earlier fetch (not time spent
+in this run); the `injection` row counts 70 runs because `targets` metadata still
+holds records of earlier injection designs; this run re-ran 30. `total_wall` is
+117.7 s.
+
+Compared with the 1b run-2 reference in `stage-1b-pipeline/data/` by
+`identical()`:
+
+| Table | Rows x columns | `identical()` |
+|---|---|---|
+| signals | 252 x 12 | TRUE |
+| events | 3,269 x 6 | TRUE |
+| threshold | 12 x 2 | TRUE |
+| cadences | 1,026,355 x 5 | TRUE |
+| quality_bits | 3,611 x 9 | TRUE |
+| calibration, without `seconds` | 116 x 7 | TRUE |
+| stars | 100 x 15 against 100 x 13 | FALSE on all columns only because of the new `camera`, `ccd`; TRUE on the 13 shared columns |
+| manifest | 100 x 14 against 100 x 12 | new `camera`, `ccd`; of the 12 shared columns only `seconds`, `download_seconds` and `reduce_seconds` differ (timings of a later fetch) |
+
+So signals, stars (shared columns), events and threshold are identical to the
+reference, and calibration differs only in `seconds`.
 
 ## Checks that must be able to fail
 

@@ -11,7 +11,7 @@ normalise_lc <- function(time, flux, err) {
 
 # Average consecutive points into bins of `width` days. Bin error is
 # sqrt(sum(err^2)) / n. Returns one row per non-empty bin.
-bin_lightcurve <- function(time, flux, err, width = CONFIG$bin_minutes / 1440) {
+bin_lightcurve <- function(time, flux, err, width) {
   if (length(time) == 0) {
     return(tibble::tibble(time = numeric(), flux = numeric(),
                           err = numeric(), n = integer()))

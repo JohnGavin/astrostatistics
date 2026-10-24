@@ -15,7 +15,7 @@ test_that("binning handles gaps and empty input", {
   time <- c(0, 0.001, 5, 5.001)
   b <- bin_lightcurve(time, c(1, 3, 5, 7), rep(1, 4), width = 10 / 1440)
   expect_equal(b$flux, c(2, 6))
-  expect_equal(nrow(bin_lightcurve(numeric(), numeric(), numeric())), 0)
+  expect_equal(nrow(bin_lightcurve(numeric(), numeric(), numeric(), width = 10 / 1440)), 0)
 })
 
 test_that("normalise_lc rejects non-positive medians", {

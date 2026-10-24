@@ -20,13 +20,13 @@ empty_search <- function(tic_id, status) {
 }
 
 # Prepare a star's cadences: normalise, then bin.
-prepare_binned <- function(cadences, bin_minutes = CONFIG$bin_minutes) {
+prepare_binned <- function(cadences, bin_minutes) {
   nl <- normalise_lc(cadences$time, cadences$flux, cadences$flux_err)
   bin_lightcurve(nl$time, nl$flux, nl$err, width = bin_minutes / 1440)
 }
 
 # item: list(manifest, cadences) from fetch_reduce_star().
-search_one <- function(item, cfg = CONFIG) {
+search_one <- function(item, cfg) {
   tic_id <- item$manifest$tic_id
   if (is.null(item$cadences)) {
     return(empty_search(tic_id, "no_data"))
@@ -39,9 +39,9 @@ search_one <- function(item, cfg = CONFIG) {
   if (nrow(b) < cfg$min_binned_points) {
     return(empty_search(tic_id, "too_few_points"))
   }
-  real <- timed(bls_search(b$time, b$flux, b$err, top_n = cfg$bls_top_n))
+  real <- timed(bls_search(b$time, b$flux, b$err, cfg))
   # Flip about 1: dips become bumps, so any "transit" found is noise.
-  flip <- timed(bls_search(b$time, 2 - b$flux, b$err, top_n = 1L))
+  flip <- timed(bls_search(b$time, 2 - b$flux, b$err, cfg, top_n = 1L))
 
   sig <- real$value
   events <- dplyr::bind_rows(lapply(seq_len(nrow(sig)), function(i) {

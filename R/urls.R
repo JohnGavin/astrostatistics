@@ -6,7 +6,7 @@ tic_pad <- function(tic_id) {
   sprintf("%016.0f", tic_id)
 }
 
-tic_to_url <- function(tic_id, sector = CONFIG$sector, base = CONFIG$mast_base) {
+tic_to_url <- function(tic_id, sector, base) {
   if (!is.numeric(tic_id) || anyNA(tic_id) || any(tic_id < 1)) {
     cli::cli_abort(c("x" = "{.arg tic_id} must be positive numbers, no NA."))
   }

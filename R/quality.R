@@ -16,7 +16,7 @@ quality_valid <- function(q) {
 
 # Orbit label from time gaps: a new orbit starts after a gap larger than
 # `gap` days. Used only when the file has no ORBITID column. NA time -> NA.
-derive_orbit <- function(time, gap = CONFIG$orbit_gap_days) {
+derive_orbit <- function(time, gap) {
   out <- rep(NA_integer_, length(time))
   ok <- which(is.finite(time))
   if (length(ok) == 0) {
@@ -40,7 +40,7 @@ derive_orbit <- function(time, gap = CONFIG$orbit_gap_days) {
 # quality_invalid, within each orbit.
 quality_accounting <- function(tic_id, quality, orbit, time, flux, flux_err,
                                orbit_source = "ORBITID") {
-  finite <- is.finite(time) & is.finite(flux) & is.finite(flux_err)
+  finite <- rows_finite(time, flux, flux_err)
   valid <- quality_valid(quality)
   rows <- list()
   add <- function(orb, kind, n_with, n_only = NA_integer_, bit = NA_integer_) {

@@ -8,8 +8,9 @@ tar_option_set(
   # Local workers (CONFIG$n_workers); fetch and search branches run in parallel.
   controller = crew::crew_controller_local(
     workers = CONFIG$n_workers,
-    # Logging to files is required in practice: without it injection workers
-    # crashed on every attempt (cause INDETERMINATE); with it they did not.
+    # Worker logs are NOT a fix for the crashes (workers crashed with logging
+    # on as well); they are kept because a killed worker's log stops without
+    # the "finished normally" line, which is how the crashes were seen.
     options_local = crew::crew_options_local(
       log_directory = file.path(CONFIG$data_dir, "crewlogs")
     )
@@ -17,23 +18,45 @@ tar_option_set(
 )
 
 list(
+  # 0. settings, one small target per stage. These are the ONLY targets that
+  #    read CONFIG; every other target gets a stage's list as an argument, so
+  #    it is outdated only when a setting it uses changes (config.R:
+  #    CONFIG_STAGES; test-config-deps.R).
+  tar_target(cfg_list_file, stage_cfg(CONFIG, CONFIG_STAGES$list_file)),
+  tar_target(cfg_sample, stage_cfg(CONFIG, CONFIG_STAGES$sample)),
+  tar_target(cfg_fetch, stage_cfg(CONFIG, CONFIG_STAGES$fetch)),
+  tar_target(cfg_search, stage_cfg(CONFIG, CONFIG_STAGES$search)),
+  tar_target(cfg_inject_design, stage_cfg(CONFIG, CONFIG_STAGES$inject_design)),
+  tar_target(cfg_calibrate, stage_cfg(CONFIG, CONFIG_STAGES$calibrate)),
+  tar_target(cfg_threshold, stage_cfg(CONFIG, CONFIG_STAGES$threshold)),
+  tar_target(cfg_output, stage_cfg(CONFIG, CONFIG_STAGES$output)),
+
   # 1. target list (downloaded into gitignored data/)
-  tar_target(target_list_file, download_target_list(), format = "file"),
+  tar_target(
+    target_list_file,
+    download_target_list(cfg_list_file$target_list_url, cfg_list_file$data_dir),
+    format = "file"
+  ),
   tar_target(target_list, read_target_list(target_list_file)),
 
   # 2. reproducible sample: first n of one seeded shuffle
-  tar_target(sampled, sample_ids(target_list, CONFIG$n_stars, CONFIG$seed)),
+  tar_target(
+    sampled, sample_ids(target_list, cfg_sample$n_stars, cfg_sample$seed)
+  ),
   tar_target(sampled_tic, sampled$tic_id),
   # stage 1b must be a superset (prefix) of stage 1a's sample
   tar_target(
     superset_check,
-    assert_prefix(sampled$tic_id,
-                  sample_ids(target_list, CONFIG$prev_stage_n, CONFIG$seed)$tic_id)
+    assert_prefix(
+      sampled$tic_id,
+      sample_ids(target_list, cfg_sample$prev_stage_n, cfg_sample$seed)$tic_id
+    )
   ),
 
-  # 3. fetch + reduce, one dynamic branch per star
+  # 3. fetch + reduce, one dynamic branch per star: depends on the star list
+  #    and the fetch settings only
   tar_target(
-    fetched, fetch_reduce_star(sampled_tic),
+    fetched, fetch_reduce_star(sampled_tic, cfg_fetch),
     pattern = map(sampled_tic), iteration = "list"
   ),
   tar_target(stacked, stack_fetched(fetched)),
@@ -46,12 +69,15 @@ list(
   tar_target(manifest, stacked$manifest),
   # quality-flag accounting per star x orbit x bit (the mask is unchanged)
   tar_target(quality_bits, stacked$quality_bits),
-  tar_target(cadences_file, write_parquet_file(cadences, "cadences.parquet"),
+  # every file row's (tic_id, cadenceno, orbit, time, quality, finite), for the
+  # cross-star flag analysis; not hosted
+  tar_target(quality_cadences, stacked$quality_cadences),
+  tar_target(cadences_file, write_parquet_file(cadences, "cadences.parquet", cfg_output$data_dir),
              format = "file"),
 
   # 6. search: bin, BLS, flipped twin, one branch per star
   tar_target(
-    searched, search_one(fetched),
+    searched, search_one(fetched, cfg_search),
     pattern = map(fetched), iteration = "list"
   ),
   tar_target(search_tables, combine_search(searched)),
@@ -63,17 +89,27 @@ list(
 
   # 7. calibration: stage 1a controls, flipped noise peaks, and injection
   #    recovery on random searched stars (one branch per star x depth)
-  tar_target(inj_design, injection_design(search_tables$summary)),
   tar_target(
-    inj_results, run_injection_row(inj_design, cadences),
-    pattern = map(inj_design)
+    inj_design, injection_design(search_tables$summary, cfg_inject_design)
+  ),
+  # One light curve per design row. Branches of inj_results map over this
+  # list, so each worker task is sent ONE star's rows (~12k), never the whole
+  # 1M-row cadences table (shipping that table made crew workers die).
+  tar_target(inj_lcs, split_injection_lcs(cadences, inj_design),
+             iteration = "list"),
+  tar_target(
+    inj_results, run_injection_row(inj_design, inj_lcs, cfg_calibrate),
+    pattern = map(inj_design, inj_lcs)
   ),
   tar_target(
     calibration,
-    calibration_table(search_tables$summary, cadences, inj_results)
+    calibration_table(search_tables$summary, cadences, inj_results,
+                      cfg_calibrate)
   ),
   # noise threshold: flipped best-SNR distribution vs the real stars
-  tar_target(threshold, threshold_table(search_tables$summary, stars)),
+  tar_target(
+    threshold, threshold_table(search_tables$summary, stars, cfg_threshold)
+  ),
 
   # referential checks: fails the pipeline if any rule is violated
   tar_target(
@@ -81,21 +117,32 @@ list(
   ),
 
   # 8. parquet outputs (gitignored; no upload at this stage)
-  tar_target(stars_file, write_parquet_file(stars, "stars.parquet"),
+  tar_target(stars_file, write_parquet_file(stars, "stars.parquet",
+                                  cfg_output$data_dir),
              format = "file"),
-  tar_target(signals_file, write_parquet_file(signals, "signals.parquet"),
+  tar_target(signals_file, write_parquet_file(signals, "signals.parquet",
+                                  cfg_output$data_dir),
              format = "file"),
-  tar_target(events_file, write_parquet_file(events, "events.parquet"),
+  tar_target(events_file, write_parquet_file(events, "events.parquet",
+                                  cfg_output$data_dir),
              format = "file"),
-  tar_target(manifest_file, write_parquet_file(manifest, "manifest.parquet"),
+  tar_target(manifest_file, write_parquet_file(manifest, "manifest.parquet",
+                                  cfg_output$data_dir),
              format = "file"),
   tar_target(calibration_file,
-             write_parquet_file(calibration, "calibration.parquet"),
+             write_parquet_file(calibration, "calibration.parquet",
+                                  cfg_output$data_dir),
              format = "file"),
   tar_target(quality_bits_file,
-             write_parquet_file(quality_bits, "quality_bits.parquet"),
+             write_parquet_file(quality_bits, "quality_bits.parquet",
+                                  cfg_output$data_dir),
+             format = "file"),
+  tar_target(quality_cadences_file,
+             write_parquet_file(quality_cadences, "quality_cadences.parquet",
+                                  cfg_output$data_dir),
              format = "file"),
   tar_target(threshold_file,
-             write_parquet_file(threshold, "threshold.parquet"),
+             write_parquet_file(threshold, "threshold.parquet",
+                                  cfg_output$data_dir),
              format = "file")
 )

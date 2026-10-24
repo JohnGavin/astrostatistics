@@ -27,13 +27,21 @@ header_stellar <- function(cards) {
   # QLP writes -1.0 for "unknown" radius/temperature; that is NA, not a value.
   positive <- function(x) if (is.finite(x) && x > 0) x else NA_real_
   list(tessmag = num("TESSMAG"), radius = positive(num("RADIUS")),
-       teff = positive(num("TEFF")))
+       teff = positive(num("TEFF")), camera = positive(num("CAMERA")),
+       ccd = positive(num("CCD")))
 }
 
-# Read the four needed columns plus stellar header values.
-read_qlp_fits <- function(path) {
+# TRUE where time, flux and flux error are all finite (the rows reduce_cadences
+# can keep once QUALITY == 0).
+rows_finite <- function(time, flux, flux_err) {
+  is.finite(time) & is.finite(flux) & is.finite(flux_err)
+}
+
+# Read the needed columns plus stellar header values (including CAMERA, CCD).
+# Rows keep their CADENCENO so a flag can be compared across stars.
+read_qlp_fits <- function(path, orbit_gap_days) {
   z <- FITSio::readFITS(path, hdu = 1)
-  need <- c("TIME", "DET_FLUX", "DET_FLUX_ERR", "QUALITY")
+  need <- c("TIME", "CADENCENO", "DET_FLUX", "DET_FLUX_ERR", "QUALITY")
   absent <- setdiff(need, z$colNames)
   if (length(absent) > 0) {
     cli::cli_abort("FITS table lacks column{?s}: {absent}.")
@@ -42,13 +50,14 @@ read_qlp_fits <- function(path) {
   has_orbit <- "ORBITID" %in% z$colNames
   data <- tibble::tibble(
     time = col("TIME"),
+    cadenceno = col("CADENCENO"),
     flux = col("DET_FLUX"),
     flux_err = col("DET_FLUX_ERR"),
     quality = col("QUALITY"), # numeric: bit 31 does not fit an R integer
     orbit = if (has_orbit) as.integer(col("ORBITID")) else NA_integer_
   )
   if (!has_orbit) {
-    data$orbit <- derive_orbit(data$time)
+    data$orbit <- derive_orbit(data$time, orbit_gap_days)
   }
   con <- file(path, "rb")
   on.exit(close(con), add = TRUE)
@@ -59,14 +68,11 @@ read_qlp_fits <- function(path) {
 
 # Keep rows with QUALITY == 0 and finite time, flux and flux error.
 reduce_cadences <- function(data) {
-  keep <- data$quality == 0L & is.finite(data$time) &
-    is.finite(data$flux) & is.finite(data$flux_err)
+  keep <- data$quality == 0L & rows_finite(data$time, data$flux, data$flux_err)
   data[which(keep), , drop = FALSE]
 }
 
-download_with_retry <- function(url, dest,
-                                tries = CONFIG$download_tries,
-                                timeout = CONFIG$download_timeout_s) {
+download_with_retry <- function(url, dest, tries, timeout) {
   msg <- NA_character_
   for (i in seq_len(tries)) {
     h <- curl::new_handle(timeout = timeout)
@@ -88,50 +94,63 @@ manifest_row <- function(tic_id, status, bytes = 0, rows_total = NA_integer_,
                          rows_kept = NA_integer_, seconds = NA_real_,
                          download_seconds = NA_real_, reduce_seconds = NA_real_,
                          stellar = list(tessmag = NA_real_, radius = NA_real_,
-                                        teff = NA_real_),
+                                        teff = NA_real_, camera = NA_real_,
+                                        ccd = NA_real_),
                          message = NA_character_) {
   tibble::tibble(
     tic_id = tic_id, status = status, bytes = as.numeric(bytes),
     rows_total = as.integer(rows_total), rows_kept = as.integer(rows_kept),
     seconds = seconds, download_seconds = download_seconds,
-    reduce_seconds = reduce_seconds, tessmag = stellar$tessmag, radius = stellar$radius,
-    teff = stellar$teff, message = message
+    reduce_seconds = reduce_seconds, tessmag = stellar$tessmag,
+    radius = stellar$radius, teff = stellar$teff, camera = stellar$camera,
+    ccd = stellar$ccd, message = message
   )
 }
 
 # Returns list(manifest = 1-row tibble, cadences = tibble or NULL,
-# quality_bits = tibble or NULL).
+# quality_bits = tibble or NULL, quality_cadences = tibble or NULL).
+# quality_cadences has one row per file row (kept or not): tic_id, cadenceno,
+# orbit, time, quality, finite (all of time, flux, flux error finite).
 # manifest$seconds = download + read/reduce; the two parts are also recorded.
-fetch_reduce_star <- function(tic_id, tmp_dir = tempdir()) {
+# cfg: the fetch settings (sector, mast_base, download_tries, download_timeout_s,
+# orbit_gap_days) and nothing else.
+fetch_reduce_star <- function(tic_id, cfg, tmp_dir = tempdir()) {
   t0 <- proc.time()[["elapsed"]]
   elapsed <- function() proc.time()[["elapsed"]] - t0
   dest <- tempfile(pattern = sprintf("tic%.0f_", tic_id), tmpdir = tmp_dir,
                    fileext = ".fits")
   on.exit(unlink(dest), add = TRUE)
 
-  dl <- download_with_retry(tic_to_url(tic_id), dest)
+  dl <- download_with_retry(tic_to_url(tic_id, cfg$sector, cfg$mast_base), dest,
+                           cfg$download_tries, cfg$download_timeout_s)
   dl_seconds <- elapsed()
   if (!dl$ok) {
     return(list(
       manifest = manifest_row(tic_id, "download_failed", seconds = dl_seconds,
                               download_seconds = dl_seconds,
                               message = dl$message),
-      cadences = NULL, quality_bits = NULL
+      cadences = NULL, quality_bits = NULL, quality_cadences = NULL
     ))
   }
-  parsed <- tryCatch(read_qlp_fits(dest), error = function(e) e)
+  parsed <- tryCatch(read_qlp_fits(dest, cfg$orbit_gap_days),
+                     error = function(e) e)
   if (inherits(parsed, "error")) {
     return(list(
       manifest = manifest_row(tic_id, "parse_failed", bytes = dl$bytes,
                               seconds = elapsed(), download_seconds = dl_seconds,
                               reduce_seconds = elapsed() - dl_seconds,
                               message = conditionMessage(parsed)),
-      cadences = NULL, quality_bits = NULL
+      cadences = NULL, quality_bits = NULL, quality_cadences = NULL
     ))
   }
   d <- parsed$data
   bits <- quality_accounting(tic_id, d$quality, d$orbit, d$time, d$flux,
                              d$flux_err, parsed$orbit_source)
+  flags <- tibble::tibble(
+    tic_id = rep(tic_id, nrow(d)), cadenceno = as.integer(d$cadenceno),
+    orbit = d$orbit, time = d$time, quality = d$quality,
+    finite = rows_finite(d$time, d$flux, d$flux_err)
+  )
   kept <- reduce_cadences(d)
   kept <- data.frame(tic_id = rep(tic_id, nrow(kept)), time = kept$time,
                      flux = kept$flux, flux_err = kept$flux_err,
@@ -145,6 +164,7 @@ fetch_reduce_star <- function(tic_id, tmp_dir = tempdir()) {
                             reduce_seconds = total - dl_seconds,
                             stellar = parsed$stellar),
     cadences = tibble::as_tibble(kept),
-    quality_bits = bits
+    quality_bits = bits,
+    quality_cadences = flags
   )
 }

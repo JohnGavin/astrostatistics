@@ -4,8 +4,7 @@
 # Indices of the top_n highest peaks, masking +-mask_frac around each chosen
 # period and around its simple harmonics (x2, x1/2, x3, x1/3) so the next peak
 # is a different signal, not an alias of the first.
-pick_peaks <- function(periods, power, top_n = CONFIG$bls_top_n,
-                       mask_frac = CONFIG$peak_mask_frac) {
+pick_peaks <- function(periods, power, top_n, mask_frac) {
   keep <- rep(TRUE, length(periods))
   out <- integer()
   for (i in seq_len(top_n)) {
@@ -22,15 +21,15 @@ pick_peaks <- function(periods, power, top_n = CONFIG$bls_top_n,
 
 # Search one (already binned) light curve. Returns a tibble, one row per peak:
 # period, t0, duration, depth, depth_err, snr, power, odd/even depths.
-# `time`, `flux`, `err` are plain numeric vectors.
-bls_search <- function(time, flux, err,
-                       top_n = CONFIG$bls_top_n,
-                       durations = CONFIG$bls_durations,
-                       min_period = CONFIG$bls_min_period,
-                       max_period = CONFIG$bls_max_period,
-                       frequency_factor = CONFIG$bls_frequency_factor,
-                       objective = CONFIG$bls_objective,
-                       mask_frac = CONFIG$peak_mask_frac) {
+# `time`, `flux`, `err` are plain numeric vectors; `cfg` holds the bls_* and
+# peak_mask_frac settings.
+bls_search <- function(time, flux, err, cfg, top_n = cfg$bls_top_n) {
+  durations <- cfg$bls_durations
+  min_period <- cfg$bls_min_period
+  max_period <- cfg$bls_max_period
+  frequency_factor <- cfg$bls_frequency_factor
+  objective <- cfg$bls_objective
+  mask_frac <- cfg$peak_mask_frac
   ap <- reticulate::import("astropy.timeseries", convert = TRUE)
   bls <- ap$BoxLeastSquares(time, flux, dy = err)
   periods <- bls$autoperiod(durations, minimum_period = min_period,

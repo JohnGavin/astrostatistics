@@ -23,7 +23,7 @@ if (is.na(wall)) {
 
 meta <- targets::tar_meta(fields = c("seconds", "parent", "type"))
 names_pq <- c("cadences", "stars", "signals", "events", "manifest",
-              "calibration", "quality_bits", "threshold")
+              "calibration", "quality_bits", "quality_cadences", "threshold")
 parquet <- stats::setNames(
   file.path(CONFIG$data_dir, paste0(names_pq, ".parquet")), names_pq
 )
@@ -36,7 +36,7 @@ rows <- build_run_log_rows(
   meta = meta, parquet = parquet, wall_seconds = wall, git_sha = sha,
   timestamp_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 )
-append_run_log(rows)
+append_run_log(rows, CONFIG$run_log_csv, CONFIG$data_dir)
 
 # Archive this run's tables so a later run (different ceiling) can be compared.
 arch <- file.path(CONFIG$data_dir, "runs", paste(CONFIG$stage, run, sep = "_"))

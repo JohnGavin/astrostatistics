@@ -2,7 +2,7 @@
 # one depth-0 negative control, and the flipped-light-curve noise peaks
 # (collected per star in search_one()).
 
-recovered <- function(found_period, inj_period, tol = CONFIG$inj_tolerance) {
+recovered <- function(found_period, inj_period, tol) {
   is.finite(found_period) && abs(found_period - inj_period) / inj_period < tol
 }
 
@@ -18,13 +18,13 @@ pick_control_star <- function(summary) {
 # Inject a box of fractional `depth` and period `period` into the star's raw
 # normalised cadences, bin, search, and report the best peak and whether its
 # period is within the tolerance of the injected one.
-inject_and_search <- function(cadences, period, depth, cfg = CONFIG, kind) {
+inject_and_search <- function(cadences, period, depth, cfg, kind) {
   nl <- normalise_lc(cadences$time, cadences$flux, cadences$flux_err)
   flux <- inject_box(nl$time, nl$flux, period,
                      t0 = min(nl$time) + 0.5, duration = cfg$inj_duration,
                      depth = depth)
   b <- bin_lightcurve(nl$time, flux, nl$err, width = cfg$bin_minutes / 1440)
-  res <- timed(bls_search(b$time, b$flux, b$err, top_n = 1L))
+  res <- timed(bls_search(b$time, b$flux, b$err, cfg, top_n = 1L))
   tibble::tibble(
     kind = kind, tic_id = cadences$tic_id[1],
     inj_period = period, inj_depth = depth,
@@ -36,7 +36,7 @@ inject_and_search <- function(cadences, period, depth, cfg = CONFIG, kind) {
 
 # Stage 1a control: depth = depth_sigma times the binned point scatter, at the
 # fixed control period.
-run_injection <- function(cadences, depth_sigma, cfg = CONFIG, kind) {
+run_injection <- function(cadences, depth_sigma, cfg, kind) {
   nl <- normalise_lc(cadences$time, cadences$flux, cadences$flux_err)
   base <- bin_lightcurve(nl$time, nl$flux, nl$err, width = cfg$bin_minutes / 1440)
   inject_and_search(cadences, cfg$inj_period,
@@ -45,7 +45,7 @@ run_injection <- function(cadences, depth_sigma, cfg = CONFIG, kind) {
 
 # Stage 1b design: inj_n_stars random searched stars x inj_depths, each pair
 # at its own random period in inj_period_range. Seeded, so reproducible.
-injection_design <- function(summary, cfg = CONFIG) {
+injection_design <- function(summary, cfg) {
   ok <- summary$tic_id[summary$search_status == "ok"]
   n <- min(cfg$inj_n_stars, length(ok))
   withr::with_seed(
@@ -64,14 +64,29 @@ injection_design <- function(summary, cfg = CONFIG) {
   )
 }
 
-# One design row -> one injection result.
-run_injection_row <- function(design_row, cadences, cfg = CONFIG) {
-  cad <- cadences[cadences$tic_id == design_row$tic_id, , drop = FALSE]
-  inject_and_search(cad, design_row$period, design_row$depth, cfg,
+# One light curve (cadences rows) per design row, in design order. A branch of
+# the injection target receives only its own element, so a worker is never
+# sent the whole cadences table (that payload made workers die, plans/0007).
+split_injection_lcs <- function(cadences, design) {
+  lapply(design$tic_id, function(id) {
+    cadences[cadences$tic_id == id, , drop = FALSE]
+  })
+}
+
+# One design row + that star's light curve -> one injection result. Refuses any
+# other star's rows: the payload must be exactly one star.
+run_injection_row <- function(design_row, lc, cfg) {
+  if (nrow(lc) == 0L || !identical(unique(lc$tic_id), design_row$tic_id)) {
+    cli::cli_abort(c(
+      "x" = "Injection branch got rows of the wrong star(s).",
+      "i" = "Expected only tic_id {design_row$tic_id}; got {length(unique(lc$tic_id))} star(s) in {nrow(lc)} rows."
+    ))
+  }
+  inject_and_search(lc, design_row$period, design_row$depth, cfg,
                     "injection_recovery")
 }
 
-calibration_table <- function(summary, cadences, injections, cfg = CONFIG) {
+calibration_table <- function(summary, cadences, injections, cfg) {
   tic <- pick_control_star(summary)
   cad <- cadences[cadences$tic_id == tic, , drop = FALSE]
   pos <- run_injection(cad, cfg$inj_depth_sigma, cfg, "positive_control")
@@ -90,7 +105,7 @@ calibration_table <- function(summary, cadences, injections, cfg = CONFIG) {
 # Empirical noise distribution from the flipped light curves, and how many
 # real stars' top SNR exceeds its 99th percentile and its maximum.
 # Long table: metric, value.
-threshold_table <- function(summary, stars, cfg = CONFIG) {
+threshold_table <- function(summary, stars, cfg) {
   ok <- summary[summary$search_status == "ok", , drop = FALSE]
   flip <- ok$flipped_best_snr[is.finite(ok$flipped_best_snr)]
   if (length(flip) == 0) {

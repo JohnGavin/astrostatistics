@@ -1,6 +1,6 @@
 test_that("BLS recovers an injected 3.18-day transit (positive control)", {
   lc <- synthetic_lc(depth = 2e-3)
-  res <- bls_search(lc$time, lc$flux, lc$err, top_n = 3)
+  res <- bls_search(lc$time, lc$flux, lc$err, CONFIG, top_n = 3)
   expect_equal(nrow(res), 3)
   expect_true(recovered(res$period[1], 3.18, tol = 0.01))
   expect_gt(res$snr[1], 10)
@@ -8,7 +8,7 @@ test_that("BLS recovers an injected 3.18-day transit (positive control)", {
 
 test_that("BLS on pure noise does not find 3.18 days (negative control)", {
   lc <- synthetic_lc(depth = 0)
-  res <- bls_search(lc$time, lc$flux, lc$err, top_n = 1)
+  res <- bls_search(lc$time, lc$flux, lc$err, CONFIG, top_n = 1)
   expect_false(recovered(res$period[1], 3.18, tol = 0.01))
 })
 

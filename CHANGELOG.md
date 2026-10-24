@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-10-24 (owner decisions A and B on the stage 1b fixes)
+
+- Removed `R/crew_handles.R`, its call in `_targets.R` and its test: it was a
+  copy of `crew` 1.3.0's internal `launch_worker()` (third-party code).
+- Injection targets no longer receive the 1M-row `cadences` table: new target
+  `inj_lcs` holds one star's light curve per design row and `inj_results` maps
+  over it. With no patch, `inj_results` ran 3 of 3 single-call runs with 0
+  crashes (8 launches each); the old payload crashed in the control run (33
+  launches). `deployment = "main"` was not needed. New tests (seen to fail).
+- `bls_durations` back to the 1b grid (max 0.2 d): the 0.3/0.4 d grid raised the
+  flipped 99th percentile (51 to 60) without better injection recovery.
+  `plans/duration_comparison.csv` kept as the record. Run `fixes_nopatch`
+  (settings of `fixes_control`) reproduces signals, stars, events, threshold,
+  cadences, quality_bits and calibration (minus `seconds`) exactly; run-log rows
+  added.
+
+## 2026-10-24 (later: stage 1b fixes, plans/0007 "Stage 1b fixes")
+
+- Each target now depends only on the settings it uses: functions take their
+  settings as arguments, `_targets.R` builds one settings target per stage
+  (`CONFIG_STAGES` in `config.R`). A search-only change leaves the downloads up
+  to date; a control run reproduces 1b run 2 exactly.
+- Found the cause of the `crew` worker crashes: a worker's process handle was
+  garbage collected and `processx` killed the worker (3-arm experiment: 28
+  crashed tasks against 0). `keep_crew_worker_handles()` fixes it; worker logs
+  were not the fix (earlier note withdrawn).
+- New `quality_cadences` target and `camera`/`ccd` columns: bits 2^29, 2^30 and
+  2^11 and the non-finite rows measured across stars, cadences, runs, orbits and
+  cameras (`plans/quality_flag_findings.csv`). Measurements only; the
+  `QUALITY == 0` mask and every bit meaning are untouched.
+- Duration grid extended to 0.4 d (0.6 d is refused by astropy with the 0.5 d
+  minimum period): the top-duration pile-up moved to the new edge (41 at 0.2 d
+  became 38 at 0.4 d). `plans/duration_comparison.csv`. No detection claim.
+- Run log rows for `fixes_control`, `fixes_quality` and `duration_grid`.
+
 ## 2026-10-24
 
 - Stage 1b of plans/0007: 100 stars (superset of 1a, asserted), 8 `crew`

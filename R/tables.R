@@ -4,7 +4,8 @@ stack_fetched <- function(fetched) {
   list(
     manifest = dplyr::bind_rows(lapply(fetched, `[[`, "manifest")),
     cadences = dplyr::bind_rows(lapply(fetched, `[[`, "cadences")),
-    quality_bits = dplyr::bind_rows(lapply(fetched, `[[`, "quality_bits"))
+    quality_bits = dplyr::bind_rows(lapply(fetched, `[[`, "quality_bits")),
+    quality_cadences = dplyr::bind_rows(lapply(fetched, `[[`, "quality_cadences"))
   )
 }
 
@@ -19,7 +20,8 @@ build_stars <- function(manifest, target_list, summary, signals) {
   n_sig <- as.data.frame(table(tic_id = signals$tic_id), responseName = "n_signals",
                          stringsAsFactors = FALSE)
   n_sig$tic_id <- as.numeric(n_sig$tic_id)
-  stars <- manifest[, c("tic_id", "status", "tessmag", "radius", "teff")]
+  stars <- manifest[, c("tic_id", "status", "tessmag", "radius", "teff",
+                        "camera", "ccd")]
   stars <- merge(stars, target_list[, c("tic_id", "ra", "dec")], by = "tic_id",
                  all.x = TRUE, sort = FALSE)
   stars <- merge(stars, summary[, c("tic_id", "search_status", "n_binned",
@@ -55,7 +57,7 @@ check_integrity <- function(sampled_ids, manifest, stars, signals, events) {
 }
 
 # Write a data frame to parquet and return the path (format = "file").
-write_parquet_file <- function(df, name, dir = CONFIG$data_dir) {
+write_parquet_file <- function(df, name, dir) {
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   path <- file.path(dir, name)
   nanoparquet::write_parquet(as.data.frame(df), path)

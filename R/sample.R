@@ -1,8 +1,7 @@
 # Target list and the reproducible random sample.
 
 # Download the QLP target list into data/ (format = "file" target).
-download_target_list <- function(url = CONFIG$target_list_url,
-                                 dir = CONFIG$data_dir) {
+download_target_list <- function(url, dir) {
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   dest <- file.path(dir, basename(url))
   h <- curl::new_handle(timeout = 600)
@@ -30,7 +29,7 @@ read_target_list <- function(path) {
 
 # First n rows of ONE seeded shuffle of the target list, so the n = 100
 # sample is a superset (prefix) of the n = 10 sample.
-sample_ids <- function(target_list, n = CONFIG$n_stars, seed = CONFIG$seed) {
+sample_ids <- function(target_list, n, seed) {
   total <- nrow(target_list)
   if (n > total) {
     cli::cli_abort("Cannot sample {n} stars from {total}.")

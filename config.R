@@ -18,9 +18,12 @@ CONFIG <- list(
   download_timeout_s = 120,
 
   # --- reduction / search (grid matches bench/bls_bench.py) ---
-  bin_minutes = 10,
   min_binned_points = 200L,
-  bls_durations = c(0.03, 0.05, 0.08, 0.12, 0.2), # days
+  bin_minutes = 10,
+  # days. The 1b grid (max 0.2 d). A longer grid (0.3, 0.4) was tried and
+  # reverted by the owner 2026-10-24 (plans/0007 "Stage 1b fixes" section 4);
+  # 0.6 d cannot be used: astropy requires the longest duration < bls_min_period.
+  bls_durations = c(0.03, 0.05, 0.08, 0.12, 0.2),
   bls_min_period = 0.5, # days
   bls_max_period = 28, # days (the one value that differs between 1b runs; run 1 used 20)
   bls_frequency_factor = 1.0,
@@ -50,3 +53,29 @@ CONFIG <- list(
   data_dir = "data",
   run_log_csv = "plans/run_log.csv"
 )
+
+# Which CONFIG settings each pipeline stage uses. _targets.R turns each entry
+# into a small settings target, and a stage's targets receive ONLY that list,
+# so changing a search setting cannot invalidate the downloads (no function in
+# R/ may mention CONFIG; tests/testthat/test-config-deps.R enforces it).
+# Every CONFIG key must appear here or in CONFIG_NOT_IN_TARGETS (same test).
+SEARCH_KEYS <- c(
+  "bin_minutes", "min_binned_points", "bls_durations", "bls_min_period",
+  "bls_max_period", "bls_frequency_factor", "bls_objective", "bls_top_n",
+  "peak_mask_frac"
+)
+CONFIG_STAGES <- list(
+  list_file = c("target_list_url", "data_dir"),
+  sample = c("n_stars", "seed", "prev_stage_n"),
+  fetch = c("sector", "mast_base", "download_tries", "download_timeout_s",
+            "orbit_gap_days"),
+  search = SEARCH_KEYS,
+  inject_design = c("inj_seed", "inj_n_stars", "inj_depths", "inj_period_range"),
+  calibrate = c(SEARCH_KEYS, "inj_period", "inj_duration", "inj_depth_sigma",
+                "inj_tolerance", "inj_seed", "inj_n_stars", "inj_depths",
+                "inj_period_range"),
+  threshold = "threshold_probs",
+  output = "data_dir"
+)
+# Settings no target uses (controller size, labels, the run-log path).
+CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv")
