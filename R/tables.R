@@ -3,7 +3,8 @@
 stack_fetched <- function(fetched) {
   list(
     manifest = dplyr::bind_rows(lapply(fetched, `[[`, "manifest")),
-    cadences = dplyr::bind_rows(lapply(fetched, `[[`, "cadences"))
+    cadences = dplyr::bind_rows(lapply(fetched, `[[`, "cadences")),
+    quality_bits = dplyr::bind_rows(lapply(fetched, `[[`, "quality_bits"))
   )
 }
 

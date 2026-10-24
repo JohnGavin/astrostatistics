@@ -44,3 +44,12 @@ sample_ids <- function(target_list, n = CONFIG$n_stars, seed = CONFIG$seed) {
   )
   target_list[perm[seq_len(n)], , drop = FALSE]
 }
+
+# Fails unless `small` is exactly the first length(small) entries of `big`.
+assert_prefix <- function(big, small) {
+  if (length(small) > length(big) ||
+        !identical(as.numeric(big[seq_along(small)]), as.numeric(small))) {
+    cli::cli_abort("The sample does not start with the previous stage's sample.")
+  }
+  TRUE
+}

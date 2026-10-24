@@ -15,28 +15,63 @@ pick_control_star <- function(summary) {
   ok$tic_id[which.min(ok$noise_ppm)]
 }
 
-# Inject a box of the given depth into the star's raw normalised cadences,
-# bin, search, and report whether the injected period is the best peak.
-run_injection <- function(cadences, depth_sigma, cfg = CONFIG, kind) {
+# Inject a box of fractional `depth` and period `period` into the star's raw
+# normalised cadences, bin, search, and report the best peak and whether its
+# period is within the tolerance of the injected one.
+inject_and_search <- function(cadences, period, depth, cfg = CONFIG, kind) {
   nl <- normalise_lc(cadences$time, cadences$flux, cadences$flux_err)
-  base <- bin_lightcurve(nl$time, nl$flux, nl$err, width = cfg$bin_minutes / 1440)
-  depth <- depth_sigma * robust_sd(base$flux)
-  flux <- inject_box(nl$time, nl$flux, cfg$inj_period,
+  flux <- inject_box(nl$time, nl$flux, period,
                      t0 = min(nl$time) + 0.5, duration = cfg$inj_duration,
                      depth = depth)
   b <- bin_lightcurve(nl$time, flux, nl$err, width = cfg$bin_minutes / 1440)
   res <- timed(bls_search(b$time, b$flux, b$err, top_n = 1L))
   tibble::tibble(
     kind = kind, tic_id = cadences$tic_id[1],
-    inj_period = cfg$inj_period, inj_depth = depth,
+    inj_period = period, inj_depth = depth,
     best_period = res$value$period[1], best_snr = res$value$snr[1],
-    recovered = recovered(res$value$period[1], cfg$inj_period,
-                          cfg$inj_tolerance),
+    recovered = recovered(res$value$period[1], period, cfg$inj_tolerance),
     seconds = res$seconds
   )
 }
 
-calibration_table <- function(summary, cadences, cfg = CONFIG) {
+# Stage 1a control: depth = depth_sigma times the binned point scatter, at the
+# fixed control period.
+run_injection <- function(cadences, depth_sigma, cfg = CONFIG, kind) {
+  nl <- normalise_lc(cadences$time, cadences$flux, cadences$flux_err)
+  base <- bin_lightcurve(nl$time, nl$flux, nl$err, width = cfg$bin_minutes / 1440)
+  inject_and_search(cadences, cfg$inj_period,
+                    depth_sigma * robust_sd(base$flux), cfg, kind)
+}
+
+# Stage 1b design: inj_n_stars random searched stars x inj_depths, each pair
+# at its own random period in inj_period_range. Seeded, so reproducible.
+injection_design <- function(summary, cfg = CONFIG) {
+  ok <- summary$tic_id[summary$search_status == "ok"]
+  n <- min(cfg$inj_n_stars, length(ok))
+  withr::with_seed(
+    cfg$inj_seed,
+    {
+      pick <- ok[sample.int(length(ok), n)]
+      design <- expand.grid(depth = cfg$inj_depths, tic_id = pick,
+                            KEEP.OUT.ATTRS = FALSE)
+      design$period <- stats::runif(nrow(design), cfg$inj_period_range[1],
+                                    cfg$inj_period_range[2])
+      tibble::as_tibble(design[, c("tic_id", "depth", "period")])
+    },
+    .rng_kind = "Mersenne-Twister",
+    .rng_normal_kind = "Inversion",
+    .rng_sample_kind = "Rejection"
+  )
+}
+
+# One design row -> one injection result.
+run_injection_row <- function(design_row, cadences, cfg = CONFIG) {
+  cad <- cadences[cadences$tic_id == design_row$tic_id, , drop = FALSE]
+  inject_and_search(cad, design_row$period, design_row$depth, cfg,
+                    "injection_recovery")
+}
+
+calibration_table <- function(summary, cadences, injections, cfg = CONFIG) {
   tic <- pick_control_star(summary)
   cad <- cadences[cadences$tic_id == tic, , drop = FALSE]
   pos <- run_injection(cad, cfg$inj_depth_sigma, cfg, "positive_control")
@@ -49,5 +84,30 @@ calibration_table <- function(summary, cadences, cfg = CONFIG) {
     best_snr = flipped$flipped_best_snr,
     recovered = NA, seconds = flipped$flipped_seconds
   )
-  dplyr::bind_rows(pos, neg, flipped)
+  dplyr::bind_rows(pos, neg, flipped, injections)
+}
+
+# Empirical noise distribution from the flipped light curves, and how many
+# real stars' top SNR exceeds its 99th percentile and its maximum.
+# Long table: metric, value.
+threshold_table <- function(summary, stars, cfg = CONFIG) {
+  ok <- summary[summary$search_status == "ok", , drop = FALSE]
+  flip <- ok$flipped_best_snr[is.finite(ok$flipped_best_snr)]
+  if (length(flip) == 0) {
+    cli::cli_abort("No flipped light-curve SNR available for a threshold.")
+  }
+  q <- stats::quantile(flip, cfg$threshold_probs, names = FALSE, type = 7)
+  q99 <- q[match(0.99, cfg$threshold_probs)]
+  fmax <- max(flip)
+  real_snr <- stars$best_snr[match(ok$tic_id, stars$tic_id)]
+  top <- real_snr[is.finite(real_snr)]
+  tibble::tibble(
+    metric = c("n_flipped", paste0("flipped_q", round(cfg$threshold_probs * 100)),
+               "flipped_max", "n_real", "real_median", "real_max",
+               "n_real_above_flipped_q99", "n_real_above_flipped_max",
+               "n_real_above_own_flipped"),
+    value = c(length(flip), q, fmax, length(top), stats::median(top), max(top),
+              sum(top > q99), sum(top > fmax),
+              sum(real_snr > ok$flipped_best_snr, na.rm = TRUE))
+  )
 }

@@ -11,7 +11,7 @@ empty_search <- function(tic_id, status) {
   list(
     summary = tibble::tibble(
       tic_id = tic_id, search_status = status, n_binned = NA_integer_,
-      noise_ppm = NA_real_, bls_seconds = NA_real_,
+      noise_ppm = NA_real_, bin_seconds = NA_real_, bls_seconds = NA_real_,
       flipped_best_snr = NA_real_, flipped_best_period = NA_real_,
       flipped_seconds = NA_real_
     ),
@@ -34,7 +34,8 @@ search_one <- function(item, cfg = CONFIG) {
   if (nrow(item$cadences) == 0) {
     return(empty_search(tic_id, "no_good_rows"))
   }
-  b <- prepare_binned(item$cadences, cfg$bin_minutes)
+  binned <- timed(prepare_binned(item$cadences, cfg$bin_minutes))
+  b <- binned$value
   if (nrow(b) < cfg$min_binned_points) {
     return(empty_search(tic_id, "too_few_points"))
   }
@@ -51,7 +52,8 @@ search_one <- function(item, cfg = CONFIG) {
   list(
     summary = tibble::tibble(
       tic_id = tic_id, search_status = "ok", n_binned = nrow(b),
-      noise_ppm = robust_sd(b$flux) * 1e6, bls_seconds = real$seconds,
+      noise_ppm = robust_sd(b$flux) * 1e6,
+      bin_seconds = binned$seconds, bls_seconds = real$seconds,
       flipped_best_snr = flip$value$snr[1],
       flipped_best_period = flip$value$period[1],
       flipped_seconds = flip$seconds

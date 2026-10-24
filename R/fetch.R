@@ -39,16 +39,22 @@ read_qlp_fits <- function(path) {
     cli::cli_abort("FITS table lacks column{?s}: {absent}.")
   }
   col <- function(nm) as.numeric(z$col[[match(nm, z$colNames)]])
+  has_orbit <- "ORBITID" %in% z$colNames
   data <- tibble::tibble(
     time = col("TIME"),
     flux = col("DET_FLUX"),
     flux_err = col("DET_FLUX_ERR"),
-    quality = as.integer(col("QUALITY"))
+    quality = col("QUALITY"), # numeric: bit 31 does not fit an R integer
+    orbit = if (has_orbit) as.integer(col("ORBITID")) else NA_integer_
   )
+  if (!has_orbit) {
+    data$orbit <- derive_orbit(data$time)
+  }
   con <- file(path, "rb")
   on.exit(close(con), add = TRUE)
   cards <- parse_fits_cards(FITSio::readFITSheader(con))
-  list(data = data, stellar = header_stellar(cards))
+  list(data = data, stellar = header_stellar(cards),
+       orbit_source = if (has_orbit) "ORBITID" else "time_gap")
 }
 
 # Keep rows with QUALITY == 0 and finite time, flux and flux error.
@@ -80,18 +86,22 @@ download_with_retry <- function(url, dest,
 
 manifest_row <- function(tic_id, status, bytes = 0, rows_total = NA_integer_,
                          rows_kept = NA_integer_, seconds = NA_real_,
+                         download_seconds = NA_real_, reduce_seconds = NA_real_,
                          stellar = list(tessmag = NA_real_, radius = NA_real_,
                                         teff = NA_real_),
                          message = NA_character_) {
   tibble::tibble(
     tic_id = tic_id, status = status, bytes = as.numeric(bytes),
     rows_total = as.integer(rows_total), rows_kept = as.integer(rows_kept),
-    seconds = seconds, tessmag = stellar$tessmag, radius = stellar$radius,
+    seconds = seconds, download_seconds = download_seconds,
+    reduce_seconds = reduce_seconds, tessmag = stellar$tessmag, radius = stellar$radius,
     teff = stellar$teff, message = message
   )
 }
 
-# Returns list(manifest = 1-row tibble, cadences = tibble or NULL).
+# Returns list(manifest = 1-row tibble, cadences = tibble or NULL,
+# quality_bits = tibble or NULL).
+# manifest$seconds = download + read/reduce; the two parts are also recorded.
 fetch_reduce_star <- function(tic_id, tmp_dir = tempdir()) {
   t0 <- proc.time()[["elapsed"]]
   elapsed <- function() proc.time()[["elapsed"]] - t0
@@ -100,29 +110,41 @@ fetch_reduce_star <- function(tic_id, tmp_dir = tempdir()) {
   on.exit(unlink(dest), add = TRUE)
 
   dl <- download_with_retry(tic_to_url(tic_id), dest)
+  dl_seconds <- elapsed()
   if (!dl$ok) {
     return(list(
-      manifest = manifest_row(tic_id, "download_failed", seconds = elapsed(),
+      manifest = manifest_row(tic_id, "download_failed", seconds = dl_seconds,
+                              download_seconds = dl_seconds,
                               message = dl$message),
-      cadences = NULL
+      cadences = NULL, quality_bits = NULL
     ))
   }
   parsed <- tryCatch(read_qlp_fits(dest), error = function(e) e)
   if (inherits(parsed, "error")) {
     return(list(
       manifest = manifest_row(tic_id, "parse_failed", bytes = dl$bytes,
-                              seconds = elapsed(),
+                              seconds = elapsed(), download_seconds = dl_seconds,
+                              reduce_seconds = elapsed() - dl_seconds,
                               message = conditionMessage(parsed)),
-      cadences = NULL
+      cadences = NULL, quality_bits = NULL
     ))
   }
-  kept <- reduce_cadences(parsed$data)
-  kept <- cbind(tic_id = rep(tic_id, nrow(kept)), kept)
+  d <- parsed$data
+  bits <- quality_accounting(tic_id, d$quality, d$orbit, d$time, d$flux,
+                             d$flux_err, parsed$orbit_source)
+  kept <- reduce_cadences(d)
+  kept <- data.frame(tic_id = rep(tic_id, nrow(kept)), time = kept$time,
+                     flux = kept$flux, flux_err = kept$flux_err,
+                     quality = as.integer(kept$quality))
+  total <- elapsed()
   list(
     manifest = manifest_row(tic_id, "ok", bytes = dl$bytes,
-                            rows_total = nrow(parsed$data),
-                            rows_kept = nrow(kept), seconds = elapsed(),
+                            rows_total = nrow(d),
+                            rows_kept = nrow(kept), seconds = total,
+                            download_seconds = dl_seconds,
+                            reduce_seconds = total - dl_seconds,
                             stellar = parsed$stellar),
-    cadences = tibble::as_tibble(kept)
+    cadences = tibble::as_tibble(kept),
+    quality_bits = bits
   )
 }
