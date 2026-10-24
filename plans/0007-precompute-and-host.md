@@ -1,7 +1,8 @@
 # Plan: precompute, host small tables, read them in the browser (ISSUES #7)
 
-Status: agreed, 2026-10-22. Stages 1a and 1b built and run (see "Stage 1a
-result", "Stage 1b result" and "Stage 1b fixes"); later stages not started.
+Status: agreed, 2026-10-22. Stages 1a, 1b and 1c built and run (see "Stage 1a
+result", "Stage 1b result", "Stage 1b fixes" and "Stage 1c result"); 1d and the
+upload/browser measurements not started.
 
 ## Goal
 
@@ -712,6 +713,240 @@ Compared with the 1b run-2 reference in `stage-1b-pipeline/data/` by
 
 So signals, stars (shared columns), events and threshold are identical to the
 reference, and calibration differs only in `seconds`.
+
+## Stage 1c result (measured 2026-10-24, 1,000 stars, 8 crew workers)
+
+One `config.R` change for the pipeline: `n_stars` 100 to 1,000 (plus
+`prev_stage_n` 10 to 100, `inj_n_stars` 10 to 100 and a 0.999 quantile in
+`threshold_probs`; the settings that decide the search are unchanged: grid max
+0.2 d, ceiling 28 d, `QUALITY == 0`, no detrending). `superset_check` (first
+100 equal stage 1b's sample) and `integrity` are green. No detection claim.
+Timings and sizes: `plans/run_log.csv` (stage `1c`, run `n1000`), not retyped
+here except where used.
+
+**Run.** One `tar_make()` call, 2,338 targets completed, `ended pipeline
+[21m 9.3s]` (wall 1,269.3 s). The tool call that launched it hit its 600 s
+limit and was moved to the background; the process was not restarted, so this
+is one uninterrupted call and total wall = that call. Load average (1 min) at
+the start 9.7, during the run 11 to 16, at the end 12.0; other jobs were
+running, so timings are inflated by an unknown amount. Disk free: 14 GiB
+before, 13 GiB after the run (`_targets/` 963 MB, `data/` 428 MB), 18 GiB after
+the storage measurements and tests (other processes also write to the disk).
+FITS files: none left in the worktree or in `/tmp`/`/var/folders` after the run
+(deleted after reduce, as at n = 100).
+
+| Manifest status | Count |
+|---|---|
+| ok | 1,000 |
+| download_failed | 0 |
+| parse_failed | 0 |
+
+So no retry call was needed. Stars searched 821, zero kept rows
+(`no_good_rows`) 179. Rows read / kept 24,163,536 / 9,908,365 (41.0%).
+Crew: 8 worker logs, all ending in "finished normally"; no "crashed" line in the
+`tar_make()` output. **Crew crashes: 0** (the 1b payload fix holds at 300
+injection branches; 1b had 0 in 3 of 3 runs).
+
+### Per camera (`plans/camera_summary_1c.csv`)
+
+"Non-finite" = rows with `QUALITY == 0` but a non-finite time, flux or error,
+as a fraction of all file rows of the camera's stars.
+
+| Camera | Sampled | Searched | Zero-row | Rows | Flagged `QUALITY != 0` | Non-finite | Kept |
+|---|---|---|---|---|---|---|---|
+| 1 | 277 | 108 | 169 | 6,692,874 | 0.489 | 0.375 | 0.137 |
+| 2 | 238 | 234 | 4 | 5,751,270 | 0.475 | 0.0100 | 0.515 |
+| 3 | 211 | 208 | 3 | 5,098,182 | 0.468 | 0.0077 | 0.524 |
+| 4 | 274 | 271 | 3 | 6,621,210 | 0.485 | 0.0076 | 0.508 |
+
+Camera 1 holds 169 of the 179 zero-row stars and 37.5% non-finite rows (1b:
+all 16 zero-row stars were on camera 1). Why is not shown.
+
+### Noise threshold (821 flipped light curves; `threshold` target)
+
+| Flipped best SNR | Value |
+|---|---|
+| 50th / 90th / 95th percentile | 5.67 / 24.31 / 38.95 |
+| 99th / 99.9th percentile | 101.67 / 228.17 |
+| Maximum | 235.57 |
+| Real stars' top SNR, median / maximum | 5.56 / 274.95 |
+| Real stars above flipped q99 (101.67) | 6 of 821 |
+| Real stars above flipped q99.9 (228.17) | 2 of 821 |
+| Real stars above flipped max (235.57) | 2 of 821 |
+| Real stars above their own flipped twin | 383 of 821 |
+
+The 99.9th percentile of 821 values is an interpolation between the top two
+values (0.999 x 820 = 819.18th order statistic), so it is a single-tail estimate,
+not a measured 1-in-1,000 rate. The flipped distribution is much longer-tailed
+than at n = 84 (q99 51 to 102, max 77 to 236): the tail grows with the sample,
+which a threshold from 100 curves understated. Medians of real and flipped
+are about equal (5.56, 5.67). The 2 real stars above the flipped maximum are
+the only candidates that exceed every noise value; whether they are transits
+is **not tested** here and no claim is made.
+
+Per camera (`plans/threshold_camera_1c.csv`), counted against the GLOBAL
+thresholds; each camera's own quantiles are in the CSV:
+
+| Camera | Flipped n | Flipped q99 (own) | Flipped max (own) | Real above global q99 / q99.9 / max |
+|---|---|---|---|---|
+| 1 | 108 | 121.6 | 235.6 | 2 / 1 / 1 |
+| 2 | 234 | 66.9 | 209.1 | 2 / 1 / 1 |
+| 3 | 208 | 64.5 | 79.8 | 0 / 0 / 0 |
+| 4 | 271 | 104.6 | 226.5 | 2 / 0 / 0 |
+
+Camera 3's noise tail is much shorter (max 80 against 209 to 236 elsewhere).
+With 108 to 271 stars per camera, a per-camera q99.9 is the sample maximum
+region and is not a placed threshold; per-camera thresholds are therefore not
+recommended from this sample. Why camera 3 differs is **INDETERMINATE**.
+
+Other 1c counts (same search settings as 1b): top duration at the 0.2 d grid
+edge 392 of 821 (48%; 1b 41 of 84); top period within 5% of the 28 d ceiling 24
+of 821.
+
+### Injection recovery (100 random searched stars x 3 depths, one random period in 1 to 10 d each; recovered = period within 1%)
+
+| Depth | Recovered |
+|---|---|
+| 1e-3 | 24 of 100 |
+| 3e-3 | 70 of 100 |
+| 1e-2 | 85 of 100 |
+
+By TESS magnitude tercile of all 821 searched stars (breaks 5.32, 12.13, 13.06,
+15.00 mag; the 300 injections fall 126 / 90 / 84 in the three bins, 42 / 30 / 28
+per depth):
+
+| Depth | Brightest tercile | Middle | Faintest |
+|---|---|---|---|
+| 1e-3 | 18 of 42 | 4 of 30 | 2 of 28 |
+| 3e-3 | 34 of 42 | 21 of 30 | 15 of 28 |
+| 1e-2 | 33 of 42 | 27 of 30 | 25 of 28 |
+
+Controls (star 93168905, depth 5.73e-4): positive found at 3.18 d, SNR 19.7,
+recovered; depth 0 best 18.3 d, SNR 10.6, not found at 3.18 d. Recovery at 1e-2
+fell from 10 of 10 (1b) to 85 of 100, and the bright tercile loses 9 of 42 at
+that depth. Why is **INDETERMINATE** (not examined; candidates not tested:
+stellar variability on bright stars, periods near 1 d with the 0.08 d box,
+the 1% tolerance).
+
+### Storage (plan step 7a to 7c; `plans/storage_1c.csv`, files in gitignored `data/storage/`)
+
+Settings: one row-group size, 98,304 rows (48 x DuckDB's 2,048-row vector; DuckDB
+cuts row groups in whole vectors, so a request of 100,000 or of 250 rows is not
+honoured exactly: seen in the tests), zstd compression, rows sorted by `tic_id`,
+`time`. Binning: bin_cadences averages flux in bins from each star's first
+cadence (10 or 30 min), output `tic_id, time, flux, flux_err, n_points`
+(`quality`, constant 0, dropped); raw flux, not normalised.
+
+| File | Rows | Bytes | Row groups |
+|---|---|---|---|
+| cadences, full cadence, pipeline's own file (nanoparquet, snappy) | 9,908,365 | 128,314,376 | 1 |
+| cadences, full cadence, zstd | 9,908,365 | 101,775,233 | 101 |
+| cadences, full cadence, snappy (DuckDB) | 9,908,365 | 128,246,735 | 101 |
+| cadences, 10-min bins, zstd | 3,463,467 | 37,890,702 | 36 |
+| cadences, 30-min bins, zstd | 1,171,599 | 13,564,012 | 12 |
+| cadences, full, zstd, shuffled (falsification copy) | 9,908,365 | 132,401,405 | 101 |
+| stars / signals / events / manifest / calibration / threshold (pipeline, snappy) | 1,000 / 2,463 / 28,392 / 1,000 / 1,123 / 14 | 67,149 / 183,147 / 549,502 / 45,441 / 33,560 / 777 | 1 each |
+
+The pipeline's own `cadences.parquet` is ONE row group, so a reader cannot skip
+anything in it: it must be rewritten with row groups before hosting. Sorting by
+star also compresses better (shuffled zstd 132.4 MB against 101.8 MB sorted).
+Bins took 4.7 s (10 min) and 4.3 s (30 min) for all stars. These are all
+stars, not drill-down only; only 2 to 6 of 821 stars exceed the noise
+thresholds above, so the drill-down table would be far smaller, but the
+threshold is itself uncertain.
+
+Query timings with DuckDB from R on the local files (median of 5; new in-memory
+connection each run, OS file cache warm; no network):
+
+| Query | Median s (min to max) |
+|---|---|
+| read all `stars` (1,000 rows) | 0.001 (0.001 to 0.003) |
+| one star's cadences, full (11,882 rows), sorted file | 0.006 (0.005 to 0.007) |
+| one star, 10-min file (4,155 rows) | 0.004 (0.004 to 0.004) |
+| one star, 30-min file (1,399 rows) | 0.004 (0.003 to 0.004) |
+| one star, full, SHUFFLED file | 0.041 (0.039 to 0.102) |
+| full scan aggregate (count, mean, sd of flux), full | 0.024 (0.022 to 0.031) |
+| full scan aggregate, 10-min | 0.009 (0.009 to 0.012) |
+
+Row-group pruning, from parquet min/max statistics of `tic_id` (a group is
+skipped when the star's id is outside [min, max]; bytes = compressed size of all
+columns of the groups that remain), star 177240289, the median-position star:
+
+| File | Row groups touched / total | Bytes touched | File bytes |
+|---|---|---|---|
+| full, sorted | 1 / 101 | 1,005,924 | 101,711,099 (row groups) |
+| 10-min, sorted | 1 / 36 | 1,076,622 | 37,851,709 |
+| 30-min, sorted | 1 / 12 | 1,133,163 | 13,506,605 |
+| full, SHUFFLED (falsification) | 101 / 101 | 131,828,896 | 131,828,896 |
+
+Over 20 random stars the sorted full file touches 1.25 row groups on average
+(max 2); 10-min 1.15 (max 2); 30-min 1.0; the shuffled copy touches 101 of 101
+for every one of the 20. So the sorted file lets a reader skip 99% of row
+groups for one star and the unsorted copy lets it skip none; the one-star query
+is also 7 times slower on the shuffled copy (0.041 s against 0.006 s).
+DuckDB's `EXPLAIN ANALYZE` (`data/storage/explain_analyze.txt`) reports rows and
+time but not row groups skipped, so the row-group counts come from the
+metadata, and the timings confirm them. One row group at this size is about 1
+MB, whatever the binning: for the 30-min file a smaller row group would cut the
+bytes per star (not tried; one size by instruction).
+
+### Browser proxy (step 7d): LOCAL PROXY, not the HF or browser measurement
+
+`scripts/range_server.py` (Python standard library, 127.0.0.1 only) serves
+`data/` with HTTP Range support and logs each request;
+`scripts/storage_proxy_1c.R` queries it with DuckDB's httpfs extension
+(already installed locally; nothing downloaded). No network latency, no CORS,
+and DuckDB in R, not duckdb-wasm, so this counts requests and bytes only.
+
+| Query (one star, 177240289, unless stated) | HTTP requests (with Range) | Bytes sent | File size |
+|---|---|---|---|
+| read all `stars` | 3 (2) | 67,145 | 67,149 |
+| full cadences, sorted | 7 (6) | 1,136,996 | 101,775,233 |
+| full cadences, SHUFFLED | 567 (566) | 132,153,440 | 132,401,405 |
+| 10-min, sorted | 7 (6) | 1,142,158 | 37,890,702 |
+| 30-min, sorted | 8 (7) | 1,149,691 | 13,564,012 |
+
+So one star from the sorted full file costs 7 requests and 1.1 MB (1.1% of the
+file), about the 1.0 MB of the one row group plus the footer; the shuffled copy
+costs 567 requests and the whole file. The HF pass criteria (stars under 5 s,
+one star under 2 s in the browser) are **INDETERMINATE**: they need network
+latency and duckdb-wasm, neither measured. With 7 requests, a latency of 0.28 s
+per round trip would be the limit for the 2 s criterion if requests were
+sequential (7 x 0.28 = 1.96 s); that arithmetic is not a measurement.
+
+### Projection (estimate, from the measured per-star numbers; not a measurement)
+
+Inputs (`run_log.csv`, 1,000 stars): download + reduce + bin + real BLS +
+flipped BLS = (876.678 + 866.848 + 5.857 + 3,147.593 + 3,074.354) / 1,000 =
+7.971 CPU s per sampled star (821 of 1,000 searched); injection adds 1.306 s per
+sampled star but is a fixed 300-run design, not per star; wall 1,269.3 s =
+1.269 s per star at 8 workers (sum of target seconds / wall = 7.37, i.e. 8
+workers kept 7.4 busy). Per star: 1,460,160 bytes downloaded; hosted bytes
+101,775 (full), 37,891 (10 min), 13,564 (30 min).
+
+| | Full sector 628,730 stars | ~39,000 slice (1d) |
+|---|---|---|
+| CPU hours (7.971 s x N / 3600) | 1,392 | 86.4 |
+| At 8 workers (CPU h / 8) | 174 h = 7.3 days | 10.8 h |
+| By measured wall per star (1.2693 s x N) | 221.7 h = 9.2 days | 13.8 h |
+| Download (1,460,160 B x N) | 918 GB | 56.9 GB |
+| Hosted cadences, all stars, full | 64.0 GB | 3.97 GB |
+| ... 10-min bins | 23.8 GB | 1.48 GB |
+| ... 30-min bins | 8.53 GB | 0.53 GB |
+| Small tables (stars, signals, events, manifest) | 531 MB | 33.0 MB |
+
+Caveats: timings were taken at load 10 to 16 from other jobs, so they may be
+inflated; the 82% searched share is for this sample; the sector's 628,730 is
+from the plan; hosted sizes scale linearly with stars (the unit is bytes per
+sampled star) and ignore drill-down selection; download time is not projected
+(0.88 s per file here, but MAST rate limits at scale are not known). The step-1 plan expected 1d at ~57 GB: confirmed (56.9 GB).
+
+Tests: 206 pass, 0 fail, 0 skipped, 0 warnings. Seen to fail on purpose:
+`quantile_label` rounding to whole percent (0.999 labelled "q100") gave 2
+failures in `test-calibrate.R`; `row_groups_touched` counting every row group as
+touched gave 2 failures in `test-storage.R`; the shuffled-copy test is itself
+the pruning falsification (the same query must touch more than 10 of 20 row
+groups on shuffled rows, and 1 on sorted rows). Restored.
 
 ## Checks that must be able to fail
 

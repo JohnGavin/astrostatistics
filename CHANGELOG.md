@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-24 (stage 1c: 1,000 stars, storage measurements)
+
+- Stage 1c of plans/0007: `n_stars` 1,000, 100 injection stars, flipped
+  quantile 0.999. One `tar_make()` call, 21 min 9 s, 1,000 of 1,000 downloads
+  ok, 821 searched, 0 crew crashes. Results in plans/0007 "Stage 1c result";
+  timings and sizes in `plans/run_log.csv` (run `n1000`). No detection claim.
+- Finding: the flipped-noise tail is much longer at n = 821 than at n = 84
+  (q99 102, max 236); 2 real stars exceed the flipped maximum, untested.
+- Finding: the pipeline's own `cadences.parquet` is one row group, so no
+  pruning; a copy sorted by star with 98,304-row groups lets a one-star query
+  read 1 of 101 row groups (local proxy: 7 requests, 1.1 MB); a shuffled copy
+  reads all 101 (567 requests, 132 MB).
+- New: `threshold_by_camera`, `camera_summary`, `bin_cadences`,
+  `write_parquet_ordered`, `row_groups_touched`, a stdlib Range server for the
+  local proxy, `plans/storage_1c.csv`. Fix: the 0.999 quantile no longer
+  collides with 1.0 in metric names. Browser (HF, duckdb-wasm) timing is
+  INDETERMINATE: not measured.
+
 ## 2026-10-24 (owner decisions A and B on the stage 1b fixes)
 
 - Removed `R/crew_handles.R`, its call in `_targets.R` and its test: it was a
