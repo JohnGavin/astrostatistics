@@ -6,7 +6,14 @@ tar_source("R")
 tar_option_set(
   packages = c("tibble", "dplyr"),
   # Local workers (CONFIG$n_workers); fetch and search branches run in parallel.
-  controller = crew::crew_controller_local(workers = CONFIG$n_workers)
+  controller = crew::crew_controller_local(
+    workers = CONFIG$n_workers,
+    # Logging to files is required in practice: without it injection workers
+    # crashed on every attempt (cause INDETERMINATE); with it they did not.
+    options_local = crew::crew_options_local(
+      log_directory = file.path(CONFIG$data_dir, "crewlogs")
+    )
+  )
 )
 
 list(
