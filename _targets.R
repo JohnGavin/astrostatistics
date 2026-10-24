@@ -111,6 +111,12 @@ list(
     threshold, threshold_table(search_tables$summary, stars, cfg_threshold)
   ),
 
+  tar_target(
+    threshold_camera,
+    threshold_by_camera(search_tables$summary, stars, cfg_threshold)
+  ),
+  tar_target(camera_summary_tbl, camera_summary(stars, quality_bits)),
+
   # referential checks: fails the pipeline if any rule is violated
   tar_target(
     integrity, check_integrity(sampled$tic_id, manifest, stars, signals, events)

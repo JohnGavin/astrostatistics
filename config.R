@@ -1,13 +1,13 @@
 # Single home for every pipeline setting. Every other file reads CONFIG.
-# Stage 1a = 10 stars; stage 1b = 100 stars (first 100 of the same shuffle).
+# Stage 1a = 10 stars; 1b = 100; 1c = 1,000 (each the first n of the same shuffle).
 CONFIG <- list(
   # --- slice ---
-  stage = "1b",
+  stage = "1c",
   sector = 98L,
   target_list_url = "https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv",
-  n_stars = 100L,
+  n_stars = 1000L,
   seed = 1098L, # fixed; the stage-n sample is the first n of ONE shuffle
-  prev_stage_n = 10L, # stage 1a size; this stage's sample must start with it
+  prev_stage_n = 100L, # stage 1b size; this stage's sample must start with it
 
   # --- workers ---
   n_workers = 8L, # local crew workers (machine has 12 cores)
@@ -42,12 +42,12 @@ CONFIG <- list(
 
   # --- calibration: stage 1b injection-recovery on random searched stars ---
   inj_seed = 2098L,
-  inj_n_stars = 10L,
+  inj_n_stars = 100L, # ~10% of the ~840 searched stars (1b: 10)
   inj_depths = c(1e-3, 3e-3, 1e-2), # fractional depth
   inj_period_range = c(1, 10), # days, uniform
 
   # --- noise threshold from flipped light curves ---
-  threshold_probs = c(0.5, 0.9, 0.95, 0.99),
+  threshold_probs = c(0.5, 0.9, 0.95, 0.99, 0.999),
 
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",

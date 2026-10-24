@@ -102,8 +102,16 @@ calibration_table <- function(summary, cadences, injections, cfg) {
   dplyr::bind_rows(pos, neg, flipped, injections)
 }
 
+# Metric label for a quantile probability: 0.99 -> "q99", 0.999 -> "q99_9".
+# (Rounding to a whole percent would call 0.999 "q100", the same as p = 1.)
+quantile_label <- function(p) {
+  one <- function(x) gsub(".", "_", format(x * 100, trim = TRUE, digits = 7),
+                          fixed = TRUE)
+  paste0("q", vapply(p, one, character(1)))
+}
+
 # Empirical noise distribution from the flipped light curves, and how many
-# real stars' top SNR exceeds its 99th percentile and its maximum.
+# real stars' top SNR exceeds its 99th and 99.9th percentiles and its maximum.
 # Long table: metric, value.
 threshold_table <- function(summary, stars, cfg) {
   ok <- summary[summary$search_status == "ok", , drop = FALSE]
@@ -113,16 +121,56 @@ threshold_table <- function(summary, stars, cfg) {
   }
   q <- stats::quantile(flip, cfg$threshold_probs, names = FALSE, type = 7)
   q99 <- q[match(0.99, cfg$threshold_probs)]
+  q999 <- q[match(0.999, cfg$threshold_probs)]
   fmax <- max(flip)
   real_snr <- stars$best_snr[match(ok$tic_id, stars$tic_id)]
   top <- real_snr[is.finite(real_snr)]
   tibble::tibble(
-    metric = c("n_flipped", paste0("flipped_q", round(cfg$threshold_probs * 100)),
+    metric = c("n_flipped", paste0("flipped_", quantile_label(cfg$threshold_probs)),
                "flipped_max", "n_real", "real_median", "real_max",
-               "n_real_above_flipped_q99", "n_real_above_flipped_max",
-               "n_real_above_own_flipped"),
+               "n_real_above_flipped_q99", "n_real_above_flipped_q99_9",
+               "n_real_above_flipped_max", "n_real_above_own_flipped"),
     value = c(length(flip), q, fmax, length(top), stats::median(top), max(top),
-              sum(top > q99), sum(top > fmax),
+              sum(top > q99), sum(top > q999), sum(top > fmax),
               sum(real_snr > ok$flipped_best_snr, na.rm = TRUE))
   )
+}
+
+# The same noise summary per camera. The thresholds counted against are the
+# GLOBAL ones (all searched stars), so a camera is judged by one yardstick; the
+# camera's own flipped quantiles are listed beside them. A camera with few
+# stars cannot place a high quantile: its q99_9 is close to its own maximum.
+# Long table: camera, metric, value.
+threshold_by_camera <- function(summary, stars, cfg) {
+  ok <- summary[summary$search_status == "ok", , drop = FALSE]
+  ok$camera <- stars$camera[match(ok$tic_id, stars$tic_id)]
+  ok$real_snr <- stars$best_snr[match(ok$tic_id, stars$tic_id)]
+  flip_all <- ok$flipped_best_snr[is.finite(ok$flipped_best_snr)]
+  if (length(flip_all) == 0) {
+    cli::cli_abort("No flipped light-curve SNR available for a threshold.")
+  }
+  g <- stats::quantile(flip_all, c(0.99, 0.999), names = FALSE, type = 7)
+  gmax <- max(flip_all)
+  one <- function(d, cam) {
+    f <- d$flipped_best_snr[is.finite(d$flipped_best_snr)]
+    r <- d$real_snr[is.finite(d$real_snr)]
+    qs <- if (length(f) > 0) {
+      stats::quantile(f, cfg$threshold_probs, names = FALSE, type = 7)
+    } else {
+      rep(NA_real_, length(cfg$threshold_probs))
+    }
+    tibble::tibble(
+      camera = cam,
+      metric = c("n_flipped", paste0("flipped_", quantile_label(cfg$threshold_probs)),
+                 "flipped_max", "n_real", "real_median", "real_max",
+                 "n_real_above_global_q99", "n_real_above_global_q99_9",
+                 "n_real_above_global_max"),
+      value = c(length(f), qs, if (length(f) > 0) max(f) else NA_real_,
+                length(r), if (length(r) > 0) stats::median(r) else NA_real_,
+                if (length(r) > 0) max(r) else NA_real_,
+                sum(r > g[1]), sum(r > g[2]), sum(r > gmax))
+    )
+  }
+  cams <- sort(unique(ok$camera[!is.na(ok$camera)]))
+  dplyr::bind_rows(lapply(cams, function(cam) one(ok[which(ok$camera == cam), ], cam)))
 }

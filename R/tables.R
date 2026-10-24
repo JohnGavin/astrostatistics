@@ -34,6 +34,44 @@ build_stars <- function(manifest, target_list, summary, signals) {
   tibble::as_tibble(stars)
 }
 
+# One row per camera (NA camera = the file never downloaded, so unknown):
+# stars sampled, searched, with zero kept rows, failed, and the share of file
+# rows lost to QUALITY != 0 and to non-finite values on QUALITY == 0 rows.
+# `quality_bits` supplies the row counts (kinds rows_total, flagged_any,
+# nonfinite_dropped, rows_kept).
+camera_summary <- function(stars, quality_bits) {
+  rows_of <- function(kind) {
+    k <- quality_bits[quality_bits$kind == kind, , drop = FALSE]
+    tapply(k$n_rows_with, factor(k$tic_id, levels = stars$tic_id), sum)
+  }
+  n <- function(x) as.numeric(ifelse(is.na(x), 0, x))
+  d <- data.frame(
+    camera = stars$camera, status = stars$status,
+    search_status = stars$search_status,
+    total = n(rows_of("rows_total")), flagged = n(rows_of("flagged_any")),
+    nonfinite = n(rows_of("nonfinite_dropped")), kept = n(rows_of("rows_kept")),
+    stringsAsFactors = FALSE
+  )
+  d$camera_label <- ifelse(is.na(d$camera), "unknown", as.character(d$camera))
+  out <- do.call(rbind, lapply(split(d, d$camera_label), function(g) {
+    data.frame(
+      camera = g$camera_label[1], n_sampled = nrow(g),
+      n_searched = sum(g$search_status %in% "ok"),
+      n_zero_row = sum(g$search_status %in% "no_good_rows"),
+      n_download_failed = sum(g$status == "download_failed"),
+      n_other_unsearched = sum(!(g$search_status %in% c("ok", "no_good_rows")) &
+                                 g$status != "download_failed"),
+      rows_total = sum(g$total), rows_kept = sum(g$kept),
+      frac_flagged = sum(g$flagged) / sum(g$total),
+      frac_nonfinite_dropped = sum(g$nonfinite) / sum(g$total),
+      frac_kept = sum(g$kept) / sum(g$total),
+      stringsAsFactors = FALSE
+    )
+  }))
+  rownames(out) <- NULL
+  tibble::as_tibble(out)
+}
+
 # Fails (cli_abort) unless every referential rule holds:
 # manifest row for every sampled star; every tic_id in stars/signals/events
 # exists in stars.
