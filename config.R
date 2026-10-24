@@ -22,7 +22,7 @@ CONFIG <- list(
   min_binned_points = 200L,
   bls_durations = c(0.03, 0.05, 0.08, 0.12, 0.2), # days
   bls_min_period = 0.5, # days
-  bls_max_period = 20, # days (the one value that differs between 1b runs)
+  bls_max_period = 28, # days (the one value that differs between 1b runs; run 1 used 20)
   bls_frequency_factor = 1.0,
   bls_objective = "snr",
   bls_top_n = 3L,
