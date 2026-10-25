@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-10-25 (Hugging Face staging, upload script, read-back check)
+
+- New: `scripts/stage_hf.R` / `R/hf_stage.R` build the gitignored
+  `data/hf_stage/` (7 small tables, `cadences` and `cadences_10min` sorted by
+  star with 98,304-row groups, generated dataset card, `MANIFEST.csv` with
+  sha256 and per-column sums). Columns holding local paths are dropped (none
+  were); a decoded scan of every staged parquet aborts on a path, user name or
+  email. Sizes and staging time: `plans/run_log.csv`, stage `1c-hf`.
+- New: `scripts/upload_hf.sh`: dry run unless `APPLY=1`; always runs
+  `hf auth whoami`; refuses a manifest mismatch or a forbidden string; exit 3
+  (INDETERMINATE) when it cannot publish. `scripts/verify_hf.R` reads the hosted
+  copy back and compares it with the manifest (exit 0 / 1 / 3).
+- Status: staged and dry-run only; the upload token is invalid, so nothing is
+  on Hugging Face and the `hf://` read-back is untested (INDETERMINATE).
+  `config.R` gains `hf_repo`, `hf_stage_dir`, `hf_row_group`.
+- Tests: 355 pass, 0 fail, 1 skipped (the integrity test that needs
+  `tar_make()` outputs, absent in this worktree); 154 are new. Each guard was
+  seen to fail on purpose (see plans/0007, "Hugging Face upload").
+
 ## 2026-10-24 (stage 1c: 1,000 stars, storage measurements)
 
 - Stage 1c of plans/0007: `n_stars` 1,000, 100 injection stars, flipped

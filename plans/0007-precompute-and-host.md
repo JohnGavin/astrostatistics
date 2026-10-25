@@ -948,6 +948,65 @@ touched gave 2 failures in `test-storage.R`; the shuffled-copy test is itself
 the pruning falsification (the same query must touch more than 10 of 20 row
 groups on shuffled rows, and 1 on sorted rows). Restored.
 
+### Hugging Face upload (step 6; status: staged, dry run only, token invalid, awaiting a new write token)
+
+Nothing is on Hugging Face yet. The owner's token is currently invalid
+(`hf auth whoami` fails), so no upload or repo creation was attempted.
+
+- `scripts/stage_hf.R` (code in `R/hf_stage.R`) builds the gitignored
+  `data/hf_stage/` from the pipeline's parquet: the 7 small tables, `cadences`
+  (full resolution) and `cadences_10min`, both rewritten with the existing
+  `write_parquet_ordered()` (sorted by `tic_id`, `time`; zstd; 98,304-row
+  groups, from `CONFIG$hf_row_group`), a generated dataset card `README.md` and
+  `MANIFEST.csv` (file, bytes, rows, row groups, sha256, per-column sums). Not
+  staged: `quality_cadences` and the 30-minute file. Every character column of
+  every table is checked for a local path, user name or email; a column that
+  holds one is dropped and named in the card (none was, for stage 1c). A second
+  scan reads the decoded values of every staged parquet and aborts on a hit,
+  because compressed bytes cannot be grepped. Sizes and the staging time are in
+  `plans/run_log.csv` (stage `1c-hf`, run `stage`).
+- `scripts/upload_hf.sh <dir>` is a dry run unless `APPLY=1`. It checks the
+  files against `MANIFEST.csv`, refuses files holding a forbidden string, runs
+  `hf auth whoami` every time (also when `HF_TOKEN` is set), then uploads the
+  directory in one commit. Exit codes: 0 done or dry run, 1 failure, 2 usage,
+  3 INDETERMINATE (no `hf` CLI or credentials absent/invalid). Real run on the
+  staged directory with the current token: exit 3.
+- `scripts/verify_hf.R` (run after a real upload) reads each hosted parquet
+  back through DuckDB `hf://`, compares rows, row groups and per-column sums
+  with `MANIFEST.csv`, compares the README and manifest text, times a full
+  `stars` read and a one-star read of both cadence files, and appends those
+  timings to the run log (stage `1c-hf`). Exit 0 PASS, 1 FAIL, 3 INDETERMINATE
+  (unreachable). Its comparison logic is tested offline against a local
+  directory; the `hf://` path itself has not been exercised (**INDETERMINATE**).
+- Tests (`test-hf-stage.R`, `test-hf-verify.R`, `test-hf-upload.R`; the upload
+  tests put a fake `hf` on `PATH` that only records calls). Each guard was
+  broken on purpose, its test file run, and the file restored:
+
+  | Break | Result |
+  |---|---|
+  | sha256 comparison always true | `test-hf-upload.R`: 4 failures (tampered file uploaded, exit 0) |
+  | forbidden-string scan disabled | 9 failures (README and parquet with a planted string uploaded) |
+  | `whoami` skipped when `HF_TOKEN` is set | 4 failures |
+  | dry run only when `APPLY=0` (so the default uploads) | 6 failures |
+  | invalid credentials exit 1 instead of 3 | 2 failures |
+  | `drop_private_columns()` drops nothing | 2 failures, and the decoded scan aborted staging (second defence) |
+  | decoded parquet scan returns no hit | 2 failures |
+  | row-count comparison disabled | 4 failures |
+  | every read error treated as FAIL (never INDETERMINATE) | 7 failures |
+  | column-sum tolerance 1e12 | 4 failures |
+
+  One attempted break was inert (tolerance changed only in the inner
+  function's default, which `verify_hosted()` overrides) and gave no failure;
+  it was redone on `verify_hosted()` and went red. A first draft of the
+  read-back also called a missing hosted README a FAIL (`read_text()` returns
+  zero rows, not an error); the tests caught it and it is now INDETERMINATE.
+- Next: the owner supplies a new write token, runs
+  `APPLY=1 bash scripts/upload_hf.sh data/hf_stage`, then
+  `Rscript --vanilla scripts/verify_hf.R`.
+- Not decided: the dataset license. The card says the sources are public
+  NASA/MAST data and asks readers to follow the MAST citation request (QLP DOI
+  confirmed on the MAST page); it does not choose a license.
+
 ## Checks that must be able to fail
 
 - Injected transit at a known period is recovered (positive control);
