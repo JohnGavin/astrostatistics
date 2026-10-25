@@ -1,0 +1,160 @@
+test_that("is_private_text flags paths, user names and emails, and nothing else", {
+  expect_true(is_private_text(planted_path()))
+  expect_true(is_private_text(paste("see", planted_path(), "for it")))
+  expect_true(is_private_text(planted_user()))
+  expect_true(is_private_text(planted_email()))
+  expect_true(is_private_text("C:\\Windows\\x"))
+  expect_true(is_private_text("~/notes.txt"))
+  expect_true(is_private_text("/tmp/x.parquet"))
+  # public strings that look a little like paths
+  expect_false(is_private_text("https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv"))
+  expect_false(is_private_text("hf://datasets/owner/name/cadences.parquet"))
+  expect_false(any(is_private_text(c("ok", "download_failed", "no_good_rows", NA))))
+})
+
+test_that("drop_private_columns removes only the column holding a path", {
+  df <- data.frame(tic_id = 1:2, status = "ok",
+                   file = c(planted_path(), "fine"), note = c("a", NA),
+                   stringsAsFactors = FALSE)
+  d <- drop_private_columns(df)
+  expect_identical(d$dropped, "file")
+  expect_identical(names(d$data), c("tic_id", "status", "note"))
+  clean <- drop_private_columns(df[, c("tic_id", "status", "note")])
+  expect_identical(clean$dropped, character())
+  expect_equal(clean$data, df[, c("tic_id", "status", "note")])
+})
+
+test_that("parquet_info sums each numeric column; col_sums round-trip", {
+  p <- withr::local_tempfile(fileext = ".parquet")
+  df <- data.frame(a = c(1, 2, NaN, Inf), b = 1:4, s = letters[1:4])
+  write_parquet_ordered(df, p, row_group_size = 2048L)
+  i <- parquet_info(p)
+  expect_equal(i$rows, 4)
+  expect_equal(i$row_groups, 1)
+  expect_equal(i$col_sums[["a"]], 3) # NaN and Inf skipped
+  expect_equal(i$col_sums[["b"]], 10)
+  expect_false("s" %in% names(i$col_sums))
+  back <- parse_col_sums(format_col_sums(i$col_sums))
+  expect_equal(back, i$col_sums)
+  expect_length(parse_col_sums(NA_character_), 0)
+})
+
+test_that("scan_parquet_private finds a planted string inside a compressed column", {
+  dir <- withr::local_tempdir()
+  clean <- file.path(dir, "clean.parquet")
+  dirty <- file.path(dir, "dirty.parquet")
+  named <- file.path(dir, "named.parquet")
+  write_parquet_ordered(data.frame(id = 1:3, s = c("a", "b", "c")), clean, row_group_size = 2048L)
+  write_parquet_ordered(data.frame(id = 1:3, s = c("a", planted_path(), "c")), dirty,
+                        row_group_size = 2048L)
+  bad_name <- stats::setNames(data.frame(1:3), paste0("x_", planted_user()))
+  write_parquet_ordered(bad_name, named, row_group_size = 2048L)
+  expect_equal(nrow(scan_parquet_private(clean)), 0)
+  hit <- scan_parquet_private(dirty)
+  expect_equal(hit$where, "column s")
+  expect_equal(hit$n, 1)
+  expect_true("column name" %in% scan_parquet_private(named)$where)
+})
+
+test_that("stage_hf writes the agreed files, sorted, with the row-group size", {
+  skip_if_not_installed("duckdb")
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root)
+  files <- list.files(s$out)
+  expect_setequal(files, c(paste0(c(HF_SMALL_TABLES, "cadences", "cadences_10min"), ".parquet"),
+                           "README.md", "MANIFEST.csv"))
+  expect_false(any(grepl("quality_cadences|30min", files)))
+  # sorted by tic_id then time, although the input was not in id order
+  cad <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "cadences.parquet")))
+  expect_equal(nrow(cad), 600)
+  expect_false(is.unsorted(cad$tic_id))
+  expect_false(is.unsorted(cad$time[cad$tic_id == 1001]))
+  expect_identical(cad$tic_id[1], 1001)
+  bin <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "cadences_10min.parquet")))
+  expect_false(is.unsorted(bin$tic_id))
+  expect_equal(sum(bin$n_points), 600)
+  expect_lt(nrow(bin), nrow(cad))
+  # row groups never exceed the requested size
+  g <- parquet_row_groups(file.path(s$out, "cadences.parquet"))
+  expect_lte(max(g$rows), 2048)
+  # compression is zstd
+  con <- DBI::dbConnect(duckdb::duckdb())
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  comp <- DBI::dbGetQuery(con, sprintf(
+    "SELECT DISTINCT compression FROM parquet_metadata('%s')",
+    file.path(s$out, "cadences.parquet")))$compression
+  expect_identical(comp, "ZSTD")
+})
+
+test_that("the staged manifest matches the files: sha256, rows, and it detects a change", {
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root)
+  m <- read_hf_manifest(file.path(s$out, "MANIFEST.csv"))
+  expect_identical(sort(m$file), sort(setdiff(list.files(s$out), "MANIFEST.csv")))
+  # independent sha256 via the system tool
+  sys <- vapply(m$file, function(f) {
+    substr(system2("shasum", c("-a", "256", shQuote(file.path(s$out, f))), stdout = TRUE), 1, 64)
+  }, character(1))
+  expect_identical(unname(sys), m$sha256)
+  expect_equal(m$rows[m$file == "stars.parquet"], 3)
+  expect_equal(m$rows[m$file == "cadences.parquet"], 600)
+  # the check can fail: change a byte and the manifest no longer matches
+  cat("x", file = file.path(s$out, "README.md"), append = TRUE)
+  now <- build_hf_manifest(s$out)
+  expect_false(identical(now$sha256[now$file == "README.md"], m$sha256[m$file == "README.md"]))
+})
+
+test_that("the dataset card is generated from the data and carries no private text", {
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root)
+  card <- readLines(file.path(s$out, "README.md"))
+  txt <- paste(card, collapse = "\n")
+  expect_false(any(is_private_text(card)))
+  expect_match(txt, "prototype", ignore.case = TRUE)
+  expect_match(txt, "| `cadences.parquet` | 600 | 1 |", fixed = TRUE)
+  expect_match(txt, "| `stars.parquet` | 3 | 1 |", fixed = TRUE)
+  expect_match(txt, "2 of the 3 stars were searched; 1 had no usable rows", fixed = TRUE)
+  expect_match(txt, "hf://datasets/owner/name/cadences.parquet", fixed = TRUE)
+  expect_match(txt, "WHERE tic_id = 2002", fixed = TRUE) # median-position star
+  expect_match(txt, "10.17909/t9-r086-e880", fixed = TRUE)
+  expect_match(txt, "https://archive.stsci.edu/hlsp/qlp", fixed = TRUE)
+  expect_match(txt, "No column held a local file path", fixed = TRUE)
+  expect_false(grepl("detection[s]? (of|found)", txt)) # no detection claim
+})
+
+test_that("a column holding a path is dropped, reported, and absent from the staged file", {
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root, manifest_message = c(planted_path(), NA, NA))
+  expect_identical(s$res$dropped, "manifest.message")
+  staged <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "manifest.parquet")))
+  expect_false("message" %in% names(staged))
+  expect_identical(nrow(staged), 3L)
+  expect_match(paste(readLines(file.path(s$out, "README.md")), collapse = "\n"),
+               "manifest.message", fixed = TRUE)
+  # nothing private anywhere in the staged parquet once decoded
+  for (f in list.files(s$out, pattern = "\\.parquet$", full.names = TRUE)) {
+    expect_equal(nrow(scan_parquet_private(f)), 0, info = f)
+  }
+})
+
+test_that("stage_hf refuses a missing input and re-staging replaces old files", {
+  root <- withr::local_tempdir()
+  expect_error(stage_hf(file.path(root, "nope"), file.path(root, "o"), "a/b", 98L),
+               "Missing input")
+  s <- make_hf_stage(root)
+  writeLines("stale", file.path(s$out, "README.md"))
+  again <- stage_hf(s$input, s$out, repo = "owner/name", sector = 98L, row_group = 2048L)
+  expect_match(readLines(file.path(s$out, "README.md"))[1], "^---$")
+  expect_identical(nrow(again$manifest), 10L)
+})
+
+test_that("config, R and the upload script agree on repo and forbidden strings", {
+  script <- file.path(project_root, "scripts", "upload_hf.sh")
+  line <- grep('^DEFAULT_REPO=', readLines(script), value = TRUE)
+  expect_match(line, sprintf('"%s"', CONFIG$hf_repo), fixed = TRUE)
+  out <- system2("bash", c("-c", shQuote(sprintf(
+    'eval "$(grep -E \'^P[123]=\' %s)"; printf "%%s\\n" "$P1" "$P2" "$P3"', shQuote(script)))),
+    stdout = TRUE)
+  expect_identical(out, HF_FORBIDDEN)
+  expect_identical(CONFIG$hf_row_group, 98304L)
+})

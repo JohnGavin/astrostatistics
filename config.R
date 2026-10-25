@@ -51,7 +51,12 @@ CONFIG <- list(
 
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
-  run_log_csv = "plans/run_log.csv"
+  run_log_csv = "plans/run_log.csv",
+
+  # --- hosting on Hugging Face (scripts/stage_hf.R, upload_hf.sh, verify_hf.R) ---
+  hf_repo = "JohnGavin/tess-qlp-s0098-prototype", # scripts/upload_hf.sh repeats it; a test keeps them equal
+  hf_stage_dir = "data/hf_stage", # gitignored staging directory
+  hf_row_group = 98304L # 48 x 2,048-row DuckDB vectors, as in scripts/storage_1c.R
 )
 
 # Which CONFIG settings each pipeline stage uses. _targets.R turns each entry
@@ -78,4 +83,5 @@ CONFIG_STAGES <- list(
   output = "data_dir"
 )
 # Settings no target uses (controller size, labels, the run-log path).
-CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv")
+CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
+                           "hf_stage_dir", "hf_row_group")
