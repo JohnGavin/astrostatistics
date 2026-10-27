@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 qb_rows <- function(id, total, flagged, nonfinite, kept) {
   tibble::tibble(
     tic_id = id, orbit_id = 205L,
@@ -30,4 +32,6 @@ test_that("camera_summary counts stars and shares rows per camera", {
   expect_equal(cs$n_download_failed[cs$camera == "unknown"], 1)
   expect_equal(cs$n_sampled[cs$camera == "2"], 1)
   expect_equal(sum(cs$n_sampled), nrow(stars))
+  expect_snapshot(names(cs)) # schema drift
+  expect_snapshot(print(as.data.frame(cs[, c("camera", "n_sampled", "n_searched", "rows_total")])))
 })

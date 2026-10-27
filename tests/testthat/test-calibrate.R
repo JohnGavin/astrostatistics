@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 fake_summary <- function(n = 100) {
   tibble::tibble(
     tic_id = seq_len(n) * 11, search_status = "ok",
@@ -16,6 +18,7 @@ test_that("injection design: 10 stars x 3 depths, periods in range, seeded", {
   expect_identical(d, injection_design(s, cfg10))
   other <- injection_design(s, utils::modifyList(cfg10, list(inj_seed = 1L)))
   expect_false(identical(d$tic_id, other$tic_id))
+  expect_snapshot(names(d)) # schema drift
 })
 
 test_that("injection design only uses searched stars", {
@@ -54,6 +57,10 @@ test_that("an injection branch refuses more than one star's data", {
                "wrong star")
   # nothing at all
   expect_error(run_injection_row(row, cad[0, ], CONFIG), "wrong star")
+  # the full messages, including the counts
+  expect_snapshot(error = TRUE, run_injection_row(row, cad, CONFIG))
+  expect_snapshot(error = TRUE, run_injection_row(row, cad[cad$tic_id == 11, ], CONFIG))
+  expect_snapshot(error = TRUE, run_injection_row(row, cad[0, ], CONFIG))
 })
 
 test_that("inj_results maps over per-star light curves, not the cadences table", {
@@ -80,6 +87,7 @@ test_that("threshold quantiles and exceedance counts are exact", {
   expect_equal(v("n_real_above_flipped_q99_9"), 3) # 100.5, 101, 150 > 99.901
   # 99.9 must not collapse onto another label (round(99.9) is 100)
   expect_equal(sum(startsWith(th$metric, "flipped_q")), 5L)
+  expect_snapshot(print(as.data.frame(th)))
 })
 
 test_that("quantile_label keeps 0.99 and 0.999 apart", {
@@ -112,10 +120,13 @@ test_that("threshold_table refuses an empty flipped distribution", {
   s$flipped_best_snr <- NA_real_
   expect_error(threshold_table(s, tibble::tibble(tic_id = s$tic_id,
                                                   best_snr = 1), CONFIG))
+  expect_snapshot(error = TRUE,
+                  threshold_table(s, tibble::tibble(tic_id = s$tic_id, best_snr = 1), CONFIG))
 })
 
 test_that("assert_prefix passes for a prefix and fails otherwise", {
   expect_true(assert_prefix(c(5, 6, 7, 8), c(5, 6)))
   expect_error(assert_prefix(c(5, 6, 7, 8), c(6, 5)))
   expect_error(assert_prefix(c(5, 6), c(5, 6, 7)))
+  expect_snapshot(error = TRUE, assert_prefix(c(5, 6, 7, 8), c(6, 5)))
 })

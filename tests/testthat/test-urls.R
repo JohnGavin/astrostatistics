@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 test_that("TIC id builds the documented MAST URL", {
   expect_identical(
     tic_to_url(589323, CONFIG$sector, CONFIG$mast_base),
@@ -15,4 +17,7 @@ test_that("URL builder is vectorised and rejects bad ids", {
   expect_match(u[2], "0000/0000/0420/6066/", fixed = TRUE)
   expect_error(tic_to_url(NA_real_, CONFIG$sector, CONFIG$mast_base))
   expect_error(tic_to_url(-5, CONFIG$sector, CONFIG$mast_base))
+  # the full user-facing message, not a partial match
+  expect_snapshot(error = TRUE, tic_to_url(NA_real_, CONFIG$sector, CONFIG$mast_base))
+  expect_snapshot(error = TRUE, tic_to_url(-5, CONFIG$sector, CONFIG$mast_base))
 })

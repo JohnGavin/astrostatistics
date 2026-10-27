@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 test_that("FITS header cards parse to stellar values; absent cards give NA", {
   pad <- function(x) formatC(x, width = -80, flag = "-")
   cards <- c(
@@ -12,6 +14,7 @@ test_that("FITS header cards parse to stellar values; absent cards give NA", {
   expect_equal(s$tessmag, 13.1518)
   expect_equal(s$radius, 1.33856)
   expect_true(is.na(s$teff)) # no TEFF card
+  expect_snapshot(print(s))
 })
 
 test_that("QLP sentinel -1 radius/teff becomes NA", {
@@ -42,6 +45,7 @@ test_that("a failed download is recorded, not skipped", {
   expect_equal(r$manifest$status, "download_failed")
   expect_equal(r$manifest$message, "HTTP 404")
   expect_null(r$cadences)
+  expect_snapshot(names(r$manifest)) # schema drift
 })
 
 test_that("an unreadable file is recorded as parse_failed", {

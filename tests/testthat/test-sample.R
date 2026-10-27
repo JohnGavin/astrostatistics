@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 fake_targets <- function(n = 5000) {
   tibble::tibble(tic_id = seq_len(n) * 7, ra = 1, dec = 2)
 }
@@ -20,4 +22,6 @@ test_that("different seeds give different samples; oversampling errors", {
   expect_false(identical(sample_ids(tl, 10, 1)$tic_id,
                          sample_ids(tl, 10, 2)$tic_id))
   expect_error(sample_ids(tl, 10000, 1))
+  expect_snapshot(error = TRUE, sample_ids(tl, 10000, 1))
+  expect_snapshot(names(sample_ids(tl, 10, 1))) # schema drift
 })

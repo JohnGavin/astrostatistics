@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 ok_tables <- function() {
   ids <- c(10, 20, 30)
   list(
@@ -18,6 +20,8 @@ test_that("a sampled star missing from the manifest fails", {
   x <- ok_tables()
   x$manifest <- x$manifest[-3, ]
   expect_error(check_integrity(x$ids, x$manifest, x$stars, x$signals, x$events))
+  expect_snapshot(error = TRUE,
+                  check_integrity(x$ids, x$manifest, x$stars, x$signals, x$events))
 })
 
 test_that("an orphan tic_id in signals or events fails", {
@@ -29,6 +33,12 @@ test_that("an orphan tic_id in signals or events fails", {
   x$events <- tibble::tibble(tic_id = 99)
   expect_error(check_integrity(x$ids, x$manifest, x$stars, x$signals, x$events),
                "events")
+  expect_snapshot(error = TRUE,
+                  check_integrity(x$ids, x$manifest, x$stars, x$signals, x$events))
+  x$signals <- tibble::tibble(tic_id = c(10, 99, 98))
+  x$events <- tibble::tibble(tic_id = 10)
+  expect_snapshot(error = TRUE,
+                  check_integrity(x$ids, x$manifest, x$stars, x$signals, x$events))
 })
 
 test_that("pipeline outputs on disk are referentially consistent", {

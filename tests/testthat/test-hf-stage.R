@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 test_that("is_private_text flags paths, user names and emails, and nothing else", {
   expect_true(is_private_text(planted_path()))
   expect_true(is_private_text(paste("see", planted_path(), "for it")))
@@ -54,6 +56,7 @@ test_that("scan_parquet_private finds a planted string inside a compressed colum
   expect_equal(hit$where, "column s")
   expect_equal(hit$n, 1)
   expect_true("column name" %in% scan_parquet_private(named)$where)
+  expect_snapshot(names(hit)) # schema drift (the values would echo a planted string)
 })
 
 test_that("stage_hf writes the agreed files, sorted, with the row-group size", {
@@ -64,6 +67,7 @@ test_that("stage_hf writes the agreed files, sorted, with the row-group size", {
   expect_setequal(files, c(paste0(c(HF_SMALL_TABLES, "cadences", "cadences_10min"), ".parquet"),
                            "README.md", "MANIFEST.csv"))
   expect_false(any(grepl("quality_cadences|30min", files)))
+  expect_snapshot(sort(files, method = "radix")) # the agreed file set
   # sorted by tic_id then time, although the input was not in id order
   cad <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "cadences.parquet")))
   expect_equal(nrow(cad), 600)
@@ -98,6 +102,7 @@ test_that("the staged manifest matches the files: sha256, rows, and it detects a
   expect_identical(unname(sys), m$sha256)
   expect_equal(m$rows[m$file == "stars.parquet"], 3)
   expect_equal(m$rows[m$file == "cadences.parquet"], 600)
+  expect_snapshot(names(m)) # manifest schema
   # the check can fail: change a byte and the manifest no longer matches
   cat("x", file = file.path(s$out, "README.md"), append = TRUE)
   now <- build_hf_manifest(s$out)
@@ -141,6 +146,9 @@ test_that("stage_hf refuses a missing input and re-staging replaces old files", 
   root <- withr::local_tempdir()
   expect_error(stage_hf(file.path(root, "nope"), file.path(root, "o"), "a/b", 98L),
                "Missing input")
+  # relative paths keep the temp directory out of the snapshot
+  withr::local_dir(root)
+  expect_snapshot(error = TRUE, stage_hf("nope", "o", "a/b", 98L))
   s <- make_hf_stage(root)
   writeLines("stale", file.path(s$out, "README.md"))
   again <- stage_hf(s$input, s$out, repo = "owner/name", sector = 98L, row_group = 2048L)

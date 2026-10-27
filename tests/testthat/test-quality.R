@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 synthetic_quality <- function() {
   # orbit 1: 0, 0 (flux not finite), 1, 3 (= 1 + 2), 2, 32
   # orbit 2: 2^29, 2^30, 2^30 + 32 (multi-bit), 2^31 (> integer max), NA
@@ -40,6 +42,7 @@ test_that("bits are decoded per orbit, multi-bit and bit 31 included", {
                c(1L, 1L))
   # no spurious bits: orbit 1 uses bits 0, 1, 5 only
   expect_setequal(acc$bit[acc$kind == "bit" & acc$orbit_id == 1], c(0, 1, 5))
+  expect_snapshot(names(acc)) # schema drift
 })
 
 test_that("row accounting adds up within each orbit; NA quality is invalid", {
@@ -55,6 +58,7 @@ test_that("row accounting adds up within each orbit; NA quality is invalid", {
     expect_equal(parts, kind_n(acc, o, "rows_total"))
   }
   expect_true(all(is.na(acc$bit_meaning))) # meanings are never guessed
+  expect_snapshot(print(as.data.frame(acc[acc$kind != "bit", c("orbit_id", "kind", "n_rows_with")])))
 })
 
 test_that("kept rows agree with reduce_cadences", {

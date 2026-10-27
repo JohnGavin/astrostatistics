@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 synthetic_cad <- function(n_stars = 20, per_star = 100) {
   tibble::tibble(
     tic_id = rep(seq_len(n_stars) * 1000, each = per_star),
@@ -19,6 +21,7 @@ test_that("bin_cadences averages flux and counts points per bin", {
   expect_equal(one$flux[1], mean(seq_len(n1))) # first bin averages flux 1..n1
   expect_equal(one$flux_err[1], sqrt(n1) / n1) # sqrt(sum err^2) / n
   expect_false(is.unsorted(b$tic_id))
+  expect_snapshot(names(b)) # schema drift
 })
 
 # DuckDB cuts row groups in whole 2,048-row vectors, so the toy files use
@@ -54,4 +57,6 @@ test_that("row-group size is the one requested", {
   expect_equal(sum(g$rows), 10 * 2048)
   expect_equal(max(g$rows), 4096)
   expect_equal(nrow(g), 5)
+  # 10 x 2048 rows in groups of 4096; compressed bytes depend on the zstd build
+  expect_snapshot(print(g[, c("row_group_id", "rows", "min_tic", "max_tic")]))
 })

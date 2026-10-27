@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 test_that("a star with no usable rows is recorded, not an error", {
   item <- list(
     manifest = manifest_row(5, "ok", rows_total = 100L, rows_kept = 0L),
@@ -28,4 +30,8 @@ test_that("search_one returns signals and events for a synthetic star", {
   expect_true(recovered(r$signals$period[1], 3.18, CONFIG$inj_tolerance))
   expect_true(all(r$events$tic_id == 7))
   expect_true(all(r$events$rank %in% 1:3))
+  # schema drift in the three returned tables
+  expect_snapshot(names(r$summary))
+  expect_snapshot(names(r$signals))
+  expect_snapshot(names(r$events))
 })

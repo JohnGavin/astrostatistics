@@ -10,6 +10,11 @@
   resolution 3.391 s then 3.577 s; one star at 10 min 3.562 s then 3.457 s (both
   above the 2 s target in R; cause not yet measured). Rows in
   `plans/run_log.csv`, stage `1c-hf`.
+- Tests: snapshot tests added to all 17 test files (the owner's snapshot rule;
+  every file starts with `testthat::local_edition(3)`, snapshots in
+  `tests/testthat/_snaps/`). 355 pass before; 416 pass, 0 fail, 1 skipped
+  after (the integrity test that needs `tar_make()` outputs). Falsified: a
+  reworded `cli_abort()` message in `R/urls.R` turned `test-urls.R` red.
 - Fix: scripts no longer assume the working directory is the project root;
   `verify_hf.R` with no `MANIFEST.csv` exits 3 (INDETERMINATE) with a message,
   not 1 (which means a mismatch).

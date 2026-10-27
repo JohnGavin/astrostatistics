@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 synthetic_flags <- function() {
   # 10 stars x cadences 100..119. Bit 29 (value 2^29) is set on cadences
   # 105:107 on EVERY star (a cadence-level flag) and on cadence 112 on star 1
@@ -30,6 +32,7 @@ test_that("share_summary separates cadence-level from star-level flags", {
   expect_equal(s$n_cadences_flagged_any, c(4L, 4L))
   expect_equal(s$n_cadences_at_or_above, c(3L, 3L)) # 105:107 only
   expect_equal(s$frac_rows_on_such_cadences, rep(29 / 30, 2))
+  expect_snapshot(print(s))
 })
 
 test_that("a different bit is not counted", {
@@ -47,6 +50,7 @@ test_that("runs need consecutive cadence numbers; a missing row splits a run", {
   s10 <- r[r$group == 10, ]
   expect_equal(s10$length, c(1L, 1L)) # 105 and 107, split by the gap at 106
   expect_equal(nrow(r[r$group == 2, ]), 1L)
+  expect_snapshot(names(r)) # schema drift
 })
 
 test_that("sharing within a group exposes a flag that only one camera has", {
@@ -69,6 +73,7 @@ test_that("sharing within a group exposes a flag that only one camera has", {
 
 test_that("cadence_share rejects mismatched inputs", {
   expect_error(cadence_share(1:3, c(TRUE, FALSE)), "same length")
+  expect_snapshot(error = TRUE, cadence_share(1:3, c(TRUE, FALSE)))
 })
 
 test_that("cadence_days is the median spacing of finite times", {

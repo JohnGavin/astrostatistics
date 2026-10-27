@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 staged <- function() {
   root <- withr::local_tempdir(.local_envir = parent.frame())
   s <- make_hf_stage(root)
@@ -12,6 +14,7 @@ test_that("a hosted copy identical to the manifest passes", {
   expect_true(all(r$table$state == "PASS"))
   expect_setequal(r$table$file, c(grep("parquet$", s$manifest$file, value = TRUE),
                                   "README.md", "MANIFEST.csv"))
+  expect_snapshot(print(r$table[order(r$table$file, method = "radix"), c("file", "state")], row.names = FALSE))
 })
 
 test_that("a wrong row count is a FAIL naming the file", {
@@ -23,6 +26,7 @@ test_that("a wrong row count is a FAIL naming the file", {
   bad <- r$table[r$table$state == "FAIL", ]
   expect_identical(bad$file, "cadences.parquet")
   expect_match(bad$detail, "rows 600, manifest 601")
+  expect_snapshot(print(bad, row.names = FALSE)) # the exact wording of the failure
 })
 
 test_that("a change in ONE numeric column is caught even next to a huge column", {
@@ -73,6 +77,7 @@ test_that("a mismatch outranks an unreachable file", {
   r <- verify_hosted(other, m, s$out) # the other parquet files are absent here
   expect_identical(r$status, "FAIL")
   expect_true("INDETERMINATE" %in% r$table$state)
+  expect_snapshot(print(table(r$table$state)))
 })
 
 test_that("hosted README text must match the staged one", {
@@ -102,6 +107,7 @@ test_that("time_hosted_reads reads stars and one star's cadences", {
   expect_lt(t$n[3], t$n[2])
   expect_true(all(t$seconds >= 0))
   expect_equal(t$tic_id[2:3], c(2002, 2002))
+  expect_snapshot(names(t)) # schema drift
 })
 
 run_verify <- function(args, env = character(), wd = project_root) {
@@ -131,6 +137,10 @@ test_that("verify_hf.R exits 0 on PASS, 1 on a mismatch, 3 when unreachable", {
   gone <- run_verify(c(file.path(withr::local_tempdir(), "missing"), s$out))
   expect_identical(gone$status, 3L)
   expect_match(gone$stdout, "STATUS: INDETERMINATE")
+  # too many arguments is a usage error (2), with its own message
+  usage <- run_verify(c("a", "b", "c", "d"))
+  expect_identical(usage$status, 2L)
+  expect_snapshot(cat(usage$stderr))
 })
 
 test_that("verify_hf.R gives the same answer from any working directory", {

@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 test_that("binning averages points inside each 10-minute bin", {
   # 200 s cadence: 3 points per 10 min (600 s) bin exactly
   time <- (0:8) * (200 / 86400)
@@ -9,6 +11,7 @@ test_that("binning averages points inside each 10-minute bin", {
   expect_equal(b$n, c(3L, 3L, 3L))
   expect_equal(b$err, rep(sqrt(3 * 9) / 3, 3))
   expect_equal(b$time[1], mean(time[1:3]))
+  expect_snapshot(print(b)) # whole binned table, formatting and values
 })
 
 test_that("binning handles gaps and empty input", {
@@ -20,6 +23,7 @@ test_that("binning handles gaps and empty input", {
 
 test_that("normalise_lc rejects non-positive medians", {
   expect_error(normalise_lc(1:3, c(-1, -2, -3), c(1, 1, 1)))
+  expect_snapshot(error = TRUE, normalise_lc(1:3, c(-1, -2, -3), c(1, 1, 1)))
   nl <- normalise_lc(1:3, c(2, 4, 6), c(0.2, 0.2, 0.2))
   expect_equal(nl$flux, c(0.5, 1, 1.5))
   expect_equal(nl$err, rep(0.05, 3))

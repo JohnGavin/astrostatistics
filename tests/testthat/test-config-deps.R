@@ -1,3 +1,9 @@
+testthat::local_edition(3)
+
+test_that("snapshot tests run under testthat edition 3", {
+  expect_equal(testthat::edition_get(), 3)
+})
+
 test_that("no function in R/ reads the global CONFIG", {
   # targets hashes every global a function uses. A function that mentions
   # CONFIG (even in a default argument) makes every target that calls it
@@ -24,6 +30,8 @@ test_that("every CONFIG key belongs to a stage or is declared unused by targets"
   expect_identical(setdiff(names(CONFIG), covered), character(0))
   expect_identical(setdiff(unlist(CONFIG_STAGES, use.names = FALSE), names(CONFIG)),
                    character(0))
+  # schema drift: any added, removed or renamed setting shows up in review
+  expect_snapshot(names(CONFIG))
 })
 
 test_that("stage_cfg returns only the stage's settings and rejects a typo", {
@@ -31,6 +39,7 @@ test_that("stage_cfg returns only the stage's settings and rejects a typo", {
   expect_setequal(names(s), CONFIG_STAGES$fetch)
   expect_false("bls_max_period" %in% names(s))
   expect_error(stage_cfg(CONFIG, c("sector", "no_such_setting")), "no_such_setting")
+  expect_snapshot(error = TRUE, stage_cfg(CONFIG, c("sector", "no_such_setting")))
 })
 
 test_that("search settings never reach the fetch stage; n_stars does not either", {
@@ -40,4 +49,6 @@ test_that("search settings never reach the fetch stage; n_stars does not either"
   expect_true("bls_max_period" %in% CONFIG_STAGES$search)
   # calibration runs the search too, so it must see the search settings
   expect_true(all(CONFIG_STAGES$search %in% CONFIG_STAGES$calibrate))
+  # which settings each stage sees, written out so a change is reviewed
+  expect_snapshot(print(CONFIG_STAGES))
 })

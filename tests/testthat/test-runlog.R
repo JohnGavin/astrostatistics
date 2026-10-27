@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 test_that("tar_make wall time is parsed from the ended-pipeline line(s)", {
   expect_equal(parse_tar_wall_seconds("▶ ended pipeline [52.9s, 10 completed, 0 skipped]"), 52.9)
   expect_equal(parse_tar_wall_seconds("ended pipeline [1m 2.5s, 3 completed]"), 62.5)
@@ -50,6 +52,8 @@ test_that("run log rows are derived from the inputs, not retyped", {
   expect_equal(s("total_wall", "seconds_sum"), 99)
   expect_equal(s("targets_seconds_sum", "seconds_sum"), 7 + 9 + 0.2 + 2)
   expect_true(all(r$n_workers == 4L))
+  expect_snapshot(names(r)) # schema drift
+  expect_snapshot(print(as.data.frame(r[, c("step", "seconds_sum", "bytes_out")])))
 })
 
 test_that("append_run_log keeps earlier rows and refuses to overwrite", {
@@ -67,6 +71,7 @@ test_that("append_run_log keeps earlier rows and refuses to overwrite", {
   expect_equal(nrow(all), nrow(a) + nrow(b))
   expect_equal(all[all$stage == "1a", ]$step, a$step)
   expect_error(append_run_log(b, csv, d), "never overwritten")
+  expect_snapshot(error = TRUE, append_run_log(b, csv, d))
   expect_true(file.exists(file.path(d, "run_log.parquet")))
   expect_equal(nrow(nanoparquet::read_parquet(file.path(d, "run_log.parquet"))),
                nrow(all))

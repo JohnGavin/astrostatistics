@@ -1,3 +1,5 @@
+testthat::local_edition(3)
+
 # Exit codes of scripts/upload_hf.sh, driven with a FAKE `hf` on PATH that only
 # records its calls. Nothing here can reach Hugging Face.
 upload_script <- function() file.path(project_root, "scripts", "upload_hf.sh")
@@ -39,6 +41,7 @@ test_that("usage errors exit 2", {
   expect_identical(run_upload(character(), fake)$status, 2L)
   expect_identical(run_upload(c("a", "b", "c"), fake)$status, 2L)
   expect_identical(length(calls(fake)), 0L)
+  expect_snapshot(cat(run_upload(character(), fake)$stderr))
 })
 
 test_that("the default is a DRY RUN: exit 0, whoami checked, no upload call", {
@@ -95,6 +98,7 @@ test_that("no hf CLI is exit 3 (never 0)", {
   r <- run_upload(new_stage(), fake, with_hf = FALSE)
   expect_identical(r$status, 3L)
   expect_match(r$stderr, "hf CLI")
+  expect_snapshot(cat(r$stderr))
 })
 
 test_that("a staged file that no longer matches MANIFEST.csv is refused (1), without an upload", {
@@ -106,6 +110,7 @@ test_that("a staged file that no longer matches MANIFEST.csv is refused (1), wit
   r <- run_upload(stage, fake, env = c(APPLY = "1"))
   expect_identical(r$status, 1L)
   expect_match(r$stderr, "sha256 of stars.parquet")
+  expect_snapshot(cat(r$stderr))
   expect_false(any(grepl("^upload", calls(fake))))
   # local failures do not wait for credentials: still 1 when whoami would fail
   expect_identical(run_upload(stage, fake, env = c(FAKE_WHOAMI_RC = "1"))$status, 1L)
@@ -123,6 +128,7 @@ test_that("a missing manifest, a missing file and an unlisted file are all refus
   r2 <- run_upload(stage2, fake)
   expect_identical(r2$status, 1L)
   expect_match(r2$stderr, "notes.txt is staged but not listed")
+  expect_snapshot(cat(r$stderr, r2$stderr))
   file.remove(file.path(stage2, "notes.txt"))
   file.remove(file.path(stage2, "MANIFEST.csv"))
   expect_identical(run_upload(stage2, fake)$status, 1L)

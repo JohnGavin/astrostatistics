@@ -1,9 +1,12 @@
+testthat::local_edition(3)
+
 test_that("BLS recovers an injected 3.18-day transit (positive control)", {
   lc <- synthetic_lc(depth = 2e-3)
   res <- bls_search(lc$time, lc$flux, lc$err, CONFIG, top_n = 3)
   expect_equal(nrow(res), 3)
   expect_true(recovered(res$period[1], 3.18, tol = 0.01))
   expect_gt(res$snr[1], 10)
+  expect_snapshot(names(res)) # schema drift
 })
 
 test_that("BLS on pure noise does not find 3.18 days (negative control)", {
@@ -16,6 +19,7 @@ test_that("recovered() applies the tolerance both ways", {
   expect_true(recovered(3.18 * 1.005, 3.18, 0.01))
   expect_false(recovered(3.18 * 1.02, 3.18, 0.01))
   expect_false(recovered(NA_real_, 3.18, 0.01))
+  expect_snapshot(args(recovered)) # API signature
 })
 
 test_that("pick_peaks masks harmonics so peaks are distinct signals", {
@@ -39,4 +43,5 @@ test_that("transit_events counts transits and points in each", {
   expect_true(all(ev$n_in > 0))
   expect_true(all(ev$depth > 0))
   expect_gt(stats::median(ev$snr), 3)
+  expect_snapshot(names(ev)) # schema drift
 })

@@ -1,0 +1,64 @@
+# every CONFIG key belongs to a stage or is declared unused by targets
+
+    Code
+      names(CONFIG)
+    Output
+       [1] "stage"                "sector"               "target_list_url"     
+       [4] "n_stars"              "seed"                 "prev_stage_n"        
+       [7] "n_workers"            "mast_base"            "download_tries"      
+      [10] "download_timeout_s"   "min_binned_points"    "bin_minutes"         
+      [13] "bls_durations"        "bls_min_period"       "bls_max_period"      
+      [16] "bls_frequency_factor" "bls_objective"        "bls_top_n"           
+      [19] "peak_mask_frac"       "orbit_gap_days"       "inj_period"          
+      [22] "inj_duration"         "inj_depth_sigma"      "inj_tolerance"       
+      [25] "inj_seed"             "inj_n_stars"          "inj_depths"          
+      [28] "inj_period_range"     "threshold_probs"      "data_dir"            
+      [31] "run_log_csv"          "hf_repo"              "hf_stage_dir"        
+      [34] "hf_row_group"        
+
+# stage_cfg returns only the stage's settings and rejects a typo
+
+    Code
+      stage_cfg(CONFIG, c("sector", "no_such_setting"))
+    Condition
+      Error in `stage_cfg()`:
+      ! Config lacks setting: no_such_setting.
+
+# search settings never reach the fetch stage; n_stars does not either
+
+    Code
+      print(CONFIG_STAGES)
+    Output
+      $list_file
+      [1] "target_list_url" "data_dir"       
+      
+      $sample
+      [1] "n_stars"      "seed"         "prev_stage_n"
+      
+      $fetch
+      [1] "sector"             "mast_base"          "download_tries"    
+      [4] "download_timeout_s" "orbit_gap_days"    
+      
+      $search
+      [1] "bin_minutes"          "min_binned_points"    "bls_durations"       
+      [4] "bls_min_period"       "bls_max_period"       "bls_frequency_factor"
+      [7] "bls_objective"        "bls_top_n"            "peak_mask_frac"      
+      
+      $inject_design
+      [1] "inj_seed"         "inj_n_stars"      "inj_depths"       "inj_period_range"
+      
+      $calibrate
+       [1] "bin_minutes"          "min_binned_points"    "bls_durations"       
+       [4] "bls_min_period"       "bls_max_period"       "bls_frequency_factor"
+       [7] "bls_objective"        "bls_top_n"            "peak_mask_frac"      
+      [10] "inj_period"           "inj_duration"         "inj_depth_sigma"     
+      [13] "inj_tolerance"        "inj_seed"             "inj_n_stars"         
+      [16] "inj_depths"           "inj_period_range"    
+      
+      $threshold
+      [1] "threshold_probs"
+      
+      $output
+      [1] "data_dir"
+      
+
