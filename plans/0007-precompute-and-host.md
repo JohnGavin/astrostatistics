@@ -1135,12 +1135,42 @@ differently), other networks or times of day (one machine, one evening), the
 split of the 0.5 s inside one request between DNS, TLS and the server, and the
 cause of the 0.14 s CDN body delay for 100 bytes seen in curl.
 
-### Browser read timing (step 7e; page built, NOT yet run in a browser)
+### Browser read timing (step 7e; page runs in Chrome; timings not yet recorded)
 
 `browser/read_timing.html` is one self-contained page (no build step).
 `scripts/serve_browser.sh [port]` serves `browser/` on `127.0.0.1` (default
-8765) and prints `http://localhost:8765/read_timing.html`; `?tic=<TIC id>`
+8765) and prints `http://127.0.0.1:8765/read_timing.html`; `?tic=<TIC id>`
 changes the star (default 201374538).
+
+Status: the page now runs in Chrome (duckdb-wasm is imported from jsDelivr's
+`/+esm` build, because the `dist` `.mjs` imports `apache-arrow` by bare name,
+which a browser cannot resolve). The numbers are recorded by the next run
+(`?save=1`, below); none are quoted here yet, so the browser criteria stay
+**INDETERMINATE** until then.
+
+Recording a run (no hand transcription):
+
+1. `scripts/serve_browser.sh` starts `scripts/serve_browser.py` (Python
+   standard library, `127.0.0.1` only). Its only write is `POST /results`: JSON,
+   at most 1 MB, same origin, written to `browser/results/<UTC>-<random>.json`
+   (gitignored). It refuses a body holding `X-Amz`, `Signature` or `Expires=`, a
+   URL with a query string, or a `?` in a url-named field.
+2. Open `http://127.0.0.1:8765/read_timing.html?save=1`. When the run ends the page
+   shows `saved: <filename>` or the error.
+3. `Rscript --vanilla scripts/record_browser_timing.R browser/results/<file>.json`
+   validates schema 1 (`R/browser_timing.R`), appends one row per step to
+   `plans/run_log.csv` (stage `1c-hf`, run `browser-<started_utc>`, step
+   `browser:<id>`) and one row per request to `plans/browser_read_timing.csv`
+   (step, method, host class, file name, range start and end, status, bytes, ms),
+   and prints PASS / FAIL / INDETERMINATE. Run-log columns: `seconds_sum` = the
+   step's time (blank if it errored), `n_stars` = rows for the stars steps and 1
+   for the one-star steps, `bytes_in` = body bytes received, `bytes_out` blank.
+4. URLs: the redirect from `huggingface.co` goes to a signed CDN address (the
+   signature and expiry are in its query string). The page keeps only scheme,
+   host and path everywhere (table, JSON, console, saved file) and labels each
+   request with a host class (`resolve` = huggingface.co, `cdn` = the redirect
+   target, `jsdelivr`, `local`). The server, the recorder and a test each refuse
+   a signed URL independently.
 
 - duckdb-wasm `@duckdb/duckdb-wasm@1.29.0`, pinned in one constant, loaded from
   `cdn.jsdelivr.net`. Checked with `curl -I`: `dist/duckdb-browser.mjs`,
