@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hosted read timing</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1b1f24; --muted: #57606a; --line: #d0d7de;
+    --pass: #1a7f37; --fail: #cf222e; --indet: #9a6700; --card: #f6f8fa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #9da7b3; --line: #30363d;
+      --pass: #3fb950; --fail: #ff7b72; --indet: #d29922; --card: #161b22;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    max-width: 60rem; margin-inline: auto; overflow-wrap: anywhere;
+  }
+  h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
+  p, li { margin: .35rem 0; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .PASS { color: var(--pass); font-weight: 600; }
+  .FAIL { color: var(--fail); font-weight: 600; }
+  .INDETERMINATE { color: var(--indet); font-weight: 600; }
+  .na { color: var(--muted); }
+  pre {
+    background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+    padding: 10px; overflow-x: auto; font-size: .8rem; max-height: 24rem;
+  }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
+           background: var(--card); color: var(--fg); }
+  #status { font-weight: 600; margin: .5rem 0; }
+</style>
+</head>
+<body data-state="loading">
+<h1>Hosted read timing (duckdb-wasm)</h1>
+<p class="muted">Reads the public Hugging Face dataset from this browser and times each
+step. Pass criteria: the stars table in under 5 s, one star's cadences in under 2 s.
+Nothing is written anywhere.</p>
+<p id="status" role="status">Starting...</p>
+<p><button id="rerun" type="button" hidden>Run again (reloads the page)</button></p>
+
+<div class="scroll">
+<table id="table" aria-label="Timing results">
+  <thead><tr>
+    <th>Step</th><th class="num">Time (ms)</th><th class="num">Rows</th>
+    <th class="num">Requests</th><th class="num">Body bytes</th><th>Criterion</th><th>Verdict</th>
+  </tr></thead>
+  <tbody></tbody>
+</table>
+</div>
+<div id="notes"></div>
+
+<h2 style="font-size:1rem;margin-top:1.5rem">Results (JSON)</h2>
+<pre id="results">(running)</pre>
+
+<script type="module">
+// ---- the single home of this page's settings --------------------------------
+const DUCKDB_WASM_VERSION = "1.29.0";                       // exact, pinned
+const CDN_BASE = `https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@${DUCKDB_WASM_VERSION}/dist/`;
+const HF_REPO = "JohnGavin/tess-qlp-s0098-prototype";
+const HF_BASE = `https://huggingface.co/datasets/${HF_REPO}/resolve/main/`;
+const DEFAULT_TIC = 201374538;
+const STARS_LIMIT_MS = 5000;     // owner's criterion: stars table
+const ONE_STAR_LIMIT_MS = 2000;  // owner's criterion: one star's cadences
+const FLUSH_MS = 150;            // wait for worker request events to arrive
+
+const params = new URLSearchParams(location.search);
+const ticParam = params.get("tic");
+const runId = Math.random().toString(36).slice(2);
+const $ = (id) => document.getElementById(id);
+const nowEpoch = () => performance.timeOrigin + performance.now();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function setStatus(text) { $("status").textContent = text; }
+
+// ---- request recorder, installed INSIDE the duckdb-wasm worker ------------------
+// duckdb-wasm makes its HTTP range requests from a Web Worker; the page's own
+// performance timeline does not list them. This wrapper (prepended to the worker
+// script) reports every XMLHttpRequest and fetch to the page over a
+// BroadcastChannel. A request that follows a redirect is ONE event here
+// (Hugging Face answers 302, then the CDN answers 206): the redirect hop is
+// inside its time.
+const HOOK = `
+const bc = new BroadcastChannel("read_timing_${runId}");
+const emit = (e) => bc.postMessage(e);
+const xOpen = XMLHttpRequest.prototype.open;
+const xSet = XMLHttpRequest.prototype.setRequestHeader;
+const xSend = XMLHttpRequest.prototype.send;
+XMLHttpRequest.prototype.open = function (method, url, async) {
+  this.__rt = { kind: "xhr", method, url: String(url), async: async !== false, range: null };
+  return xOpen.apply(this, arguments);
+};
+XMLHttpRequest.prototype.setRequestHeader = function (k, v) {
+  if (this.__rt && /^range$/i.test(k)) this.__rt.range = v;
+  return xSet.apply(this, arguments);
+};
+XMLHttpRequest.prototype.send = function () {
+  const r = this.__rt;
+  if (!r) return xSend.apply(this, arguments);
+  r.t0 = performance.timeOrigin + performance.now();
+  const p0 = performance.now();
+  const done = () => {
+    r.ms = performance.now() - p0;
+    r.status = this.status;
+    const t = this.responseType;
+    r.bytes = t === "arraybuffer" ? (this.response ? this.response.byteLength : 0)
+            : (t === "" || t === "text") ? (this.responseText || "").length : null;
+    emit(r);
+  };
+  if (r.async) { this.addEventListener("loadend", done); return xSend.apply(this, arguments); }
+  const out = xSend.apply(this, arguments);
+  done();
+  return out;
+};
+const realFetch = self.fetch;
+self.fetch = async function (input, init) {
+  const url = typeof input === "string" ? input : input.url;
+  const t0 = performance.timeOrigin + performance.now();
+  const p0 = performance.now();
+  const res = await realFetch.apply(this, arguments);
+  const len = res.headers.get("content-length");
+  emit({ kind: "fetch", method: (init && init.method) || "GET", url, range: null, t0,
+         ms: performance.now() - p0, status: res.status, bytes: len === null ? null : Number(len),
+         note: "ms is time to response headers; bytes is Content-Length" });
+  return res;
+};
+`;
+
+// ---- main-thread Resource Timing, with the cross-origin zero detected -------------
+// Without a Timing-Allow-Origin header a cross-origin entry reports transferSize 0
+// although bytes were transferred; that 0 is "withheld", not a measurement.
+function resourceSnapshot() { return performance.getEntriesByType("resource").length; }
+function resourceSince(startIndex) {
+  const entries = performance.getEntriesByType("resource").slice(startIndex);
+  const cross = entries.filter((e) => new URL(e.name).origin !== location.origin);
+  const withheld = cross.filter((e) => e.transferSize === 0 && e.encodedBodySize === 0 && e.decodedBodySize === 0);
+  const measured = entries.filter((e) => !withheld.includes(e));
+  return {
+    entries: entries.length,
+    withheld_entries: withheld.length,
+    transfer_bytes: withheld.length === entries.length && entries.length > 0
+      ? null : measured.reduce((s, e) => s + e.transferSize, 0),
+  };
+}
+
+// ---- run ---------------------------------------------------------------------
+const results = {
+  schema: 1,
+  started_utc: new Date().toISOString(),
+  user_agent: navigator.userAgent,
+  duckdb_wasm_version: DUCKDB_WASM_VERSION,
+  dataset: HF_REPO,
+  tic_id: null,
+  limits_ms: { stars: STARS_LIMIT_MS, one_star: ONE_STAR_LIMIT_MS },
+  steps: [],
+  overall: "INDETERMINATE",
+  notes: [],
+};
+const events = [];     // request events from the worker
+let windowsLog = [];   // [{step, t0, t1}]
+
+function verdictFor(step) {
+  if (step.error) return "INDETERMINATE";
+  if (step.limit_ms === null) return "n/a";
+  return step.ms < step.limit_ms ? "PASS" : "FAIL";
+}
+
+async function timedStep(id, label, limitMs, fn) {
+  setStatus(`Running: ${label}`);
+  const step = { id, label, ms: null, rows: null, limit_ms: limitMs, error: null };
+  const res0 = resourceSnapshot();
+  const t0 = nowEpoch();
+  const p0 = performance.now();
+  try {
+    const out = await fn();
+    step.ms = performance.now() - p0;
+    if (out && out.rows !== undefined) step.rows = out.rows;
+  } catch (err) {
+    step.ms = performance.now() - p0;
+    step.error = String(err && err.message ? err.message : err);
+  }
+  const t1 = nowEpoch();
+  await sleep(FLUSH_MS);
+  step.page_resource_timing = resourceSince(res0);
+  windowsLog.push({ id, t0, t1 });
+  results.steps.push(step);
+  render();
+  return step;
+}
+
+function assignEvents() {
+  for (const step of results.steps) {
+    const w = windowsLog.find((x) => x.id === step.id);
+    const mine = events.filter((e) => e.t0 >= w.t0 - 5 && e.t0 <= w.t1 + 5);
+    const xhr = mine.filter((e) => e.kind === "xhr");
+    const bytes = mine.map((e) => e.bytes);
+    step.requests = mine.length;
+    step.requests_xhr = xhr.length;
+    step.body_bytes = bytes.some((b) => b === null) ? null : bytes.reduce((s, b) => s + b, 0);
+    step.request_ms_sum = Math.round(mine.reduce((s, e) => s + e.ms, 0));
+    step.request_list = mine.map((e) => ({
+      method: e.method, host: new URL(e.url, location.href).host,
+      file: new URL(e.url, location.href).pathname.split("/").pop(),
+      range: e.range, status: e.status, bytes: e.bytes, ms: Math.round(e.ms),
+    }));
+  }
+}
+
+const fmt = (x, d = 0) => (x === null || x === undefined ? "n/a" : Number(x).toLocaleString("en-GB", { maximumFractionDigits: d }));
+
+function render() {
+  const tb = document.querySelector("#table tbody");
+  tb.textContent = "";
+  for (const s of results.steps) {
+    const v = verdictFor(s);
+    const tr = document.createElement("tr");
+    const cells = [
+      [s.label, ""], [s.ms === null ? "n/a" : fmt(s.ms), "num"], [fmt(s.rows), "num"],
+      [s.requests === undefined ? "..." : fmt(s.requests), "num"],
+      [s.body_bytes === undefined ? "..." : fmt(s.body_bytes), "num"],
+      [s.limit_ms === null ? "none" : `< ${s.limit_ms} ms`, s.limit_ms === null ? "na" : ""],
+      [s.error ? `INDETERMINATE: ${s.error}` : v, s.error ? "INDETERMINATE" : (v === "n/a" ? "na" : v)],
+    ];
+    for (const [text, cls] of cells) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (cls) td.className = cls;
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  }
+}
+
+function addNote(text) {
+  results.notes.push(text);
+  const p = document.createElement("p");
+  p.className = "muted";
+  p.textContent = text;
+  $("notes").appendChild(p);
+}
+
+async function main() {
+  if (ticParam !== null && !/^[0-9]{1,12}$/.test(ticParam)) {
+    throw new Error(`?tic=${JSON.stringify(ticParam)} is not a plain integer, so no run was made`);
+  }
+  const tic = ticParam === null ? DEFAULT_TIC : Number(ticParam);
+  results.tic_id = tic;
+
+  const bc = new BroadcastChannel(`read_timing_${runId}`);
+  bc.onmessage = (m) => events.push(m.data);
+
+  let duckdb, db, conn;
+  await timedStep("instantiate", "1. Instantiate duckdb-wasm (module, worker, connection)", null, async () => {
+    duckdb = await import(`${CDN_BASE}duckdb-browser.mjs`);
+    const bundle = await duckdb.selectBundle({
+      mvp: { mainModule: `${CDN_BASE}duckdb-mvp.wasm`, mainWorker: `${CDN_BASE}duckdb-browser-mvp.worker.js` },
+      eh: { mainModule: `${CDN_BASE}duckdb-eh.wasm`, mainWorker: `${CDN_BASE}duckdb-browser-eh.worker.js` },
+    });
+    results.bundle = bundle.mainModule.split("/").pop();
+    const workerUrl = URL.createObjectURL(new Blob([`${HOOK}\nimportScripts(${JSON.stringify(bundle.mainWorker)});`],
+      { type: "text/javascript" }));
+    const worker = new Worker(workerUrl);
+    db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
+    await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+    URL.revokeObjectURL(workerUrl);
+    conn = await db.connect();
+  });
+  if (!conn) throw new Error("duckdb-wasm did not start; later steps skipped");
+
+  await timedStep("register", "2. Register the hosted files (no data read yet)", null, async () => {
+    for (const f of ["stars.parquet", "cadences.parquet", "cadences_10min.parquet"]) {
+      await db.registerFileURL(f, `${HF_BASE}${f}`, duckdb.DuckDBDataProtocol.HTTP, false);
+    }
+  });
+
+  const query = (sql) => async () => {
+    const res = await conn.query(sql);
+    const rows = res.toArray().length;   // as a dashboard would: values in JS
+    if (rows === 0) throw new Error("the query returned no rows, so its time means nothing");
+    return { rows };
+  };
+  const star = (file) => query(`SELECT * FROM read_parquet('${file}') WHERE tic_id = ${tic}`);
+
+  await timedStep("stars_cold", "3. stars, full read (cold)", STARS_LIMIT_MS, query("SELECT * FROM read_parquet('stars.parquet')"));
+  await timedStep("stars_warm", "4. stars, full read (warm: same query again)", null, query("SELECT * FROM read_parquet('stars.parquet')"));
+  await timedStep("full_cold", `5. one star ${tic}, cadences.parquet (cold)`, ONE_STAR_LIMIT_MS, star("cadences.parquet"));
+  await timedStep("full_warm", "6. same star, cadences.parquet (warm)", null, star("cadences.parquet"));
+  await timedStep("min10_cold", `7. one star ${tic}, cadences_10min.parquet (cold)`, ONE_STAR_LIMIT_MS, star("cadences_10min.parquet"));
+  await timedStep("min10_warm", "8. same star, cadences_10min.parquet (warm)", null, star("cadences_10min.parquet"));
+  bc.close();
+}
+
+function finish() {
+  assignEvents();
+  const judged = results.steps.filter((s) => s.limit_ms !== null);
+  const verdicts = judged.map(verdictFor);
+  const complete = judged.length === 3;
+  results.overall = verdicts.includes("FAIL") ? "FAIL"
+    : (!complete || verdicts.includes("INDETERMINATE")) ? "INDETERMINATE" : "PASS";
+  for (const s of results.steps) s.verdict = verdictFor(s);
+
+  const anyWithheld = results.steps.some((s) => s.page_resource_timing.withheld_entries > 0);
+  addNote("Time includes the redirect hop: each request goes to huggingface.co first (HTTP 302), then to the CDN. "
+    + "Requests and body bytes are counted inside the duckdb-wasm worker (one event per request, redirect not shown separately; "
+    + "bytes are received body bytes, not wire bytes). Cold means the first query on that file in this page load; "
+    + "the browser's HTTP cache and the 35 MB module cache can still be warm from an earlier load, so for a true cold run use a fresh profile or a private window.");
+  addNote(anyWithheld
+    ? "Page Resource Timing reported zero-size entries for cross-origin requests (no Timing-Allow-Origin): those bytes are withheld, shown as n/a, not as 0."
+    : "Page Resource Timing: no zero-size cross-origin entry was seen. Requests made inside the duckdb-wasm worker do not appear in the page's timeline at all (see the worker counts above).");
+  render();
+  $("results").textContent = JSON.stringify(results, null, 2);
+  console.log("READ_TIMING_JSON " + JSON.stringify(results));
+  window.__readTiming = results;
+  setStatus(`Overall: ${results.overall}`);
+  $("status").className = results.overall;
+  document.body.dataset.state = "done";
+  $("rerun").hidden = false;
+  $("rerun").onclick = () => location.reload();
+}
+
+main().catch((err) => {
+  results.steps.push({ id: "run", label: "Run", ms: null, rows: null, limit_ms: null,
+    error: String(err && err.message ? err.message : err), page_resource_timing: { entries: 0, withheld_entries: 0, transfer_bytes: null } });
+  windowsLog.push({ id: "run", t0: 0, t1: 0 });
+}).finally(() => {
+  finish();
+});
+</script>
+</body>
+</html>
