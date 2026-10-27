@@ -1,0 +1,245 @@
+{
+  "schema": 1,
+  "started_utc": "2026-10-27T21:45:12.345Z",
+  "user_agent": "Mozilla/5.0 (fixture) Chrome/0",
+  "duckdb_wasm_version": "1.29.0",
+  "dataset": "JohnGavin/tess-qlp-s0098-prototype",
+  "tic_id": 201374538,
+  "limits_ms": {
+    "stars": 5000,
+    "one_star": 2000
+  },
+  "steps": [
+    {
+      "id": "instantiate",
+      "label": "1. Instantiate duckdb-wasm (module, worker, connection)",
+      "ms": 4210.4,
+      "rows": null,
+      "limit_ms": null,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 1,
+      "requests_xhr": 0,
+      "body_bytes": 35659694,
+      "request_ms_sum": 3900,
+      "request_list": [
+        {
+          "method": "GET",
+          "host_class": "jsdelivr",
+          "requested_host_class": "jsdelivr",
+          "file": "duckdb-eh.wasm",
+          "range": null,
+          "status": 200,
+          "bytes": 35659694,
+          "ms": 3900
+        }
+      ],
+      "verdict": "n/a"
+    },
+    {
+      "id": "register",
+      "label": "2. Register the hosted files (no data read yet)",
+      "ms": 3.2,
+      "rows": null,
+      "limit_ms": null,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 0,
+      "requests_xhr": 0,
+      "body_bytes": 0,
+      "request_ms_sum": 0,
+      "request_list": [],
+      "verdict": "n/a"
+    },
+    {
+      "id": "stars_cold",
+      "label": "3. stars, full read (cold)",
+      "ms": 3200.7,
+      "rows": 100,
+      "limit_ms": 5000,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 2,
+      "requests_xhr": 2,
+      "body_bytes": 69001,
+      "request_ms_sum": 1101,
+      "request_list": [
+        {
+          "method": "GET",
+          "host_class": "cdn",
+          "requested_host_class": "resolve",
+          "file": "stars.parquet",
+          "range": "bytes=1000-65535",
+          "status": 206,
+          "bytes": 64536,
+          "ms": 620
+        },
+        {
+          "method": "GET",
+          "host_class": "cdn",
+          "requested_host_class": "resolve",
+          "file": "stars.parquet",
+          "range": "bytes=65536-70000",
+          "status": 206,
+          "bytes": 4465,
+          "ms": 481
+        }
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "stars_warm",
+      "label": "4. stars, full read (warm: same query again)",
+      "ms": 40.1,
+      "rows": 100,
+      "limit_ms": null,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 0,
+      "requests_xhr": 0,
+      "body_bytes": 0,
+      "request_ms_sum": 0,
+      "request_list": [],
+      "verdict": "n/a"
+    },
+    {
+      "id": "full_cold",
+      "label": "5. one star 201374538, cadences.parquet (cold)",
+      "ms": 2600.3,
+      "rows": 18000,
+      "limit_ms": 2000,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 2,
+      "requests_xhr": 2,
+      "body_bytes": 69001,
+      "request_ms_sum": 1101,
+      "request_list": [
+        {
+          "method": "GET",
+          "host_class": "cdn",
+          "requested_host_class": "resolve",
+          "file": "cadences.parquet",
+          "range": "bytes=1000-65535",
+          "status": 206,
+          "bytes": 64536,
+          "ms": 620
+        },
+        {
+          "method": "GET",
+          "host_class": "cdn",
+          "requested_host_class": "resolve",
+          "file": "cadences.parquet",
+          "range": "bytes=65536-70000",
+          "status": 206,
+          "bytes": 4465,
+          "ms": 481
+        }
+      ],
+      "verdict": "FAIL"
+    },
+    {
+      "id": "full_warm",
+      "label": "6. same star, cadences.parquet (warm)",
+      "ms": 35.9,
+      "rows": 18000,
+      "limit_ms": null,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 0,
+      "requests_xhr": 0,
+      "body_bytes": 0,
+      "request_ms_sum": 0,
+      "request_list": [],
+      "verdict": "n/a"
+    },
+    {
+      "id": "min10_cold",
+      "label": "7. one star 201374538, cadences_10min.parquet (cold)",
+      "ms": 1500.8,
+      "rows": 3100,
+      "limit_ms": 2000,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 2,
+      "requests_xhr": 2,
+      "body_bytes": 69001,
+      "request_ms_sum": 1101,
+      "request_list": [
+        {
+          "method": "GET",
+          "host_class": "cdn",
+          "requested_host_class": "resolve",
+          "file": "cadences_10min.parquet",
+          "range": "bytes=1000-65535",
+          "status": 206,
+          "bytes": 64536,
+          "ms": 620
+        },
+        {
+          "method": "GET",
+          "host_class": "cdn",
+          "requested_host_class": "resolve",
+          "file": "cadences_10min.parquet",
+          "range": "bytes=65536-70000",
+          "status": 206,
+          "bytes": 4465,
+          "ms": 481
+        }
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "min10_warm",
+      "label": "8. same star, cadences_10min.parquet (warm)",
+      "ms": 22.5,
+      "rows": 3100,
+      "limit_ms": null,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 0,
+      "requests_xhr": 0,
+      "body_bytes": 0,
+      "request_ms_sum": 0,
+      "request_list": [],
+      "verdict": "n/a"
+    }
+  ],
+  "overall": "FAIL",
+  "notes": [
+    "Fixture note that quotes a signed address https://cdn-lfs.example.test/repos/ab/cd/stars.parquet and continues."
+  ],
+  "bundle": "duckdb-eh.wasm"
+}

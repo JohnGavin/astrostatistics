@@ -9,6 +9,9 @@ data/
 *.duckdb
 *.duckdb.wal
 
+# Raw browser run files stay local; the sanitised numbers go to plans/ via scripts/record_browser_timing.R
+browser/results/
+
 # Pipeline and environment state
 _targets/
 _pipeline/
