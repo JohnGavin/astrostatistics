@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-10-27 (read-time diagnosis, browser timing page)
+
+- Measured why one star takes about 3.5 s from `hf://` in R/DuckDB
+  (`scripts/diagnose_hf_read.R`, `R/hf_diagnose.R`, DuckDB's own HTTP log).
+  A cold one-star query is 7 sequential requests (HEAD, footer, 5 data reads,
+  ~1.1 MB), each 0.3 to 0.7 s whatever its size. Time follows request count
+  times per-request latency, not bytes. Every request is first redirected
+  (HTTP 302); reading through the final CDN URL takes 1.96 s (full) and 2.03 s
+  (10-min) instead of 3.6 s, still no margin under 2 s. Details, other URL
+  forms and cache settings: `plans/0007-precompute-and-host.md`,
+  "Read-time diagnosis". Rows in `plans/run_log.csv` (stage `1c-hf`, run
+  `diagnose-20261027T211853`); tables `plans/hf_read_diagnosis.csv`,
+  `plans/hf_read_hops.csv`.
+- New: `browser/read_timing.html` (duckdb-wasm 1.29.0 pinned, from jsDelivr)
+  times the stars read and one star on both cadence files, cold and warm, and
+  marks PASS / FAIL / INDETERMINATE against 5 s and 2 s;
+  `scripts/serve_browser.sh [port]` serves it on localhost. NOT yet run in a
+  browser: the browser criteria stay INDETERMINATE. CORS and 206 range
+  responses were checked with curl on the resolve URL and the CDN URL.
+- Tests: `test-hf-diagnose.R` (11 blocks, 6 snapshots; parsing and summary
+  logic against fixtures, page constants, the page's request recorder run in
+  node against fake `XMLHttpRequest`). Falsified: `rng_end + 1 == size` changed
+  to `rng_end == size` (5 failures), and the recorder's `Range` capture broken
+  (1 failure); both restored. Full suite: 470 pass (416 before), 0 fail,
+  1 skipped (the integrity test that needs `tar_make()` outputs).
+
 ## 2026-10-27 (Hugging Face upload live, read-back PASS)
 
 - Uploaded: https://huggingface.co/datasets/JohnGavin/tess-qlp-s0098-prototype

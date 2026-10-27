@@ -1,8 +1,9 @@
 # Plan: precompute, host small tables, read them in the browser (ISSUES #7)
 
 Status: agreed, 2026-10-22. Stages 1a, 1b and 1c built and run (see "Stage 1a
-result", "Stage 1b result", "Stage 1b fixes" and "Stage 1c result"); 1d and the
-upload/browser measurements not started.
+result", "Stage 1b result", "Stage 1b fixes" and "Stage 1c result"); uploaded to Hugging Face
+(see "Hugging Face upload" and "Read-time diagnosis"); the browser page is
+built but not yet run; 1d not started.
 
 ## Goal
 
@@ -967,9 +968,8 @@ criteria of owner decision 4 are still **INDETERMINATE**). Two runs, rows in
 | one star, full resolution (13,114 rows) | 3.391 | 3.577 | under 2 s: **above** in R |
 | one star, 10-minute (4,467 rows) | 3.562 | 3.457 | under 2 s: **above** in R |
 
-The one-star reads are above the 2 s target in R; the cause is not yet
-measured (no claim is made about whether it is request count, latency or
-transfer size).
+The one-star reads are above the 2 s target in R. The cause is measured in
+"Read-time diagnosis" below.
 
 - `scripts/stage_hf.R` (code in `R/hf_stage.R`) builds the gitignored
   `data/hf_stage/` from the pipeline's parquet: the 7 small tables, `cadences`
@@ -1020,11 +1020,173 @@ transfer size).
   it was redone on `verify_hosted()` and went red. A first draft of the
   read-back also called a missing hosted README a FAIL (`read_text()` returns
   zero rows, not an error); the tests caught it and it is now INDETERMINATE.
-- Next: measure the browser (duckdb-wasm) reads against the two criteria, and
-  find why the one-star read takes about 3.5 s in R.
+- Next: run `browser/read_timing.html` in a browser (below), against the two
+  criteria. The R-side cause of the 3.5 s is in "Read-time diagnosis".
 - Not decided: the dataset license. The card says the sources are public
   NASA/MAST data and asks readers to follow the MAST citation request (QLP DOI
   confirmed on the MAST page); it does not choose a license.
+
+### Read-time diagnosis (measured 2026-10-27, R/DuckDB 1.4.4 `httpfs`, one machine and network; not a browser)
+
+Question: why does one star take about 3.5 s from `hf://` when the bytes read are
+about 1 MB? Hypotheses: (A) bytes transferred, (B) the number of requests times
+the time one request takes, (C) a one-off cost (connection, redirect, metadata).
+`scripts/diagnose_hf_read.R` (pure parsing and arithmetic in `R/hf_diagnose.R`,
+tested offline in `test-hf-diagnose.R`) switches on DuckDB's own request log
+(`CALL enable_logging('HTTP')`, read back with `duckdb_logs_parsed('HTTP')`),
+runs the same query for star 201374538 on a fresh connection, and records every
+request with its start time, duration, byte range and size. Each cell is the
+median of 3 runs; per-cell medians are in `plans/hf_read_diagnosis.csv`, the
+curl hop probes in `plans/hf_read_hops.csv`, run-log rows in
+`plans/run_log.csv` (stage `1c-hf`, run `diagnose-20261027T211853`, steps
+`diag:<form>:<file>:<setting>:<query>`; `seconds_sum` is the median wall time,
+`bytes_in` the body bytes).
+
+**Cold one-star query** (first query on a new connection, default settings).
+Every cell made 7 requests: 1 HEAD, 1 footer read (ranged GET ending at the last
+byte; 131,072 bytes, the parquet footer) and 5 data reads. The requests were
+strictly one after another in every run, and the time outside the requests
+(planning, decoding) was at most 0.004 s.
+
+| URL form | File | Wall (s) | HEAD (s) | Footer (s) | 5 data reads (s) | Body bytes |
+|---|---|---|---|---|---|---|
+| `hf://datasets/...` | full | 3.595 | 0.348 | 0.605 | 2.563 | 1,131,894 |
+| `https://huggingface.co/.../resolve/main/...` | full | 3.522 | 0.352 | 0.532 | 2.495 | 1,131,894 |
+| final CDN URL (signed, resolved by curl just before) | full | 1.957 | 0.208 | 0.308 | 1.448 | 1,131,894 |
+| `hf://` | 10-min | 3.621 | 0.340 | 0.518 | 2.788 | 1,140,026 |
+| `https://` resolve | 10-min | 3.404 | 0.305 | 0.524 | 2.543 | 1,140,026 |
+| CDN URL | 10-min | 2.025 | 0.192 | 0.309 | 1.492 | 1,140,026 |
+
+**Same connection, later queries** (default settings; seconds):
+
+| Query on the open connection | Requests | Body bytes | `hf://` full / 10-min | `https://` full / 10-min | CDN full / 10-min |
+|---|---|---|---|---|---|
+| same star again | 1 (HEAD only) | 0 | 0.391 / 0.321 | 0.395 / 0.408 | 0.208 / 0.203 |
+| next star in the file | 1 (HEAD only) | 0 | 0.356 / 0.393 | 0.371 / 0.338 | 0.207 / 0.200 |
+| a star far down the file | 6 (HEAD + 5 data) | 1,018,443 / 1,083,416 | 2.927 / 2.935 | 2.929 / 2.922 | 1.735 / 1.698 |
+
+So DuckDB keeps the footer and the bytes it has read (its external file cache is
+on by default) but sends a HEAD for every query. The next star is likely in the
+same row group (98,304 rows is about 8 stars), which would explain 0 body bytes;
+that was not checked. A star in another row group costs 5 data reads again.
+
+**Cache settings** (`SET enable_http_metadata_cache = true`; then also
+`enable_object_cache = true`; both read back with `current_setting()`):
+
+| Setting | Cold (s, full / 10-min, `hf://`) | Same star again | Far star |
+|---|---|---|---|
+| default | 3.595 / 3.621 | 1 request, 0.39 / 0.32 s | 6 requests, 2.93 / 2.94 s |
+| metadata cache | 3.522 / 3.440 | 0 requests, 0.006 / 0.005 s | 5 requests (no HEAD), 2.59 / 2.59 s |
+| metadata + object cache (`https://` only) | 3.503 / 3.309 | 0 requests, 0.006 / 0.004 s | 5 requests, 2.63 / 2.51 s |
+
+The metadata cache removes the HEAD on later queries and does nothing for the
+cold query. `enable_object_cache` added no further change in these runs; whether
+it has any effect in this DuckDB version is **INDETERMINATE**.
+
+**Request time against request size** (18 GET requests per cell, cold queries,
+pooled; `duration ~ bytes` fit): the fixed cost per request is about 0.50 s
+(0.50 to 0.64) through `hf://` and `https://`, about 0.27 to 0.29 s through the CDN URL; the cost
+per MB is 0.03 to 0.14 s (the one negative slope, `hf://` 10-min at -0.12, shows
+the fit is noisy). In one run the 152-byte read took 0.475 s and the 688,129-byte
+read 0.617 s. The 1.1 MB the query reads therefore adds roughly 0.03 to 0.16 s
+to a 3.5 s query.
+
+**The redirect hop** (curl, Range 0-99, one hop not followed, median of 3).
+Every request to a resolve URL first gets HTTP 302 from huggingface.co (the
+`cache-control: no-store` response), then DuckDB follows it to the CDN:
+
+| Probe | Connect + TLS (s) | First byte (s) | Total (s) |
+|---|---|---|---|
+| resolve URL, 302, new connection | 0.014 | 0.111 | 0.111 |
+| resolve URL, 302, second request on the connection | 0 | 0.099 | 0.099 |
+| CDN URL, 206, new connection | 0.037 | 0.206 | 0.366 |
+| CDN URL, 206, second request on the connection | 0 | 0.101 | 0.243 |
+
+**Which hypothesis the numbers support: (B), request count times per-request
+latency, with a second cost from the redirect on every request. Not (A) and not
+(C).**
+
+- Bytes (A): the full and 10-minute files touch the same ~1.1 MB and take the same
+  time (3.52 to 3.60 s against 3.40 to 3.62 s); a 152-byte and a 688,129-byte read both
+  take about 0.5 s; bytes explain at most about 5% of the time.
+- One-off cost (C): a second query on the open connection pays only the HEAD
+  (0.2 to 0.4 s), but a star in another row group pays about 2.9 s again, so most
+  of the cost recurs per query and is not set-up.
+- Request count (B): 7 requests, sequential, each 0.3 to 0.7 s, sum to the wall
+  time (outside the requests: at most 0.004 s). Five of the seven are data reads;
+  the file has 5 columns and a row group read fetches each column chunk in its own
+  request (consistent with the counts; which request is which column was not
+  checked).
+- Redirect: the CDN URL saves about 0.23 s per request (3.595 to 1.957 s over 7
+  requests, 1.64 s). curl's 302 round trip is 0.10 to 0.11 s, so about half of
+  the 0.23 s is the 302 itself; a plausible rest is a new connection to the CDN
+  host per request (curl: new 0.366 s against reused 0.243 s), but that was not
+  tested in DuckDB, so it is **INDETERMINATE**.
+- Even without the redirect, the cold query is 1.96 s (full) and 2.03 s (10-min)
+  against the 2 s target: no margin. A signed CDN URL expires (the `Expires` field
+  was about an hour ahead) and must be resolved per session, so it is not a
+  drop-in fix.
+- Not tested, suggestions only: selecting fewer columns should cut the data
+  requests (fewer columns, fewer requests); putting one star's rows in fewer,
+  larger column chunks, or a per-star file, would cut them too.
+
+Not measured (**INDETERMINATE**): the browser (duckdb-wasm may issue its requests
+differently), other networks or times of day (one machine, one evening), the
+split of the 0.5 s inside one request between DNS, TLS and the server, and the
+cause of the 0.14 s CDN body delay for 100 bytes seen in curl.
+
+### Browser read timing (step 7e; page built, NOT yet run in a browser)
+
+`browser/read_timing.html` is one self-contained page (no build step).
+`scripts/serve_browser.sh [port]` serves `browser/` on `127.0.0.1` (default
+8765) and prints `http://localhost:8765/read_timing.html`; `?tic=<TIC id>`
+changes the star (default 201374538).
+
+- duckdb-wasm `@duckdb/duckdb-wasm@1.29.0`, pinned in one constant, loaded from
+  `cdn.jsdelivr.net`. Checked with `curl -I`: `dist/duckdb-browser.mjs`,
+  `duckdb-eh.wasm` (35,659,694 bytes) and `duckdb-browser-eh.worker.js` all return
+  200 and carry `access-control-allow-origin: *` and `timing-allow-origin: *`.
+  The module is large, so "instantiate" depends on the browser's cache.
+- Steps timed with `performance.now()`: instantiate, register the three files,
+  `stars` full read (cold, warm), one star on `cadences.parquet` and on
+  `cadences_10min.parquet` (each cold, warm). The query time includes turning
+  the result into JavaScript values. A criterion is judged only on the cold
+  steps: PASS under 5000 ms (stars) and 2000 ms (each one-star read), FAIL
+  otherwise, INDETERMINATE when a step errored or fewer than three were judged.
+- Requests and bytes per step are counted by a recorder prepended to the
+  duckdb-wasm worker (it wraps `XMLHttpRequest` and `fetch` and reports over a
+  `BroadcastChannel`), because the worker's requests are not in the page's
+  `performance.getEntriesByType('resource')` list. The page also reads that list
+  and shows a zero-size cross-origin entry as withheld (n/a), not as 0; neither
+  the resolve URL nor the CDN sends `Timing-Allow-Origin`, so it would be 0.
+  A request that follows the redirect is one recorder event.
+- Output: a table, JSON in `<pre id="results">`, `window.__readTiming`,
+  `document.body.dataset.state = "done"`, and one console line prefixed
+  `READ_TIMING_JSON `. Tested offline: the script parses (`node --check`), the
+  recorder is exercised against fake `XMLHttpRequest`/`fetch`
+  (`scripts/check_read_timing_hook.mjs`), and the page's pinned values are
+  checked (`test-hf-diagnose.R`). Whether duckdb-wasm 1.29.0 behaves as
+  assumed in a real browser (including whether the recorder sees its requests)
+  is **INDETERMINATE** until the page is run.
+
+CORS and range support, `curl` with `Origin: http://localhost:8765` and
+`Range: bytes=0-99` on `cadences.parquet`, no cookies or credentials:
+
+| URL | Status | Headers seen |
+|---|---|---|
+| resolve URL, GET | 302 | `access-control-allow-origin: http://localhost:8765` (echoes the origin), `vary: Origin, Accept`, `access-control-expose-headers: ...Accept-Ranges,Content-Range...`, `accept-ranges: bytes`, `cache-control: no-store`, `location: <CDN URL>` |
+| resolve URL, OPTIONS preflight | 200 | `access-control-allow-origin: http://localhost:8765`, `access-control-allow-headers: range`, `access-control-allow-methods: GET`, `access-control-max-age: 86400` |
+| CDN URL, GET | 206 | `access-control-allow-origin: *`, `access-control-expose-headers: *`, `access-control-allow-headers: Content-Range, Content-Type, Content-Disposition, ETag`, `accept-ranges: bytes`, `content-range: bytes 0-99/101775233`, `content-length: 100` |
+| CDN URL, OPTIONS preflight | 200 | `access-control-allow-origin: *`, `access-control-allow-headers: *`, `access-control-allow-methods: *` |
+| CDN URL, HEAD | 200 | `access-control-allow-origin: *`, `accept-ranges: bytes`, `content-length: 101775233` |
+
+So both hops allow cross-origin reads and the CDN answers byte ranges with 206.
+The resolve URL answers a Range request with a redirect, not data: range support
+is at the CDN. A browser fetch follows that redirect; whether duckdb-wasm's own
+requests do is part of what the page tests. Neither answer carries
+`Timing-Allow-Origin`. Resolves are rate limited (`ratelimit-policy: "fixed
+window";"resolvers";q=3000;w=300`, 3,000 per 5 minutes, unauthenticated), and
+each query sends one resolve per request (7 for a cold star).
 
 ## Checks that must be able to fail
 
