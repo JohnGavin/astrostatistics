@@ -948,10 +948,28 @@ touched gave 2 failures in `test-storage.R`; the shuffled-copy test is itself
 the pruning falsification (the same query must touch more than 10 of 20 row
 groups on shuffled rows, and 1 on sorted rows). Restored.
 
-### Hugging Face upload (step 6; status: staged, dry run only, token invalid, awaiting a new write token)
+### Hugging Face upload (step 6; status: uploaded 2026-10-27, read-back PASS; browser criteria INDETERMINATE)
 
-Nothing is on Hugging Face yet. The owner's token is currently invalid
-(`hf auth whoami` fails), so no upload or repo creation was attempted.
+The dataset is live at
+https://huggingface.co/datasets/JohnGavin/tess-qlp-s0098-prototype (commit
+`ff3b19281c72ca7ad18bf0dc7adcded3111f3d8a`). `scripts/verify_hf.R` was run
+twice against it: STATUS PASS for all 11 files both times. The dry-run notes
+below describe the state before the upload.
+
+Read timings from R through DuckDB `hf://` (R/duckdb, not a browser; the browser
+criteria of owner decision 4 are still **INDETERMINATE**). Two runs, rows in
+`plans/run_log.csv` (stage `1c-hf`, runs `verify-20261027T191609` and
+`verify-20261027T191719`):
+
+| Read | Run 1 (s) | Run 2 (s) | Target |
+|---|---|---|---|
+| `stars`, full (1,000 rows) | 2.387 | 1.452 | under 5 s: met |
+| one star, full resolution (13,114 rows) | 3.391 | 3.577 | under 2 s: **above** in R |
+| one star, 10-minute (4,467 rows) | 3.562 | 3.457 | under 2 s: **above** in R |
+
+The one-star reads are above the 2 s target in R; the cause is not yet
+measured (no claim is made about whether it is request count, latency or
+transfer size).
 
 - `scripts/stage_hf.R` (code in `R/hf_stage.R`) builds the gitignored
   `data/hf_stage/` from the pipeline's parquet: the 7 small tables, `cadences`
@@ -977,7 +995,9 @@ Nothing is on Hugging Face yet. The owner's token is currently invalid
   `stars` read and a one-star read of both cadence files, and appends those
   timings to the run log (stage `1c-hf`). Exit 0 PASS, 1 FAIL, 3 INDETERMINATE
   (unreachable). Its comparison logic is tested offline against a local
-  directory; the `hf://` path itself has not been exercised (**INDETERMINATE**).
+  directory; the `hf://` path was exercised on 2026-10-27 (PASS, above). Run
+  it from any directory: it finds the project root from its own location, and
+  a missing `MANIFEST.csv` exits 3, not 1.
 - Tests (`test-hf-stage.R`, `test-hf-verify.R`, `test-hf-upload.R`; the upload
   tests put a fake `hf` on `PATH` that only records calls). Each guard was
   broken on purpose, its test file run, and the file restored:
@@ -1000,9 +1020,8 @@ Nothing is on Hugging Face yet. The owner's token is currently invalid
   it was redone on `verify_hosted()` and went red. A first draft of the
   read-back also called a missing hosted README a FAIL (`read_text()` returns
   zero rows, not an error); the tests caught it and it is now INDETERMINATE.
-- Next: the owner supplies a new write token, runs
-  `APPLY=1 bash scripts/upload_hf.sh data/hf_stage`, then
-  `Rscript --vanilla scripts/verify_hf.R`.
+- Next: measure the browser (duckdb-wasm) reads against the two criteria, and
+  find why the one-star read takes about 3.5 s in R.
 - Not decided: the dataset license. The card says the sources are public
   NASA/MAST data and asks readers to follow the MAST citation request (QLP DOI
   confirmed on the MAST page); it does not choose a license.

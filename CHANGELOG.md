@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-27 (Hugging Face upload live, read-back PASS)
+
+- Uploaded: https://huggingface.co/datasets/JohnGavin/tess-qlp-s0098-prototype
+  (commit `ff3b19281c72ca7ad18bf0dc7adcded3111f3d8a`). `scripts/verify_hf.R`
+  read it back twice: STATUS PASS for all 11 files.
+- R/duckdb read timings (not a browser; browser criteria still INDETERMINATE):
+  `stars` 2.387 s then 1.452 s (under the 5 s target); one star at full
+  resolution 3.391 s then 3.577 s; one star at 10 min 3.562 s then 3.457 s (both
+  above the 2 s target in R; cause not yet measured). Rows in
+  `plans/run_log.csv`, stage `1c-hf`.
+- Fix: scripts no longer assume the working directory is the project root;
+  `verify_hf.R` with no `MANIFEST.csv` exits 3 (INDETERMINATE) with a message,
+  not 1 (which means a mismatch).
+
 ## 2026-10-25 (Hugging Face staging, upload script, read-back check)
 
 - New: `scripts/stage_hf.R` / `R/hf_stage.R` build the gitignored
