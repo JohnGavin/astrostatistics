@@ -1,5 +1,7 @@
 # Print and save the stage 1c results from the targets store (read-only).
 # Usage (project root): Rscript --vanilla scripts/report_1c.R
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+if (length(this_file) == 1L) setwd(dirname(dirname(normalizePath(this_file))))
 options(width = 200, digits = 6)
 rd <- targets::tar_read
 th <- rd(threshold); thc <- rd(threshold_camera); cs <- rd(camera_summary_tbl)

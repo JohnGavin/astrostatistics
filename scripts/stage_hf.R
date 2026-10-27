@@ -1,17 +1,25 @@
 # Build the Hugging Face staging directory (plan 0007 step 6). Local files only.
-# Usage (working directory = project root):
+# Usage (any working directory; relative arguments are relative to it):
 #   Rscript --vanilla scripts/stage_hf.R [input_dir] [out_dir] [run label]
 # input_dir holds the pipeline's parquet (default CONFIG$data_dir); out_dir
 # defaults to CONFIG$hf_stage_dir. Appends stage "1c-hf", step "stage" (and one
 # row per staged file) to the run log, then prints the manifest. The upload
 # itself is scripts/upload_hf.sh (dry run unless APPLY=1).
-source("config.R")
-for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
-
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) > 3) {
   cli::cli_abort("usage: stage_hf.R [input_dir] [out_dir] [run label]")
 }
+# Arguments are relative to the caller's directory: resolve them, then move to
+# the project root (found from this file's location, so the cwd is free).
+for (i in seq_len(min(length(args), 2L))) args[i] <- normalizePath(args[i], mustWork = FALSE)
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) else getwd()
+if (!file.exists(file.path(root, "config.R"))) {
+  cli::cli_abort("no config.R in the project root {.path {root}}")
+}
+setwd(root)
+source("config.R")
+for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 input_dir <- if (length(args) >= 1) args[1] else CONFIG$data_dir
 out_dir <- if (length(args) >= 2) args[2] else CONFIG$hf_stage_dir
 run <- if (length(args) >= 3) args[3] else "stage"

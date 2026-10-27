@@ -1,30 +1,48 @@
 # Read the hosted dataset back and compare it with the staged MANIFEST.csv
 # (plan 0007 step 7). Run AFTER a real upload; reads the network.
-# Usage (working directory = project root):
+# Usage (any working directory; relative arguments are relative to it):
 #   Rscript --vanilla scripts/verify_hf.R [base] [stage_dir] [run label]
 # base defaults to hf://datasets/<CONFIG$hf_repo>; a local directory works too
 # (that is how the comparison logic is tested offline).
 # Exit codes: 0 PASS (timings appended to the run log, stage "1c-hf"),
 #             1 FAIL (a read succeeded and disagrees with the manifest),
-#             2 usage, 3 INDETERMINATE (network or repo unreachable, or the
-#             manifest is empty: nothing can be said).
+#             2 usage (also: project root not found), 3 INDETERMINATE
+#             (network or repo unreachable, or the manifest is missing or
+#             empty: nothing can be said).
 # ASTRO_VERIFY_NOLOG=1 skips the run-log append (offline checks).
-source("config.R")
-for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
-
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) > 3) {
   message("usage: verify_hf.R [base] [stage_dir] [run label]")
   quit(status = 2)
 }
+# Arguments are relative to the caller's directory: resolve them before moving
+# to the project root (found from this file's location, so the cwd is free).
+if (length(args) >= 1 && !grepl("^[a-z]+://", args[1])) {
+  args[1] <- normalizePath(args[1], mustWork = FALSE)
+}
+if (length(args) >= 2) args[2] <- normalizePath(args[2], mustWork = FALSE)
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) else getwd()
+if (!file.exists(file.path(root, "config.R"))) {
+  cli::cli_alert_danger("verify_hf.R: no config.R in the project root {.path {root}}")
+  quit(status = 2)
+}
+setwd(root)
+source("config.R")
+for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
+
 base <- if (length(args) >= 1) sub("/+$", "", args[1]) else paste0("hf://datasets/", CONFIG$hf_repo)
 stage_dir <- if (length(args) >= 2) args[2] else CONFIG$hf_stage_dir
 run <- if (length(args) >= 3) args[3] else format(Sys.time(), "verify-%Y%m%dT%H%M%S", tz = "UTC")
 
 man_path <- file.path(stage_dir, "MANIFEST.csv")
 if (!file.exists(man_path)) {
-  message("verify_hf.R: ", man_path, " not found; run scripts/stage_hf.R first")
-  quit(status = 1)
+  # No staged manifest means nothing to compare against: INDETERMINATE, never
+  # 1 (which means a read disagreed with the manifest).
+  cli::cli_alert_danger(
+    "INDETERMINATE: {.file {man_path}} not found; run scripts/stage_hf.R first"
+  )
+  quit(status = 3)
 }
 manifest <- read_hf_manifest(man_path)
 

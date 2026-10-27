@@ -1,12 +1,21 @@
 # Record one finished tar_make() run: append to plans/run_log.csv (and the
 # derived data/run_log.parquet) and archive the run's parquet files.
-# Usage (working directory = project root):
+# Usage (any working directory):
 #   Rscript --vanilla scripts/record_run.R <run label> <tar_make output file>
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 2) {
   stop("usage: record_run.R <run label> <tar_make output file>")
 }
 run <- args[1]
+# The log file is relative to the caller's directory; then move to the project
+# root (found from this file's location, so the cwd is free).
+args[2] <- normalizePath(args[2], mustWork = FALSE)
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) else getwd()
+if (!file.exists(file.path(root, "config.R"))) {
+  cli::cli_abort("no config.R in the project root {.path {root}}")
+}
+setwd(root)
 source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 

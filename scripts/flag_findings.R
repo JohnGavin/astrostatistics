@@ -5,6 +5,8 @@
 #   plans/quality_flag_by_camera.csv  one row per item x camera x ccd
 # and prints both. It states what was measured, never what a bit means.
 # Usage: Rscript --vanilla -e 'setwd("<root>"); source("scripts/flag_findings.R")'
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+if (length(this_file) == 1L) setwd(dirname(dirname(normalizePath(this_file))))
 source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 

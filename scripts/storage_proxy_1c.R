@@ -3,6 +3,8 @@
 # it, counting the server's requests and bytes. NOT the Hugging Face / browser
 # measurement: no network latency, no CORS, no duckdb-wasm.
 # Usage (project root, after storage_1c.R): Rscript --vanilla scripts/storage_proxy_1c.R
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+if (length(this_file) == 1L) setwd(dirname(dirname(normalizePath(this_file))))
 PORT <- 18098L
 log <- "data/storage/range_requests.log"
 unlink(log)

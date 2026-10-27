@@ -3,6 +3,8 @@
 # Reads data/*.parquet written by tar_make(); writes measurement parquet under
 # data/storage/ and the numbers to plans/storage_1c.csv (plus the proxy rows,
 # which scripts/storage_proxy_1c.R appends).
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+if (length(this_file) == 1L) setwd(dirname(dirname(normalizePath(this_file))))
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 ROW_GROUP <- 98304L # 48 x 2,048-row DuckDB vectors; the one size used throughout
 COMP <- "zstd"

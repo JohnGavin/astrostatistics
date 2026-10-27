@@ -104,10 +104,10 @@ test_that("time_hosted_reads reads stars and one star's cadences", {
   expect_equal(t$tic_id[2:3], c(2002, 2002))
 })
 
-run_verify <- function(args, env = character()) {
+run_verify <- function(args, env = character(), wd = project_root) {
   processx::run(file.path(R.home("bin"), "Rscript"),
                 c("--vanilla", file.path(project_root, "scripts", "verify_hf.R"), args),
-                wd = project_root, env = c("current", ASTRO_VERIFY_NOLOG = "1", env),
+                wd = wd, env = c("current", ASTRO_VERIFY_NOLOG = "1", env),
                 error_on_status = FALSE)
 }
 
@@ -131,4 +131,25 @@ test_that("verify_hf.R exits 0 on PASS, 1 on a mismatch, 3 when unreachable", {
   gone <- run_verify(c(file.path(withr::local_tempdir(), "missing"), s$out))
   expect_identical(gone$status, 3L)
   expect_match(gone$stdout, "STATUS: INDETERMINATE")
+})
+
+test_that("verify_hf.R gives the same answer from any working directory", {
+  s <- staged()
+  elsewhere <- withr::local_tempdir()
+  ok <- run_verify(c(s$out, s$out), wd = elsewhere)
+  expect_identical(ok$status, 0L)
+  expect_match(ok$stdout, "STATUS: PASS")
+  # relative arguments are relative to the caller's directory, not the project
+  rel <- run_verify(c("stage", "stage"), wd = dirname(s$out))
+  expect_identical(rel$status, 0L)
+  expect_match(rel$stdout, "STATUS: PASS")
+})
+
+test_that("verify_hf.R with no manifest exits 3 (not 1) and says why", {
+  elsewhere <- withr::local_tempdir()
+  empty <- withr::local_tempdir()
+  r <- run_verify(c(empty, empty), wd = elsewhere)
+  expect_identical(r$status, 3L)
+  expect_match(r$stderr, "MANIFEST.csv")
+  expect_no_match(r$stderr, "argument is of length zero")
 })
