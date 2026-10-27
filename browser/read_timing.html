@@ -261,7 +261,8 @@ async function main() {
 
   let duckdb, db, conn;
   await timedStep("instantiate", "1. Instantiate duckdb-wasm (module, worker, connection)", null, async () => {
-    duckdb = await import(`${CDN_BASE}duckdb-browser.mjs`);
+    // The dist .mjs imports "apache-arrow" by bare name, which a browser cannot resolve; jsdelivr's +esm build rewrites it.
+    duckdb = await import(`https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@${DUCKDB_WASM_VERSION}/+esm`);
     const bundle = await duckdb.selectBundle({
       mvp: { mainModule: `${CDN_BASE}duckdb-mvp.wasm`, mainWorker: `${CDN_BASE}duckdb-browser-mvp.worker.js` },
       eh: { mainModule: `${CDN_BASE}duckdb-eh.wasm`, mainWorker: `${CDN_BASE}duckdb-browser-eh.worker.js` },
