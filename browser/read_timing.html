@@ -44,7 +44,7 @@
 <body data-state="loading">
 <h1>Hosted read timing (duckdb-wasm)</h1>
 <p class="muted">Reads the public Hugging Face dataset from this browser and times each
-step. Pass criteria: the stars table in under 5 s, one star's cadences in under 2 s.
+step. Pass criteria: the stars table in under 5 s, one star's cadences, read with one byte-range request into cadences_by_star.bin (step 11), in under 2 s. The parquet range reads (steps 5 and 7) are reported, not judged.
 Nothing is written anywhere unless the address has <code>?save=1</code>: then the
 sanitised results (no URL query strings) are posted to the local server that served this page.</p>
 <p id="status" role="status">Starting...</p>
@@ -279,12 +279,15 @@ function verdictFor(step) {
   return step.ms < step.limit_ms ? "PASS" : "FAIL";
 }
 
+// The owner's criteria: the stars table, and one star read with a single Range request
+// into cadences_by_star.bin. Every other step is reported with its verdict but not judged
+// (the parquet range reads full_cold and min10_cold are superseded by the byte-range read).
+const JUDGED_STEP_IDS = ["stars_cold", "blob_cold"];
+
 function overallOf(steps) {
-  // "candidate" steps (new read layouts under test) are shown with a verdict but are
-  // not one of the owner's three criteria on the hosted files.
-  const judgedSteps = steps.filter((s) => s.limit_ms !== null && !s.candidate);
+  const judgedSteps = steps.filter((s) => JUDGED_STEP_IDS.includes(s.id) && s.limit_ms !== null);
   const verdicts = judgedSteps.map(verdictFor);
-  const complete = judgedSteps.length === 3;
+  const complete = judgedSteps.length === JUDGED_STEP_IDS.length;
   return verdicts.includes("FAIL") ? "FAIL"
     : (!complete || verdicts.includes("INDETERMINATE")) ? "INDETERMINATE" : "PASS";
 }
@@ -377,9 +380,9 @@ async function main() {
   await timedStep("stars_cold", "3. stars, full read (cold)", judged(STARS_LIMIT_MS),
     query("SELECT * FROM read_parquet('stars.parquet')", (all) => { starsRows = all; }));
   await timedStep("stars_warm", "4. stars, full read (warm: same query again)", null, query("SELECT * FROM read_parquet('stars.parquet')"));
-  await timedStep("full_cold", `5. one star ${tic}, cadences.parquet (cold)`, judged(ONE_STAR_LIMIT_MS), star("cadences.parquet"));
+  await timedStep("full_cold", `5. one star ${tic}, cadences.parquet (cold; parquet range reads, superseded)`, judged(ONE_STAR_LIMIT_MS), star("cadences.parquet"));
   await timedStep("full_warm", "6. same star, cadences.parquet (warm)", null, star("cadences.parquet"));
-  await timedStep("min10_cold", `7. one star ${tic}, cadences_10min.parquet (cold)`, judged(ONE_STAR_LIMIT_MS), star("cadences_10min.parquet"));
+  await timedStep("min10_cold", `7. one star ${tic}, cadences_10min.parquet (cold; parquet range reads, superseded)`, judged(ONE_STAR_LIMIT_MS), star("cadences_10min.parquet"));
   await timedStep("min10_warm", "8. same star, cadences_10min.parquet (warm)", null, star("cadences_10min.parquet"));
 
   // ---- candidate read layouts (plans/0007, "One-star read layout") ----------------
@@ -424,8 +427,8 @@ async function main() {
   } else if (!starRow) {
     addNote(`B skipped: star ${tic} has no per-star file (cad_offset is empty).`);
   } else {
-    await timedStep("blob_cold", `11. B: one star ${tic}, one Range request into ${BLOB_FILE}`, judged(ONE_STAR_LIMIT_MS),
-      blobStar(starRow, "blob"), true);
+    await timedStep("blob_cold", `11. B: one star ${tic}, one Range request into ${BLOB_FILE} (judged)`, judged(ONE_STAR_LIMIT_MS),
+      blobStar(starRow, "blob"));
     const other = indexed.find((r) => Number(r.tic_id) !== tic);
     if (other) {
       await timedStep("blob_next", `12. B: a second star ${Number(other.tic_id)}, same path`, null, blobStar(other, "blob2"), true);

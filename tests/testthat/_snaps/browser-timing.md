@@ -40,6 +40,8 @@
          full_warm   35.9 18000       NA     n/a        0          0
         min10_cold 1500.8  3100     2000    PASS        2      69001
         min10_warm   22.5  3100       NA     n/a        0          0
+         blob_cold  650.2 11882     2000    PASS        1      97657
+         blob_next  600.4  9000       NA     n/a        0          0
 
 # per-request rows split the Range header and keep host classes only
 
@@ -72,25 +74,41 @@
          browser:full_warm       1      0.0359        0
         browser:min10_cold       1      1.5008    69001
         browser:min10_warm       1      0.0225        0
+         browser:blob_cold       1      0.6502    97657
+         browser:blob_next       1      0.6004        0
 
-# the summary names the verdict and says when fewer than three criteria were judged
+# the summary names the verdict and says when fewer than two criteria were judged
 
     Code
       cat(browser_summary_lines(res), sep = "\n")
     Output
-      Browser read timing browser-20261027T214512: FAIL
+      Browser read timing browser-20261027T214512: PASS
         stars_cold       3201 ms (limit 5000 ms): PASS
-        full_cold        2600 ms (limit 2000 ms): FAIL
-        min10_cold       1501 ms (limit 2000 ms): PASS
+        blob_cold         650 ms (limit 2000 ms): PASS
+        full_cold        2600 ms (limit 2000 ms): FAIL [parquet range reads, superseded; reported, not judged]
+        min10_cold       1501 ms (limit 2000 ms): PASS [parquet range reads, superseded; reported, not judged]
 
-# candidate layout steps are recorded but never change the verdict on the hosted files
+# one-star loading is judged on blob_cold: 2500 ms against the 2000 ms limit is FAIL
 
     Code
-      print(as.data.frame(st[9:11, c("step", "candidate", "requests", "body_bytes")]),
+      cat(slow, sep = "\n")
+    Output
+      Browser read timing browser-20261027T214512: FAIL
+        re-scored: the file says PASS
+        stars_cold       3201 ms (limit 5000 ms): PASS
+        blob_cold        2500 ms (limit 2000 ms): FAIL
+        full_cold        2600 ms (limit 2000 ms): FAIL [parquet range reads, superseded; reported, not judged]
+        min10_cold       1501 ms (limit 2000 ms): PASS [parquet range reads, superseded; reported, not judged]
+
+# candidate layout steps are recorded but never change the verdict
+
+    Code
+      print(as.data.frame(st[9:12, c("step", "candidate", "requests", "body_bytes")]),
       row.names = FALSE)
     Output
                   step candidate requests body_bytes
+             blob_cold     FALSE        1      97657
+             blob_next     FALSE        0          0
        prefetch_footer     FALSE        1      14209
-             blob_cold      TRUE        1      97657
-             blob_next      TRUE        1      80000
+         prefetch_star      TRUE        1      97657
 

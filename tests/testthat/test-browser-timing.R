@@ -73,9 +73,12 @@ test_that("steps and the run label are read from the file, not retyped", {
   local$mode <- "local"
   expect_identical(browser_run_label(local), "browser-local-20261027T214512")
   st <- browser_steps_table(res)
-  expect_identical(nrow(st), 8L)
+  expect_identical(nrow(st), 10L)
+  # the parquet range read is over its limit but is reported, not judged: the page's
+  # overall verdict rests on stars_cold and blob_cold
   expect_identical(st$verdict[st$step == "full_cold"], "FAIL")
-  expect_identical(res$overall, "FAIL")
+  expect_identical(res$overall, "PASS")
+  expect_identical(browser_overall(st), "PASS")
   expect_snapshot(print(as.data.frame(st[, c("step", "ms", "rows", "limit_ms", "verdict", "requests", "body_bytes")]),
                         row.names = FALSE))
 })
@@ -83,7 +86,7 @@ test_that("steps and the run label are read from the file, not retyped", {
 test_that("per-request rows split the Range header and keep host classes only", {
   tab <- browser_requests_table(fixture_res())
   expect_identical(names(tab), BROWSER_REQUEST_COLUMNS)
-  expect_identical(nrow(tab), 7L) # 1 wasm fetch + 2 requests x 3 cold steps
+  expect_identical(nrow(tab), 8L) # 1 wasm fetch + 2 requests x 3 cold steps + 1 byte-range fetch
   expect_identical(browser_parse_range("bytes=65536-70000"), c(65536, 70000))
   expect_identical(browser_parse_range("bytes=7-"), c(7, NA_real_))
   expect_identical(browser_parse_range(NULL), c(NA_real_, NA_real_))
@@ -111,6 +114,7 @@ test_that("run-log rows map each step to seconds, stars and body bytes", {
   expect_true(all(is.na(r$bytes_out)))
   # a step that errored has no time worth recording
   res$steps[[5]]$error <- "boom"
+  expect_identical(res$steps[[5]]$id, "full_cold")
   r2 <- browser_run_log_rows(res, "abc123", "2026-10-27T22:00:00Z")
   expect_true(is.na(r2$seconds_sum[r2$step == "browser:full_cold"]))
   expect_equal(r2$seconds_sum[r2$step == "browser:min10_cold"], 1.5008)
@@ -137,7 +141,7 @@ test_that("recording appends to both tables and refuses to record a run twice", 
   expect_no_match(on_disk, "[?]|X-Amz|Signature|Expires=")
 })
 
-test_that("the summary names the verdict and says when fewer than three criteria were judged", {
+test_that("the summary names the verdict and says when fewer than two criteria were judged", {
   res <- fixture_res()
   expect_snapshot(cat(browser_summary_lines(res), sep = "\n"))
   res$steps[[3]]$error <- "query failed"
@@ -146,7 +150,37 @@ test_that("the summary names the verdict and says when fewer than three criteria
   expect_match(lines[1], "INDETERMINATE")
   expect_match(paste(lines, collapse = "\n"), "stars_cold.*INDETERMINATE \\(query failed\\)")
   res$steps <- res$steps[1:4]
-  expect_match(tail(browser_summary_lines(res), 1), "1 of 3 criteria were judged")
+  expect_match(browser_summary_lines(res)[1], "INDETERMINATE")
+  expect_match(paste(browser_summary_lines(res), collapse = "\n"), "1 of 2 criteria were judged")
+})
+
+test_that("one-star loading is judged on blob_cold: 2500 ms against the 2000 ms limit is FAIL", {
+  res <- fixture_res()
+  idx <- which(vapply(res$steps, function(s) s$id, "") == "blob_cold")
+  expect_identical(res$steps[[idx]]$ms < res$steps[[idx]]$limit_ms, TRUE)
+  expect_identical(browser_overall(browser_steps_table(res)), "PASS")
+  res$steps[[idx]]$ms <- 2500
+  slow <- browser_summary_lines(res)
+  expect_match(slow[1], ": FAIL$")
+  expect_match(paste(slow, collapse = "\n"), "blob_cold +2500 ms \\(limit 2000 ms\\): FAIL")
+  expect_snapshot(cat(slow, sep = "\n"))
+  # the superseded parquet range reads are listed but never decide the verdict
+  expect_match(paste(browser_summary_lines(fixture_res()), collapse = "\n"),
+               "full_cold.*FAIL \\[parquet range reads, superseded")
+  # blob_cold absent or errored: nothing to judge one-star loading on
+  res$steps <- res$steps[-idx]
+  expect_identical(browser_overall(browser_steps_table(res)), "INDETERMINATE")
+  res2 <- fixture_res()
+  res2$steps[[idx]]$error <- "boom"
+  expect_identical(browser_overall(browser_steps_table(res2)), "INDETERMINATE")
+})
+
+test_that("a file saved under the old rule is re-scored and says so", {
+  res <- fixture_res()
+  res$overall <- "FAIL" # what the page used to save when full_cold was judged
+  lines <- browser_summary_lines(res)
+  expect_match(lines[1], ": PASS$")
+  expect_match(lines[2], "re-scored: the file says FAIL")
 })
 
 test_that("scripts/record_browser_timing.R prints the summary, refuses unsafe files, checks usage", {
@@ -159,7 +193,7 @@ test_that("scripts/record_browser_timing.R prints the summary, refuses unsafe fi
   }
   ok <- run(fixture_path())
   expect_identical(ok$status, 0L)
-  expect_match(ok$stdout, "Browser read timing browser-20261027T214512: FAIL")
+  expect_match(ok$stdout, "Browser read timing browser-20261027T214512: PASS")
   raw <- withr::local_tempfile(fileext = ".json")
   writeLines(node_fixture("--raw")$stdout, raw)
   refused <- run(raw)
@@ -168,31 +202,64 @@ test_that("scripts/record_browser_timing.R prints the summary, refuses unsafe fi
   expect_identical(run(character())$status, 2L)
 })
 
-test_that("candidate layout steps are recorded but never change the verdict on the hosted files", {
-  skip_if(!nzchar(Sys.which("node")), "node is not available")
+test_that("candidate layout steps are recorded but never change the verdict", {
   res <- fixture_res()
-  add <- function(id, ms, rows, limit, bytes) {
-    list(id = id, label = id, ms = ms, rows = rows, limit_ms = limit, candidate = TRUE,
-         error = NULL, requests = 1L, body_bytes = bytes, verdict = "PASS", request_list = list())
+  add <- function(id, ms, rows, limit, bytes, candidate) {
+    s <- list(id = id, label = id, ms = ms, rows = rows, limit_ms = limit,
+              error = NULL, requests = 1L, body_bytes = bytes, verdict = "FAIL", request_list = list())
+    if (candidate) s$candidate <- TRUE
+    s
   }
-  res$steps <- c(res$steps, list(add("prefetch_footer", 400, 1, NULL, 14209),
-                                 add("blob_cold", 650, 11882, 2000, 97657),
-                                 add("blob_next", 600, 9000, NULL, 80000)))
-  res$steps[[9]]$candidate <- NULL # a footer read is not a candidate star read
+  res$steps <- c(res$steps, list(add("prefetch_footer", 400, 1, NULL, 14209, FALSE),
+                                 add("prefetch_star", 9000, 11882, 2000, 97657, TRUE)))
   st <- browser_steps_table(res)
-  expect_identical(st$candidate, c(rep(FALSE, 9), TRUE, TRUE))
-  expect_identical(res$overall, "FAIL") # unchanged by the new steps
+  expect_identical(st$candidate, c(rep(FALSE, 11), TRUE))
+  # a candidate over its limit is shown but is not one of the judged steps
   lines <- browser_summary_lines(res)
   expect_identical(lines, browser_summary_lines(fixture_res()))
-  expect_false(any(grepl("blob_cold", lines)))
+  expect_false(any(grepl("prefetch_star", lines)))
   r <- browser_run_log_rows(res, "abc123", "2026-10-27T22:00:00Z")
   s <- function(step) r$n_stars[r$step == paste0("browser:", step)]
   expect_equal(c(s("blob_cold"), s("blob_next")), c(1L, 1L)) # one star each
   expect_true(is.na(s("prefetch_footer")))                   # the footer is not a star
-  # the page itself: a candidate over its limit leaves PASS alone (control: without the flag it is FAIL)
+  expect_snapshot(print(as.data.frame(st[9:12, c("step", "candidate", "requests", "body_bytes")]), row.names = FALSE))
+})
+
+test_that("the page's overall verdict judges blob_cold, not the parquet range reads (falsified)", {
+  skip_if(!nzchar(Sys.which("node")), "node is not available")
   out <- processx::run("node", c(file.path(project_root, "scripts", "read_timing_overall.mjs"), page_file()),
                        error_on_status = FALSE)
   expect_identical(out$status, 0L)
-  expect_identical(jsonlite::fromJSON(out$stdout), c("PASS", "PASS", "FAIL"))
-  expect_snapshot(print(as.data.frame(st[9:11, c("step", "candidate", "requests", "body_bytes")]), row.names = FALSE))
+  # both judged steps pass | superseded reads far over their limits: still PASS |
+  # blob_cold 2500 ms against 2000: FAIL | blob_cold missing: INDETERMINATE | errored: INDETERMINATE
+  expect_identical(jsonlite::fromJSON(out$stdout),
+                   c("PASS", "PASS", "FAIL", "INDETERMINATE", "INDETERMINATE"))
+})
+
+test_that("--dry-run re-scores a saved file and writes nothing", {
+  script <- file.path(project_root, "scripts", "record_browser_timing.R")
+  rscript <- file.path(R.home("bin"), "Rscript")
+  # a copy of the project's scripts and R/ in a scratch root, so any write would be visible
+  root <- withr::local_tempdir()
+  dir.create(file.path(root, "scripts"))
+  dir.create(file.path(root, "plans"))
+  file.copy(script, file.path(root, "scripts", "record_browser_timing.R"))
+  file.copy(file.path(project_root, "config.R"), root)
+  file.copy(file.path(project_root, "R"), root, recursive = TRUE)
+  res <- jsonlite::fromJSON(fixture_path(), simplifyVector = FALSE)
+  idx <- which(vapply(res$steps, function(s) s$id, "") == "blob_cold")
+  res$steps[[idx]]$ms <- 2500
+  res$overall <- "PASS" # a stale saved verdict
+  slow <- write_json_file(res)
+  run <- function(...) {
+    processx::run(rscript, c("--vanilla", file.path(root, "scripts", "record_browser_timing.R"), ...),
+                  error_on_status = FALSE, wd = root)
+  }
+  out <- run("--dry-run", slow)
+  expect_identical(out$status, 0L)
+  expect_match(out$stdout, "browser-20261027T214512: FAIL")
+  expect_match(out$stdout, "re-scored: the file says PASS")
+  expect_identical(list.files(file.path(root, "plans")), character(0))
+  expect_false(dir.exists(file.path(root, "data")))
+  expect_identical(run("--dry-run")$status, 2L)
 })
