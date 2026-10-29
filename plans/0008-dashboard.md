@@ -1,7 +1,57 @@
 # Plan 0008: dashboard
 
-Status: design. Build starts after the one-star browser read passes (< 2 s,
-plan 0007).
+Status: v1 built (2026-10-29), local only, not published. The one-star browser
+read passed (plan 0007), so the build started. Built: Sector, Star, Signal,
+Calibration (internals) and Details pages, the chart catalogue
+(`dashboard/catalogue.csv`), the build checks and their tests. Deferred: the
+Transit, Cadence, Schema and Exceptions pages, the quality-bit badge, Tippy
+tooltips, the Mermaid diagrams, the nomenclature check. The owner runs the final
+browser test (commands below); the build was read in headless Chrome.
+
+### Run it
+
+    nix-shell default.nix --run "Rscript --vanilla scripts/build_dashboard.R"
+    python3 -m http.server 8765 --bind 127.0.0.1 --directory dashboard/_site
+
+then open `http://127.0.0.1:8765/index.html`, for example
+`star.html?tic=436639526` and `signal.html?tic=436639526&rank=1`.
+
+### Status of every template component
+
+| Component | Status | Where |
+|---|---|---|
+| Single wrap container, fluid padding | built | `.wrap`, `clamp()` padding in `css/dashboard.css` |
+| Hero chips | built | Sector, Star and Signal chips from the tables (`charts.js`: `sectorChips`, `starChips`, `signalChips`) |
+| Sticky top nav, pill links | built | `_nav.html`, hand-written pills (not Quarto's navbar, which needs Bootstrap) |
+| Hierarchy as navigation | built, partly | Sector, Star, Signal, Calibration, Details; Transit and Cadence deferred |
+| Hash routing with fade | not applicable | separate pages |
+| Section head: h2 + question | built | h1 with the question under it on every page; each chart title is a question |
+| Tabset, one chart per tab | built | `tabset()` in `lib/dash.js`, driven by the catalogue |
+| Cards are tabsets | built | one `.card` per page; `find_stacked_cards()` fails the build otherwise |
+| Drill-down by changing page | built | TIC links to `star.html?tic=`, signal links to `signal.html?tic=&rank=`, dots on the dot plot link too |
+| Smart anchors | built | `#<chart_name>` opens that tab and scrolls to it |
+| Internals toggle | built | hides Calibration and Details pills; advanced tabs hide on pages that also have public tabs |
+| Text-size toggle | built | one `--fs-base` token, three sizes |
+| Pre-rendered light/dark SVG pairs | not applicable | live Plot themed by CSS tokens |
+| Chart caption (method, caveats, n) | built | under every chart |
+| "Show as a table instead" | built | every chart except the tables themselves |
+| Data tables (mono tabular numbers, uppercase header) | built | `table.data` |
+| History table with sparklines | built, adapted | stars table, top-signal SNR dots per row |
+| Sortable, filterable tables | built | sort by header; filter box takes words and `column>number` |
+| Disclosure (`details`) | built | "About this page", table fallback |
+| Callout | built | caveat on the Sector page; "no star chosen" notice |
+| Key-value list | built | Details page |
+| Tooltips on `[title]` | built, partly | native browser tooltips; Quarto's Tippy deferred |
+| Unit hint | built | period in days with hours on hover; depth in ppm with the fraction on hover |
+| Mermaid diagrams | deferred | Details shows a key-value list for now |
+| Chart catalogue + tests | built | `dashboard/catalogue.csv`, `test-dashboard-catalogue.R` |
+| Nomenclature check | deferred | the typed-number check is built; the one-term-per-concept check is not |
+| Badges for flagged rows | built, partly | "above cutoff" and "not searched"; quality-bit flags deferred |
+| Footnotes and sources on Details only | built | `details.qmd` |
+| Inline data array | not applicable | queries against Hugging Face |
+| Vendored Tippy and mermaid workarounds | not applicable | |
+| Range slider | built | light-curve days (default whole sector), fold window on the Signal page |
+| Download buttons, dropdown filters, theme toggle | not used | kept absent |
 
 ## Approach
 

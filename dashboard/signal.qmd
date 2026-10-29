@@ -1,0 +1,31 @@
+---
+title: "Signal"
+title-block-style: none
+---
+
+```{=html}
+<div class="wrap">
+  <div class="section-head">
+    <h1>Signal</h1>
+    <p class="question">Is this signal real: does the dip repeat, are odd and even transits alike, and is it stronger than noise?</p>
+  </div>
+  <div id="chips" aria-live="polite"></div>
+  <section id="tabs" class="card" aria-label="Signal charts"></section>
+  <details>
+    <summary>About this page</summary>
+    <div class="prose">
+      <p>A signal is one peak of the box least squares (BLS) search: a period at which a box-shaped dip repeats. The address carries the star as <code>?tic=</code> and the signal's rank as <code>&amp;rank=</code>. A real planet transit repeats at the same depth, so odd and even transits should match.</p>
+    </div>
+  </details>
+  <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
+</div>
+```
+
+```{ojs}
+//| output: false
+charts = import(new URL("lib/charts.js", document.baseURI).href)
+```
+
+```{ojs}
+mounted = charts.mountPage("signal", document.getElementById("tabs"), document.getElementById("chips"))
+```

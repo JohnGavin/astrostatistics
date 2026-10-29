@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026-10-29 (dashboard v1: Quarto site with OJS, Observable Plot and duckdb-wasm)
+
+- `dashboard/`: a Quarto website (Quarto from the Nix env, `default.R` gains
+  `quarto`, `default.nix` regenerated with rix) that reads the hosted Hugging
+  Face tables in the browser. Pages: Sector (hero chips from the tables, a
+  sortable and filterable stars table, noise-cutoff dot plot), Star (light curve
+  by one byte-range request, range slider over days, one fold tab per signal,
+  signals table), Signal (folded curve with a window slider, odd vs even,
+  versus noise, events), Calibration (internals: recovery by depth, noise
+  floor), Details (sources, versions). Design: tokens on `:root` with dark mode,
+  Oswald / Public Sans / IBM Plex Mono from Google Fonts, pill navigation with
+  an internals toggle and a text-size toggle, every chart with a question title,
+  a caption and "Show as a table instead". No bar charts, pie charts or value
+  boxes. Status of every template component: `plans/0008-dashboard.md`.
+- `dashboard/catalogue.csv` is the one list of charts; it drives the tabs.
+  `R/dashboard_catalogue.R` checks it against the renderers in `lib/charts.js`
+  and the pages; `R/dashboard_checks.R` fails the build on stacked cards, a
+  number typed into prose or a sentence in JavaScript, an unpinned CDN version,
+  a disallowed host, a colour outside the tokens. `scripts/build_dashboard.R`
+  renders, checks, and appends stage `dashboard` rows (render seconds, site
+  bytes, check seconds) to `plans/run_log.csv`.
+- The first run of the typed-number check found a real one (the HTTP status
+  206 in an error message); it is now a named constant.
+- Tests: `test-dashboard-catalogue.R`, `test-dashboard-checks.R`,
+  `test-dashboard-astro.R` (runs `dashboard/tests/astro.test.mjs` in node).
+- Post-render contrast check wired in `dashboard/_quarto.yml`: passes on all five
+  pages. Read in headless Chrome against the hosted data (dark mode for every
+  page and tab; the Sector page also in light mode at phone width). Nothing is
+  published.
+
 ## 2026-10-29 (one-star read layout: one request per star)
 
 - Problem: one star cold in the browser is 8 sequential range requests (about

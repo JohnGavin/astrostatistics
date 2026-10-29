@@ -6,7 +6,7 @@ rix(
     "targets", "crew", "FITSio", "nanoparquet", "duckdb",
     "reticulate", "dplyr", "tibble", "curl", "testthat", "withr", "cli"
   ),
-  system_pkgs = c("pandoc"),
+  system_pkgs = c("pandoc", "quarto"),
   py_conf = list(
     py_version = "3.13",
     py_pkgs = c("numpy", "astropy")
