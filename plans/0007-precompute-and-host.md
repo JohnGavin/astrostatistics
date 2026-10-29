@@ -1303,6 +1303,52 @@ probe files (3 stars, `write_star_files`) were kept OUT of `data/hf_stage/`
 For a local run of step 13 they are moved into `data/hf_stage/perstar/` (the server
 serves only real files inside its data dir) and must be moved back before an upload.
 
+#### Measured on Hugging Face (2026-10-29, Chrome, duckdb-wasm 1.29.0, three runs)
+
+After the owner uploaded the staged files (HF commit
+`91a0f398397130485953e2a216ff45e13287ead8`; the hosted `cadences_by_star.bin`
+sha256 equals `MANIFEST.csv`), the page was run three times against the hosted
+dataset, star 201374538. Source: `plans/run_log.csv`, stage `1c-hf`, runs
+`browser-20261029T143057`, `browser-20261029T143121` and `browser-20261029T143141`
+(saved results `browser/results/20261029T143116Z-d925f845.json`,
+`...143137Z-22338f9c.json`, `...143157Z-5633109e.json`). Seconds, in that run order:
+
+| Step | Run 1 | Run 2 | Run 3 | Requests / bytes | Judged |
+|---|---|---|---|---|---|
+| `stars_cold` (stars table, limit 5 s) | 2.602 | 1.883 | 1.876 | 2.9 MB | yes |
+| `blob_cold` (B, one Range request, limit 2 s) | 0.605 | 0.515 | 0.494 | 1 request, 105,939 B | yes |
+| `blob_next` (B, a second star) | 0.392 | 0.518 | 0.391 | 1 request, 106,619 B | no |
+| `prefetch_star` (A, after the footer read) | 1.689 | 1.981 | 1.697 | 1,392,640 B | no |
+| `full_cold` (`cadences.parquet`, parquet range reads, superseded) | 3.763 | 3.322 | 3.493 | 8 requests, 1,453,827 B | no |
+| `min10_cold` (`cadences_10min.parquet`, parquet range reads, superseded) | 3.250 | 2.923 | 3.089 | 1,419,919 B | no |
+
+B is measured at 0.49 to 0.61 s cold against the 0.4 to 0.5 s estimate above (the
+first run was about 0.1 s over it) and 6.2 to 7.1 times faster than `full_cold` run
+for run (3.763 / 0.605, 3.322 / 0.515, 3.493 / 0.494).
+
+Judging: the page and `R/browser_timing.R` now judge one-star loading on
+`blob_cold` (limit 2,000 ms) and the stars table on `stars_cold` (5,000 ms);
+`full_cold` and `min10_cold` are reported, labelled "parquet range reads,
+superseded", and not judged. The three saved results were re-scored with
+`Rscript --vanilla scripts/record_browser_timing.R --dry-run <file>` (no run-log
+rows appended): all three PASS (the files themselves say FAIL, because they were
+saved under the old rule that judged `full_cold`). A fixture with `blob_cold` at
+2,500 ms gives FAIL (tests `test-browser-timing.R`; the page's own `overallOf()` is
+exercised by `scripts/read_timing_overall.mjs`).
+
+Hosted read-back (`scripts/verify_hf.R`, live): now also checks
+`cadences_by_star.bin`: its HEAD size equals the manifest's bytes, and the first,
+a middle and the last star by `cad_offset` (TIC 613256, 177240289, 766107955),
+each read with one Range request, equal that star's rows in the hosted
+`cadences.parquet`. STATUS: PASS.
+
+Dataset card: README.md regenerated with a "Schema" section (every table's columns,
+types read from the files, one-line meanings from `HF_COLUMN_MEANINGS`, and the
+`.bin` layout); 11,792 B against 5,177 B. Run `read-speed-3` re-staged everything:
+every data file is byte-identical to the uploaded one (same sha256); only
+`README.md` and `MANIFEST.csv` differ, so the hosted README no longer matches
+until the owner uploads it again.
+
 ## Checks that must be able to fail
 
 - Injected transit at a known period is recovered (positive control);

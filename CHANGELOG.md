@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-10-29 (one-star read measured on Hugging Face; judging, verify and dataset card)
+
+- Measured on HF (Chrome, three runs `browser-20261029T143057`, `...143121`,
+  `...143141` in `plans/run_log.csv`): one star by one Range request into
+  `cadences_by_star.bin` (`blob_cold`) 0.605, 0.515, 0.494 s, a second star
+  (`blob_next`) 0.392, 0.518, 0.391 s; the parquet range reads of the same star
+  (`full_cold`) 3.763, 3.322, 3.493 s; stars table (`stars_cold`) 2.602, 1.883,
+  1.876 s. Table: `plans/0007-precompute-and-host.md`, "One-star read layout".
+- Judging: the page and the R recorder (`R/browser_timing.R`) judge one-star
+  loading on `blob_cold` (2,000 ms) and the stars table on `stars_cold` (5,000 ms).
+  `full_cold` and `min10_cold` are reported, labelled "parquet range reads,
+  superseded", not judged. `record_browser_timing.R` re-scores from the steps and
+  says when the saved verdict differs; new `--dry-run` prints without appending
+  rows. The three recorded runs re-score FAIL (as saved) to PASS, PASS, PASS.
+  Falsified: `blob_cold` at 2,500 ms gives FAIL.
+- `verify_hf.R` also checks `cadences_by_star.bin`: HEAD size equals the manifest,
+  and the first, a middle and the last star by `cad_offset` each read with one
+  Range request equal that star's rows in the hosted `cadences.parquet`. Network
+  errors and HTTP error statuses are INDETERMINATE (exit 3). Live: PASS.
+  Falsified: a shifted offset, another star's range, a wrong `cad_rows`, a
+  truncated file and a flipped byte are each FAIL.
+- Dataset card: new "Schema" section generated at staging (types read from the
+  files, meanings from `HF_COLUMN_MEANINGS`, the `.bin` layout); a column with no
+  meaning stops the staging. Test fixture now has the real column sets. Re-staged
+  as run `read-speed-3`: data files byte-identical to the uploaded ones; only
+  `README.md` and `MANIFEST.csv` changed. Not uploaded.
+
 ## 2026-10-29 (one-star read layout: one request per star)
 
 - Problem: one star cold in the browser is 8 sequential range requests (about
