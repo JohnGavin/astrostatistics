@@ -83,3 +83,14 @@
         full_cold        2600 ms (limit 2000 ms): FAIL
         min10_cold       1501 ms (limit 2000 ms): PASS
 
+# candidate layout steps are recorded but never change the verdict on the hosted files
+
+    Code
+      print(as.data.frame(st[9:11, c("step", "candidate", "requests", "body_bytes")]),
+      row.names = FALSE)
+    Output
+                  step candidate requests body_bytes
+       prefetch_footer     FALSE        1      14209
+             blob_cold      TRUE        1      97657
+             blob_next      TRUE        1      80000
+

@@ -94,7 +94,8 @@ validate_browser_results <- function(res) {
 
 # "browser-20261027T214512" from started_utc "2026-10-27T21:45:12.345Z".
 browser_run_label <- function(res) {
-  paste0("browser-", gsub("[^0-9T]", "", substr(res$started_utc, 1, 19)))
+  # a run against the local server (?data=local) is labelled so it is never read as a hosted run
+  paste0("browser-", if (identical(res$mode, "local")) "local-" else "", gsub("[^0-9T]", "", substr(res$started_utc, 1, 19)))
 }
 
 # One row per step.
@@ -104,7 +105,7 @@ browser_steps_table <- function(res) {
       step = s$id, ms = browser_num(s$ms), rows = browser_num(s$rows),
       limit_ms = browser_num(s$limit_ms), verdict = browser_chr(s$verdict),
       error = browser_chr(s$error), requests = browser_num(s$requests),
-      body_bytes = browser_num(s$body_bytes)
+      body_bytes = browser_num(s$body_bytes), candidate = isTRUE(s$candidate)
     )
   })
   dplyr::bind_rows(rows)
@@ -164,7 +165,7 @@ browser_run_log_rows <- function(res, git_sha, timestamp_utc, stage = "1c-hf") {
     s <- steps[i, ]
     n_stars <- if (startsWith(s$step, "stars_")) {
       s$rows
-    } else if (grepl("^(full|min10)_", s$step)) {
+    } else if (grepl("^(full_|min10_|prefetch_star|blob_|perstar_)", s$step)) {
       1
     } else {
       NA_real_
@@ -196,7 +197,8 @@ append_browser_requests <- function(tab, csv) {
 # The printed summary: overall verdict, then each judged step against its limit.
 browser_summary_lines <- function(res) {
   steps <- browser_steps_table(res)
-  judged <- steps[!is.na(steps$limit_ms), , drop = FALSE]
+  # candidate layouts are reported by the page but are not the owner's three criteria
+  judged <- steps[!is.na(steps$limit_ms) & !steps$candidate, , drop = FALSE]
   one <- function(i) {
     s <- judged[i, ]
     shown <- if (!is.na(s$error)) paste0("INDETERMINATE (", s$error, ")")

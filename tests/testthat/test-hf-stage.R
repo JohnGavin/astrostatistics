@@ -65,7 +65,7 @@ test_that("stage_hf writes the agreed files, sorted, with the row-group size", {
   s <- make_hf_stage(root)
   files <- list.files(s$out)
   expect_setequal(files, c(paste0(c(HF_SMALL_TABLES, "cadences", "cadences_10min"), ".parquet"),
-                           "README.md", "MANIFEST.csv"))
+                           STAR_BLOB_NAME, "README.md", "MANIFEST.csv"))
   expect_false(any(grepl("quality_cadences|30min", files)))
   expect_snapshot(sort(files, method = "radix")) # the agreed file set
   # sorted by tic_id then time, although the input was not in id order
@@ -153,7 +153,41 @@ test_that("stage_hf refuses a missing input and re-staging replaces old files", 
   writeLines("stale", file.path(s$out, "README.md"))
   again <- stage_hf(s$input, s$out, repo = "owner/name", sector = 98L, row_group = 2048L)
   expect_match(readLines(file.path(s$out, "README.md"))[1], "^---$")
-  expect_identical(nrow(again$manifest), 10L)
+  expect_identical(nrow(again$manifest), 11L)
+})
+
+test_that("stage_hf stages the per-star file and gives the stars table its byte ranges", {
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root)
+  stars <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "stars.parquet")))
+  expect_identical(tail(names(stars), 3L), c("cad_offset", "cad_bytes", "cad_rows"))
+  expect_identical(stars$cad_rows, c(300, 300, NA)) # 3003 has no cadences: no range
+  expect_true(all(is.na(stars[3, c("cad_offset", "cad_bytes")])))
+  blob <- file.path(s$out, STAR_BLOB_NAME)
+  expect_identical(as.numeric(file.size(blob)), sum(stars$cad_bytes, na.rm = TRUE))
+  # the range the stars table gives for one star returns that star's rows
+  i <- which(stars$tic_id == 2002)
+  got <- decode_star_bytes(read_star_bytes(blob, stars$cad_offset[i], stars$cad_bytes[i]))
+  cad <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "cadences.parquet")))
+  want <- cad[cad$tic_id == 2002, STAR_BLOB_COLUMNS]
+  rownames(want) <- NULL
+  expect_identical(as.list(got), as.list(want))
+  expect_identical(s$res$blob$n_stars, 2L)
+  expect_identical(s$res$blob$bytes, as.numeric(file.size(blob)))
+  # the manifest lists it (so the upload check covers it) and the card describes it
+  m <- read_hf_manifest(file.path(s$out, "MANIFEST.csv"))
+  expect_true(STAR_BLOB_NAME %in% m$file)
+  card <- paste(readLines(file.path(s$out, "README.md")), collapse = "\n")
+  expect_match(card, "Read one star in a single request", fixed = TRUE)
+  expect_match(card, sprintf("the file is %s bytes", format(s$res$blob$bytes, big.mark = ",")),
+               fixed = TRUE)
+  expect_false(any(is_private_text(readLines(file.path(s$out, "README.md")))))
+  # no private string inside the binary either (the same grep upload_hf.sh runs; 0 = found)
+  found <- vapply(HF_FORBIDDEN, function(p) {
+    system2("grep", c("-aqF", "--", shQuote(p), shQuote(blob))) == 0L
+  }, logical(1))
+  expect_false(any(found))
+  expect_snapshot(names(stars))
 })
 
 test_that("config, R and the upload script agree on repo and forbidden strings", {
@@ -165,4 +199,5 @@ test_that("config, R and the upload script agree on repo and forbidden strings",
     stdout = TRUE)
   expect_identical(out, HF_FORBIDDEN)
   expect_identical(CONFIG$hf_row_group, 98304L)
+  expect_identical(CONFIG$hf_star_columns, STAR_BLOB_COLUMNS)
 })

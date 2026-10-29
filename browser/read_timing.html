@@ -71,6 +71,12 @@ const DUCKDB_WASM_VERSION = "1.29.0";                       // exact, pinned
 const CDN_BASE = `https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@${DUCKDB_WASM_VERSION}/dist/`;
 const HF_REPO = "JohnGavin/tess-qlp-s0098-prototype";
 const HF_BASE = `https://huggingface.co/datasets/${HF_REPO}/resolve/main/`;
+// ?data=local reads the same files from this page's own server (scripts/serve_browser.py,
+// /data/, byte ranges, request log): request counts and bytes are real, times are not
+// (no network latency), so no step is judged in that mode.
+const MODE = new URLSearchParams(location.search).get("data") === "local" ? "local" : "hf";
+const DATA_BASE = MODE === "local" ? `${location.origin}/data/` : HF_BASE;
+const BLOB_FILE = "cadences_by_star.bin";   // one parquet file per star, end to end (R/star_blob.R)
 const DEFAULT_TIC = 201374538;
 const STARS_LIMIT_MS = 5000;     // owner's criterion: stars table
 const ONE_STAR_LIMIT_MS = 2000;  // owner's criterion: one star's cadences
@@ -159,15 +165,18 @@ function resourceSince(startIndex) {
 // ---- run ---------------------------------------------------------------------
 const results = newResults({
   started_utc: new Date().toISOString(), user_agent: navigator.userAgent,
-  duckdb_wasm_version: DUCKDB_WASM_VERSION, dataset: HF_REPO,
+  duckdb_wasm_version: DUCKDB_WASM_VERSION, dataset: MODE === "local" ? "local server (not Hugging Face)" : HF_REPO,
   limits_ms: { stars: STARS_LIMIT_MS, one_star: ONE_STAR_LIMIT_MS },
 });
+results.mode = MODE;
+const judged = (ms) => (MODE === "local" ? null : ms);   // a local run judges nothing
 const events = [];     // request events from the worker
 let windowsLog = [];   // [{step, t0, t1}]
 
-async function timedStep(id, label, limitMs, fn) {
+async function timedStep(id, label, limitMs, fn, candidate = false) {
   setStatus(`Running: ${label}`);
   const step = { id, label, ms: null, rows: null, limit_ms: limitMs, error: null };
+  if (candidate) step.candidate = true;
   const res0 = resourceSnapshot();
   const t0 = nowEpoch();
   const p0 = performance.now();
@@ -271,9 +280,11 @@ function verdictFor(step) {
 }
 
 function overallOf(steps) {
-  const judged = steps.filter((s) => s.limit_ms !== null);
-  const verdicts = judged.map(verdictFor);
-  const complete = judged.length === 3;
+  // "candidate" steps (new read layouts under test) are shown with a verdict but are
+  // not one of the owner's three criteria on the hosted files.
+  const judgedSteps = steps.filter((s) => s.limit_ms !== null && !s.candidate);
+  const verdicts = judgedSteps.map(verdictFor);
+  const complete = judgedSteps.length === 3;
   return verdicts.includes("FAIL") ? "FAIL"
     : (!complete || verdicts.includes("INDETERMINATE")) ? "INDETERMINATE" : "PASS";
 }
@@ -345,24 +356,96 @@ async function main() {
 
   await timedStep("register", "2. Register the hosted files (no data read yet)", null, async () => {
     for (const f of ["stars.parquet", "cadences.parquet", "cadences_10min.parquet"]) {
-      await db.registerFileURL(f, `${HF_BASE}${f}`, duckdb.DuckDBDataProtocol.HTTP, false);
+      await db.registerFileURL(f, `${DATA_BASE}${f}`, duckdb.DuckDBDataProtocol.HTTP, false);
     }
+    // approach A reads this file's footer first: a second name for the same file, so
+    // nothing read for steps 5 and 6 is already cached under it
+    await db.registerFileURL("cadences_a.parquet", `${DATA_BASE}cadences.parquet`, duckdb.DuckDBDataProtocol.HTTP, false);
   });
 
-  const query = (sql) => async () => {
+  let starsRows = [];   // the stars table as JS rows, kept from step 3 (a dashboard has it in memory)
+  const query = (sql, keep) => async () => {
     const res = await conn.query(sql);
-    const rows = res.toArray().length;   // as a dashboard would: values in JS
+    const all = res.toArray();           // as a dashboard would: values in JS
+    const rows = all.length;
     if (rows === 0) throw new Error("the query returned no rows, so its time means nothing");
+    if (keep) keep(all);
     return { rows };
   };
   const star = (file) => query(`SELECT * FROM read_parquet('${file}') WHERE tic_id = ${tic}`);
 
-  await timedStep("stars_cold", "3. stars, full read (cold)", STARS_LIMIT_MS, query("SELECT * FROM read_parquet('stars.parquet')"));
+  await timedStep("stars_cold", "3. stars, full read (cold)", judged(STARS_LIMIT_MS),
+    query("SELECT * FROM read_parquet('stars.parquet')", (all) => { starsRows = all; }));
   await timedStep("stars_warm", "4. stars, full read (warm: same query again)", null, query("SELECT * FROM read_parquet('stars.parquet')"));
-  await timedStep("full_cold", `5. one star ${tic}, cadences.parquet (cold)`, ONE_STAR_LIMIT_MS, star("cadences.parquet"));
+  await timedStep("full_cold", `5. one star ${tic}, cadences.parquet (cold)`, judged(ONE_STAR_LIMIT_MS), star("cadences.parquet"));
   await timedStep("full_warm", "6. same star, cadences.parquet (warm)", null, star("cadences.parquet"));
-  await timedStep("min10_cold", `7. one star ${tic}, cadences_10min.parquet (cold)`, ONE_STAR_LIMIT_MS, star("cadences_10min.parquet"));
+  await timedStep("min10_cold", `7. one star ${tic}, cadences_10min.parquet (cold)`, judged(ONE_STAR_LIMIT_MS), star("cadences_10min.parquet"));
   await timedStep("min10_warm", "8. same star, cadences_10min.parquet (warm)", null, star("cadences_10min.parquet"));
+
+  // ---- candidate read layouts (plans/0007, "One-star read layout") ----------------
+  // A. read the file's footer once at page load, then ask for a star.
+  await timedStep("prefetch_footer", "9. A: cadences.parquet footer read at page load (count only)", null,
+    query("SELECT count(*) AS n FROM read_parquet('cadences_a.parquet')"));
+  await timedStep("prefetch_star", `10. A: one star ${tic} after the footer read`, judged(ONE_STAR_LIMIT_MS),
+    star("cadences_a.parquet"), true);
+
+  // B. one Range request for the star's own parquet file inside cadences_by_star.bin;
+  //    the offset and length come from the stars table already in memory (step 3).
+  const hasIndex = starsRows.length > 0 && starsRows[0].cad_offset !== undefined;
+  const indexed = starsRows.filter((r) => r.cad_offset !== null && r.cad_offset !== undefined);
+  const starRow = indexed.find((r) => Number(r.tic_id) === tic);
+  const blobStar = (row, name) => async () => {
+    const id = Number(row.tic_id), off = Number(row.cad_offset), len = Number(row.cad_bytes);
+    const range = `bytes=${off}-${off + len - 1}`;
+    const url = `${DATA_BASE}${BLOB_FILE}`;
+    const t0 = nowEpoch();
+    const p0 = performance.now();
+    const res = await fetch(url, { headers: { Range: range } });
+    const buf = new Uint8Array(await res.arrayBuffer());
+    // the page's own fetch is not seen by the worker recorder, so it is reported here
+    events.push({ kind: "fetch", method: "GET", url, final_url: res.url || null, range, t0,
+                  ms: performance.now() - p0, status: res.status, bytes: buf.byteLength });
+    if (res.status !== 206 || buf.byteLength !== len) {
+      throw new Error(`the range request answered ${res.status} with ${buf.byteLength} bytes; expected 206 and ${len}`);
+    }
+    const file = `${name}_${id}.parquet`;
+    await db.registerFileBuffer(file, buf);
+    try {
+      const out = await conn.query(`SELECT time, flux, flux_err FROM read_parquet('${file}') ORDER BY time`);
+      const rows = out.toArray().length;
+      if (rows !== Number(row.cad_rows)) throw new Error(`read ${rows} rows; the stars table says ${row.cad_rows}`);
+      return { rows };
+    } finally {
+      await db.dropFile(file);
+    }
+  };
+  if (!hasIndex) {
+    addNote("B skipped: the stars table has no cad_offset column, so cadences_by_star.bin is not in this dataset yet.");
+  } else if (!starRow) {
+    addNote(`B skipped: star ${tic} has no per-star file (cad_offset is empty).`);
+  } else {
+    await timedStep("blob_cold", `11. B: one star ${tic}, one Range request into ${BLOB_FILE}`, judged(ONE_STAR_LIMIT_MS),
+      blobStar(starRow, "blob"), true);
+    const other = indexed.find((r) => Number(r.tic_id) !== tic);
+    if (other) {
+      await timedStep("blob_next", `12. B: a second star ${Number(other.tic_id)}, same path`, null, blobStar(other, "blob2"), true);
+    }
+  }
+
+  // C. one file per star. Only measured on a local server that has perstar/<tic_id>.parquet;
+  //    it is not part of the hosted dataset.
+  if (MODE === "local") {
+    const probe = await fetch(`${DATA_BASE}perstar/${tic}.parquet`, { method: "HEAD" }).catch(() => null);
+    if (probe && probe.ok) {
+      await timedStep("perstar_cold", `13. C: one star ${tic} as its own file`, null, async () => {
+        const f = `perstar_${tic}.parquet`;
+        await db.registerFileURL(f, `${DATA_BASE}perstar/${tic}.parquet`, duckdb.DuckDBDataProtocol.HTTP, false);
+        return query(`SELECT * FROM read_parquet('${f}')`)();
+      }, true);
+    } else {
+      addNote(`C skipped: no perstar/${tic}.parquet on the local server.`);
+    }
+  }
   bc.close();
 }
 
@@ -371,6 +454,10 @@ async function finish() {
   results.overall = overallOf(results.steps);
   for (const s of results.steps) s.verdict = verdictFor(s);
 
+  if (MODE === "local") {
+    addNote("LOCAL RUN: files came from this machine's server, so times carry no network latency and no step is judged. "
+      + "Request counts and body bytes are the same as against Hugging Face for the duckdb-wasm reads (same code, same ranges).");
+  }
   const anyWithheld = results.steps.some((s) => s.page_resource_timing.withheld_entries > 0);
   addNote("Time includes the redirect hop: each request goes to huggingface.co first (HTTP 302), then to the CDN. "
     + "Requests and body bytes are counted inside the duckdb-wasm worker (one event per request, redirect not shown separately; "

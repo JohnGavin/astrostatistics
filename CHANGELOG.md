@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-10-29 (one-star read layout: one request per star)
+
+- Problem: one star cold in the browser is 8 sequential range requests (about
+  0.41 s each through HF), 3.0 to 3.7 s. New layout `cadences_by_star.bin`: each
+  star's `time, flux, flux_err` as its own small parquet file (zstd level 19),
+  end to end; `stars.parquet` gains `cad_offset`, `cad_bytes`, `cad_rows`. A reader
+  sends ONE `Range` request and queries the bytes with `registerFileBuffer`.
+  Measured locally in Chrome (duckdb-wasm 1.29.0): 1 request, 105,939 B, against 8
+  requests, 1,453,827 B today. Estimated HF cold time 0.4 to 0.5 s (estimate:
+  requests x median measured request). Other layouts: footer prefetch 4 requests
+  (about 1.6 s), one file per star 5 requests (about 2.0 s). Details:
+  `plans/0007-precompute-and-host.md`, "One-star read layout".
+- `R/star_blob.R` (build, read back, `verify_star_blob`, `add_star_index`,
+  `write_star_files`); `stage_hf()` builds and verifies it and lists it in the
+  manifest and dataset card; `scripts/verify_star_blob.R` (exit 0/1/2/3);
+  `CONFIG$hf_star_columns`. Staged under `data/hf_stage/` (run-log runs
+  `read-speed-1` uncompressed 159.2 MB, `read-speed-2` 81.0 MB). Nothing uploaded.
+- `scripts/serve_browser.py` serves `/data/<file>` with byte ranges, HEAD, 404 for
+  anything outside its data dir, and an optional request log.
+- `browser/read_timing.html`: `?data=local` reads from that server and judges
+  nothing; new "candidate" steps (A footer prefetch, B range read, C file per star)
+  are reported but do not change the overall verdict. Local run recorded as
+  `browser-local-20261029T102349` in `plans/run_log.csv` and
+  `plans/browser_read_timing.csv`.
+- Tests: `test-star-blob.R`, `test-serve-data.R`, additions to `test-hf-stage.R`,
+  `test-browser-timing.R`. Falsified: a stray byte per offset in the builder (8
+  failures) and a server that ignores `Range` (3 failures); both restored.
+
 ## 2026-10-27 (browser timing: sanitised capture and recording)
 
 - `browser/read_timing.html` now runs in Chrome (duckdb-wasm imported from

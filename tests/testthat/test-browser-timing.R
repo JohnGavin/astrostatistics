@@ -69,6 +69,9 @@ test_that("schema 1 is required and missing fields are named", {
 test_that("steps and the run label are read from the file, not retyped", {
   res <- fixture_res()
   expect_identical(browser_run_label(res), "browser-20261027T214512")
+  local <- res
+  local$mode <- "local"
+  expect_identical(browser_run_label(local), "browser-local-20261027T214512")
   st <- browser_steps_table(res)
   expect_identical(nrow(st), 8L)
   expect_identical(st$verdict[st$step == "full_cold"], "FAIL")
@@ -163,4 +166,33 @@ test_that("scripts/record_browser_timing.R prints the summary, refuses unsafe fi
   expect_identical(refused$status, 3L)
   expect_match(refused$stderr, "INDETERMINATE")
   expect_identical(run(character())$status, 2L)
+})
+
+test_that("candidate layout steps are recorded but never change the verdict on the hosted files", {
+  skip_if(!nzchar(Sys.which("node")), "node is not available")
+  res <- fixture_res()
+  add <- function(id, ms, rows, limit, bytes) {
+    list(id = id, label = id, ms = ms, rows = rows, limit_ms = limit, candidate = TRUE,
+         error = NULL, requests = 1L, body_bytes = bytes, verdict = "PASS", request_list = list())
+  }
+  res$steps <- c(res$steps, list(add("prefetch_footer", 400, 1, NULL, 14209),
+                                 add("blob_cold", 650, 11882, 2000, 97657),
+                                 add("blob_next", 600, 9000, NULL, 80000)))
+  res$steps[[9]]$candidate <- NULL # a footer read is not a candidate star read
+  st <- browser_steps_table(res)
+  expect_identical(st$candidate, c(rep(FALSE, 9), TRUE, TRUE))
+  expect_identical(res$overall, "FAIL") # unchanged by the new steps
+  lines <- browser_summary_lines(res)
+  expect_identical(lines, browser_summary_lines(fixture_res()))
+  expect_false(any(grepl("blob_cold", lines)))
+  r <- browser_run_log_rows(res, "abc123", "2026-10-27T22:00:00Z")
+  s <- function(step) r$n_stars[r$step == paste0("browser:", step)]
+  expect_equal(c(s("blob_cold"), s("blob_next")), c(1L, 1L)) # one star each
+  expect_true(is.na(s("prefetch_footer")))                   # the footer is not a star
+  # the page itself: a candidate over its limit leaves PASS alone (control: without the flag it is FAIL)
+  out <- processx::run("node", c(file.path(project_root, "scripts", "read_timing_overall.mjs"), page_file()),
+                       error_on_status = FALSE)
+  expect_identical(out$status, 0L)
+  expect_identical(jsonlite::fromJSON(out$stdout), c("PASS", "PASS", "FAIL"))
+  expect_snapshot(print(as.data.frame(st[9:11, c("step", "candidate", "requests", "body_bytes")]), row.names = FALSE))
 })

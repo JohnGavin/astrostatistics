@@ -1,7 +1,8 @@
 # Staging for Hugging Face (HF) hosting. Local files only: this builds the
 # directory that scripts/upload_hf.sh uploads; nothing here touches the network.
-# Output = 7 small tables, cadences (full and 10-minute), a dataset card
-# (README.md) and MANIFEST.csv. The repo is public, so nothing staged may carry
+# Output = 7 small tables, cadences (full and 10-minute), the per-star file
+# cadences_by_star.bin (R/star_blob.R; its index is added to the stars table), a
+# dataset card (README.md) and MANIFEST.csv. The repo is public, so nothing staged may carry
 # a local path, a user name or an email address.
 
 HF_SMALL_TABLES <- c("stars", "signals", "events", "manifest", "calibration",
@@ -183,7 +184,7 @@ read_hf_manifest <- function(path) {
 # Dataset card. Every number comes from `info` (parquet_info results, named by
 # file stem) and `stars`; nothing is typed by hand.
 build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
-                               row_group, dropped) {
+                               row_group, dropped, blob = NULL) {
   n <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
   meaning <- c(
     stars = "one row per sampled star: TIC id, TESS magnitude, radius, temperature, camera, CCD, position, search status, noise level, best signal-to-noise ratio (SNR), number of signals",
@@ -265,6 +266,7 @@ build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
     "ORDER BY time;",
     "```",
     "",
+    blob_card_lines(blob),
     "## Sources and credit",
     "",
     "- QLP target list: https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv",
@@ -280,15 +282,40 @@ build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
   )
 }
 
+# Dataset card section for the per-star file (nothing when there is none).
+blob_card_lines <- function(blob) {
+  if (is.null(blob)) {
+    return(character())
+  }
+  c(
+    "## Read one star in a single request",
+    "",
+    sprintf(paste0("`%s` holds each of the %s stars' light curves (%s) as its own small parquet ",
+                   "file, laid end to end in `tic_id` order. In `stars.parquet`, `cad_offset` is ",
+                   "where a star's file starts, `cad_bytes` its length in bytes and `cad_rows` its ",
+                   "row count (all three are empty for a star with no usable rows). A reader takes ",
+                   "those two numbers from the stars table it already has and sends one HTTP ",
+                   "request, `Range: bytes=<cad_offset>-<cad_offset + cad_bytes - 1>`, then opens ",
+                   "the returned bytes as a parquet file. It saves the several round trips a ",
+                   "reader needs to find one star inside `cadences.parquet`. The rows are the same ",
+                   "as in `cadences.parquet`; the file is %s bytes."),
+            blob$file, format(blob$n_stars, big.mark = ",", scientific = FALSE, trim = TRUE),
+            paste(sprintf("`%s`", blob$columns), collapse = ", "),
+            format(blob$bytes, big.mark = ",", scientific = FALSE, trim = TRUE)),
+    ""
+  )
+}
+
 # Build the whole staging directory from the pipeline's parquet in `input_dir`.
 # `repo` and `sector` only feed the dataset card. Returns the manifest, the
 # dropped columns, the elapsed seconds and the input bytes.
 stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
-                     row_group = 98304L) {
+                     row_group = 98304L, star_columns = STAR_BLOB_COLUMNS) {
   t0 <- proc.time()[["elapsed"]]
   dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
   stems <- c(HF_SMALL_TABLES, "cadences", "cadences_10min")
-  unlink(file.path(out_dir, c(paste0(stems, ".parquet"), "README.md", "MANIFEST.csv")))
+  unlink(file.path(out_dir, c(paste0(stems, ".parquet"), STAR_BLOB_NAME,
+                              "README.md", "MANIFEST.csv")))
   need <- file.path(input_dir, paste0(c(HF_SMALL_TABLES, "cadences"), ".parquet"))
   if (!all(file.exists(need))) {
     cli::cli_abort(c("x" = "Missing input parquet in {.path {input_dir}}.",
@@ -296,16 +323,31 @@ stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
   }
   bytes_in <- sum(file.size(need))
 
+  # One-star read layout: built first because the stars table carries its index.
+  cad_in <- file.path(input_dir, "cadences.parquet")
+  t_blob <- proc.time()[["elapsed"]]
+  blob_file <- file.path(out_dir, STAR_BLOB_NAME)
+  star_index <- build_star_blob(cad_in, blob_file, columns = star_columns)
+  blob_check <- verify_star_blob(blob_file, star_index, cad_in, columns = star_columns)
+  if (blob_check$status != "PASS") {
+    print(utils::head(blob_check$bad, 10L))
+    cli::cli_abort(c("x" = "The per-star file does not read back to the source cadences.",
+                     "i" = "See the table above."))
+  }
+  blob <- list(file = STAR_BLOB_NAME, bytes = as.numeric(file.size(blob_file)),
+               n_stars = nrow(star_index), columns = star_columns,
+               seconds = proc.time()[["elapsed"]] - t_blob)
+
   dropped <- character()
   for (t in HF_SMALL_TABLES) {
     d <- drop_private_columns(as.data.frame(
       nanoparquet::read_parquet(file.path(input_dir, paste0(t, ".parquet")))))
     dropped <- c(dropped, if (length(d$dropped) > 0) paste0(t, ".", d$dropped))
+    if (t == "stars") d$data <- add_star_index(d$data, star_index)
     write_parquet_ordered(d$data, file.path(out_dir, paste0(t, ".parquet")),
                           row_group_size = row_group)
   }
 
-  cad_in <- file.path(input_dir, "cadences.parquet")
   write_parquet_ordered(cad_in, file.path(out_dir, "cadences.parquet"),
                         "tic_id, time", row_group)
   cad <- as.data.frame(nanoparquet::read_parquet(cad_in))
@@ -330,12 +372,12 @@ stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
   stars <- as.data.frame(nanoparquet::read_parquet(file.path(input_dir, "stars.parquet")))
   card <- file.path(out_dir, "README.md")
   writeLines(build_dataset_card(info, stars, repo, sector, bin_minutes, row_group,
-                                dropped), card)
+                                dropped, blob), card)
   assert_clean_text_file(card)
 
   manifest <- build_hf_manifest(out_dir)
   write_hf_manifest(manifest, file.path(out_dir, "MANIFEST.csv"))
   assert_clean_text_file(file.path(out_dir, "MANIFEST.csv"))
-  list(manifest = manifest, dropped = dropped, bytes_in = bytes_in,
+  list(manifest = manifest, dropped = dropped, bytes_in = bytes_in, blob = blob,
        seconds = proc.time()[["elapsed"]] - t0)
 }
