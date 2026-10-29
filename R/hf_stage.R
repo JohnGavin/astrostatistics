@@ -118,7 +118,193 @@ parquet_info <- function(path) {
     col_sums[is.na(col_sums)] <- 0 # a column with no finite value sums to 0
   }
   list(rows = as.numeric(rows), row_groups = as.numeric(rg), col_sums = col_sums,
-       columns = cols$column_name)
+       columns = cols$column_name, types = cols$column_type)
+}
+
+# One-line meaning of every column of every hosted table: the ONLY place the
+# dataset card's Schema section takes meanings from. Names and types come from
+# the staged files; a column without a meaning stops the staging (see
+# schema_meaning_gaps), and a test fails for a meaning whose column is gone.
+HF_COLUMN_MEANINGS <- list(
+  stars = c(
+    tic_id = "TESS Input Catalog (TIC) identifier of the star",
+    status = "download and parse status of the star's light-curve file (ok = read)",
+    tessmag = "TESS magnitude (brightness in the TESS band; smaller is brighter)",
+    radius = "stellar radius in solar radii, from the QLP file header (empty when unknown)",
+    teff = "effective temperature in kelvin, from the QLP file header (empty when unknown)",
+    camera = "TESS camera (1 to 4) that observed the star",
+    ccd = "detector (1 to 4) within the camera",
+    ra = "right ascension in degrees",
+    dec = "declination in degrees",
+    search_status = "outcome of the transit search: ok, no_good_rows (no usable rows), or the reason it was skipped",
+    n_binned = "number of binned points the search used (empty when not searched)",
+    noise_ppm = "scatter of the binned flux in parts per million (robust standard deviation; empty when not searched)",
+    flipped_best_snr = "best SNR found on the flipped (inverted) light curve, where any dip is noise",
+    best_snr = "SNR of the strongest search peak (empty when no peak)",
+    n_signals = "number of search peaks kept for the star (rows in `signals`; 0 when none)",
+    cad_offset = "byte position where the star's file starts in `cadences_by_star.bin` (empty when it has none)",
+    cad_bytes = "length in bytes of the star's file in `cadences_by_star.bin` (empty when it has none)",
+    cad_rows = "number of rows (cadences) in the star's file in `cadences_by_star.bin` (empty when it has none)"
+  ),
+  signals = c(
+    tic_id = "TIC identifier of the star",
+    rank = "peak rank within the star, 1 = strongest",
+    period = "orbital period of the peak in days",
+    t0 = "mid-time of a transit, in BTJD (BJD - 2457000, days)",
+    duration = "transit duration in days",
+    depth = "fractional dip in flux during transit",
+    depth_err = "uncertainty of `depth`",
+    snr = "signal-to-noise ratio (SNR) of the depth",
+    power = "box least squares (BLS) power at the peak",
+    depth_odd = "depth from odd-numbered transits only",
+    depth_even = "depth from even-numbered transits only",
+    odd_even_sigma = "difference of odd and even depths in standard errors (empty when either is undefined)"
+  ),
+  events = c(
+    tic_id = "TIC identifier of the star",
+    rank = "rank of the signal this transit belongs to (matches `signals.rank`)",
+    time = "predicted mid-time of the single transit, in BTJD (days)",
+    depth = "fractional dip in flux measured in that transit (empty when no data fall in it)",
+    n_in = "number of binned points inside the transit window",
+    snr = "SNR of that single transit's depth (empty when no data fall in it)"
+  ),
+  manifest = c(
+    tic_id = "TIC identifier of the star",
+    status = "ok, download_failed or parse_failed",
+    bytes = "size in bytes of the downloaded light-curve file",
+    rows_total = "rows in the light-curve file",
+    rows_kept = "rows kept (QUALITY == 0 and finite time, flux and flux error)",
+    seconds = "total seconds spent on the star",
+    download_seconds = "seconds spent downloading",
+    reduce_seconds = "seconds spent reading and reducing",
+    tessmag = "TESS magnitude",
+    radius = "stellar radius in solar radii (empty when unknown)",
+    teff = "effective temperature in kelvin (empty when unknown)",
+    camera = "TESS camera (1 to 4)",
+    ccd = "detector (1 to 4) within the camera",
+    message = "error text when the download or parse failed"
+  ),
+  calibration = c(
+    kind = "positive_control, negative_control, injection_recovery (synthetic transits added to a real light curve) or flipped (search on the inverted light curve)",
+    tic_id = "TIC identifier of the star",
+    inj_period = "period of the injected transit in days (empty for flipped rows)",
+    inj_depth = "fractional depth of the injected transit (empty for flipped rows)",
+    best_period = "period of the strongest peak the search then found, in days",
+    best_snr = "SNR of that peak",
+    recovered = "TRUE when the found period matched the injected one within tolerance (empty for flipped rows)",
+    seconds = "seconds the search took"
+  ),
+  threshold = c(
+    metric = "name of the summary statistic (counts, quantiles and maxima of best SNR)",
+    value = "value of the statistic"
+  ),
+  quality_bits = c(
+    tic_id = "TIC identifier of the star",
+    orbit_id = "orbit of the spacecraft the rows belong to",
+    orbit_source = "where the orbit came from: ORBITID (file column) or time_gap (derived from gaps in time)",
+    kind = "what is counted: rows_total, bit (one QUALITY flag bit), or another dropped-row category",
+    bit = "QUALITY flag bit number (empty unless kind is bit)",
+    n_rows_with = "rows in the orbit counted under this kind (for a bit: rows with that bit set)",
+    n_rows_only = "for a bit: rows where it is the only bit set (empty otherwise)",
+    bit_meaning = "meaning of the bit (empty: the QLP file does not state one)",
+    meaning_source = "source of the stated meaning (empty when none)"
+  ),
+  cadences = c(
+    tic_id = "TIC identifier of the star",
+    time = "time of the observation in BTJD (BJD - 2457000, days)",
+    flux = "detrended QLP flux (DET_FLUX column) as delivered, not re-normalised",
+    flux_err = "uncertainty of `flux` (DET_FLUX_ERR column)",
+    quality = "QLP QUALITY flag; always 0 here, because only QUALITY == 0 rows are kept"
+  ),
+  cadences_10min = c(
+    tic_id = "TIC identifier of the star",
+    time = "mean time of the cadences in the bin, in BTJD (days)",
+    flux = "mean flux of the cadences in the bin",
+    flux_err = "uncertainty of the binned flux",
+    n_points = "number of cadences averaged into the bin"
+  )
+)
+
+# Columns without a meaning ("missing") and meanings without a column ("extra"),
+# for `info` = parquet_info() results named by table. A zero-row result = they agree.
+schema_meaning_gaps <- function(info, meanings = HF_COLUMN_MEANINGS) {
+  rows <- function(tbl, cols, problem) {
+    data.frame(table = rep(tbl, length(cols)), column = as.character(cols),
+               problem = rep(problem, length(cols)))
+  }
+  gaps <- lapply(names(info), function(tbl) {
+    have <- info[[tbl]]$columns
+    want <- names(meanings[[tbl]])
+    rbind(rows(tbl, setdiff(have, want), "missing"), rows(tbl, setdiff(want, have), "extra"))
+  })
+  # a meaning list for a table that is not in `info` is a gap too
+  orphan <- setdiff(names(meanings), names(info))
+  out <- do.call(rbind, c(list(rows(character(), character(), character())), gaps,
+                          lapply(orphan, function(tbl) rows(tbl, names(meanings[[tbl]]), "extra"))))
+  rownames(out) <- NULL
+  out
+}
+
+# Types of the columns of one star's parquet file inside the per-star file, read
+# from the bytes themselves (the first star in the index that has a range).
+star_blob_types <- function(blob_file, index) {
+  i <- which(!is.na(index$cad_offset))[1]
+  bytes <- read_star_bytes(blob_file, index$cad_offset[i], index$cad_bytes[i])
+  p <- tempfile(fileext = ".parquet")
+  on.exit(unlink(p), add = TRUE)
+  writeBin(bytes, p)
+  con <- DBI::dbConnect(duckdb::duckdb())
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  d <- DBI::dbGetQuery(con, sprintf("DESCRIBE SELECT * FROM read_parquet(%s)", sql_quote(p)))
+  stats::setNames(d$column_type, d$column_name)
+}
+
+# "Schema" section of the dataset card: one table of (column, type, meaning) per
+# parquet file and the layout of the per-star file. Types come from the staged
+# files (`info`, `blob$types`); meanings from HF_COLUMN_MEANINGS only.
+schema_card_lines <- function(info, stars, blob = NULL, meanings = HF_COLUMN_MEANINGS) {
+  gaps <- schema_meaning_gaps(info, meanings)
+  miss <- gaps[gaps$problem == "missing", , drop = FALSE]
+  if (nrow(miss) > 0) {
+    cli::cli_abort(c(
+      "x" = "No meaning is written for column{?s} {.val {paste0(miss$table, '.', miss$column)}}.",
+      "i" = "Add the missing meaning to HF_COLUMN_MEANINGS in R/hf_stage.R."
+    ))
+  }
+  one_table <- function(tbl) {
+    i <- info[[tbl]]
+    c(sprintf("### `%s.parquet`", tbl), "",
+      "| Column | Type | Meaning |", "|---|---|---|",
+      sprintf("| `%s` | %s | %s |", i$columns, i$types, unname(meanings[[tbl]][i$columns])),
+      "")
+  }
+  no_rows <- sum(stars$search_status %in% "no_good_rows")
+  bin <- if (is.null(blob)) {
+    character()
+  } else {
+    cols <- blob$columns
+    c(sprintf("### `%s`", blob$file), "",
+      sprintf(paste0("Not a parquet file itself: each star is its own zstd-compressed parquet file ",
+                     "with the columns %s (same meaning as in `cadences.parquet`), laid end to end ",
+                     "in ascending `tic_id` order. In `stars.parquet`, `cad_offset`, `cad_bytes` and ",
+                     "`cad_rows` give a star's byte range and row count; the %s stars with ",
+                     "`search_status` `no_good_rows` have no range (those three columns are empty). ",
+                     "Rows within a star are ordered by `time`."),
+              paste(sprintf("`%s`", cols), collapse = ", "),
+              format(no_rows, big.mark = ",", scientific = FALSE, trim = TRUE)),
+      "",
+      "| Column | Type | Meaning |", "|---|---|---|",
+      sprintf("| `%s` | %s | %s |", cols, unname(blob$types[cols]),
+              unname(meanings$cadences[cols])),
+      "")
+  }
+  c("## Schema", "",
+    paste0("Column types are read from the files in this repository, not typed by hand. ",
+           "Times are BTJD (BJD - 2457000, days). \"Empty\" means a missing value."),
+    "",
+    unlist(lapply(intersect(c(HF_SMALL_TABLES, "cadences", "cadences_10min"), names(info)), one_table),
+           use.names = FALSE),
+    bin)
 }
 
 # "name=value;name=value" for the manifest (a per-column checksum: one sum per
@@ -203,9 +389,6 @@ build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
     i <- info[[s]]
     sprintf("| `%s.parquet` | %s | %s | %s |", s, n(i$rows), n(i$row_groups), meaning[[s]])
   }, character(1))
-  col_lines <- vapply(stems, function(s) {
-    sprintf("- `%s.parquet`: %s", s, paste(sprintf("`%s`", info[[s]]$columns), collapse = ", "))
-  }, character(1))
   searched <- sum(stars$search_status %in% "ok")
   no_rows <- sum(stars$search_status %in% "no_good_rows")
   mid_tic <- sort(stars$tic_id)[ceiling(nrow(stars) / 2)]
@@ -249,13 +432,10 @@ build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
     "|---|---|---|---|",
     table_rows,
     "",
-    "Columns:",
-    "",
-    col_lines,
-    "",
     drop_line,
     "`MANIFEST.csv` lists each file with its bytes, rows, row groups, SHA-256 and the sum of each numeric column (`col_sums`).",
     "",
+    schema_card_lines(info, stars, blob),
     "## Read one star",
     "",
     "```sql",
@@ -336,6 +516,7 @@ stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
   }
   blob <- list(file = STAR_BLOB_NAME, bytes = as.numeric(file.size(blob_file)),
                n_stars = nrow(star_index), columns = star_columns,
+               types = star_blob_types(blob_file, star_index),
                seconds = proc.time()[["elapsed"]] - t_blob)
 
   dropped <- character()

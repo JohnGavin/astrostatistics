@@ -37,7 +37,35 @@
     Code
       names(stars)
     Output
-      [1] "tic_id"        "status"        "tessmag"       "search_status"
-      [5] "best_snr"      "n_signals"     "cad_offset"    "cad_bytes"    
-      [9] "cad_rows"     
+       [1] "tic_id"           "status"           "tessmag"          "radius"          
+       [5] "teff"             "camera"           "ccd"              "ra"              
+       [9] "dec"              "search_status"    "n_binned"         "noise_ppm"       
+      [13] "flipped_best_snr" "best_snr"         "n_signals"        "cad_offset"      
+      [17] "cad_bytes"        "cad_rows"        
+
+# every hosted column has one meaning and no meaning lacks a column
+
+    Code
+      print(g, row.names = FALSE)
+    Output
+           table      column problem
+           stars          ra missing
+       threshold nonexistent   extra
+
+# the card's Schema section lists every table with types read from the files
+
+    Code
+      cat(shown, sep = "\n")
+    Output
+      ## Schema
+      
+      Column types are read from the files in this repository, not typed by hand. Times are BTJD (BJD - 2457000, days). "Empty" means a missing value.
+      
+      ### `threshold.parquet`
+      
+      | Column | Type | Meaning |
+      |---|---|---|
+      | `metric` | VARCHAR | name of the summary statistic (counts, quantiles and maxima of best SNR) |
+      | `value` | HUGEINT | value of the statistic |
+      
 
