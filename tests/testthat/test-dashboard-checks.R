@@ -78,6 +78,25 @@ test_that("a CDN URL needs an exact version, typed or from VERSIONS", {
   expect_equal(names(v)[!grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", v)], "plot")
 })
 
+test_that("a small table read through registerFileURL is named; the lazy cadences read and comments are not", {
+  slow <- c(
+    "for (const t of TABLES) {",
+    "  await db.registerFileURL(`${t}.parquet`, `${HF_BASE}${t}.parquet`, proto, false);",
+    "}",
+    '// a comment that mentions registerFileURL(x) is not a call',
+    'cadences = db.registerFileURL("cadences_10min.parquet", url, proto, false);'
+  )
+  hits <- find_url_registered_tables(slow)
+  expect_length(hits, 1)
+  expect_snapshot(cat(gsub("\\s+", " ", hits), "\n"))
+  expect_length(find_url_registered_tables(slow[4:5]), 0)
+  # the shipped sources read no small table by URL (the falsification: the same
+  # file with the original loop planted back must be named)
+  shipped <- readLines(file.path(dash_dir, "lib", "dash.js"), warn = FALSE)
+  expect_length(find_url_registered_tables(shipped), 0)
+  expect_length(find_url_registered_tables(c(shipped, slow[1:3])), 1)
+})
+
 test_that("scripts and stylesheets may only come from the allowed hosts", {
   ok <- paste('<script src="https://cdn.jsdelivr.net/npm/x@1.0.0/a.js"></script>',
               '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald">',

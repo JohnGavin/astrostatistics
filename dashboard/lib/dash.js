@@ -2,6 +2,14 @@
 // one-star byte-range read, and the small DOM components every page uses
 // (status, chips, sortable table, tabset). No chart code lives here.
 //
+// Loading order (why a page is fast): every small table is one whole-file
+// fetch(), started when the page mounts and in parallel with the duckdb-wasm
+// start-up; the bytes are registered with registerFileBuffer and queried
+// locally. Reading them through registerFileURL would cost a probe, the footer
+// and the data (several round trips, one after another on one connection).
+// Only the light curve is a byte-range read, and cadences_10min.parquet is
+// touched only by sectorTimeRange(), after the page is up.
+//
 // Every value has one home. The dataset id and the pinned library versions are
 // below; pages and charts read them from here (tests/testthat/test-dashboard-*
 // check that the dataset id equals config.R and that every CDN URL is pinned).
@@ -76,6 +84,20 @@ export async function showWhile(host, text, work) {
   }
 }
 
+// ---- readiness, for measuring ------------------------------------------------------
+// Milliseconds since the navigation started (performance.now() counts from the
+// navigation's time origin), written when a page's first chart or table is on the
+// screen. scripts/time_dashboard.mjs reads these two attributes; nothing else does.
+// Named milestones (performance marks, ms since navigation start) so a timing run
+// can say where the time went: db:start, db:module, db:ready, table:<name>,
+// star:fetch, star:decoded. scripts/time_dashboard.mjs lists them with each run.
+const mark = (name) => performance.mark(name);
+
+export function markReady(ok) {
+  document.body.dataset.readyMs = String(Math.round(performance.now()));
+  document.body.dataset.ready = ok ? "1" : "error";
+}
+
 // ---- library loading --------------------------------------------------------------
 let plotPromise = null;
 export function getPlot() {
@@ -84,17 +106,34 @@ export function getPlot() {
 }
 
 // ---- duckdb-wasm and the hosted tables ---------------------------------------------
+const BUNDLES = {
+  mvp: { mainModule: `${DUCKDB_DIST}duckdb-mvp.wasm`, mainWorker: `${DUCKDB_DIST}duckdb-browser-mvp.worker.js` },
+  eh: { mainModule: `${DUCKDB_DIST}duckdb-eh.wasm`, mainWorker: `${DUCKDB_DIST}duckdb-browser-eh.worker.js` },
+};
+
+// The engine's WebAssembly file (6 MB over the wire) is most of the start-up
+// time, and the worker only asks for it after the module import chain has run.
+// Fetching it now, in parallel with that chain, puts it in the HTTP cache so the
+// worker's own request is answered from there. It guesses the "eh" bundle (what
+// current Chrome, Edge, Firefox and Safari pick); a browser that picks "mvp"
+// wastes this download and nothing else.
+function warmEngine() {
+  for (const url of [BUNDLES.eh.mainModule, BUNDLES.eh.mainWorker]) {
+    fetch(url).then((r) => r.arrayBuffer()).catch(() => { /* a warm-up only: the real request reports any failure */ });
+  }
+}
+
 let dbPromise = null;
 export function getDb() {
   if (!dbPromise) {
+    mark("db:start");
+    warmEngine();
     dbPromise = (async () => {
       // The dist .mjs imports "apache-arrow" by bare name, which a browser cannot
       // resolve; the +esm build rewrites it (browser/read_timing.html does the same).
       const duckdb = await import(DUCKDB_URL);
-      const bundle = await duckdb.selectBundle({
-        mvp: { mainModule: `${DUCKDB_DIST}duckdb-mvp.wasm`, mainWorker: `${DUCKDB_DIST}duckdb-browser-mvp.worker.js` },
-        eh: { mainModule: `${DUCKDB_DIST}duckdb-eh.wasm`, mainWorker: `${DUCKDB_DIST}duckdb-browser-eh.worker.js` },
-      });
+      mark("db:module");
+      const bundle = await duckdb.selectBundle(BUNDLES);
       // A cross-origin worker script must be wrapped in a same-origin blob.
       const workerUrl = URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(bundle.mainWorker)});`], { type: "text/javascript" }));
       const worker = new Worker(workerUrl);
@@ -102,10 +141,7 @@ export function getDb() {
       await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
       URL.revokeObjectURL(workerUrl);
       const conn = await db.connect();
-      for (const t of TABLES) {
-        await db.registerFileURL(`${t}.parquet`, `${HF_BASE}${t}.parquet`, duckdb.DuckDBDataProtocol.HTTP, false);
-      }
-      await db.registerFileURL("cadences_10min.parquet", `${HF_BASE}cadences_10min.parquet`, duckdb.DuckDBDataProtocol.HTTP, false);
+      mark("db:ready");
       return { duckdb, db, conn };
     })();
     dbPromise.catch(() => { dbPromise = null; });   // a failed start can be retried by reloading a tab
@@ -130,11 +166,44 @@ export function resultRows(res) {
   return out;
 }
 
+// Whole-file fetch of one small table: started at most once, cached, never
+// waits for duckdb-wasm. A failed fetch can be retried.
+const bytesCache = new Map();
+function tableBytes(name) {
+  if (!TABLES.includes(name)) return Promise.reject(new Error(`unknown table ${name}`));
+  if (!bytesCache.has(name)) {
+    const p = (async () => {
+      const res = await fetch(`${HF_BASE}${name}.parquet`);
+      if (!res.ok) throw new Error(`${name}.parquet answered ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    })();
+    p.catch(() => bytesCache.delete(name));
+    bytesCache.set(name, p);
+  }
+  return bytesCache.get(name);
+}
+
+// Start what a page will need, all at once: the database and the named tables.
+// Call it first thing; every later loadTable() then finds its fetch running.
+export function prefetch(names) {
+  getDb().catch(() => {});                       // errors surface where the data is used
+  for (const n of names) tableBytes(n).catch(() => {});
+}
+
 const tableCache = new Map();
 export function loadTable(name) {
   if (!TABLES.includes(name)) return Promise.reject(new Error(`unknown table ${name}`));
   if (!tableCache.has(name)) {
-    const p = getDb().then(async ({ conn }) => resultRows(await conn.query(`SELECT * FROM read_parquet('${name}.parquet')`)));
+    const p = Promise.all([tableBytes(name), getDb()]).then(async ([buf, { db, conn }]) => {
+      const file = `${name}.parquet`;
+      await db.registerFileBuffer(file, buf);
+      mark(`table:${name}:registered`);
+      const res = await conn.query(`SELECT * FROM read_parquet('${file}')`);
+      mark(`table:${name}:queried`);
+      const rows = resultRows(res);
+      mark(`table:${name}`);
+      return rows;
+    });
     p.catch(() => tableCache.delete(name));
     tableCache.set(name, p);
   }
@@ -142,9 +211,17 @@ export function loadTable(name) {
 }
 
 // First and last observation time of the sector, in days. Reads only the
-// parquet footer (column statistics), not the light curves.
+// parquet footer (column statistics) of the 10-minute cadences, not the light
+// curves. It costs several round trips one after another, so a page calls it
+// after it is up. The next restage should put the sector's time span in a
+// small table instead (plans/0008-dashboard.md, "Loading speed").
+let cadencesRegistered = null;
 export async function sectorTimeRange() {
-  const { conn } = await getDb();
+  const { duckdb, db, conn } = await getDb();
+  if (!cadencesRegistered) {
+    cadencesRegistered = db.registerFileURL("cadences_10min.parquet", `${HF_BASE}cadences_10min.parquet`, duckdb.DuckDBDataProtocol.HTTP, false);
+  }
+  await cadencesRegistered;
   const res = await conn.query(
     "SELECT min(CAST(stats_min_value AS DOUBLE)) AS lo, max(CAST(stats_max_value AS DOUBLE)) AS hi " +
     "FROM parquet_metadata('cadences_10min.parquet') WHERE path_in_schema = 'time'");
@@ -159,10 +236,12 @@ export async function readStar(row) {
   if (row.cad_offset === null || row.cad_offset === undefined) {
     throw new Error("this star has no light curve in the dataset (no usable rows)");
   }
-  const { db, conn } = await getDb();
   const off = Number(row.cad_offset), len = Number(row.cad_bytes);
-  const res = await fetch(`${HF_BASE}${BLOB_FILE}`, { headers: { Range: `bytes=${off}-${off + len - 1}` } });
-  const buf = new Uint8Array(await res.arrayBuffer());
+  mark("star:fetch");
+  // the Range request leaves now; the database is usually ready by the time it returns
+  const fetched = fetch(`${HF_BASE}${BLOB_FILE}`, { headers: { Range: `bytes=${off}-${off + len - 1}` } })
+    .then(async (r) => ({ res: r, buf: new Uint8Array(await r.arrayBuffer()) }));
+  const [{ db, conn }, { res, buf }] = await Promise.all([getDb(), fetched]);
   if (res.status !== HTTP_PARTIAL_CONTENT || buf.byteLength !== len) {
     throw new Error(`the range request answered ${res.status} with ${buf.byteLength} bytes; expected ${HTTP_PARTIAL_CONTENT} and ${len}`);
   }
@@ -174,6 +253,7 @@ export async function readStar(row) {
     if (time.length !== Number(row.cad_rows)) {
       throw new Error(`read ${time.length} rows; the stars table says ${row.cad_rows}`);
     }
+    mark("star:decoded");
     return { time, flux: out.getChild("flux").toArray(), flux_err: out.getChild("flux_err").toArray() };
   } finally {
     await db.dropFile(file);
@@ -297,7 +377,9 @@ export function chartPanel(question, r) {
 // each tab built when first opened. `specs`: [{id, label, question, internal,
 // build: async () => renderer result}]. A link to #<id> opens that tab and
 // scrolls to it (smart anchor).
-export function tabset(host, specs) {
+// `onFirst(ok)` is called once, when the first tab's content (or its error) is on
+// the page.
+export function tabset(host, specs, { onFirst = null } = {}) {
   host.classList.add("card");
   host.setAttribute("data-tabset", "");
   const list = el("div", { class: "tablist", role: "tablist" });
@@ -305,6 +387,7 @@ export function tabset(host, specs) {
   host.replaceChildren(list, panel);
   const built = new Map();
   const buttons = new Map();
+  let firstDone = false;
 
   async function open(id, { scroll = false, push = true } = {}) {
     const spec = specs.find((s) => s.id === id) || specs[0];
@@ -317,7 +400,8 @@ export function tabset(host, specs) {
     if (!built.has(spec.id)) {
       const slot = el("div");
       built.set(spec.id, slot);
-      showWhile(slot, `Loading ${spec.label.toLowerCase()}...`, async () => chartPanel(spec.question, await spec.build()));
+      const shown = showWhile(slot, `Loading ${spec.label.toLowerCase()}...`, async () => chartPanel(spec.question, await spec.build()));
+      if (onFirst && !firstDone) { firstDone = true; shown.then((node) => onFirst(node !== null)); }
     }
     panel.replaceChildren(built.get(spec.id));
     if (push) { try { history.replaceState(null, "", `#${spec.id}`); } catch (_) { /* no history: the tab still opens */ } }

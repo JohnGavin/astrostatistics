@@ -22,6 +22,13 @@
       Error in `check_allow()`:
       x Every allow-list entry needs a pattern and a reason.
 
+# a small table read through registerFileURL is named; the lazy cadences read and comments are not
+
+    Code
+      cat(gsub("\\s+", " ", hits), "\n")
+    Output
+      registerFileURL(`${t}.parquet`, `${HF_BASE}${t}.parquet`, proto, false); 
+
 # css tokens: the shipped sheet is clean, and planted faults are named
 
     Code

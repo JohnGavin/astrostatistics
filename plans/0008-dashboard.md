@@ -147,3 +147,95 @@ near-white in dark mode):
 - Which stars appear on the Sector page by default (all 1,000, or those
   with a signal above the cutoff).
 - Whether the per-star sparkline needs its own small hosted table.
+
+## Loading speed (2026-10-29)
+
+Owner targets, cold in real Chrome against Hugging Face (HF): Sector stars
+table under 5 s (aim 2.5 s); one star (Star page light curve, Signal page folded
+curve) under 2 s. Measured on build 80759ad by the owner: Sector 8.2 s, Star
+5.7 s, Signal 5.7 s.
+
+### What was wrong
+
+Every small table was read with `registerFileURL` + `read_parquet`. All queries
+share one duckdb-wasm connection, so they ran one after another, each costing a
+probe, the footer and the data (about 0.4 to 0.5 s per request on HF). The Sector
+page also read the footer of `cadences_10min.parquet` for the "days of data" chip
+before it could show its chips.
+
+### What changed
+
+1. stars, signals, events, threshold, calibration, manifest: one whole-file
+   `fetch()` each (63 KB, 157 KB, 1 KB, 28 KB), started when the page mounts, in
+   parallel with the database start-up; then `registerFileBuffer` and a local
+   query. Only the tables a page's first view needs are fetched at once.
+2. Progressive render: chips and the table appear when their own data arrives.
+3. The "days of data" chip reads the cadences footer after the first chart is up.
+   No small table holds the sector's time span (min/max of events or signals is
+   not the sector's span), so this read stays, off the critical path. **Next
+   restage: add the sector's first and last observation time to a small table
+   (for example `manifest` or `threshold`), then the chip needs no footer read.**
+   The hosted data was not changed.
+4. The engine's WebAssembly file (6 MB over the wire) and worker script are
+   fetched when the page mounts, so they download in parallel with the module
+   import chain. Plot is imported at mount on Star, Signal and Calibration.
+5. `data-ready` / `data-ready-ms` on `<body>` and performance marks on every page;
+   `scripts/time_dashboard.mjs` measures, `scripts/record_dashboard_timing.R`
+   records to `plans/run_log.csv` (stage `dashboard`, step `page:<name>`).
+
+### Measured (cold: fresh Chrome profile per run, 3 runs, real HF and jsDelivr)
+
+Median of three, milliseconds to the first chart or table. Limits: Sector 5000
+(aim 2500), Star 2000, Signal 2000.
+
+| Page | Before (owner) | Whole-file reads, cache off | Same, cache on | + wasm early fetch, Plot at mount | Final run (recorded) | Limit | Verdict |
+|---|---|---|---|---|---|---|---|
+| Sector | 8200 | 2101 (2101, 2017, 2276) | 2409 (2409, 2587, 2297) | 2200 (2324, 2200, 1936) | 2000 (1943, 2170, 2000) | 5000, aim 2500 | PASS, aim met |
+| Star | 5700 | 2415 (2585, 2277, 2415) | 2636 (2681, 2601, 2636) | 2522 (2778, 2336, 2522) | 2395 (2289, 2459, 2395) | 2000 | FAIL |
+| Signal | 5700 | 2846 (2337, 2846, 2927) | 2658 (2421, 2886, 2658) | 2139 (2204, 2139, 2075) | 2350 (2350, 2499, 2308) | 2000 | FAIL |
+
+Run-to-run spread is 200 to 500 ms (the HF CDN answers a 65 KB file in 0.6 to
+0.8 s on some runs and 0.4 s on others), so differences under about 300 ms between
+columns are not established. The early WebAssembly fetch moved the database-ready
+time from a median of 1.6 s (five Sector runs without it) to 1.3 s (seven with it) (the
+only effect measured on its own).
+
+### Where the time goes (Star page, final run 1, ms since navigation start)
+
+| Start | End | Request |
+|---|---|---|
+| 167 | 249 | duckdb-wasm module (+esm) |
+| 167 | 280 | engine worker script |
+| 167 | 965 | engine WebAssembly file, 6.2 MB |
+| 167 | 249 | Observable Plot (+esm) |
+| 167 | 410 | stars.parquet and signals.parquet: HF answers 302 (redirect), in parallel |
+| 410 | 1030 | stars.parquet (65 KB) and signals.parquet (161 KB) from the HF CDN, in parallel |
+| 1286 | | database ready (WebAssembly compiled and started) |
+| 1286 | 1826 | first parquet query on the database (one-off about 0.5 s; a plain `SELECT 1` costs 20 ms) |
+| 1828 | 1962 | range request to `cadences_by_star.bin`: 302 redirect |
+| 1962 | 2239 | range request: 94,926 bytes, status 206 |
+| 2248 | | light curve decoded; chart drawn, `data-ready-ms` 2289 |
+
+All data requests run in parallel and finish by about 1.0 s. The page then waits
+for the database: ready at about 1.3 to 1.5 s, the first parquet query a further
+0.5 s, then the light curve's own range request (0.4 s, because it cannot leave
+before the stars row is known, and the stars row needs the database). Sector is
+the same chain without the range request, which is why it meets 2.5 s and Star and
+Signal do not meet 2 s.
+
+### What would get one star under 2 s (not done; needs an owner decision)
+
+duckdb-wasm is on the critical path of the light curve: about 1.4 s to be ready
+(6 MB download plus compile), 0.5 s for the first parquet query, 0.4 s for the
+range read. Any layout that still needs duckdb-wasm for the light curve ends near
+2.2 to 2.4 s cold on this network. Options:
+
+- Read the stars row and the light curve without duckdb-wasm (a small pure
+  JavaScript Parquet reader with zstd; a new pinned library). The range read could
+  then leave at about 1.0 s, and the page would be ready near 1.5 s. The engine
+  would load afterwards, only for the tabs that need SQL.
+- Host the one-star light curve in a format a browser decodes natively
+  (for example float32 arrays in a binary file next to `cadences_by_star.bin`),
+  plus the offsets in a JSON file. Changes the hosted data.
+- Accept about 2.4 s cold. A repeat visit is faster: the engine and libraries are
+  cached (not measured here; the harness always starts from an empty profile).

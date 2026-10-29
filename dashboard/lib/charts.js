@@ -9,7 +9,7 @@
 // interpolated with ${...}; none is typed (R/dashboard_checks.R enforces it).
 
 import {
-  el, fmt, getPlot, loadTable, readStar, sectorTimeRange, loadCatalogue,
+  el, fmt, getPlot, loadTable, prefetch, markReady, readStar, sectorTimeRange, loadCatalogue,
   tabset, dataTable, chips, rangeSlider, singleSlider, showWhile, errorBox, loading, sector,
 } from "./dash.js";
 import {
@@ -472,14 +472,27 @@ async function specsFor(page, ctx, catalogue) {
 
 // ---- hero chips per page ------------------------------------------------------------------
 async function sectorChips() {
-  const [st, th, range] = await Promise.all([stars(), thresholds(), sectorTimeRange()]);
+  const [st, th] = await Promise.all([stars(), thresholds()]);
   return chips([
     { label: "sector", value: String(sector), hint: "TESS observing sector, taken from the dataset id" },
     { label: "stars sampled", value: fmt.int(st.length), hint: "A random sample of the sector's QLP targets" },
     { label: "stars searched", value: fmt.int(st.filter((r) => r.search_status === "ok").length), hint: "Stars with usable rows; the rest were not searched" },
     { label: `signals above the flipped ${CUT.pct}% cutoff`, value: fmt.int(th.n_real_above_flipped_q99), accent: true, hint: "Stars whose strongest signal beats the percentile of the strongest peaks found in inverted light curves" },
-    { label: "days of data", value: (range.hi - range.lo).toFixed(1), hint: "First to last observation in the sector" },
   ]);
+}
+
+// The "days of data" chip needs the footer of the 10-minute cadences (several
+// round trips), so it is added last, once the page's first table is up.
+async function addDaysChip(chipsHost) {
+  const row = chipsHost.querySelector(".chips");
+  if (!row) return;
+  try {
+    const range = await sectorTimeRange();
+    row.append(chips([{ label: "days of data", value: (range.hi - range.lo).toFixed(1), hint: "First to last observation in the sector" }]).firstChild);
+  } catch (err) {
+    console.error(err);
+    row.append(chips([{ label: "days of data", value: "n/a", hint: `Could not be read: ${err.message}` }]).firstChild);
+  }
 }
 
 async function starChips(ctx) {
@@ -510,6 +523,15 @@ async function signalChips(ctx) {
 }
 
 const CHIPS = { sector: sectorChips, star: starChips, signal: signalChips };
+// Work that waits until the page's first chart is up (lowest priority).
+const AFTER = { sector: addDaysChip };
+// The small tables a page's first view needs; others are fetched when a tab opens.
+const PAGE_TABLES = {
+  sector: ["stars", "signals", "threshold"],
+  star: ["stars", "signals"],
+  signal: ["stars", "signals"],
+  calibration: ["calibration"],
+};
 
 // Mount a page: chips into `chipsHost` (if the page has them) and the page's
 // tabset into `tabsHost`. Returns a promise that settles when the tabset is up.
@@ -524,15 +546,30 @@ export async function mountPage(page, tabsHost, chipsHost = null) {
       : errorBox(err, "Cannot open this page"));
     return el("span", { hidden: true });
   }
+  // Start every read this page needs at once: the database, the small tables
+  // (whole-file fetches) and the catalogue. The light curve of a star page starts
+  // as soon as the stars table can be queried. Chips and the first chart each
+  // appear when their own data arrives; none waits for the other.
+  prefetch(PAGE_TABLES[page] || []);
+  if (page !== "sector") getPlot().catch(() => {});   // the first tab is a chart; the Sector's first tab is a table
+  const catalogue = loadCatalogue();
+  catalogue.catch(() => {});                         // the error is shown where the catalogue is awaited
+  if (page === "star" || page === "signal") lightCurve(ctx.tic).catch(() => {});   // the error is shown by the chart
   if (chipsHost && CHIPS[page]) showWhile(chipsHost, "Loading the headline numbers...", () => CHIPS[page](ctx));
   tabsHost.replaceChildren(loading("Loading the chart list..."));
   try {
-    const specs = await specsFor(page, ctx, await loadCatalogue());
+    const specs = await specsFor(page, ctx, await catalogue);
     if (specs.length === 0) throw new Error(`no charts are listed for the ${page} page`);
-    tabset(tabsHost, specs);
+    tabset(tabsHost, specs, {
+      onFirst: (ok) => {
+        markReady(ok);
+        if (chipsHost && AFTER[page]) AFTER[page](chipsHost);
+      },
+    });
   } catch (err) {
     console.error(err);
     tabsHost.replaceChildren(errorBox(err, "Could not load"));
+    markReady(false);
   }
   return el("span", { hidden: true });   // an OJS cell shows its value; a hidden node shows nothing
 }

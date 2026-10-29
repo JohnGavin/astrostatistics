@@ -4,6 +4,7 @@
 #   find_typed_numbers_qmd()  a number typed into page prose
 #   find_typed_numbers_js()   a number typed into a sentence in dashboard/lib/*.js
 #   find_unpinned_cdn()       a CDN URL without an exact version
+#   find_url_registered_tables()  a small table read through registerFileURL
 #   find_external_hosts()     a script or stylesheet from a host that is not allowed
 #   css_token_problems()      a colour outside the tokens, or a token with no dark value
 # check_dashboard() runs them over a dashboard directory and its rendered site.
@@ -181,6 +182,20 @@ find_typed_numbers_js <- function(lines, allow = no_allow()) {
   apply_allow(out, allow)
 }
 
+# ---- slow table reads -----------------------------------------------------------------------
+# A small table read through registerFileURL costs a probe, the footer and the data
+# (several round trips, one after another on a single connection); one whole-file
+# fetch() plus registerFileBuffer costs one. Only the files named in `allowed` (the
+# 10-minute cadences, read lazily for the days-of-data chip) may use registerFileURL.
+# Returns the offending call texts.
+find_url_registered_tables <- function(lines, allowed = "cadences_10min") {
+  text <- paste(lines, collapse = "\n")
+  text <- gsub("(?s)/\\*.*?\\*/", " ", text, perl = TRUE)
+  text <- gsub("(?m)(?<![:\"'\\w])//.*$", " ", text, perl = TRUE)
+  calls <- regmatches(text, gregexpr("registerFileURL\\s*\\([^;]*;", text, perl = TRUE))[[1]]
+  calls[!vapply(calls, function(cl) any(vapply(allowed, grepl, logical(1), x = cl, fixed = TRUE)), logical(1))]
+}
+
 # ---- pinned CDN versions and allowed hosts ------------------------------------------------
 # A CDN URL must carry an exact x.y.z version, or a ${VERSIONS.name} placeholder
 # whose value is an exact version (checked by js_versions()).
@@ -308,6 +323,7 @@ check_dashboard <- function(dir, site = file.path(dir, "_site"),
     h <- find_typed_numbers_js(lines, allow)
     for (i in seq_len(nrow(h))) add("typed number in a sentence", file.path("lib", f), sprintf("line %d: %s", h$line[i], h$text[i]))
     for (u in find_unpinned_cdn(lines)) add("unpinned CDN version", file.path("lib", f), u)
+    for (cl in find_url_registered_tables(lines)) add("table read by URL", file.path("lib", f), gsub("\\s+", " ", cl))
   }
   v <- js_versions(read(file.path(dir, "lib", "dash.js")))
   for (nm in names(v)[!grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", v)]) add("unpinned CDN version", "lib/dash.js", paste0("VERSIONS.", nm, " = ", v[[nm]]))
