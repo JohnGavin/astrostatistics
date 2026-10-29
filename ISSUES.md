@@ -17,6 +17,7 @@ issues stay in numeric order underneath it.
 | 5 | #5 — output hierarchy and dashboard (reuse an existing dashboard) | Output | #2, #4 | Medium |
 | 2a | #7 — storage prototype: does parquet + duckdb on Hugging Face scale? | Data | #2 | Medium |
 | — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
+| — | #8 — store whole-number IDs as integers, not DOUBLE | Data | next full restage | Small |
 
 Origin: moved here from [JohnGavin/llm#1505](https://github.com/JohnGavin/llm/issues/1505)
 on 2026-10-21. That issue should be closed from an llm session.
@@ -298,3 +299,40 @@ the transit duration (hours); 30-min bins start to blur ingress and egress.
 **Then.** When we move to our own dataset or problem, filter to a scale
 the measured limits allow (magnitude cut, star type, sky region, binned
 cadence) and record the filter in the charter (#1).
+
+---
+
+## 8. Store whole-number IDs as integers, not DOUBLE
+
+Opened 2026-10-29. In the hosted dataset (Hugging Face commit `91a0f39`),
+whole-number columns are stored as DOUBLE (64-bit floating point):
+
+| Column | Tables |
+|---|---|
+| `tic_id` | every table except `threshold` |
+| `camera`, `ccd` | `stars`, `manifest` |
+| `cad_offset`, `cad_bytes`, `cad_rows` | `stars` |
+
+Why it matters: a floating-point join key can mismatch after a lossy
+conversion, and DOUBLE costs more bytes than a 32-bit integer for
+`camera` and `ccd`. Byte offsets in a full-sector `.bin` can pass
+2,147,483,647 (the 32-bit signed limit), so they need BIGINT (64-bit
+integer). For `tic_id`, check the largest id in the TIC catalogue before
+choosing INTEGER or BIGINT; if unsure, BIGINT.
+
+Not yet known: which step first produces DOUBLE (the target list read,
+the FITS header read, or a join). Find it before changing anything.
+
+Do it at the next full restage, not as a patch, because every table and
+the `.bin` index change together.
+
+Done when:
+
+- the columns above are integers in every hosted table, with types set
+  in one place in the code;
+- a test fails if any of them is written as DOUBLE (checked failing once
+  on purpose);
+- joins between `stars`, `signals`, `events` and `cadences` return the
+  same row counts as before;
+- `verify_hf.R` passes against the new upload, and the size change per
+  file is recorded in `plans/run_log.csv`.
