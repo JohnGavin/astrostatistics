@@ -211,6 +211,11 @@ and models. Options to compare:
 Test before choosing: does an R data.frame subclass with list-columns
 survive T's `^arrow` serializer with its class intact?
 
+**Decided (2026-10-29):** no separate timing study of reticulate against
+plain Python. Once the pipeline runs on T, the only use for the
+reticulate path is to cross-check its results against astropy called
+directly inside a T node.
+
 ---
 
 ## 5. Output hierarchy and dashboard
@@ -231,8 +236,17 @@ Pipeline targets would mirror the levels: `cadences` (ingest/detrend) →
 `events` → `signals` (search + score) → `stars` (summaries) →
 `sector_summary` (injection-recovery, false-alarm calibration).
 
-**Not yet decided:** which template components apply (audit them per the
-`follow-the-reference-fully` rule before building).
+**Decided (2026-10-29):**
+
+- Build: a Quarto dashboard whose charts run in the browser (OJS cells)
+  and query the Hugging Face parquet through duckdb-wasm.
+- Template for layout, style, formatting and simplicity: the tennis
+  project's "Tennis Trends" artifact. Re-implement its layout here; do not
+  copy its code or data.
+- Hosting: later, when this repo goes public, or alongside a public API
+  and R package as the tennis project is doing.
+- Order: (1) one-star read under 2 s in the browser, (2) audit every
+  template component (use / not applicable), (3) build.
 
 ---
 
