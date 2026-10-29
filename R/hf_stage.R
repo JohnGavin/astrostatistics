@@ -494,13 +494,14 @@ stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
   t0 <- proc.time()[["elapsed"]]
   dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
   stems <- c(HF_SMALL_TABLES, "cadences", "cadences_10min")
-  unlink(file.path(out_dir, c(paste0(stems, ".parquet"), STAR_BLOB_NAME,
-                              "README.md", "MANIFEST.csv")))
+  # Check inputs before clearing the old stage, so a bad input_dir leaves it intact.
   need <- file.path(input_dir, paste0(c(HF_SMALL_TABLES, "cadences"), ".parquet"))
   if (!all(file.exists(need))) {
     cli::cli_abort(c("x" = "Missing input parquet in {.path {input_dir}}.",
                      "i" = "Missing: {basename(need[!file.exists(need)])}"))
   }
+  unlink(file.path(out_dir, c(paste0(stems, ".parquet"), STAR_BLOB_NAME,
+                              "README.md", "MANIFEST.csv")))
   bytes_in <- sum(file.size(need))
 
   # One-star read layout: built first because the stars table carries its index.

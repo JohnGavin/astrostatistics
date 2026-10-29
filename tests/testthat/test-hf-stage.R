@@ -154,6 +154,10 @@ test_that("stage_hf refuses a missing input and re-staging replaces old files", 
   again <- stage_hf(s$input, s$out, repo = "owner/name", sector = 98L, row_group = 2048L)
   expect_match(readLines(file.path(s$out, "README.md"))[1], "^---$")
   expect_identical(nrow(again$manifest), 11L)
+  # a missing input must leave the existing stage untouched
+  before <- tools::md5sum(list.files(s$out, full.names = TRUE))
+  expect_error(stage_hf("nope", s$out, "a/b", 98L), "Missing input")
+  expect_identical(tools::md5sum(list.files(s$out, full.names = TRUE)), before)
 })
 
 test_that("stage_hf stages the per-star file and gives the stars table its byte ranges", {
