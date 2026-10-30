@@ -153,7 +153,7 @@ test_that("stage_hf refuses a missing input and re-staging replaces old files", 
   writeLines("stale", file.path(s$out, "README.md"))
   again <- stage_hf(s$input, s$out, repo = "owner/name", sector = 98L, row_group = 2048L)
   expect_match(readLines(file.path(s$out, "README.md"))[1], "^---$")
-  expect_identical(nrow(again$manifest), 11L)
+  expect_identical(nrow(again$manifest), length(HF_SMALL_TABLES) + 4L) # + 2 cadences, blob, card
   # a missing input must leave the existing stage untouched
   before <- tools::md5sum(list.files(s$out, full.names = TRUE))
   expect_error(stage_hf("nope", s$out, "a/b", 98L), "Missing input")
@@ -264,4 +264,22 @@ test_that("config, R and the upload script agree on repo and forbidden strings",
   expect_identical(out, HF_FORBIDDEN)
   expect_identical(CONFIG$hf_row_group, 98304L)
   expect_identical(CONFIG$hf_star_columns, STAR_BLOB_COLUMNS)
+})
+
+test_that("the positive-control tables are staged, described, and their meanings match the pipeline", {
+  expect_true(all(HF_CONTROL_TABLES %in% HF_SMALL_TABLES))
+  # the controls table's columns are set in one place (R/control.R); the card follows them
+  expect_identical(names(HF_COLUMN_MEANINGS$controls), CONTROL_COLUMNS)
+  expect_identical(names(HF_COLUMN_MEANINGS$control_signals), names(HF_COLUMN_MEANINGS$signals))
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root)
+  m <- read_hf_manifest(file.path(s$out, "MANIFEST.csv"))
+  expect_true(all(paste0(HF_CONTROL_TABLES, ".parquet") %in% m$file))
+  card <- paste(readLines(file.path(s$out, "README.md")), collapse = "\n")
+  expect_match(card, "positive control", fixed = TRUE)
+  expect_match(card, "### `controls.parquet`", fixed = TRUE)
+  # a staging input without the control tables is refused, not staged without them
+  file.remove(file.path(s$input, "controls.parquet"))
+  expect_error(stage_hf(s$input, file.path(root, "o2"), "owner/name", 98L, row_group = 2048L),
+               "controls.parquet")
 })

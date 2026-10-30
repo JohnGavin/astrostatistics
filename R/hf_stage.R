@@ -1,12 +1,15 @@
 # Staging for Hugging Face (HF) hosting. Local files only: this builds the
 # directory that scripts/upload_hf.sh uploads; nothing here touches the network.
-# Output = 7 small tables, cadences (full and 10-minute), the per-star file
+# Output = the small tables (HF_SMALL_TABLES, the positive-control tables among them), cadences (full and 10-minute), the per-star file
 # cadences_by_star.bin (R/star_blob.R; its index is added to the stars table), a
 # dataset card (README.md) and MANIFEST.csv. The repo is public, so nothing staged may carry
 # a local path, a user name or an email address.
 
+# Positive controls (plans/0011, R/control.R): stars with a published signal,
+# searched like the sample but kept out of it. Small, so staged like the rest.
+HF_CONTROL_TABLES <- c("controls", "control_signals", "control_events", "control_cadences")
 HF_SMALL_TABLES <- c("stars", "signals", "events", "manifest", "calibration",
-                     "threshold", "quality_bits")
+                     "threshold", "quality_bits", HF_CONTROL_TABLES)
 
 # Strings that must never appear in a staged file: a home-directory prefix, the
 # owner's login name and the owner's email stem. Built from pieces so this file
@@ -209,6 +212,89 @@ HF_COLUMN_MEANINGS <- list(
     bit_meaning = "meaning of the bit (empty: the QLP file does not state one)",
     meaning_source = "source of the stated meaning (empty when none)"
   ),
+  controls = c(
+    tic_id = "TIC identifier of the control star (a star with a published signal; not in the random sample)",
+    sector = "TESS sector the published claim refers to",
+    in_random_sample = "TRUE when the star also happens to be in the random sample",
+    fetch_status = "download and parse status of the star's light-curve file (ok = read)",
+    search_status = "outcome of the transit search (ok, or why the star was not searched)",
+    claimed_period_days = "period the publication claims, in days (typed by hand from it; single home controls/article_claims.csv)",
+    claimed_radius_earth = "planet radius the publication claims, in Earth radii (typed by hand)",
+    other_years = "other years in which the publication says the same dips appear, separated by ;",
+    n_tests = "number of tests the publication says were run on the signal",
+    prediction_start = "first day (YYYY-MM-DD) of the new observations that test the publication's posted prediction",
+    prediction_end = "last day (YYYY-MM-DD) of those observations",
+    source_url = "address of the publication the claims come from",
+    date_read = "day (YYYY-MM-DD) the publication was read",
+    verdict = "RECOVERED, NOT RECOVERED or INDETERMINATE: does a top signal match the claimed period or its half or double",
+    verdict_reason = "why the verdict was reached, in words",
+    period_tolerance = "relative period error below which a signal matches (the injection-recovery tolerance)",
+    alias_factors = "multiples of the claimed period tried, separated by ;",
+    matched_rank = "rank of the matching signal (empty when none matches)",
+    match_factor = "multiple of the claimed period it matched (1 = the claim itself; empty when none)",
+    period_rel_error = "relative error of the matching period against that multiple of the claim",
+    reported_rank = "rank of the signal reported in the columns below (the matching one, else rank 1)",
+    period = "period of the reported signal in days",
+    t0 = "mid-time of a transit of the reported signal, in BTJD (days)",
+    duration = "transit duration of the reported signal in days",
+    depth = "fractional depth of the reported signal",
+    depth_err = "uncertainty of `depth`",
+    snr = "signal-to-noise ratio (SNR) of the reported signal",
+    odd_even_sigma = "difference of odd and even depths in standard errors",
+    best_snr = "SNR of the star's strongest search peak",
+    flipped_best_snr = "best SNR on the star's flipped (inverted) light curve, where any dip is noise",
+    noise_ppm = "scatter of the binned flux in parts per million",
+    cutoff_metric = "the sample's noise-cutoff metric the SNR is compared with (a `threshold` metric)",
+    cutoff_snr = "value of that metric in the sample's `threshold` table",
+    above_cutoff = "TRUE when the reported signal's SNR is above the cutoff",
+    n_events_predicted = "single transits of the reported signal predicted inside the data span",
+    n_events_with_data = "of those, transits with at least one binned point",
+    min_edge_distance_days = "smallest distance in days from a transit with data to the first or last cadence of its light-curve segment",
+    n_events_near_edge = "transits with data closer to a segment edge than the signal's duration",
+    tic_status = "outcome of the TESS Input Catalog (TIC) query on the public MAST API (ok, or why not)",
+    tic_version = "TIC catalogue version of the row read",
+    tic_rad = "stellar radius in solar radii from the TIC",
+    tic_e_rad = "uncertainty of `tic_rad`",
+    tic_teff = "effective temperature in kelvin from the TIC",
+    tic_contratio = "TIC contamination ratio: light from neighbours over the star's own (no correction applied)",
+    header_radius = "stellar radius in solar radii from the QLP file header (empty when unknown)",
+    implied_radius_earth = "planet radius implied by `depth` and `tic_rad`, in Earth radii (no dilution correction; empty when not computed)",
+    implied_radius_err = "uncertainty of `implied_radius_earth`",
+    radius_nsigma = "number of uncertainties within which implied and claimed radius count as consistent",
+    radius_verdict = "CONSISTENT, INCONSISTENT or INDETERMINATE: does the implied radius agree with the claimed one",
+    radius_reason = "why the radius verdict was reached, in words"
+  ),
+  control_signals = c(
+    tic_id = "TIC identifier of the control star",
+    rank = "peak rank within the star, 1 = strongest",
+    period = "orbital period of the peak in days",
+    t0 = "mid-time of a transit, in BTJD (days)",
+    duration = "transit duration in days",
+    depth = "fractional dip in flux during transit",
+    depth_err = "uncertainty of `depth`",
+    snr = "signal-to-noise ratio (SNR) of the depth",
+    power = "box least squares (BLS) power at the peak",
+    depth_odd = "depth from odd-numbered transits only",
+    depth_even = "depth from even-numbered transits only",
+    odd_even_sigma = "difference of odd and even depths in standard errors (empty when either is undefined)"
+  ),
+  control_events = c(
+    tic_id = "TIC identifier of the control star",
+    rank = "rank of the reported signal these transits belong to (matches `control_signals.rank`)",
+    time = "predicted mid-time of the single transit, in BTJD (days)",
+    depth = "fractional dip measured in that transit (empty when no data fall in it)",
+    n_in = "number of binned points inside the transit window",
+    snr = "SNR of that single transit's depth (empty when no data fall in it)",
+    edge_distance_days = "days from the transit to the first or last cadence of its light-curve segment (empty in a gap)",
+    near_edge = "TRUE when that distance is shorter than the signal's duration"
+  ),
+  control_cadences = c(
+    tic_id = "TIC identifier of the control star",
+    time = "time of the observation in BTJD (days)",
+    flux = "relative flux as the search used it: each segment divided by its own median, segment edges trimmed",
+    flux_err = "uncertainty of `flux`, scaled the same way",
+    segment = "light-curve segment number (a gap longer than the segment gap setting starts a new one)"
+  ),
   cadences = c(
     tic_id = "TIC identifier of the star",
     time = "time of the observation in BTJD (BJD - 2457000, days)",
@@ -380,6 +466,10 @@ build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
     calibration = "positive and negative controls and injection-recovery trials (synthetic transits added to real light curves)",
     threshold = "summary of the best SNR found in inverted (flipped) light curves, where any dip is noise",
     quality_bits = "rows per star, orbit and QUALITY flag bit (counts only; bit meanings are not stated)",
+    controls = "positive control: one row per star with a published signal (not in the sample): the published claim, the verdict, the reported signal against the noise cutoff, and the implied radius",
+    control_signals = "the control stars' top BLS peaks, same columns as `signals`",
+    control_events = "single transits of each control star's reported signal, with the distance to the nearest segment edge",
+    control_cadences = "the control stars' light curves as the search used them (per-segment normalised, edges trimmed)",
     cadences = "full-resolution light curves of the stars with usable rows (200 s cadence), sorted by tic_id then time",
     cadences_10min = sprintf("the same light curves averaged into %s-minute bins (n_points = cadences averaged), same ordering",
                              bin_minutes)
@@ -431,6 +521,12 @@ build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
     "| File | Rows | Row groups | Meaning |",
     "|---|---|---|---|",
     table_rows,
+    "",
+    paste0("The `controls`, `control_signals`, `control_events` and `control_cadences` tables are a ",
+           "positive control: stars with a signal published elsewhere, searched with the same ",
+           "settings as the sample but kept out of it, out of the noise threshold and out of the ",
+           "calibration. The published values in `controls` were typed by hand from the source ",
+           "named in `source_url`; a match of period is not a vetting of the signal."),
     "",
     drop_line,
     "`MANIFEST.csv` lists each file with its bytes, rows, row groups, SHA-256 and the sum of each numeric column (`col_sums`).",

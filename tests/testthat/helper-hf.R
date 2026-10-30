@@ -6,7 +6,7 @@ planted_path <- function() paste0("/Use", "rs/someone/data/x.fits")
 planted_user <- function() paste0("john", "gavin")
 planted_email <- function() paste0("john", ".b.", "gavin", "@example.org")
 
-# A tiny pipeline output directory: the 7 small tables and `cadences`, with the
+# A tiny pipeline output directory: the small tables (HF_SMALL_TABLES) and `cadences`, with the
 # same column names as the real ones. `manifest_message` goes in manifest$message
 # (a character column that could hold a path).
 make_hf_input <- function(dir, manifest_message = NA_character_) {
@@ -47,6 +47,24 @@ make_hf_input <- function(dir, manifest_message = NA_character_) {
                kind = "rows_total", bit = NA_integer_, n_rows_with = 300L,
                n_rows_only = NA_integer_, bit_meaning = NA_character_,
                meaning_source = NA_character_), "quality_bits")
+  # the positive-control tables (R/control.R), one control star 4004
+  ctl <- as.data.frame(stats::setNames(rep(list(1), length(CONTROL_COLUMNS)), CONTROL_COLUMNS))
+  chr <- c("fetch_status", "search_status", "other_years", "prediction_start", "prediction_end",
+           "source_url", "date_read", "verdict", "verdict_reason", "alias_factors",
+           "cutoff_metric", "tic_status", "tic_version", "radius_verdict", "radius_reason")
+  ctl[chr] <- "x"
+  ctl[c("in_random_sample", "above_cutoff")] <- FALSE
+  ctl$tic_id <- 4004
+  ctl$source_url <- "https://example.org/article"
+  w(ctl, "controls")
+  w(data.frame(tic_id = 4004, rank = 1L, period = 3.1, t0 = 3990.5, duration = 0.08,
+               depth = 4e-4, depth_err = 5e-5, snr = 8, power = 8, depth_odd = 4e-4,
+               depth_even = 4e-4, odd_even_sigma = 0.1), "control_signals")
+  w(data.frame(tic_id = 4004, rank = 1L, time = c(3990.5, 3993.6), depth = c(4e-4, NA),
+               n_in = c(11L, 0L), snr = c(4, NA), edge_distance_days = c(1.2, NA),
+               near_edge = FALSE), "control_events")
+  w(data.frame(tic_id = 4004, time = 3988.5 + (0:9) / 100, flux = 1, flux_err = 1e-3,
+               segment = 1L), "control_cadences")
   t <- 3988.5 + (0:299) * (200 / 86400)
   cad <- data.frame(
     tic_id = rep(c(2002, 1001), each = 300), # deliberately not in id order
