@@ -18,6 +18,7 @@ issues stay in numeric order underneath it.
 | 2a | #7 — storage prototype: does parquet + duckdb on Hugging Face scale? | Data | #2 | Medium |
 | — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
 | — | #8 — store whole-number IDs as integers, not DOUBLE | Data | next full restage | Small |
+| — | #9 — positive-control claims are typed by hand (no machine-readable source) | Data | — | Small |
 
 Origin: moved here from [JohnGavin/llm#1505](https://github.com/JohnGavin/llm/issues/1505)
 on 2026-10-21. That issue should be closed from an llm session.
@@ -336,3 +337,29 @@ Done when:
   same row counts as before;
 - `verify_hf.R` passes against the new upload, and the size change per
   file is recorded in `plans/run_log.csv`.
+
+---
+
+## 9. Positive-control claims are typed by hand (no machine-readable source)
+
+Opened 2026-10-30. Plan: [plans/0011-positive-control.md](plans/0011-positive-control.md).
+
+The positive control (does our unchanged pipeline find the signal the
+article in #1 reports for its candidate star?) compares our result with
+values the article states in prose: the star, the period, the planet
+size, the other years with the same dips, the number of tests and the
+window of the new observations that test the posted prediction. The
+article publishes no table, catalogue entry or data file, so these values
+are typed by hand.
+
+They have one home: `controls/article_claims.csv` (it carries the
+`# MANUAL: no source` line; `read_control_claims()` in `R/control.R`
+refuses the file without it). The pipeline, tests, plan 0011 and the
+dashboard's Positive control page read them from there; none of them types
+a second copy.
+
+Done when: the claims come from a machine-readable source instead (for
+example a TESS Object of Interest (TOI) or ExoFOP (Exoplanet Follow-up
+Observing Program) entry for the star, or the Zenodo record of the
+prediction), read by a parser with tests; or the control is dropped (#1
+says to drop it if it distracts).
