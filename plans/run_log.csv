@@ -344,3 +344,6 @@
 "1c-seg","n1000","parquet:threshold.parquet",1,8,0.001,0.001,,782,"2026-10-30T12:19:22Z","167ebc6a2c04"
 "1c-seg","n1000","targets_seconds_sum",1000,8,9533.65400000001,9.533654,,,"2026-10-30T12:19:22Z","167ebc6a2c04"
 "1c-seg","n1000","total_wall",1000,8,994.3,0.9943,,,"2026-10-30T12:19:22Z","167ebc6a2c04"
+"dashboard","dashboard-20261030T132933","dashboard:render",,,3.63199901580811,,,,"2026-10-30T13:29:33Z","1128c93eca43"
+"dashboard","dashboard-20261030T132933","dashboard:site",,,,,,1197476,"2026-10-30T13:29:33Z","1128c93eca43"
+"dashboard","dashboard-20261030T132933","dashboard:checks",,,1.26498889923096,,,,"2026-10-30T13:29:33Z","1128c93eca43"
