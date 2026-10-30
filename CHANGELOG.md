@@ -24,7 +24,7 @@
 - Dataset card: new "Schema" section generated at staging (types read from the
   files, meanings from `HF_COLUMN_MEANINGS`, the `.bin` layout); a column with no
   meaning stops the staging. Test fixture now has the real column sets. Re-staged
-  as run `read-speed-3`: data files byte-identical to the uploaded ones; only
+  as run `byte-range-3`: data files byte-identical to the uploaded ones; only
   `README.md` and `MANIFEST.csv` changed. Not uploaded.
 
 ## 2026-10-29 (one-star read layout: one request per star)
@@ -43,7 +43,7 @@
   `write_star_files`); `stage_hf()` builds and verifies it and lists it in the
   manifest and dataset card; `scripts/verify_star_blob.R` (exit 0/1/2/3);
   `CONFIG$hf_star_columns`. Staged under `data/hf_stage/` (run-log runs
-  `read-speed-1` uncompressed 159.2 MB, `read-speed-2` 81.0 MB). Nothing uploaded.
+  `byte-range-1` uncompressed 159.2 MB, `byte-range-2` 81.0 MB). Nothing uploaded.
 - `scripts/serve_browser.py` serves `/data/<file>` with byte ranges, HEAD, 404 for
   anything outside its data dir, and an optional request log.
 - `browser/read_timing.html`: `?data=local` reads from that server and judges
