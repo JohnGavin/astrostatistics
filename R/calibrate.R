@@ -16,11 +16,13 @@ pick_control_star <- function(summary) {
 }
 
 # Inject a box of fractional `depth` and period `period` into the star's
-# per-segment-normalised cadences (injection AFTER normalisation, as before), bin, search, and report the best peak and whether its
-# period is within the tolerance of the injected one.
+# per-segment-normalised, edge-trimmed cadences (injection AFTER normalisation
+# and trimming, so a box is neither rescaled nor put where the search has no
+# data; t0 is 0.5 d after the first kept cadence), bin, search, and report the
+# best peak and whether its period is within the tolerance of the injected one.
 inject_and_search <- function(cadences, period, depth, cfg, kind) {
-  nl <- normalise_lc(cadences$time, cadences$flux, cadences$flux_err,
-                     cfg$seg_gap_days, cfg$seg_min_points)
+  nl <- prepare_lc(cadences$time, cadences$flux, cadences$flux_err,
+                   cfg$seg_gap_days, cfg$seg_min_points, cfg$seg_edge_trim_days)
   flux <- inject_box(nl$time, nl$flux, period,
                      t0 = min(nl$time) + 0.5, duration = cfg$inj_duration,
                      depth = depth)
@@ -38,9 +40,9 @@ inject_and_search <- function(cadences, period, depth, cfg, kind) {
 # Stage 1a control: depth = depth_sigma times the binned point scatter, at the
 # fixed control period.
 run_injection <- function(cadences, depth_sigma, cfg, kind) {
-  nl <- normalise_lc(cadences$time, cadences$flux, cadences$flux_err,
-                     cfg$seg_gap_days, cfg$seg_min_points)
-  base <- bin_lightcurve(nl$time, nl$flux, nl$err, width = cfg$bin_minutes / 1440)
+  nl <- prepare_lc(cadences$time, cadences$flux, cadences$flux_err,
+                   cfg$seg_gap_days, cfg$seg_min_points, cfg$seg_edge_trim_days)
+  base <-bin_lightcurve(nl$time, nl$flux, nl$err, width = cfg$bin_minutes / 1440)
   inject_and_search(cadences, cfg$inj_period,
                     depth_sigma * robust_sd(base$flux), cfg, kind)
 }

@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-10-30 (trim a margin from each light-curve segment's edges; plans/0010)
+
+- Change: after per-segment normalisation (each stretch of data between long
+  gaps divided by its own median), cadences (individual 200-second
+  measurements) closer than `CONFIG$seg_edge_trim_days` (0.35 d) to their
+  segment's first or last cadence are dropped (`trim_edges()`, `prepare_lc()`
+  in R/bin.R). The real search, the flipped search (the light curve turned
+  upside down, a noise measurement) and injection-recovery (planting fake
+  transits to see how many are found) all use it; the setting is in
+  `SEARCH_KEYS`. Order: short segments dropped and medians taken on the whole
+  segment, then the trim. Nothing else changed.
+- Margin chosen before the run from the stage 1c-seg outputs: the smallest
+  0.05-d step that removes every single-event edge dip above the flipped 95th
+  percentile; it drops 6.5% of cadences (`plans/edge_trim_*.csv`,
+  `scripts/edge_trim_evidence.R`).
+- Re-run (stage `1c-trim`, run `n1000`, `plans/run_log.csv`): downloads and
+  reduction skipped, search and injection rebuilt, 16 min 4 s wall.
+- Result (`scripts/compare_edge_trim.R`, rendered into the plan by
+  `scripts/render_plan_0010.R`): the prediction held for 8 of 10 stars. Six
+  of the seven single-event edge signals fell below the cutoff (the 99th
+  percentile of the flipped-light-curve signal-to-noise ratio, SNR); TIC
+  32829837 and TIC 180977390 stayed above. TIC 139670098 stayed just above (its
+  dip is longer than the box the margin was sized on) and TIC 358108279 stayed
+  above at a new period. The cutoff fell from 95.67 to 52.04, because edge
+  bumps had been inflating the noise tail; 9 stars are above it, most of them
+  repeating signals. Injection-recovery rose at every depth. Nothing uploaded
+  or restaged.
+- Tests written first (`tests/testthat/test-edge-trim.R`); falsified once by
+  ignoring the end edge (10 expectations red). Snapshot changes: config-deps
+  (new setting) and new edge-trim snapshots only.
+
 ## 2026-10-30 (timing harness: cleanup cannot lose a timing; a missing run no longer decides a verdict)
 
 - `scripts/time_dashboard.mjs`: removing the throw-away Chrome profile is now

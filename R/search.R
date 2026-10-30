@@ -19,10 +19,11 @@ empty_search <- function(tic_id, status) {
   )
 }
 
-# Prepare a star's cadences: normalise each segment, then bin.
-prepare_binned <- function(cadences, bin_minutes, gap_days, min_points) {
-  nl <- normalise_lc(cadences$time, cadences$flux, cadences$flux_err,
-                     gap_days, min_points)
+# Prepare a star's cadences: normalise each segment, trim its edges, then bin.
+prepare_binned <- function(cadences, bin_minutes, gap_days, min_points,
+                           trim_days) {
+  nl <- prepare_lc(cadences$time, cadences$flux, cadences$flux_err,
+                   gap_days, min_points, trim_days)
   bin_lightcurve(nl$time, nl$flux, nl$err, width = bin_minutes / 1440)
 }
 
@@ -36,7 +37,8 @@ search_one <- function(item, cfg) {
     return(empty_search(tic_id, "no_good_rows"))
   }
   binned <- timed(prepare_binned(item$cadences, cfg$bin_minutes,
-                                 cfg$seg_gap_days, cfg$seg_min_points))
+                                 cfg$seg_gap_days, cfg$seg_min_points,
+                                 cfg$seg_edge_trim_days))
   b <- binned$value
   if (nrow(b) < cfg$min_binned_points) {
     return(empty_search(tic_id, "too_few_points"))

@@ -43,6 +43,37 @@ normalise_lc <- function(time, flux, err, gap_days, min_points) {
   )
 }
 
+# Which cadences survive segment-edge trimming (plans/0010): FALSE for a
+# cadence closer than `trim_days` to its segment's first or last cadence (one
+# exactly `trim_days` away is kept). `segment` is the segment number of each
+# cadence (as normalise_lc() returns it). trim_days = 0 keeps everything; a
+# segment spanning less than 2 * trim_days loses every cadence.
+trim_edges <- function(time, segment, trim_days) {
+  if (length(trim_days) != 1L || !is.finite(trim_days) || trim_days < 0) {
+    cli::cli_abort(c(
+      "x" = "{.arg trim_days} must be one finite number >= 0.",
+      "i" = "Got {.val {trim_days}}."
+    ))
+  }
+  if (length(time) == 0L) {
+    return(logical())
+  }
+  start <- stats::ave(time, segment, FUN = min)
+  end <- stats::ave(time, segment, FUN = max)
+  (time - start) >= trim_days & (end - time) >= trim_days
+}
+
+# The one light-curve preparation used by the real search, the flipped search
+# and injection-recovery. Order: segments -> drop short segments (whole-segment
+# count) -> divide by the whole segment's median -> trim the edges. So the
+# median and the min-points rule are those of stage 1c-seg; the trim is the
+# only new step.
+prepare_lc <- function(time, flux, err, gap_days, min_points, trim_days) {
+  nl <- normalise_lc(time, flux, err, gap_days, min_points)
+  keep <- trim_edges(nl$time, nl$segment, trim_days)
+  lapply(nl, `[`, keep)
+}
+
 # Average consecutive points into bins of `width` days. Bin error is
 # sqrt(sum(err^2)) / n. Returns one row per non-empty bin.
 bin_lightcurve <- function(time, flux, err, width) {
