@@ -95,7 +95,7 @@
   `write_star_files`); `stage_hf()` builds and verifies it and lists it in the
   manifest and dataset card; `scripts/verify_star_blob.R` (exit 0/1/2/3);
   `CONFIG$hf_star_columns`. Staged under `data/hf_stage/` (run-log runs
-  `read-speed-1` uncompressed 159.2 MB, `read-speed-2` 81.0 MB). Nothing uploaded.
+  `byte-range-1` uncompressed 159.2 MB, `byte-range-2` 81.0 MB). Nothing uploaded.
 - `scripts/serve_browser.py` serves `/data/<file>` with byte ranges, HEAD, 404 for
   anything outside its data dir, and an optional request log.
 - `browser/read_timing.html`: `?data=local` reads from that server and judges

@@ -1270,7 +1270,7 @@ parquet file of `time, flux, flux_err` (one row group, zstd level 19; the
 nanoparquet default wrote the bytes uncompressed: 190,885 B against 97,657 B at
 level 19 for an 11,882-row star), laid end to end in `tic_id` order. 821 stars,
 81.0 MB (the first attempt without compression was 159.2 MB; run
-`read-speed-1`, kept in the run log), against 101.8 MB for `cadences.parquet`
+`byte-range-1`, kept in the run log), against 101.8 MB for `cadences.parquet`
 with five columns. Staging builds it in 36 s and reads every star back and
 compares it value for value with the source (`verify_star_blob`, also
 `scripts/verify_star_blob.R`: exit 0 pass, 1 fail, 2 usage, 3 indeterminate). At
@@ -1289,7 +1289,7 @@ Staging command (local files only, nothing uploaded):
     Rscript --vanilla scripts/stage_hf.R <input data dir> data/hf_stage <run label>
     Rscript --vanilla scripts/verify_star_blob.R data/hf_stage <input data dir>/cadences.parquet
 
-Files that WOULD be uploaded (`data/hf_stage/`, run `read-speed-2`): the existing
+Files that WOULD be uploaded (`data/hf_stage/`, run `byte-range-2`): the existing
 ones with `stars.parquet` regenerated (three new columns, 64,765 B) and the new
 `cadences_by_star.bin` (81.0 MB); `README.md` and `MANIFEST.csv` change. The
 upload is `scripts/upload_hf.sh` (APPLY=1) and needs the owner. Full list with
