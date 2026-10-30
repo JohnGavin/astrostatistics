@@ -191,13 +191,20 @@ little, since about the share in the loss table of the light curve is gone.
 
 <!-- BEGIN table:headline -->
 
-Not yet run.
+| quantity | value |
+|---|---|
+| stars checked | 10.00 |
+| predictions held | 8.00 |
+| old cutoff (flipped q99) | 95.67 |
+| new cutoff (flipped q99) | 52.04 |
+| stars above cutoff, old | 10.00 |
+| stars above cutoff, new | 9.00 |
 
 <!-- END table:headline -->
 
 <!-- BEGIN table:verdict -->
 
-Not yet run.
+The prediction held for 8 of 10 stars (4 of them above the new cutoff). Cutoff (flipped 99th percentile): 95.67 before, 52.04 after. Stars above the cutoff: 10 before, 9 after.
 
 <!-- END table:verdict -->
 
@@ -209,7 +216,18 @@ required.
 
 <!-- BEGIN table:prediction -->
 
-Not yet run.
+| tic_id | predicted | observed_above | observed_same_period | held |
+|---|---|---|---|---|
+| 32829837 | stays above | TRUE | TRUE | TRUE |
+| 436639526 | drops below | FALSE | FALSE | TRUE |
+| 358108279 | drops below | TRUE | FALSE | FALSE |
+| 294094253 | drops below | FALSE | FALSE | TRUE |
+| 317190875 | drops below | FALSE | FALSE | TRUE |
+| 448894790 | drops below | FALSE | FALSE | TRUE |
+| 158940576 | drops below | FALSE | FALSE | TRUE |
+| 391893375 | drops below | FALSE | FALSE | TRUE |
+| 180977390 | stays above | TRUE | TRUE | TRUE |
+| 139670098 | drops below | TRUE | FALSE | FALSE |
 
 <!-- END table:prediction -->
 
@@ -218,7 +236,18 @@ segment edge, the trimmed edge after the trim; `n_events`: events with data):
 
 <!-- BEGIN table:ten -->
 
-Not yet run.
+| tic_id | old_above | new_above | old_snr | new_snr | old_period_d | new_period_d | old_n_events | new_n_events | old_min_edge_d | new_min_edge_d |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 32829837 | TRUE | TRUE | 251.00 | 218.800 | 1.4680 | 1.4690 | 23 | 19 | 0.12710 | 0.018270 |
+| 436639526 | TRUE | FALSE | 237.80 | 5.854 | 14.6600 | 13.8400 | 1 | 3 | 0.02744 | 0.647100 |
+| 358108279 | TRUE | TRUE | 149.30 | 71.780 | 21.7600 | 7.2000 | 3 | 3 | 0.06347 | 0.046700 |
+| 294094253 | TRUE | FALSE | 148.40 | 4.792 | 14.4700 | 0.5729 | 1 | 53 | 0.09964 | 0.002538 |
+| 317190875 | TRUE | FALSE | 135.10 | 13.260 | 17.8600 | 11.2900 | 1 | 3 | 0.04267 | 0.808400 |
+| 448894790 | TRUE | FALSE | 133.50 | 13.310 | 13.9900 | 14.5800 | 1 | 1 | 0.20340 | 0.027680 |
+| 158940576 | TRUE | FALSE | 124.90 | 16.010 | 14.4400 | 17.3700 | 1 | 1 | 0.07275 | 0.071940 |
+| 391893375 | TRUE | FALSE | 110.80 | 4.501 | 14.5100 | 5.1760 | 1 | 5 | 0.05682 | 0.824000 |
+| 180977390 | TRUE | TRUE | 97.62 | 97.510 | 0.8502 | 0.8501 | 34 | 34 | 0.39810 | 0.045920 |
+| 139670098 | TRUE | TRUE | 96.21 | 52.170 | 14.6000 | 14.2000 | 1 | 1 | 0.21880 | 0.017680 |
 
 <!-- END table:ten -->
 
@@ -226,7 +255,22 @@ Not yet run.
 
 <!-- BEGIN table:threshold -->
 
-Not yet run.
+| metric | old | new | change |
+|---|---|---|---|
+| n_flipped | 821.000 | 821.000 | 0.0000 |
+| flipped_q50 | 4.873 | 4.454 | -0.4196 |
+| flipped_q90 | 16.450 | 8.998 | -7.4520 |
+| flipped_q95 | 36.180 | 13.980 | -22.2000 |
+| flipped_q99 | 95.670 | 52.040 | -43.6300 |
+| flipped_q99_9 | 236.700 | 84.810 | -151.9000 |
+| flipped_max | 262.600 | 112.700 | -149.8000 |
+| n_real | 821.000 | 821.000 | 0.0000 |
+| real_median | 4.772 | 4.323 | -0.4483 |
+| real_max | 251.000 | 218.800 | -32.2100 |
+| n_real_above_flipped_q99 | 10.000 | 9.000 | -1.0000 |
+| n_real_above_flipped_q99_9 | 2.000 | 2.000 | 0.0000 |
+| n_real_above_flipped_max | 0.000 | 1.000 | 1.0000 |
+| n_real_above_own_flipped | 379.000 | 360.000 | -19.0000 |
 
 <!-- END table:threshold -->
 
@@ -234,7 +278,11 @@ Not yet run.
 
 <!-- BEGIN table:recovery -->
 
-Not yet run.
+| inj_depth | n | old_recovered | new_recovered | old_rate | new_rate | change |
+|---|---|---|---|---|---|---|
+| 0.001 | 100 | 33 | 39 | 0.33 | 0.39 | 0.06 |
+| 0.003 | 100 | 79 | 84 | 0.79 | 0.84 | 0.05 |
+| 0.010 | 100 | 89 | 92 | 0.89 | 0.92 | 0.03 |
 
 <!-- END table:recovery -->
 
@@ -242,7 +290,15 @@ Not yet run.
 
 <!-- BEGIN table:cadences -->
 
-Not yet run.
+| quantity | value |
+|---|---|
+| trim margin (days) | 0.35000 |
+| cadences after normalisation | 9902000.00000 |
+| cadences dropped by the trim | 647300.00000 |
+| share dropped | 0.06538 |
+| segments emptied by the trim | 0.00000 |
+| stars searched, old | 821.00000 |
+| stars searched, new | 821.00000 |
 
 <!-- END table:cadences -->
 
@@ -250,7 +306,17 @@ Not yet run.
 
 <!-- BEGIN table:above_new -->
 
-Not yet run.
+| tic_id | tessmag | camera | best_snr | period_d | duration_h | depth_ppm | snr_rank1 |
+|---|---|---|---|---|---|---|---|
+| 32829837 | 11.980 | 2 | 218.80 | 1.4690 | 2.880 | 25830 | 218.80 |
+| 180977390 | 13.160 | 3 | 97.51 | 0.8501 | 1.224 | 21730 | 97.51 |
+| 358108279 | 12.730 | 4 | 71.78 | 7.2000 | 2.880 | 40900 | 71.78 |
+| 199754469 | 12.630 | 2 | 65.44 | 12.3600 | 2.880 | 44010 | 65.44 |
+| 140899863 | 13.800 | 4 | 62.34 | 0.5628 | 4.824 | 65080 | 62.34 |
+| 201370911 | 12.950 | 2 | 59.96 | 0.6373 | 4.824 | 18100 | 59.96 |
+| 766107955 | 13.320 | 4 | 54.48 | 0.6585 | 1.944 | 37920 | 54.48 |
+| 38707720 | 13.420 | 4 | 53.72 | 3.3480 | 1.944 | 24440 | 53.72 |
+| 139670098 | 7.435 | 2 | 52.17 | 14.2000 | 1.944 | 3971 | 52.17 |
 
 <!-- END table:above_new -->
 
@@ -258,10 +324,66 @@ Their events relative to the trimmed segment edges:
 
 <!-- BEGIN table:above_new_edges -->
 
-Not yet run.
+| tic_id | best_snr | period_d | n_events | n_events_within_0_25d | min_dist_to_edge_d | single_event_edge |
+|---|---|---|---|---|---|---|
+| 32829837 | 218.80 | 1.4690 | 19 | 1 | 0.01827 | FALSE |
+| 180977390 | 97.51 | 0.8501 | 34 | 4 | 0.04592 | FALSE |
+| 358108279 | 71.78 | 7.2000 | 3 | 1 | 0.04670 | FALSE |
+| 199754469 | 65.44 | 12.3600 | 1 | 0 | 0.61040 | FALSE |
+| 140899863 | 62.34 | 0.5628 | 49 | 4 | -0.05729 | FALSE |
+| 201370911 | 59.96 | 0.6373 | 48 | 4 | -0.04352 | FALSE |
+| 766107955 | 54.48 | 0.6585 | 44 | 3 | 0.01792 | FALSE |
+| 38707720 | 53.72 | 3.3480 | 8 | 0 | 0.59430 | FALSE |
+| 139670098 | 52.17 | 14.2000 | 1 | 1 | 0.01768 | TRUE |
 
 <!-- END table:above_new_edges -->
 
 ## What the results say
 
-Written after the run.
+The prediction held for eight of the ten stars and failed for two (see "Did
+the prediction hold"). Star by star, from the tables above:
+
+- TIC 32829837 and TIC 180977390, the two repeating signals: held. Both stay
+  above the new cutoff with the same period; 32829837 lost the events the trim
+  removed and kept the rest.
+- Six of the seven single-event edge signals (436639526, 294094253, 317190875,
+  448894790, 158940576, 391893375): held. Their SNR fell far below the new
+  cutoff and their rank-1 period is now a different, noise-level peak.
+- TIC 139670098, the seventh: did NOT hold. Its SNR roughly halved, but the
+  cutoff fell further and it stays just above it. Its rank-1 signal is again a
+  single event right at a (now trimmed) segment edge (`above_new_edges`): the
+  dip, or ramp, is longer than the BLS box the margin was sized on, so trimming
+  the box's worth moved the edge onto the rest of it. This is the limit of
+  sizing a margin from `cover_d` (box width), which the plan flagged.
+- TIC 358108279: my added prediction did NOT hold. It stays above the cutoff,
+  at a new period (about a third of the old one) with three events, one of them
+  near a trimmed edge. Its SNR fell by about half; it now sits mid-list.
+
+The bigger change is the cutoff itself. The flipped (noise) distribution lost
+its long tail: the 95th, 99th and 99.9th percentiles and the maximum all fell
+sharply (threshold table), so edge bumps in the flipped curves had been
+setting most of the old cutoff. With the lower cutoff, nine stars are above
+it. Four of the five newcomers repeat (several to dozens of events,
+`above_new_edges`), the kind of signal the search is for (eclipsing binaries
+or transits; not yet vetted); the fifth, TIC 199754469, is a single event far
+from any edge, so neither an edge artefact nor yet a periodic signal. One star (32829837) is now
+above even the largest flipped SNR. Injection-recovery rose at every depth
+although a share of the light curve (cadences table) was removed, which is
+consistent with edge systematics having hidden injected signals more than the
+lost data costs (not tested separately).
+
+No star lost its search status and no segment was emptied, so the cost of the
+trim is only the share of cadences in the cadences table.
+
+## Recommended next steps
+
+1. Look at TIC 139670098's light curve at its remaining edge event before
+   choosing between a longer margin and an edge-aware cut (e.g. trim until a
+   local slope flattens). A one-star exception should not set a global margin.
+2. Vet the new list above the cutoff (odd/even depths, secondary eclipses,
+   centroid) before calling anything a candidate.
+3. A minimum event count (two or more events with data) for a signal to count
+   would have removed TIC 139670098 here; test it as its own one-change
+   experiment.
+4. Restage to the dashboard and Hugging Face only after the owner reviews this
+   run. Nothing was uploaded.
