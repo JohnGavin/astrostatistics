@@ -185,6 +185,31 @@ artefact_flags <- function(cad, signal, events, gap_days, edge_days = 0.25) {
   )
 }
 
+# The experiment's settings as a three-column table, read from CONFIG.
+settings_table <- function(cfg) {
+  tibble::tibble(
+    setting = c("seg_gap_days", "seg_min_points"),
+    value = c(cfg$seg_gap_days, cfg$seg_min_points),
+    meaning = c("a gap between cadences longer than this (days) starts a new segment",
+                "a segment with fewer cadences than this is dropped")
+  )
+}
+
+# One sentence stating whether the prediction held, from the prediction table
+# (tic_id, held, observed_above) and the headline table (quantity, value).
+prediction_sentence <- function(pred, headline) {
+  val <- function(q) headline$value[headline$quantity == q]
+  sprintf(
+    paste0("The prediction held for %d of %d stars (%d of them above the new ",
+           "cutoff). Cutoff (flipped 99th percentile): %.2f before, %.2f ",
+           "after. Stars above the cutoff: %d before, %d after."),
+    sum(pred$held), nrow(pred), sum(pred$observed_above),
+    val("old cutoff (flipped q99)"), val("new cutoff (flipped q99)"),
+    as.integer(val("stars above cutoff, old")),
+    as.integer(val("stars above cutoff, new"))
+  )
+}
+
 # Render a data frame as a GitHub pipe table (numbers formatted with `digits`
 # significant digits; NA as an empty cell).
 md_table <- function(df, digits = 4) {

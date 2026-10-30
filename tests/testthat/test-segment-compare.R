@@ -100,6 +100,24 @@ test_that("artefact_flags separates a level step from a real dip", {
                tolerance = 1e-6)
 })
 
+test_that("settings_table and prediction_sentence are derived from the data", {
+  st <- settings_table(list(seg_gap_days = 0.5, seg_min_points = 720L))
+  expect_equal(st$value, c(0.5, 720))
+  pred <- data.frame(tic_id = 1:3, held = c(TRUE, TRUE, FALSE),
+                     observed_above = c(TRUE, FALSE, FALSE))
+  head <- data.frame(
+    quantity = c("old cutoff (flipped q99)", "new cutoff (flipped q99)",
+                 "stars above cutoff, old", "stars above cutoff, new"),
+    value = c(101.665631, 90.5, 6, 2)
+  )
+  expect_equal(
+    prediction_sentence(pred, head),
+    paste0("The prediction held for 2 of 3 stars (1 of them above the new ",
+           "cutoff). Cutoff (flipped 99th percentile): 101.67 before, 90.50 ",
+           "after. Stars above the cutoff: 6 before, 2 after.")
+  )
+})
+
 test_that("md_table renders a pipe table and fill_tables swaps marked blocks", {
   df <- data.frame(a = c("x", NA), b = c(1.23456, NA))
   expect_equal(md_table(df, digits = 3),
