@@ -21,3 +21,6 @@ _pipeline/
 .Renviron
 .env
 secrets.env
+dashboard/_site/
+dashboard/.quarto/
+dashboard/*_files/

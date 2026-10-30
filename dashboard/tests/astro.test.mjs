@@ -1,0 +1,100 @@
+// Run with: node --test dashboard/tests/astro.test.mjs
+// (tests/testthat/test-dashboard-astro.R does it.) Checks the pure functions in
+// lib/astro.js on synthetic light curves whose answer is known by construction.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  median, phaseDays, epochOf, fold, binMeans, thin, sliceRange, parityDepth,
+  histogram, wilson, sectorFromRepo, parseId, parseCsv, normalise, jitter,
+} from "../lib/astro.js";
+
+const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
+
+test("median handles odd, even, NaN and empty input", () => {
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([4, 1, 2, 3]), 2.5);
+  assert.equal(median([1, NaN, 3]), 2);
+  assert.ok(Number.isNaN(median([])));
+});
+
+test("phaseDays is the signed distance to the nearest mid-transit", () => {
+  near(phaseDays(10.1, 2, 4), 0.1);
+  near(phaseDays(9.9, 2, 4), -0.1);
+  near(phaseDays(3.9, 2, 4), -0.1);
+  near(phaseDays(5, 2, 4), -1);      // half a period: the boundary maps to -P/2
+  assert.equal(epochOf(10.1, 2, 4), 3);
+});
+
+test("a planted transit lands at phase zero when folded at its period", () => {
+  const P = 3.2, t0 = 1.5, dur = 0.2, depth = 0.01;
+  const time = Float64Array.from({ length: 4000 }, (_, i) => 0.01 * i);
+  const flux = time.map((t) => (Math.abs(phaseDays(t, P, t0)) < dur / 2 ? 1 - depth : 1));
+  const f = fold(time, flux, P, t0, 0.5);
+  const inside = f.flux.filter((_, i) => Math.abs(f.phase[i]) < dur / 2 - 0.01);
+  assert.ok(inside.length > 20);
+  assert.ok(inside.every((v) => v < 1));
+  const wrong = fold(time, flux, P * 1.37, t0, 0.5);
+  const wrongInside = wrong.flux.filter((_, i) => Math.abs(wrong.phase[i]) < dur / 2 - 0.01);
+  assert.ok(wrongInside.filter((v) => v < 1).length < wrongInside.length * 0.5, "the wrong period must not fold the dips together");
+});
+
+test("parityDepth separates odd and even transits of different depth", () => {
+  const P = 2, t0 = 1, dur = 0.2;
+  const time = Float64Array.from({ length: 6000 }, (_, i) => 0.005 * i);
+  const depthFor = (t) => (Math.abs(epochOf(t, P, t0)) % 2 === 1 ? 0.004 : 0.002);
+  const flux = time.map((t) => (Math.abs(phaseDays(t, P, t0)) < dur / 2 ? 1 - depthFor(t) : 1));
+  near(parityDepth(time, flux, P, t0, dur, 1), 0.004, 1e-6);
+  near(parityDepth(time, flux, P, t0, dur, 0), 0.002, 1e-6);
+  // no point inside any transit window: nothing to measure, so NaN, not zero
+  assert.ok(Number.isNaN(parityDepth([0.5, 0.6], [1, 1], P, t0, dur, 1)));
+});
+
+test("binMeans, thin and sliceRange keep their promises", () => {
+  const b = binMeans([0.1, 0.2, 1.1, 1.9], [1, 3, 5, 7], 0, 2, 2);
+  assert.deepEqual(b.map((x) => x.y), [2, 6]);
+  assert.deepEqual(b.map((x) => x.n), [2, 2]);
+  const t = Float64Array.from({ length: 10000 }, (_, i) => i);
+  const th = thin(t, t.map((x) => x * 2), 500);
+  assert.ok(th.binned && th.x.length <= 500);
+  assert.equal(thin([1, 2, 3], [4, 5, 6], 10).binned, false);
+  assert.deepEqual(sliceRange([1, 2, 3, 4], [10, 20, 30, 40], 2, 3), { x: [2, 3], y: [20, 30] });
+});
+
+test("normalise gives a median of one", () => {
+  near(median(normalise(Float64Array.from([10, 20, 30, 40, 50]))), 1);
+});
+
+test("histogram counts every value in range once", () => {
+  const h = histogram([0.1, 0.2, 0.6, 1.5, 2.5], 0, 2, 4);
+  assert.equal(h.reduce((s, b) => s + b.n, 0), 4);   // 2.5 is outside [0, 2)
+  assert.deepEqual(h.map((b) => b.n), [2, 1, 0, 1]);   // bins of width 0.5: 0.1 0.2 | 0.6 | none | 1.5
+});
+
+test("wilson interval is inside [0, 1], contains the proportion and shrinks with n", () => {
+  const a = wilson(7, 10), b = wilson(70, 100);
+  assert.ok(a.lo < 0.7 && a.hi > 0.7 && a.lo >= 0 && a.hi <= 1);
+  assert.ok(b.hi - b.lo < a.hi - a.lo);
+  assert.ok(Number.isNaN(wilson(0, 0).p));
+  assert.equal(wilson(0, 10).lo, 0);
+});
+
+test("the sector comes from the dataset id, not from typing it", () => {
+  assert.equal(sectorFromRepo("JohnGavin/tess-qlp-s0098-prototype"), 98);
+  assert.equal(sectorFromRepo("JohnGavin/tess-qlp-s0007-x"), 7);
+  assert.equal(sectorFromRepo("JohnGavin/other"), null);
+});
+
+test("parseId accepts plain integers only", () => {
+  assert.equal(parseId("201374538"), 201374538);
+  for (const bad of [null, undefined, "", "12a", "-1", "1e5", " 5", "1234567890123"]) assert.equal(parseId(bad), null, String(bad));
+});
+
+test("parseCsv reads quoted commas, doubled quotes and CRLF", () => {
+  const rows = parseCsv('a,b\r\n1,"x, y"\r\n2,"say ""hi"""\r\n');
+  assert.deepEqual(rows, [{ a: "1", b: "x, y" }, { a: "2", b: 'say "hi"' }]);
+});
+
+test("jitter is deterministic and bounded", () => {
+  assert.equal(jitter(5), jitter(5));
+  for (let i = 0; i < 200; i++) assert.ok(jitter(i) >= -0.5 && jitter(i) < 0.5);
+});

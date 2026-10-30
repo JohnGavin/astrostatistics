@@ -1,0 +1,32 @@
+---
+title: "Sector"
+title-block-style: none
+---
+
+```{=html}
+<div class="wrap">
+  <div class="section-head">
+    <h1>Sector</h1>
+    <p class="question">Which stars have credible signals, and how sensitive is the search?</p>
+  </div>
+  <div id="chips" aria-live="polite"></div>
+  <section id="tabs" class="card" aria-label="Sector charts"></section>
+  <details>
+    <summary>About this page</summary>
+    <div class="prose">
+      <p>Every number on this page is read from the hosted tables when the page opens; none is typed. The table lists each sampled star with its strongest search signal. The second tab compares that signal with the strongest peak found in the same star's inverted light curve, where any dip is noise.</p>
+      <p class="callout">The signals are candidates from an automated search. They are not vetted and make no claim of a planet.</p>
+    </div>
+  </details>
+  <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
+</div>
+```
+
+```{ojs}
+//| output: false
+charts = import(new URL("lib/charts.js", document.baseURI).href)
+```
+
+```{ojs}
+mounted = charts.mountPage("sector", document.getElementById("tabs"), document.getElementById("chips"))
+```

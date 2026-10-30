@@ -1,0 +1,31 @@
+---
+title: "Star"
+title-block-style: none
+---
+
+```{=html}
+<div class="wrap">
+  <div class="section-head">
+    <h1>Star</h1>
+    <p class="question">What does this star's light curve look like, and what did the search find in it?</p>
+  </div>
+  <div id="chips" aria-live="polite"></div>
+  <section id="tabs" class="card" aria-label="Star charts"></section>
+  <details>
+    <summary>About this page</summary>
+    <div class="prose">
+      <p>Open a star from the Sector page; the address carries the star's id as <code>?tic=</code>. The light curve is read with one byte-range request into the hosted file, then drawn in this browser. Each signal tab folds the light curve at that signal's period, in this browser.</p>
+    </div>
+  </details>
+  <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
+</div>
+```
+
+```{ojs}
+//| output: false
+charts = import(new URL("lib/charts.js", document.baseURI).href)
+```
+
+```{ojs}
+mounted = charts.mountPage("star", document.getElementById("tabs"), document.getElementById("chips"))
+```

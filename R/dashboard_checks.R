@@ -1,0 +1,347 @@
+# Build checks for the dashboard. Each check is a pure function over text, so
+# tests can show it passes on good input and fails on a planted fault.
+#   find_stacked_cards()      two cards one after the other (or one inside another)
+#   find_typed_numbers_qmd()  a number typed into page prose
+#   find_typed_numbers_js()   a number typed into a sentence in dashboard/lib/*.js
+#   find_unpinned_cdn()       a CDN URL without an exact version
+#   find_url_registered_tables()  a small table read through registerFileURL
+#   find_external_hosts()     a script or stylesheet from a host that is not allowed
+#   css_token_problems()      a colour outside the tokens, or a token with no dark value
+# check_dashboard() runs them over a dashboard directory and its rendered site.
+
+# ---- stacked cards ------------------------------------------------------------------------
+# A card is an element with class "card". Cards stacked directly after one
+# another (nothing but whitespace and tags between them) or nested are the
+# "two stacked cards" the design forbids: cards are tabsets, one chart per tab.
+find_stacked_cards <- function(html) {
+  html <- paste(html, collapse = "\n")
+  # blank out what is not markup, keeping positions
+  blank <- function(pattern) {
+    m <- gregexpr(pattern, html, perl = TRUE)[[1]]
+    if (m[1] == -1L) {
+      return(invisible())
+    }
+    for (k in seq_along(m)) {
+      len <- attr(m, "match.length")[k]
+      substr(html, m[k], m[k] + len - 1L) <<- strrep(" ", len)
+    }
+  }
+  blank("(?s)<script\\b.*?</script>")
+  blank("(?s)<style\\b.*?</style>")
+  blank("(?s)<!--.*?-->")
+
+  tag_re <- "<(/?)(div|section|article|aside|details|main|figure|header|footer|nav)\\b[^>]*>"
+  m <- gregexpr(tag_re, html, perl = TRUE)[[1]]
+  none <- data.frame(kind = character(), at = integer(), stringsAsFactors = FALSE)
+  if (m[1] == -1L) {
+    return(none)
+  }
+  starts <- as.integer(m)
+  lens <- attr(m, "match.length")
+  tags <- substring(html, starts, starts + lens - 1L)
+  closing <- startsWith(tags, "</")
+  name <- tolower(sub("^</?([a-zA-Z0-9]+).*$", "\\1", tags))
+  is_card <- !closing & vapply(tags, function(t) {
+    cl <- sub('^.*\\bclass\\s*=\\s*"([^"]*)".*$', "\\1", t, perl = TRUE)
+    grepl("\\bclass\\s*=", t) && "card" %in% strsplit(cl, "\\s+")[[1]]
+  }, logical(1), USE.NAMES = FALSE)
+
+  stack <- list()
+  cards <- list()
+  for (i in seq_along(tags)) {
+    if (!closing[i]) {
+      stack[[length(stack) + 1L]] <- list(name = name[i], card = is_card[i],
+                                          open_start = starts[i], open_end = starts[i] + lens[i] - 1L)
+    } else {
+      # pop to the matching open tag
+      j <- length(stack)
+      while (j > 0L && !identical(stack[[j]]$name, name[i])) j <- j - 1L
+      if (j == 0L) next
+      el <- stack[[j]]
+      stack <- stack[seq_len(j - 1L)]
+      if (el$card) {
+        cards[[length(cards) + 1L]] <- c(el$open_start, el$open_end, starts[i], starts[i] + lens[i] - 1L)
+      }
+    }
+  }
+  if (length(cards) < 2L) {
+    return(none)
+  }
+  cards <- cards[order(vapply(cards, `[`, numeric(1), 1L))]
+  out <- none
+  for (i in 2:length(cards)) {
+    prev <- cards[[i - 1L]]
+    cur <- cards[[i]]
+    if (cur[1] < prev[3]) {
+      out[nrow(out) + 1L, ] <- list("nested", as.integer(cur[1]))
+    } else {
+      gap <- substr(html, prev[4] + 1L, cur[1] - 1L)
+      has_block <- grepl("<(h[1-6]|p)\\b", gap, perl = TRUE)
+      text <- trimws(gsub("<[^>]*>", "", gap))
+      if (!has_block && !nzchar(text)) {
+        out[nrow(out) + 1L, ] <- list("stacked", as.integer(cur[1]))
+      }
+    }
+  }
+  out
+}
+
+# ---- numbers typed into prose -------------------------------------------------------------
+# One home per value: a number a reader sees must be computed from the data (or
+# from the constant that owns it), never typed into a sentence. `allow` lists
+# the exceptions; every row needs a reason.
+no_allow <- function() data.frame(pattern = character(), reason = character(), stringsAsFactors = FALSE)
+
+check_allow <- function(allow) {
+  if (!all(c("pattern", "reason") %in% names(allow)) || any(!nzchar(trimws(allow$reason)))) {
+    cli::cli_abort(c("x" = "Every allow-list entry needs a pattern and a reason."))
+  }
+  invisible(allow)
+}
+
+apply_allow <- function(hits, allow) {
+  check_allow(allow)
+  if (nrow(hits) == 0 || nrow(allow) == 0) {
+    return(hits)
+  }
+  keep <- vapply(hits$text, function(t) !any(vapply(allow$pattern, grepl, logical(1), x = t)), logical(1))
+  hits[keep, , drop = FALSE]
+}
+
+# Text a reader sees in a .qmd: prose and the text of raw HTML blocks. Code
+# chunks (ojs, r), the YAML header, inline code and link targets are dropped.
+# Returns data.frame(line, text), one row per non-empty visible line.
+qmd_visible_text <- function(lines) {
+  n <- length(lines)
+  keep <- rep(TRUE, n)
+  # YAML header
+  if (n > 0 && identical(trimws(lines[1]), "---")) {
+    close <- which(trimws(lines[-1]) == "---")[1]
+    if (!is.na(close)) keep[seq_len(close + 1L)] <- FALSE
+  }
+  in_fence <- FALSE
+  fence_visible <- FALSE
+  in_script <- FALSE
+  for (i in seq_len(n)) {
+    if (!keep[i]) next
+    if (grepl("^```", lines[i])) {
+      if (!in_fence) {
+        in_fence <- TRUE
+        fence_visible <- grepl("^```\\s*\\{=html\\}", lines[i])
+      } else {
+        in_fence <- FALSE
+        fence_visible <- FALSE
+      }
+      keep[i] <- FALSE
+      next
+    }
+    if (in_fence && !fence_visible) keep[i] <- FALSE
+  }
+  txt <- lines
+  txt[!keep] <- ""
+  txt <- gsub("`[^`]*`", " ", txt)                         # inline code
+  txt <- gsub("<code>.*?</code>", " ", txt, perl = TRUE)     # raw-HTML inline code
+  txt <- gsub("\\]\\([^)]*\\)", "]", txt)                    # link targets
+  txt <- gsub("https?://[^[:space:])\"'<>]+", " ", txt)      # bare urls
+  txt <- gsub("<[^>]*>", " ", txt)                           # tags and their attributes
+  txt <- gsub("&[a-z]+;", " ", txt)                          # entities
+  data.frame(line = seq_len(n), text = trimws(txt), stringsAsFactors = FALSE)[nzchar(trimws(txt)), , drop = FALSE]
+}
+
+find_typed_numbers_qmd <- function(lines, allow = no_allow()) {
+  vis <- qmd_visible_text(lines)
+  hits <- vis[grepl("[0-9]", vis$text), , drop = FALSE]
+  rownames(hits) <- NULL
+  apply_allow(hits, allow)
+}
+
+# Sentences in JavaScript: string literals of three or more words. Template
+# placeholders ${...} are removed first, so a number computed in code is fine
+# and a number typed in the sentence is not.
+find_typed_numbers_js <- function(lines, allow = no_allow()) {
+  text <- paste(lines, collapse = "\n")
+  text <- gsub("(?s)/\\*.*?\\*/", " ", text, perl = TRUE)
+  text <- gsub("(?m)(?<![:\"'\\w])//.*$", " ", text, perl = TRUE)
+  lit_re <- "`[^`]*`|\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'"
+  m <- gregexpr(lit_re, text, perl = TRUE)[[1]]
+  empty <- data.frame(line = integer(), text = character(), stringsAsFactors = FALSE)
+  if (m[1] == -1L) {
+    return(empty)
+  }
+  lits <- regmatches(text, list(m))[[1]]
+  starts <- as.integer(m)
+  line_of <- vapply(starts, function(s) {
+    pre <- substr(text, 1, s)
+    1L + nchar(gsub("[^\n]", "", pre))
+  }, integer(1))
+  stripped <- gsub("\\$\\{[^}]*\\}", " ", lits)
+  prose <- grepl("[A-Za-z]{3,}\\s+[A-Za-z]{2,}\\s+[A-Za-z]{2,}", stripped)
+  hit <- prose & grepl("[0-9]", stripped)
+  out <- data.frame(line = line_of[hit], text = stripped[hit], stringsAsFactors = FALSE)
+  rownames(out) <- NULL
+  apply_allow(out, allow)
+}
+
+# ---- slow table reads -----------------------------------------------------------------------
+# A small table read through registerFileURL costs a probe, the footer and the data
+# (several round trips, one after another on a single connection); one whole-file
+# fetch() plus registerFileBuffer costs one. Only the files named in `allowed` (the
+# 10-minute cadences, read lazily for the days-of-data chip) may use registerFileURL.
+# Returns the offending call texts.
+find_url_registered_tables <- function(lines, allowed = "cadences_10min") {
+  text <- paste(lines, collapse = "\n")
+  text <- gsub("(?s)/\\*.*?\\*/", " ", text, perl = TRUE)
+  text <- gsub("(?m)(?<![:\"'\\w])//.*$", " ", text, perl = TRUE)
+  calls <- regmatches(text, gregexpr("registerFileURL\\s*\\([^;]*;", text, perl = TRUE))[[1]]
+  calls[!vapply(calls, function(cl) any(vapply(allowed, grepl, logical(1), x = cl, fixed = TRUE)), logical(1))]
+}
+
+# ---- pinned CDN versions and allowed hosts ------------------------------------------------
+# A CDN URL must carry an exact x.y.z version, or a ${VERSIONS.name} placeholder
+# whose value is an exact version (checked by js_versions()).
+find_unpinned_cdn <- function(text) {
+  text <- paste(text, collapse = "\n")
+  urls <- regmatches(text, gregexpr("cdn\\.jsdelivr\\.net/[A-Za-z0-9@._/+${}-]+", text, perl = TRUE))[[1]]
+  ok <- grepl("@[0-9]+\\.[0-9]+\\.[0-9]+", urls) | grepl("@\\$\\{VERSIONS\\.[A-Za-z]+\\}", urls)
+  urls[!ok]
+}
+
+# The VERSIONS object in lib/dash.js: name -> version string.
+js_versions <- function(lines) {
+  text <- paste(lines, collapse = "\n")
+  m <- regmatches(text, regexpr("VERSIONS\\s*=\\s*\\{[^}]*\\}", text, perl = TRUE))
+  if (length(m) == 0) {
+    return(character())
+  }
+  pairs <- regmatches(m, gregexpr("[A-Za-z]+\\s*:\\s*\"[^\"]*\"", m))[[1]]
+  stats::setNames(sub("^[A-Za-z]+\\s*:\\s*\"([^\"]*)\"$", "\\1", pairs),
+                  sub("^([A-Za-z]+)\\s*:.*$", "\\1", pairs))
+}
+
+# Hosts of absolute URLs in <script src> and <link rel=stylesheet href>.
+find_external_hosts <- function(html, script_hosts = "cdn.jsdelivr.net",
+                                style_hosts = "fonts.googleapis.com") {
+  html <- paste(html, collapse = "\n")
+  host_of <- function(urls) sub("^https?://([^/:?#]+).*$", "\\1", urls)
+  scripts <- regmatches(html, gregexpr("<script\\b[^>]*\\bsrc\\s*=\\s*\"https?://[^\"]+\"", html, perl = TRUE))[[1]]
+  sh <- host_of(sub("^.*\\bsrc\\s*=\\s*\"([^\"]+)\".*$", "\\1", scripts))
+  links <- regmatches(html, gregexpr("<link\\b[^>]*>", html, perl = TRUE))[[1]]
+  links <- links[grepl("rel\\s*=\\s*\"stylesheet\"", links) & grepl("href\\s*=\\s*\"https?://", links)]
+  lh <- host_of(sub("^.*\\bhref\\s*=\\s*\"([^\"]+)\".*$", "\\1", links))
+  c(setdiff(unique(sh), script_hosts), setdiff(unique(lh), style_hosts))
+}
+
+# ---- CSS tokens ---------------------------------------------------------------------------
+# Every colour is a token on :root. Dark mode redefines the same tokens twice:
+# under prefers-color-scheme (guarded by :root:not([data-theme="light"])) and
+# under :root[data-theme="dark"].
+css_block <- function(css, header) {
+  start <- regexpr(header, css, fixed = TRUE)
+  if (start[1] == -1L) {
+    return(NA_character_)
+  }
+  depth <- 0L
+  chars <- strsplit(substring(css, start[1]), "")[[1]]
+  seen <- FALSE
+  for (i in seq_along(chars)) {
+    if (chars[i] == "{") {
+      depth <- depth + 1L
+      seen <- TRUE
+    } else if (chars[i] == "}") {
+      depth <- depth - 1L
+      if (seen && depth == 0L) {
+        return(paste(chars[seq_len(i)], collapse = ""))
+      }
+    }
+  }
+  NA_character_
+}
+
+css_tokens <- function(block) {
+  m <- regmatches(block, gregexpr("--[a-z0-9-]+\\s*:\\s*[^;]+;", block))[[1]]
+  stats::setNames(trimws(sub("^--[a-z0-9-]+\\s*:", "", sub(";$", "", m))),
+                  sub("^(--[a-z0-9-]+)\\s*:.*$", "\\1", m))
+}
+
+css_token_problems <- function(css) {
+  css <- paste(css, collapse = "\n")
+  css <- gsub("(?s)/\\*.*?\\*/", "", css, perl = TRUE)
+  p <- character()
+  root <- css_block(css, ":root {")
+  media <- css_block(css, "@media (prefers-color-scheme: dark)")
+  forced <- css_block(css, ':root[data-theme="dark"] {')
+  if (is.na(root)) p <- c(p, "no :root block")
+  if (is.na(media)) {
+    p <- c(p, "no prefers-color-scheme: dark block")
+  } else if (!grepl(':root:not([data-theme="light"])', media, fixed = TRUE)) {
+    p <- c(p, 'the dark media block is not guarded by :root:not([data-theme="light"])')
+  }
+  if (is.na(forced)) p <- c(p, ':root[data-theme="dark"] block is missing')
+  if (length(p) > 0) {
+    return(p)
+  }
+  is_colour <- function(v) grepl("^(#[0-9a-fA-F]{3,8}|rgba?\\()", v)
+  tokens <- css_tokens(root)
+  colour_tokens <- names(tokens)[is_colour(tokens)]
+  for (nm in colour_tokens) {
+    for (where in c("media", "forced")) {
+      block <- if (where == "media") media else forced
+      if (!nm %in% names(css_tokens(block))) {
+        p <- c(p, sprintf("token %s has no dark value in the %s block", nm,
+                          if (where == "media") "prefers-color-scheme" else "data-theme=dark"))
+      }
+    }
+  }
+  # no literal colour outside the token blocks
+  rest <- css
+  for (b in c(root, media, forced)) rest <- sub(b, "", rest, fixed = TRUE)
+  lit <- regmatches(rest, gregexpr("#[0-9a-fA-F]{3,8}\\b|rgba?\\([^)]*\\)", rest))[[1]]
+  if (length(lit) > 0) {
+    p <- c(p, paste0("literal colour outside the tokens: ", paste(unique(lit), collapse = ", ")))
+  }
+  p
+}
+
+# ---- everything, over a dashboard directory ----------------------------------------------------
+# Allow-list of typed numbers: each entry says why it is not a data value.
+DASHBOARD_NUMBER_ALLOW <- no_allow()
+
+check_dashboard <- function(dir, site = file.path(dir, "_site"),
+                            allow = DASHBOARD_NUMBER_ALLOW) {
+  rows <- list()
+  add <- function(check, file, detail) {
+    rows[[length(rows) + 1L]] <<- data.frame(check = check, file = file, detail = detail,
+                                             stringsAsFactors = FALSE)
+  }
+  read <- function(p) readLines(p, warn = FALSE)
+  for (f in list.files(dir, pattern = "\\.qmd$")) {
+    h <- find_typed_numbers_qmd(read(file.path(dir, f)), allow)
+    for (i in seq_len(nrow(h))) add("typed number in prose", f, sprintf("line %d: %s", h$line[i], h$text[i]))
+  }
+  for (f in list.files(file.path(dir, "lib"), pattern = "\\.js$")) {
+    lines <- read(file.path(dir, "lib", f))
+    h <- find_typed_numbers_js(lines, allow)
+    for (i in seq_len(nrow(h))) add("typed number in a sentence", file.path("lib", f), sprintf("line %d: %s", h$line[i], h$text[i]))
+    for (u in find_unpinned_cdn(lines)) add("unpinned CDN version", file.path("lib", f), u)
+    for (cl in find_url_registered_tables(lines)) add("table read by URL", file.path("lib", f), gsub("\\s+", " ", cl))
+  }
+  v <- js_versions(read(file.path(dir, "lib", "dash.js")))
+  for (nm in names(v)[!grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", v)]) add("unpinned CDN version", "lib/dash.js", paste0("VERSIONS.", nm, " = ", v[[nm]]))
+  for (p in css_token_problems(read(file.path(dir, "css", "dashboard.css")))) add("css tokens", "css/dashboard.css", p)
+  if (is.null(site)) {
+    # source-only run (no rendered site): the page checks are skipped on purpose
+  } else if (dir.exists(site)) {
+    for (f in list.files(site, pattern = "\\.html$")) {
+      html <- read(file.path(site, f))
+      s <- find_stacked_cards(html)
+      for (i in seq_len(nrow(s))) add("stacked cards", f, sprintf("%s card at character %d", s$kind[i], s$at[i]))
+      for (h in find_external_hosts(html)) add("external host not allowed", f, h)
+    }
+  } else {
+    add("rendered site", "_site", "not found: render the dashboard before the page checks")
+  }
+  if (length(rows) == 0) {
+    return(data.frame(check = character(), file = character(), detail = character(), stringsAsFactors = FALSE))
+  }
+  do.call(rbind, rows)
+}

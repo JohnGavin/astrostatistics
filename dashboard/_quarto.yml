@@ -1,0 +1,27 @@
+project:
+  type: website
+  output-dir: _site
+  post-render:
+    - /Users/johngavin/docs_gh/llm/.claude/scripts/quarto_post_render_contrast.sh
+  resources:
+    - lib/*.js
+    - css/*.css
+    - catalogue.csv
+
+website:
+  title: "Transit search"
+  # The pill navigation is written by hand in _nav.html (it needs the
+  # internals and text-size toggles); Quarto's own navbar is not used.
+
+format:
+  html:
+    theme: none
+    toc: false
+    lang: en
+    code-tools: false
+    include-in-header: _head.html
+    include-before-body: _nav.html
+    include-after-body: _foot.html
+
+execute:
+  echo: false

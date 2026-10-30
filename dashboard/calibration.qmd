@@ -1,0 +1,30 @@
+---
+title: "Calibration"
+title-block-style: none
+---
+
+```{=html}
+<div class="wrap">
+  <div class="section-head">
+    <h1>Calibration</h1>
+    <p class="question">How often does the search find a transit that is really there, and how often does noise alone look like one?</p>
+  </div>
+  <section id="tabs" class="card" aria-label="Calibration charts"></section>
+  <details>
+    <summary>About this page</summary>
+    <div class="prose">
+      <p>This is an internals page, so its link is hidden until the Internals switch is on. Two checks sit behind the noise cutoff on the Sector page: transits planted in real light curves show how many the search recovers, and inverted light curves show how strong a peak noise alone produces.</p>
+    </div>
+  </details>
+  <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
+</div>
+```
+
+```{ojs}
+//| output: false
+charts = import(new URL("lib/charts.js", document.baseURI).href)
+```
+
+```{ojs}
+mounted = charts.mountPage("calibration", document.getElementById("tabs"))
+```

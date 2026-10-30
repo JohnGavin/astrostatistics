@@ -1,0 +1,575 @@
+// Charts and page assembly. dashboard/catalogue.csv says which charts exist,
+// on which page and under which tab; REGISTRY below holds one renderer per
+// chart_name (tests/testthat/test-dashboard-catalogue.R keeps the two equal).
+// A renderer returns {figure, caption, table, openTable}; chartPanel() in
+// dash.js wraps it with the question as title and the "Show as a table
+// instead" fallback built from the same rows.
+//
+// Prose rule: every number in a question or caption is computed here and
+// interpolated with ${...}; none is typed (R/dashboard_checks.R enforces it).
+
+import {
+  el, fmt, getPlot, loadTable, prefetch, markReady, readStar, sectorTimeRange, loadCatalogue,
+  tabset, dataTable, chips, rangeSlider, singleSlider, showWhile, errorBox, loading, sector,
+} from "./dash.js";
+import {
+  median, normalise, thin, sliceRange, fold, binMeans, parityDepth, histogram,
+  wilson, parseId, toPpm, jitter, epochOf, WILSON_PCT, BTJD_OFFSET,
+} from "./astro.js";
+
+// The noise cutoffs come from the `threshold` table by metric name; the
+// percentage shown is derived from the same constant (one home).
+const CUT = { key: "flipped_q99", pct: 99 };
+const CUT_HI = { key: "flipped_q99_9", pct: 99.9 };
+const CUT_LO = { key: "flipped_q95", pct: 95 };
+const MAX_POINTS = 5000;      // marks drawn per light-curve chart
+const TABLE_ROWS = 500;       // rows listed in a "show as a table" fallback
+
+// ---- shared data access -------------------------------------------------------------
+const stars = () => loadTable("stars");
+const signals = () => loadTable("signals");
+const thresholds = async () => Object.fromEntries((await loadTable("threshold")).map((r) => [r.metric, r.value]));
+
+async function starRow(tic) {
+  const row = (await stars()).find((r) => r.tic_id === tic);
+  if (!row) throw new Error(`TIC ${tic} is not in the sampled stars of this sector`);
+  return row;
+}
+async function signalsOf(tic) {
+  return (await signals()).filter((r) => r.tic_id === tic).sort((a, b) => a.rank - b.rank);
+}
+const lcCache = new Map();
+function lightCurve(tic) {
+  if (!lcCache.has(tic)) {
+    const p = starRow(tic).then(readStar).then((lc) => {
+      const mid = median(lc.flux);
+      const dt = median(Array.from(lc.time.slice(1), (t, i) => t - lc.time[i]));
+      return { time: lc.time, flux: normalise(lc.flux), median: mid, cadenceSeconds: dt * 86400 };
+    });
+    p.catch(() => lcCache.delete(tic));
+    lcCache.set(tic, p);
+  }
+  return lcCache.get(tic);
+}
+
+// ---- chart helpers -------------------------------------------------------------------
+const plotWidth = () => Math.max(300, Math.min(980, document.documentElement.clientWidth - 90));
+const baseOpts = () => ({ width: plotWidth(), style: { background: "transparent" }, marginLeft: 62, marginBottom: 44 });
+// Plot accepts one class name per mark; the .s-* (filled) and .l-* (line) classes are in dashboard.css.
+const cls = (name) => ({ className: name });
+const swatch = (shape, klass) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "14"); svg.setAttribute("height", "14"); svg.setAttribute("viewBox", "0 0 14 14");
+  svg.setAttribute("aria-hidden", "true"); svg.setAttribute("class", klass);
+  const s = shape === "triangle"
+    ? document.createElementNS("http://www.w3.org/2000/svg", "path")
+    : document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  if (shape === "triangle") s.setAttribute("d", "M7 2 L12 12 L2 12 Z");
+  else { s.setAttribute("cx", "7"); s.setAttribute("cy", "7"); s.setAttribute("r", "4.5"); }
+  svg.append(s);
+  return svg;
+};
+// Legend on top, no title: [[shape, class, text], ...]
+const legend = (items) => el("div", { class: "chips" }, items.map(([shape, klass, text]) =>
+  el("span", { class: "chip" }, swatch(shape, klass), text)));
+
+// Major gridlines only: log axes get one tick per 1-2-5 step, not one per integer.
+const logTicks = (lo, hi) => [1, 2, 3, 5].flatMap((m) => [0.1, 1, 10, 100, 1000].map((d) => m * d)).filter((t) => t >= lo && t <= hi).sort((a, b) => a - b);
+const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : "n/a");
+const ppm = (x) => (Number.isFinite(x) ? Math.round(toPpm(x)) : null);
+
+// ---- the stars table (sector page) ---------------------------------------------------
+function sparkline(snrs, lo, hi) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "spark"); svg.setAttribute("width", "54"); svg.setAttribute("height", "18");
+  svg.setAttribute("role", "img");
+  const t = document.createElementNS(ns, "title");
+  t.textContent = `SNR of the top signals: ${snrs.map((s) => s.toFixed(1)).join(", ")}`;
+  svg.append(t);
+  const y = (s) => 16 - 14 * ((Math.log(s) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)));
+  snrs.forEach((s, k) => {
+    const c = document.createElementNS(ns, "circle");
+    c.setAttribute("cx", String(8 + k * 19)); c.setAttribute("cy", String(y(s))); c.setAttribute("r", "2.6");
+    svg.append(c);
+  });
+  return svg;
+}
+
+async function renderStarsTable() {
+  const [st, sg, th] = await Promise.all([stars(), signals(), thresholds()]);
+  const cut = th[CUT.key];
+  const snrByTic = new Map();
+  for (const s of sg) {
+    if (!snrByTic.has(s.tic_id)) snrByTic.set(s.tic_id, []);
+    snrByTic.get(s.tic_id)[s.rank - 1] = s.snr;
+  }
+  const allSnr = sg.map((s) => s.snr).filter(Number.isFinite);
+  const lo = Math.min(...allSnr), hi = Math.max(...allSnr);
+  const rows = st.map((r) => ({ ...r, above: Number.isFinite(r.best_snr) && r.best_snr > cut, spark: snrByTic.get(r.tic_id) }));
+  const cols = [
+    { key: "tic_id", label: "TIC", num: true, title: "TESS Input Catalog identifier: the star's id", cell: (r) => el("a", { href: `star.html?tic=${r.tic_id}` }, fmt.id(r.tic_id)) },
+    { key: "tessmag", label: "Tmag", num: true, title: "TESS magnitude: brightness in the TESS band (smaller is brighter)", fmt: fmt.fixed(2) },
+    { key: "teff", label: "Teff K", num: true, title: "Effective temperature in kelvin", fmt: fmt.int },
+    { key: "camera", label: "Cam", num: true, title: "TESS camera", fmt: fmt.int },
+    { key: "noise_ppm", label: "Noise ppm", num: true, title: "Scatter of the binned light curve in parts per million", fmt: fmt.int },
+    { key: "best_snr", label: "Best SNR", num: true, title: "Signal-to-noise ratio of the strongest signal found", fmt: fmt.fixed(1) },
+    { key: "flipped_best_snr", label: "Flipped SNR", num: true, title: "Strongest peak found in the same star's inverted light curve, where any dip is noise", fmt: fmt.fixed(1) },
+    { key: "spark", label: "Top signals", sortValue: (r) => (r.spark ? r.spark[0] : null), title: "SNR of the star's top signals, left to right by rank", cell: (r) => (r.spark ? sparkline(r.spark.filter(Number.isFinite), lo, hi) : "") },
+    { key: "n_signals", label: "Signals", num: true, fmt: fmt.int },
+    { key: "flag", label: "Flag", sortValue: (r) => (r.above ? 1 : 0),
+      cell: (r) => (r.above ? el("span", { class: "badge", title: "Strongest signal is above the noise cutoff" }, "above cutoff")
+        : r.search_status !== "ok" ? el("span", { class: "badge muted", title: "No usable rows, so the star was not searched" }, "not searched") : "") },
+  ];
+  const nSearched = st.filter((r) => r.search_status === "ok").length;
+  return {
+    figure: dataTable(cols, rows, { sortKey: "best_snr", sortDir: "desc", filter: true, label: "stars" }),
+    caption: `One row per sampled star (n = ${fmt.int(st.length)}; ${fmt.int(nSearched)} searched). Method: a box least squares (BLS) search for repeating dips, top peaks per star; the cutoff is the ${CUT.pct}th percentile of the strongest peak in each inverted light curve. Caveat: the signals are unvetted search peaks, not planet detections. Click a TIC id to open the star.`,
+    table: null,
+  };
+}
+
+async function renderSnrDots() {
+  const [Plot, st, th] = await Promise.all([getPlot(), stars(), thresholds()]);
+  const ok = st.filter((r) => r.search_status === "ok" && Number.isFinite(r.best_snr) && Number.isFinite(r.flipped_best_snr));
+  const cutY = th[CUT.key];
+  const above = ok.filter((r) => r.best_snr > cutY), rest = ok.filter((r) => !(r.best_snr > cutY));
+  const rules = [CUT_LO, CUT, CUT_HI].filter((c) => Number.isFinite(th[c.key])).map((c) => ({ y: th[c.key], label: `${c.pct}% of flipped peaks` }));
+  const lo = Math.min(...ok.map((r) => Math.min(r.best_snr, r.flipped_best_snr))) * 0.9;
+  const hi = Math.max(...ok.map((r) => Math.max(r.best_snr, r.flipped_best_snr))) * 1.1;
+  const tipText = (d) => `TIC ${d.tic_id}\nreal ${d.best_snr.toFixed(1)}, flipped ${d.flipped_best_snr.toFixed(1)}`;
+  const figure = Plot.plot({
+    ...baseOpts(), height: 460,
+    x: { type: "log", domain: [lo, hi], ticks: logTicks(lo, hi), label: "Strongest peak in the flipped curve (SNR) →", grid: true },
+    y: { type: "log", domain: [lo, hi], ticks: logTicks(lo, hi), label: "↑ Strongest peak in the real curve (SNR)", grid: true },
+    marks: [
+      Plot.line([[lo, lo], [hi, hi]], cls("l-muted")),
+      Plot.ruleY(rules, { y: "y", ...cls("s-rule") }),
+      Plot.text(rules, { y: "y", text: "label", frameAnchor: "left", dy: -6, dx: 6, ...cls("s-label") }),
+      Plot.dot(rest, { x: "flipped_best_snr", y: "best_snr", r: 2.6, fillOpacity: 0.55, href: (d) => `star.html?tic=${d.tic_id}`, ...cls("s-primary") }),
+      Plot.dot(above, { x: "flipped_best_snr", y: "best_snr", r: 4.5, href: (d) => `star.html?tic=${d.tic_id}`, ...cls("s-accent") }),
+      Plot.tip(ok, Plot.pointer({ x: "flipped_best_snr", y: "best_snr", title: tipText })),
+    ],
+  });
+  return {
+    figure: el("div", {}, legend([["circle", "s-accent", `above the ${CUT.pct}% cutoff`], ["circle", "s-primary", "below it"]]), figure),
+    caption: el("span", {}, `n = ${fmt.int(ok.length)} searched stars. Each dot is one star: its strongest peak in the real light curve (up) against its strongest peak after inverting the light curve (right), where any dip is noise. Dashed lines are percentiles of the flipped peaks; the diagonal is equal strength. `,
+      el("strong", {}, `${fmt.int(above.length)} stars sit above the ${CUT.pct}% line`), `, about ${fmt.int(Math.round(ok.length * (1 - CUT.pct / 100)))} are expected by chance. Click a dot to open the star.`),
+    table: { columns: [
+      { key: "tic_id", label: "TIC", num: true, fmt: fmt.id },
+      { key: "best_snr", label: "Real SNR", num: true, fmt: fmt.fixed(1) },
+      { key: "flipped_best_snr", label: "Flipped SNR", num: true, fmt: fmt.fixed(1) }], rows: ok, sortKey: "best_snr", sortDir: "desc", filter: true, maxRows: TABLE_ROWS },
+  };
+}
+
+// ---- light curves ---------------------------------------------------------------------
+async function renderLightCurve(ctx) {
+  const [Plot, lc, row] = await Promise.all([getPlot(), lightCurve(ctx.tic), starRow(ctx.tic)]);
+  const t0 = lc.time[0], t1 = lc.time[lc.time.length - 1];
+  const slider = rangeSlider({ lo: t0, hi: t1, step: 0.1, label: "Days", unit: " d" });
+  const host = el("div");
+  const cap = el("span");
+  // the table lists the whole sector; the slider changes the chart, not the table
+  const tableRows = Array.from(lc.time, (time, i) => ({ time, rel_flux: lc.flux[i] }));
+  function draw() {
+    const [a, b] = slider.get();
+    const r = sliceRange(lc.time, lc.flux, a, b);
+    const th = thin(r.x, r.y, MAX_POINTS);
+    const pts = th.x.map((x, i) => ({ x, y: th.y[i] }));
+    host.replaceChildren(Plot.plot({
+      ...baseOpts(), height: 340,
+      x: { label: `Time (days, BTJD: Barycentric Julian Date minus ${BTJD_OFFSET}) →`, grid: true, tickFormat: "d" },
+      y: { label: "↑ Relative flux (÷ median, unitless)", grid: true },
+      marks: [Plot.dot(pts, { x: "x", y: "y", r: 1.3, fillOpacity: 0.6, ...cls("s-primary") }),
+        Plot.tip(pts, Plot.pointer({ x: "x", y: "y" }))],
+    }));
+    cap.replaceChildren(`n = ${fmt.int(r.x.length)} cadences in the chosen days (${fmt.int(lc.time.length)} in the sector; one cadence is ${fmt.int(lc.cadenceSeconds)} s). ` +
+      (th.binned ? `More than ${fmt.int(MAX_POINTS)} cadences are shown as ${fmt.int(th.x.length)} bin means. ` : "All cadences are drawn. ") +
+      `Method: detrended flux (DET_FLUX, the pipeline's own correction) divided by the star's median; cadences with a quality flag are already removed. Caveat: slow trends the pipeline did not remove can look like dips.`);
+  }
+  slider.onChange(() => requestAnimationFrame(draw));
+  draw();
+  return {
+    figure: el("div", {}, slider.node, host),
+    caption: cap,
+    table: { columns: [{ key: "time", label: "Time d", num: true, fmt: fmt.plain(4) }, { key: "rel_flux", label: "Relative flux", num: true, fmt: fmt.fixed(5) }],
+      rows: tableRows, maxRows: TABLE_ROWS },
+  };
+}
+
+// Folded light curve at a signal's period: points, odd and even binned lines.
+function foldedFigure(Plot, lc, sig, halfWindowDays) {
+  const f = fold(lc.time, lc.flux, sig.period, sig.t0, halfWindowDays);
+  const hrs = f.phase.map((p) => p * 24);
+  const lim = halfWindowDays * 24;
+  const pts = hrs.map((x, i) => ({ x, y: f.flux[i] }));
+  const nb = 60;
+  const bins = (par) => binMeans(hrs.filter((_, i) => f.parity[i] === par), f.flux.filter((_, i) => f.parity[i] === par), -lim, lim, nb);
+  const odd = bins(1), even = bins(0);
+  const inTransit = sig.duration * 24 / 2;
+  const figure = Plot.plot({
+    ...baseOpts(), height: 360,
+    x: { label: "Hours from mid-transit →", domain: [-lim, lim], grid: true },
+    y: { label: "↑ Relative flux (÷ median, unitless)", grid: true },
+    marks: [
+      Plot.dot(pts, { x: "x", y: "y", r: 1.2, fillOpacity: 0.28, ...cls("s-muted") }),
+      Plot.ruleX([-inTransit, inTransit], cls("s-rule")),
+      Plot.line(odd, { x: "x", y: "y", strokeWidth: 2, ...cls("l-primary") }),
+      Plot.line(even, { x: "x", y: "y", strokeWidth: 2, ...cls("l-secondary") }),
+      Plot.dot(odd, { x: "x", y: "y", r: 2.5, ...cls("s-primary") }),
+      Plot.dot(even, { x: "x", y: "y", r: 2.5, symbol: "triangle", ...cls("s-secondary") }),
+    ],
+  });
+  const rows = [...odd.map((b) => ({ parity: "odd", hours: b.x, rel_flux: b.y, n: b.n })), ...even.map((b) => ({ parity: "even", hours: b.x, rel_flux: b.y, n: b.n }))];
+  return { figure: el("div", {}, legend([["circle", "s-primary", "odd transits (binned)"], ["triangle", "s-secondary", "even transits (binned)"], ["circle", "s-muted", "single cadences"]]), figure), n: pts.length, rows };
+}
+
+const foldTable = (rows) => ({ columns: [
+  { key: "parity", label: "Epoch" }, { key: "hours", label: "Hours", num: true, fmt: fmt.fixed(2) },
+  { key: "rel_flux", label: "Relative flux", num: true, fmt: fmt.fixed(5) }, { key: "n", label: "n", num: true, fmt: fmt.int }], rows, maxRows: TABLE_ROWS });
+
+const halfWindow = (sig) => Math.min(sig.period / 2, Math.max(5 * sig.duration, 0.25));
+
+async function renderStarFold(ctx, rank) {
+  const [Plot, lc, sigs] = await Promise.all([getPlot(), lightCurve(ctx.tic), signalsOf(ctx.tic)]);
+  const sig = sigs.find((s) => s.rank === rank);
+  if (!sig) throw new Error(`star ${ctx.tic} has no signal of rank ${rank}`);
+  const f = foldedFigure(Plot, lc, sig, halfWindow(sig));
+  const oddD = parityDepth(lc.time, lc.flux, sig.period, sig.t0, sig.duration, 1);
+  const evenD = parityDepth(lc.time, lc.flux, sig.period, sig.t0, sig.duration, 0);
+  return {
+    figure: f.figure,
+    caption: el("span", {}, `Signal ${sig.rank}: period ${sig.period.toFixed(4)} d (${(sig.period * 24).toFixed(2)} h), mid-transit ${sig.t0.toFixed(3)} d, box duration ${(sig.duration * 24).toFixed(1)} h, SNR ${sig.snr.toFixed(1)}. n = ${fmt.int(f.n)} cadences within ${(halfWindow(sig) * 24).toFixed(1)} h of mid-transit. `,
+      `Method: the light curve is folded in this browser at the BLS (box least squares) period; lines are bin means. Depth measured here: odd ${fmt.int(ppm(oddD))} ppm, even ${fmt.int(ppm(evenD))} ppm. `,
+      `Caveat: a dip that is deeper on odd than on even epochs suggests an eclipsing binary, not a planet. `, el("a", { href: `signal.html?tic=${ctx.tic}&rank=${sig.rank}` }, "Open this signal")),
+    table: foldTable(f.rows),
+  };
+}
+
+async function renderStarSignals(ctx) {
+  const sigs = await signalsOf(ctx.tic);
+  const cols = [
+    { key: "rank", label: "Rank", num: true, fmt: fmt.int },
+    { key: "period", label: "Period d", num: true, title: "Days; hover a value for hours", cell: (r) => el("span", { title: `${(r.period * 24).toFixed(2)} h` }, r.period.toFixed(4)), sortValue: (r) => r.period },
+    { key: "depth", label: "Depth ppm", num: true, title: "Parts per million; hover a value for the fraction", cell: (r) => el("span", { title: `fraction ${r.depth.toFixed(6)}` }, fmt.int(ppm(r.depth))), sortValue: (r) => r.depth },
+    { key: "duration", label: "Duration h", num: true, cell: (r) => (r.duration * 24).toFixed(1), sortValue: (r) => r.duration },
+    { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) },
+    { key: "odd_even_sigma", label: "Odd-even σ", num: true, title: "Difference between odd and even depths, in standard errors", fmt: fmt.fixed(2) },
+    { key: "open", label: "Open", sortValue: (r) => r.rank, cell: (r) => el("a", { href: `signal.html?tic=${ctx.tic}&rank=${r.rank}` }, "signal") },
+  ];
+  return {
+    figure: sigs.length ? dataTable(cols, sigs, { sortKey: "rank" }) : el("p", {}, "The search found no signals for this star."),
+    caption: `n = ${fmt.int(sigs.length)} signals for this star: the top peaks of the BLS search, after masking each chosen period and its simple harmonics. They are unvetted.`,
+    table: null,
+  };
+}
+
+// ---- signal page ------------------------------------------------------------------------
+async function signalOf(ctx) {
+  const sig = (await signalsOf(ctx.tic)).find((s) => s.rank === ctx.rank);
+  if (!sig) throw new Error(`star ${ctx.tic} has no signal of rank ${ctx.rank}`);
+  return sig;
+}
+
+async function renderSignalFold(ctx) {
+  const [Plot, lc, sig] = await Promise.all([getPlot(), lightCurve(ctx.tic), signalOf(ctx)]);
+  const maxH = (sig.period / 2) * 24;
+  const lowH = Math.min(1, maxH);
+  const startAt = Math.min(maxH, Math.max(6 * sig.duration * 24, 3));
+  const slider = singleSlider({ lo: lowH, hi: maxH, step: 0.25, value: Math.max(lowH, startAt), label: "Window half-width", unit: " h" });
+  const host = el("div"), cap = el("span");
+  let rows = [];
+  const draw = () => {
+    const hw = slider.get() / 24;
+    const f = foldedFigure(Plot, lc, sig, hw);
+    host.replaceChildren(f.figure);
+    rows = f.rows;
+    cap.replaceChildren(`n = ${fmt.int(f.n)} cadences within ${(hw * 24).toFixed(1)} h of mid-transit, from ${fmt.int(lc.time.length)} in the sector. Method: folded in this browser at period ${sig.period.toFixed(4)} d and mid-transit ${sig.t0.toFixed(3)} d; the window slider zooms the horizontal axis; lines are bin means of the odd and even epochs. Caveat: a period that is twice or half the true one folds to a similar shape.`);
+  };
+  slider.onChange(() => requestAnimationFrame(draw));
+  draw();
+  // the table lists the bins of the window the page opens with
+  return { figure: el("div", {}, slider.node, host), caption: cap, table: foldTable(rows) };
+}
+
+async function eventsOf(ctx, sig) {
+  return (await loadTable("events")).filter((e) => e.tic_id === ctx.tic && e.rank === ctx.rank)
+    .map((e) => ({ ...e, depth_ppm: ppm(e.depth), epoch: epochOf(e.time, sig.period, sig.t0), parity: Math.abs(epochOf(e.time, sig.period, sig.t0)) % 2 ? "odd" : "even" }));
+}
+
+async function renderOddEven(ctx) {
+  const [Plot, sig] = await Promise.all([getPlot(), signalOf(ctx)]);
+  const ev = await eventsOf(ctx, sig);
+  const odd = ev.filter((e) => e.parity === "odd"), even = ev.filter((e) => e.parity === "even");
+  const figure = Plot.plot({
+    ...baseOpts(), height: 340,
+    x: { label: "Transit number (epoch) →", grid: true, ticks: [...new Set(ev.map((e) => e.epoch))], tickFormat: "d" },
+    y: { label: "↑ Depth of the single transit (ppm)", grid: true },
+    marks: [
+      Plot.ruleY([ppm(sig.depth_odd)].filter(Number.isFinite), cls("s-primary")),
+      Plot.ruleY([ppm(sig.depth_even)].filter(Number.isFinite), cls("s-secondary")),
+      Plot.dot(odd, { x: "epoch", y: "depth_ppm", r: 4, ...cls("s-primary") }),
+      Plot.dot(even, { x: "epoch", y: "depth_ppm", r: 4, symbol: "triangle", ...cls("s-secondary") }),
+      Plot.tip(ev, Plot.pointer({ x: "epoch", y: "depth_ppm", title: (d) => `epoch ${d.epoch} (${d.parity})\n${d.depth_ppm} ppm, SNR ${f1(d.snr)}` })),
+    ],
+  });
+  const z = sig.odd_even_sigma;
+  return {
+    figure: el("div", {}, legend([["circle", "s-primary", "odd epochs (line: mean depth)"], ["triangle", "s-secondary", "even epochs (line: mean depth)"]]), figure),
+    caption: `n = ${fmt.int(ev.length)} single transits (${fmt.int(odd.length)} odd, ${fmt.int(even.length)} even). Mean depth: odd ${fmt.int(ppm(sig.depth_odd))} ppm, even ${fmt.int(ppm(sig.depth_even))} ppm; difference ${Number.isFinite(z) ? z.toFixed(2) + " standard errors" : "not available (one parity has no transit)"}. Method: each event is one transit window of this signal. Caveat: with few events per parity the difference is noisy.`,
+    table: { columns: [{ key: "epoch", label: "Epoch", num: true, fmt: fmt.int }, { key: "parity", label: "Parity" }, { key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) }], rows: ev, sortKey: "epoch", maxRows: TABLE_ROWS },
+  };
+}
+
+async function renderSignalSnr(ctx) {
+  const [Plot, st, th, sig] = await Promise.all([getPlot(), stars(), thresholds(), signalOf(ctx)]);
+  const flipped = st.filter((r) => r.search_status === "ok" && Number.isFinite(r.flipped_best_snr)).map((r, i) => ({ snr: r.flipped_best_snr, j: jitter(i) }));
+  const rules = [CUT_LO, CUT, CUT_HI].filter((c) => Number.isFinite(th[c.key])).map((c) => ({ x: th[c.key], label: `${c.pct}%` }));
+  const above = sig.snr > th[CUT.key];
+  const allSnr = [...flipped.map((d) => d.snr), sig.snr, ...rules.map((r) => r.x)];
+  const snrDomain = [Math.min(...allSnr) * 0.9, Math.max(...allSnr) * 1.1];
+  const figure = Plot.plot({
+    ...baseOpts(), height: 240,
+    x: { type: "log", domain: snrDomain, ticks: logTicks(snrDomain[0], snrDomain[1]), label: "Signal-to-noise ratio (SNR) →", grid: true },
+    y: { axis: null, domain: [-1, 1] },
+    marks: [
+      Plot.dot(flipped, { x: "snr", y: (d) => d.j, r: 2, fillOpacity: 0.4, ...cls("s-muted") }),
+      Plot.ruleX(rules, { x: "x", ...cls("s-rule") }),
+      Plot.text(rules, { x: "x", y: () => 0.95, text: "label", dx: 4, textAnchor: "start", ...cls("s-label") }),
+      Plot.dot([sig], { x: "snr", y: () => 0, r: 7, ...cls(above ? "s-accent" : "s-primary") }),
+    ],
+  });
+  return {
+    figure: el("div", {}, legend([["circle", "s-muted", "strongest peak in each flipped curve"], ["circle", above ? "s-accent" : "s-primary", "this signal"]]), figure),
+    caption: el("span", {}, `This signal: SNR ${sig.snr.toFixed(1)}. Grey: the strongest peak found in each of ${fmt.int(flipped.length)} inverted light curves, so any peak there is noise. Lines mark percentiles of those peaks. `,
+      el("strong", {}, above ? `Above the ${CUT.pct}% line.` : `Not above the ${CUT.pct}% line.`), ` Caveat: the cutoff compares only each star's strongest peak, so a lower-ranked signal of the same star is judged more leniently.`),
+    table: { columns: [{ key: "metric", label: "Metric" }, { key: "value", label: "Value", num: true, fmt: fmt.fixed(2) }],
+      rows: [{ metric: "this signal SNR", value: sig.snr }, ...Object.entries(th).filter(([k]) => k.startsWith("flipped_")).map(([metric, value]) => ({ metric, value }))] },
+  };
+}
+
+async function renderSignalEvents(ctx) {
+  const [Plot, sig] = await Promise.all([getPlot(), signalOf(ctx)]);
+  const ev = await eventsOf(ctx, sig);
+  const figure = Plot.plot({
+    ...baseOpts(), height: 300,
+    x: { label: "Time of the transit (days, BTJD) →", grid: true, tickFormat: "d" },
+    y: { label: "↑ SNR of the single transit", grid: true },
+    marks: [Plot.dot(ev, { x: "time", y: "snr", r: 4, ...cls("s-primary") }),
+      Plot.tip(ev, Plot.pointer({ x: "time", y: "snr", title: (d) => `${d.time.toFixed(3)} d\n${d.depth_ppm} ppm, ${d.n_in} points` }))],
+  });
+  return {
+    figure,
+    caption: `n = ${fmt.int(ev.length)} single transits at period ${sig.period.toFixed(4)} d. Method: each event is the flux inside one predicted transit window. Caveat: an event with few points in transit has a noisy SNR.`,
+    table: { columns: [{ key: "time", label: "Time d", num: true, fmt: fmt.plain(3) }, { key: "epoch", label: "Epoch", num: true, fmt: fmt.int }, { key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "n_in", label: "Points in transit", num: true, fmt: fmt.int }, { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) }], rows: ev, sortKey: "time", maxRows: TABLE_ROWS },
+    openTable: true,
+  };
+}
+
+// ---- calibration (internals) --------------------------------------------------------------
+async function renderRecovery() {
+  const [Plot, cal] = await Promise.all([getPlot(), loadTable("calibration")]);
+  const inj = cal.filter((r) => r.kind === "injection_recovery");
+  const depths = [...new Set(inj.map((r) => r.inj_depth))].sort((a, b) => a - b);
+  const rows = depths.map((d) => {
+    const g = inj.filter((r) => r.inj_depth === d);
+    const k = g.filter((r) => r.recovered === true).length;
+    return { depth_ppm: ppm(d), n: g.length, recovered: k, ...(({ p, lo, hi }) => ({ fraction: p, lo, hi }))(wilson(k, g.length)) };
+  });
+  const figure = Plot.plot({
+    ...baseOpts(), height: 320,
+    x: { type: "log", label: "Injected depth (ppm) →", grid: true, ticks: rows.map((r) => r.depth_ppm), tickFormat: "d" },
+    y: { domain: [0, 1], label: "↑ Fraction recovered", grid: true },
+    marks: [Plot.ruleX(rows, { x: "depth_ppm", y1: "lo", y2: "hi", strokeWidth: 2, ...cls("s-primary") }),
+      Plot.dot(rows, { x: "depth_ppm", y: "fraction", r: 6, ...cls("s-primary") }),
+      Plot.tip(rows, Plot.pointer({ x: "depth_ppm", y: "fraction", title: (d) => `${d.depth_ppm} ppm\n${d.recovered} of ${d.n} recovered` }))],
+  });
+  return {
+    figure,
+    caption: `n = ${fmt.int(inj.length)} trials, ${fmt.int(inj.length / Math.max(1, depths.length))} per depth. Method: a box-shaped transit of the stated depth is added to a real light curve and the search is run again; recovered means the best period is within the stated tolerance of the injected one. Dots are the recovered fraction with a ${WILSON_PCT}% Wilson interval. Caveat: one injected period range and one duration, so this is a sensitivity sketch, not a full completeness map.`,
+    table: { columns: [{ key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "n", label: "Trials", num: true, fmt: fmt.int }, { key: "recovered", label: "Recovered", num: true, fmt: fmt.int }, { key: "fraction", label: "Fraction", num: true, fmt: fmt.fixed(2) }, { key: "lo", label: "Low", num: true, fmt: fmt.fixed(2) }, { key: "hi", label: "High", num: true, fmt: fmt.fixed(2) }], rows },
+  };
+}
+
+async function renderNoise() {
+  const [Plot, st, th] = await Promise.all([getPlot(), stars(), thresholds()]);
+  const ok = st.filter((r) => r.search_status === "ok");
+  const real = ok.map((r) => r.best_snr).filter(Number.isFinite), flip = ok.map((r) => r.flipped_best_snr).filter(Number.isFinite);
+  const lo = Math.log10(Math.min(...real, ...flip)), hi = Math.log10(Math.max(...real, ...flip)) + 1e-9, nb = 24;
+  const steps = (vals, label) => {
+    const h = histogram(vals.map(Math.log10), lo, hi, nb);
+    return h.flatMap((b) => [{ x: 10 ** b.x0, n: b.n, set: label }, { x: 10 ** b.x1, n: b.n, set: label }]);
+  };
+  const a = steps(flip, "flipped"), b = steps(real, "real");
+  const figure = Plot.plot({
+    ...baseOpts(), height: 340,
+    x: { type: "log", domain: [10 ** lo, 10 ** hi], ticks: logTicks(10 ** lo, 10 ** hi), label: "Strongest peak per star (SNR) →", grid: true },
+    y: { label: "↑ Stars per bin", grid: true },
+    marks: [
+      Plot.ruleX([th[CUT.key]].filter(Number.isFinite), cls("s-rule")),
+      Plot.line(a, { x: "x", y: "n", strokeWidth: 2, ...cls("l-secondary") }),
+      Plot.line(b, { x: "x", y: "n", strokeWidth: 2, ...cls("l-primary") }),
+    ],
+  });
+  return {
+    figure: el("div", {}, legend([["circle", "s-secondary", "flipped light curves (noise)"], ["circle", "s-primary", "real light curves"]]), figure),
+    caption: `n = ${fmt.int(ok.length)} searched stars, log-spaced bins. The search is run on each star's real light curve and again on the inverted one; the second set shows how strong a peak noise alone produces. The dashed line is the ${CUT.pct}th percentile of the flipped peaks. Caveat: this noise floor is for this sector and these search settings only.`,
+    table: { columns: [{ key: "set", label: "Set" }, { key: "x", label: "SNR", num: true, fmt: fmt.fixed(1) }, { key: "n", label: "Stars", num: true, fmt: fmt.int }], rows: [...a, ...b] },
+  };
+}
+
+// ---- registry and page assembly ---------------------------------------------------------
+export const REGISTRY = {
+  sector_stars_table: renderStarsTable,
+  sector_snr_dots: renderSnrDots,
+  star_lightcurve: renderLightCurve,
+  star_folded: renderStarFold,
+  star_signals: renderStarSignals,
+  signal_folded: renderSignalFold,
+  signal_odd_even: renderOddEven,
+  signal_snr: renderSignalSnr,
+  signal_events: renderSignalEvents,
+  calibration_recovery: renderRecovery,
+  calibration_noise: renderNoise,
+};
+
+function notice(text, linkText, href) {
+  return el("div", { class: "callout", role: "status" }, text, " ", linkText ? el("a", { href }, linkText) : null);
+}
+
+async function pageContext(page) {
+  const q = new URLSearchParams(location.search);
+  if (page === "sector" || page === "calibration") return {};
+  const tic = parseId(q.get("tic"));
+  if (tic === null) {
+    const e = new Error(q.has("tic") ? "the address has ?tic= but it is not a plain integer" : "no star chosen: the address needs ?tic=<id>");
+    e.hint = true;
+    throw e;
+  }
+  const rank = page === "signal" ? (parseId(q.get("rank")) ?? 1) : null;
+  return { tic, rank };
+}
+
+// Tabs for a page: one per catalogue row; a row with repeats = "signal"
+// becomes one tab per signal of the star.
+async function specsFor(page, ctx, catalogue) {
+  const rows = catalogue.filter((c) => c.page === page);
+  const specs = [];
+  for (const c of rows) {
+    const render = REGISTRY[c.chart_name];
+    if (!render) throw new Error(`catalogue chart ${c.chart_name} has no renderer`);
+    const internal = c.internal === "yes";
+    if (c.repeats === "signal") {
+      for (const s of await signalsOf(ctx.tic)) {
+        specs.push({ id: `${c.chart_name}-${s.rank}`, label: `${c.tab_label} ${s.rank}`, question: c.title, internal, build: () => render(ctx, s.rank) });
+      }
+    } else {
+      specs.push({ id: c.chart_name, label: c.tab_label, question: c.title, internal, build: () => render(ctx) });
+    }
+  }
+  return specs;
+}
+
+// ---- hero chips per page ------------------------------------------------------------------
+async function sectorChips() {
+  const [st, th] = await Promise.all([stars(), thresholds()]);
+  return chips([
+    { label: "sector", value: String(sector), hint: "TESS observing sector, taken from the dataset id" },
+    { label: "stars sampled", value: fmt.int(st.length), hint: "A random sample of the sector's QLP targets" },
+    { label: "stars searched", value: fmt.int(st.filter((r) => r.search_status === "ok").length), hint: "Stars with usable rows; the rest were not searched" },
+    { label: `signals above the flipped ${CUT.pct}% cutoff`, value: fmt.int(th.n_real_above_flipped_q99), accent: true, hint: "Stars whose strongest signal beats the percentile of the strongest peaks found in inverted light curves" },
+  ]);
+}
+
+// The "days of data" chip needs the footer of the 10-minute cadences (several
+// round trips), so it is added last, once the page's first table is up.
+async function addDaysChip(chipsHost) {
+  const row = chipsHost.querySelector(".chips");
+  if (!row) return;
+  try {
+    const range = await sectorTimeRange();
+    row.append(chips([{ label: "days of data", value: (range.hi - range.lo).toFixed(1), hint: "First to last observation in the sector" }]).firstChild);
+  } catch (err) {
+    console.error(err);
+    row.append(chips([{ label: "days of data", value: "n/a", hint: `Could not be read: ${err.message}` }]).firstChild);
+  }
+}
+
+async function starChips(ctx) {
+  const [r, sigs] = await Promise.all([starRow(ctx.tic), signalsOf(ctx.tic)]);
+  const items = [
+    { label: "TIC", value: fmt.id(r.tic_id), hint: "TESS Input Catalog identifier" },
+    { label: "Tmag", value: Number.isFinite(r.tessmag) ? r.tessmag.toFixed(2) : "n/a", hint: "TESS magnitude (smaller is brighter)" },
+    { label: "Teff K", value: Number.isFinite(r.teff) ? fmt.int(r.teff) : "n/a", hint: "Effective temperature" },
+    { label: "camera", value: fmt.int(r.camera), hint: "TESS camera" },
+    { label: "noise ppm", value: Number.isFinite(r.noise_ppm) ? fmt.int(r.noise_ppm) : "n/a", hint: "Scatter of the binned light curve" },
+  ];
+  for (const s of sigs) {
+    items.push({ label: `signal ${s.rank}, SNR ${s.snr.toFixed(1)}`, value: `${s.period.toFixed(3)} d`, hint: `Period ${(s.period * 24).toFixed(2)} h; open the signal`, href: `signal.html?tic=${ctx.tic}&rank=${s.rank}` });
+  }
+  return chips(items);
+}
+
+async function signalChips(ctx) {
+  const sig = await signalOf(ctx);
+  return chips([
+    { label: "star", value: fmt.id(ctx.tic), href: `star.html?tic=${ctx.tic}`, hint: "Open the star" },
+    { label: "rank", value: fmt.int(sig.rank) },
+    { label: "period", value: `${sig.period.toFixed(4)} d`, hint: `${(sig.period * 24).toFixed(2)} h` },
+    { label: "depth ppm", value: fmt.int(ppm(sig.depth)), hint: `fraction ${sig.depth.toFixed(6)}` },
+    { label: "duration h", value: (sig.duration * 24).toFixed(1) },
+    { label: "SNR", value: sig.snr.toFixed(1), hint: "Signal-to-noise ratio" },
+  ]);
+}
+
+const CHIPS = { sector: sectorChips, star: starChips, signal: signalChips };
+// Work that waits until the page's first chart is up (lowest priority).
+const AFTER = { sector: addDaysChip };
+// The small tables a page's first view needs; others are fetched when a tab opens.
+const PAGE_TABLES = {
+  sector: ["stars", "signals", "threshold"],
+  star: ["stars", "signals"],
+  signal: ["stars", "signals"],
+  calibration: ["calibration"],
+};
+
+// Mount a page: chips into `chipsHost` (if the page has them) and the page's
+// tabset into `tabsHost`. Returns a promise that settles when the tabset is up.
+export async function mountPage(page, tabsHost, chipsHost = null) {
+  let ctx;
+  try {
+    ctx = await pageContext(page);
+  } catch (err) {
+    tabsHost.classList.remove("card");
+    tabsHost.replaceChildren(err.hint
+      ? notice(`${err.message}.`, "Pick a star on the Sector page.", "index.html")
+      : errorBox(err, "Cannot open this page"));
+    return el("span", { hidden: true });
+  }
+  // Start every read this page needs at once: the database, the small tables
+  // (whole-file fetches) and the catalogue. The light curve of a star page starts
+  // as soon as the stars table can be queried. Chips and the first chart each
+  // appear when their own data arrives; none waits for the other.
+  prefetch(PAGE_TABLES[page] || []);
+  if (page !== "sector") getPlot().catch(() => {});   // the first tab is a chart; the Sector's first tab is a table
+  const catalogue = loadCatalogue();
+  catalogue.catch(() => {});                         // the error is shown where the catalogue is awaited
+  if (page === "star" || page === "signal") lightCurve(ctx.tic).catch(() => {});   // the error is shown by the chart
+  if (chipsHost && CHIPS[page]) showWhile(chipsHost, "Loading the headline numbers...", () => CHIPS[page](ctx));
+  tabsHost.replaceChildren(loading("Loading the chart list..."));
+  try {
+    const specs = await specsFor(page, ctx, await catalogue);
+    if (specs.length === 0) throw new Error(`no charts are listed for the ${page} page`);
+    tabset(tabsHost, specs, {
+      onFirst: (ok) => {
+        markReady(ok);
+        if (chipsHost && AFTER[page]) AFTER[page](chipsHost);
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    tabsHost.replaceChildren(errorBox(err, "Could not load"));
+    markReady(false);
+  }
+  return el("span", { hidden: true });   // an OJS cell shows its value; a hidden node shows nothing
+}

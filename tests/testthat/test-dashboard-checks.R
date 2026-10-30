@@ -1,0 +1,144 @@
+testthat::local_edition(3)
+
+dash_dir <- file.path(project_root, "dashboard")
+
+test_that("one card passes, two stacked cards and a nested card fail", {
+  one <- '<div class="wrap"><section class="card"><p>tabs</p></section></div>'
+  expect_equal(nrow(find_stacked_cards(one)), 0)
+
+  two <- '<div><section class="card">a</section>\n  <section class="card">b</section></div>'
+  out <- find_stacked_cards(two)
+  expect_equal(out$kind, "stacked")
+  expect_snapshot(print(out$kind))
+
+  nested <- '<div class="card"><div class="card inner">x</div></div>'
+  expect_equal(find_stacked_cards(nested)$kind, "nested")
+})
+
+test_that("cards separated by a heading or prose are not stacked; a class like cardinal is not a card", {
+  split <- '<section class="card">a</section><h2>Next</h2><section class="card">b</section>'
+  expect_equal(nrow(find_stacked_cards(split)), 0)
+  prose <- '<section class="card">a</section><p>text</p><section class="card">b</section>'
+  expect_equal(nrow(find_stacked_cards(prose)), 0)
+  word <- '<div class="cardinal">a</div><div class="cardinal">b</div>'
+  expect_equal(nrow(find_stacked_cards(word)), 0)
+})
+
+test_that("a stacked pair inside script text or a comment is ignored", {
+  hidden <- '<script>var s = "<div class=\\"card\\"></div><div class=\\"card\\"></div>";</script><!-- <div class="card"></div><div class="card"></div> -->'
+  expect_equal(nrow(find_stacked_cards(hidden)), 0)
+})
+
+test_that("a number typed into prose fails; a number from data, code or the header does not", {
+  qmd <- c(
+    "---", 'title: "Sector 98"', "---", "",
+    "Plain prose with no figures.",
+    "The sector has 1000 stars.",
+    "Call `charts.mountPage(5)` and see [docs](https://example.org/v2).",
+    "```{ojs}", "x = 42", "```",
+    "```{=html}", '<p class="question">Is it 3 or 4?</p>', '<p>All good, <code>?tic=12</code>.</p>', "```"
+  )
+  hits <- find_typed_numbers_qmd(qmd)
+  expect_equal(hits$line, c(6L, 12L))
+  expect_snapshot(print(hits))
+})
+
+test_that("the allow-list lets a number through only with a stated reason", {
+  qmd <- c("The sector has 1000 stars.", "Step 2 of the method.")
+  allow <- data.frame(pattern = "Step 2", reason = "a step label, not a data value", stringsAsFactors = FALSE)
+  expect_equal(find_typed_numbers_qmd(qmd, allow)$line, 1L)
+  no_reason <- data.frame(pattern = "Step 2", reason = " ", stringsAsFactors = FALSE)
+  expect_error(find_typed_numbers_qmd(qmd, no_reason), "reason")
+  expect_snapshot(error = TRUE, find_typed_numbers_qmd(qmd, no_reason))
+})
+
+test_that("sentences in JavaScript: typed numbers fail, computed ones and code strings pass", {
+  js <- c(
+    "// a comment with 99 in it is not shown to a reader",
+    'const a = `n = ${fmt.int(n)} stars were searched in this sector`;',
+    'const b = `about 8 stars are expected by chance`;',
+    "const url = `https://example.org/npm/pkg@1.2.3/+esm`;",
+    'const path = "M7 2 L12 12 L2 12 Z";',
+    'const c = "the sector holds " + n + " stars";'
+  )
+  hits <- find_typed_numbers_js(js)
+  expect_equal(hits$line, 3L)
+  expect_match(hits$text, "about 8 stars")
+})
+
+test_that("a CDN URL needs an exact version, typed or from VERSIONS", {
+  good <- c('import("https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm")',
+            "`https://cdn.jsdelivr.net/npm/@observablehq/plot@${VERSIONS.plot}/+esm`")
+  expect_length(find_unpinned_cdn(good), 0)
+  bad <- c('"https://cdn.jsdelivr.net/npm/d3/+esm"', '"https://cdn.jsdelivr.net/npm/d3@7/+esm"',
+           '"https://cdn.jsdelivr.net/npm/d3@latest/+esm"')
+  expect_length(find_unpinned_cdn(bad), 3)
+  v <- js_versions('export const VERSIONS = { duckdbWasm: "1.29.0", plot: "0.6" };')
+  expect_equal(unname(v), c("1.29.0", "0.6"))
+  expect_equal(names(v)[!grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", v)], "plot")
+})
+
+test_that("a small table read through registerFileURL is named; the lazy cadences read and comments are not", {
+  slow <- c(
+    "for (const t of TABLES) {",
+    "  await db.registerFileURL(`${t}.parquet`, `${HF_BASE}${t}.parquet`, proto, false);",
+    "}",
+    '// a comment that mentions registerFileURL(x) is not a call',
+    'cadences = db.registerFileURL("cadences_10min.parquet", url, proto, false);'
+  )
+  hits <- find_url_registered_tables(slow)
+  expect_length(hits, 1)
+  expect_snapshot(cat(gsub("\\s+", " ", hits), "\n"))
+  expect_length(find_url_registered_tables(slow[4:5]), 0)
+  # the shipped sources read no small table by URL (the falsification: the same
+  # file with the original loop planted back must be named)
+  shipped <- readLines(file.path(dash_dir, "lib", "dash.js"), warn = FALSE)
+  expect_length(find_url_registered_tables(shipped), 0)
+  expect_length(find_url_registered_tables(c(shipped, slow[1:3])), 1)
+})
+
+test_that("scripts and stylesheets may only come from the allowed hosts", {
+  ok <- paste('<script src="https://cdn.jsdelivr.net/npm/x@1.0.0/a.js"></script>',
+              '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald">',
+              '<link rel="stylesheet" href="css/dashboard.css"><a href="https://example.org/">link</a>')
+  expect_length(find_external_hosts(ok), 0)
+  bad <- paste('<script src="https://evil.example/x.js"></script>',
+               '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/x.css">')
+  expect_equal(find_external_hosts(bad), c("evil.example", "cdnjs.cloudflare.com"))
+})
+
+test_that("css tokens: the shipped sheet is clean, and planted faults are named", {
+  css <- readLines(file.path(dash_dir, "css", "dashboard.css"), warn = FALSE)
+  expect_identical(css_token_problems(css), character(0))
+
+  broken <- gsub("--accent: #4fd8c4;", "", paste(css, collapse = "\n"), fixed = TRUE)
+  broken <- paste0(broken, "\n.x { color: #123456; }\n")
+  expect_snapshot(cat(css_token_problems(broken), sep = "\n"))
+
+  expect_match(css_token_problems(":root { --a: #fff; }"), "prefers-color-scheme", all = FALSE)
+})
+
+test_that("the shipped dashboard sources pass every build check", {
+  found <- check_dashboard(dash_dir, site = NULL)
+  expect_identical(nrow(found), 0L, info = paste(found$detail, collapse = "; "))
+})
+
+test_that("the rendered site passes the page checks (when it has been rendered)", {
+  skip_if_not(dir.exists(file.path(dash_dir, "_site")), "run scripts/build_dashboard.R first")
+  found <- check_dashboard(dash_dir)
+  expect_identical(nrow(found), 0L, info = paste(found$detail, collapse = "; "))
+})
+
+test_that("the run-log rows of a build use the shared columns and the dashboard stage", {
+  rows <- dashboard_run_log_rows("dashboard-x", 12.5, 0.4, 3.2e6, "abc123", "2026-10-29T00:00:00Z")
+  expect_identical(names(rows), RUN_LOG_COLUMNS[RUN_LOG_COLUMNS %in% names(rows)])
+  expect_setequal(rows$step, c("dashboard:render", "dashboard:site", "dashboard:checks"))
+  expect_true(all(rows$stage == "dashboard"))
+  expect_equal(rows$seconds_sum[rows$step == "dashboard:render"], 12.5)
+  expect_equal(rows$bytes_out[rows$step == "dashboard:site"], 3.2e6)
+  d <- withr::local_tempdir()
+  writeBin(raw(10), file.path(d, "a"))
+  dir.create(file.path(d, "sub"))
+  writeBin(raw(5), file.path(d, "sub", "b"))
+  expect_equal(dir_bytes(d), 15)
+})

@@ -1,5 +1,84 @@
 # Changelog
 
+## 2026-10-29 (dashboard loading speed: whole-file reads, progressive render, timing harness)
+
+- Problem (owner, real Chrome, cold, against Hugging Face, build 80759ad): Sector
+  stars table 8.2 s, Star light curve 5.7 s, Signal 5.7 s. Cause: every small
+  table was read through `registerFileURL` + `read_parquet`, all on one duckdb-wasm
+  connection, so each paid a probe, the footer and the data, one after another
+  (about 0.4 to 0.5 s per request on HF).
+- `dashboard/lib/dash.js`: stars, signals, events, threshold, calibration and
+  manifest are one whole-file `fetch()` each, started when the page mounts and in
+  parallel with the duckdb-wasm start-up, then `registerFileBuffer` and a local
+  query. `prefetch(names)` starts only what a page's first view needs. The light
+  curve keeps its single byte-range read, which now leaves before the database is
+  ready. The engine's 6 MB WebAssembly file and worker script are fetched at once
+  (a guess that the browser picks the "eh" bundle) so the worker finds them in the
+  HTTP cache. `cadences_10min.parquet` is registered and read only by
+  `sectorTimeRange()`.
+- `dashboard/lib/charts.js`: chips, the first chart and the "days of data" chip
+  appear when their own data arrives. The days chip (footer read of the
+  10-minute cadences, several round trips) is added after the page's first chart is
+  up, off the critical path; if it fails the chip says n/a and the error is logged.
+  Star and Signal start the light-curve read and the Plot library at mount.
+  The next restage should add the sector's time span to a small table
+  (plans/0008-dashboard.md, "Loading speed"); the hosted data was not changed.
+- Instrumentation: each page sets `data-ready="1"` and `data-ready-ms` on `<body>`
+  (ms since navigation start when its first chart or table is on screen;
+  `data-ready="error"` if that failed), and writes performance marks (`db:start`,
+  `db:module`, `db:ready`, `table:<name>`, `star:fetch`, `star:decoded`).
+- `scripts/time_dashboard.mjs` (node, raw Chrome DevTools Protocol, no packages):
+  serves `dashboard/_site`, loads each page in a fresh headless Chrome N times,
+  records the request waterfall and marks, judges against the limits in
+  `scripts/dashboard_timing_judge.mjs` (Sector 5000 ms with a 2500 ms aim, Star
+  2000 ms, Signal 2000 ms; the median of the runs decides). Exit 0 PASS, 1 FAIL,
+  2 usage, 3 INDETERMINATE (no Chrome, no site, a page never ready or showing an
+  error). `scripts/record_dashboard_timing.R` appends stage `dashboard`, step
+  `page:<name>`, one run label per cold load, to `plans/run_log.csv`
+  (`R/dashboard_timing.R`).
+- New build check `find_url_registered_tables()`: a small table read through
+  `registerFileURL` fails the build (the original loop planted back is named).
+- Tests: `test-dashboard-timing.R` (judge in node, run-log rows, file refusal, the
+  harness against a fixture site in real Chrome: PASS 0, impossible limit 1, page
+  never ready 3, bad usage 2, no site 3), `dashboard/tests/timing.test.mjs`, a
+  block in `test-dashboard-checks.R`. Falsified: the judge forced to pass (4 of 8
+  node tests failed) and the new build check forced empty (3 expectations failed);
+  both restored.
+- Result (3 cold runs per page, Chrome, real HF; medians): Sector 2.0 s (was 8.2),
+  Star 2.4 s (was 5.7), Signal 2.4 s (was 5.7). Sector meets the 2.5 s aim; Star
+  and Signal are over their 2.0 s limit. Waterfall and analysis:
+  plans/0008-dashboard.md, "Loading speed".
+
+## 2026-10-29 (dashboard v1: Quarto site with OJS, Observable Plot and duckdb-wasm)
+
+- `dashboard/`: a Quarto website (Quarto from the Nix env, `default.R` gains
+  `quarto`, `default.nix` regenerated with rix) that reads the hosted Hugging
+  Face tables in the browser. Pages: Sector (hero chips from the tables, a
+  sortable and filterable stars table, noise-cutoff dot plot), Star (light curve
+  by one byte-range request, range slider over days, one fold tab per signal,
+  signals table), Signal (folded curve with a window slider, odd vs even,
+  versus noise, events), Calibration (internals: recovery by depth, noise
+  floor), Details (sources, versions). Design: tokens on `:root` with dark mode,
+  Oswald / Public Sans / IBM Plex Mono from Google Fonts, pill navigation with
+  an internals toggle and a text-size toggle, every chart with a question title,
+  a caption and "Show as a table instead". No bar charts, pie charts or value
+  boxes. Status of every template component: `plans/0008-dashboard.md`.
+- `dashboard/catalogue.csv` is the one list of charts; it drives the tabs.
+  `R/dashboard_catalogue.R` checks it against the renderers in `lib/charts.js`
+  and the pages; `R/dashboard_checks.R` fails the build on stacked cards, a
+  number typed into prose or a sentence in JavaScript, an unpinned CDN version,
+  a disallowed host, a colour outside the tokens. `scripts/build_dashboard.R`
+  renders, checks, and appends stage `dashboard` rows (render seconds, site
+  bytes, check seconds) to `plans/run_log.csv`.
+- The first run of the typed-number check found a real one (the HTTP status
+  206 in an error message); it is now a named constant.
+- Tests: `test-dashboard-catalogue.R`, `test-dashboard-checks.R`,
+  `test-dashboard-astro.R` (runs `dashboard/tests/astro.test.mjs` in node).
+- Post-render contrast check wired in `dashboard/_quarto.yml`: passes on all five
+  pages. Read in headless Chrome against the hosted data (dark mode for every
+  page and tab; the Sector page also in light mode at phone width). Nothing is
+  published.
+
 ## 2026-10-29 (one-star read measured on Hugging Face; judging, verify and dataset card)
 
 - Measured on HF (Chrome, three runs `browser-20261029T143057`, `...143121`,
