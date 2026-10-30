@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-10-30 (timing harness: cleanup cannot lose a timing; a missing run no longer decides a verdict)
+
+- `scripts/time_dashboard.mjs`: removing the throw-away Chrome profile is now
+  housekeeping that cannot throw (`scripts/dashboard_timing_chrome.mjs`). Chrome
+  runs in its own process group; it is sent SIGTERM, then SIGKILL after 3 s, we
+  wait for the exit, and the profile is removed with up to 25 tries 200 ms apart.
+  A profile that still cannot be removed prints a warning naming the directory
+  and the run keeps its timing. The two launch-failure paths used an unguarded
+  `rmSync`, so an `ENOTEMPTY` there replaced the real reason (Chrome did not open
+  its port) and showed up as the run's "no time" reason. Only a failed
+  measurement is "no time" now.
+- `scripts/dashboard_timing_judge.mjs`: with runs 3490, none, 1751 against 2000 ms the
+  judge took the median of the two valid runs and said FAIL. The page time is the
+  median of all N runs, so a missing run is now bounded (took 0 / took forever):
+  PASS or FAIL only if both bounds land on the same side of the limit, otherwise
+  INDETERMINATE (exit 3) naming the run and its reason; `median_ms` is null then.
+  The aim line follows the same rule (`meets_aim` null when undecided).
+- Each run's log line now ends with `[wall: launch, load, stop]` so a slow job can be
+  attributed. Measured here, 3 pages x 3 runs: 21.0 s before, 23.2 s after (launch
+  about 0.4 s, load 1.8 to 2.6 s, stop 0.05 to 0.1 s per run). The reported
+  10-minute job did not reproduce; nothing in the harness waits for network idle
+  or sleeps a fixed time, so the extra time was outside the harness.
+- Tests: `dashboard/tests/timing_missing_run.test.mjs`, `dashboard/tests/chrome_cleanup.test.mjs`.
+
 ## 2026-10-29 (dashboard loading speed: whole-file reads, progressive render, timing harness)
 
 - Problem (owner, real Chrome, cold, against Hugging Face, build 80759ad): Sector

@@ -21,11 +21,12 @@
 // error: nothing can be said about it). Limits live in dashboard_timing_judge.mjs.
 // Record the result in plans/run_log.csv with scripts/record_dashboard_timing.R.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stopChrome } from "./dashboard_timing_chrome.mjs";
 import { EXIT_CODE, LIMITS, formatTable, judge } from "./dashboard_timing_judge.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -138,13 +139,13 @@ function findChrome(explicit) {
 
 async function launch(chrome) {
   const dir = mkdtempSync(path.join(tmpdir(), "astro-chrome-"));
-  const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--window-size=1280,900", "about:blank"], { stdio: "ignore" });
+  const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--window-size=1280,900", "about:blank"], { stdio: "ignore", detached: true });   // own process group: stopChrome ends Chrome and its helpers together
   let exited = false;
   proc.once("exit", () => { exited = true; });
   const portFile = path.join(dir, "DevToolsActivePort");
   const deadline = Date.now() + 15000;
   while (!existsSync(portFile)) {
-    if (exited || Date.now() > deadline) { proc.kill(); rmSync(dir, { recursive: true, force: true }); throw new Error("Chrome did not open its debugging port"); }
+    if (exited || Date.now() > deadline) { await stopChrome({ proc, dir }); throw new Error("Chrome did not open its debugging port"); }
     await sleep(50);
   }
   const port = readFileSync(portFile, "utf8").split("\n")[0].trim();
@@ -156,23 +157,9 @@ async function launch(chrome) {
     } catch (_) { /* not up yet */ }
     if (!target) await sleep(50);
   }
-  if (!target) { proc.kill(); rmSync(dir, { recursive: true, force: true }); throw new Error("Chrome has no page to drive"); }
+  if (!target) { await stopChrome({ proc, dir }); throw new Error("Chrome has no page to drive"); }
   const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   return { proc, dir, wsUrl: target.webSocketDebuggerUrl, version: version.Browser };
-}
-
-// Stop Chrome, wait until it has exited (it keeps writing to its profile until
-// then), and remove the throw-away profile that launch() made. A profile that
-// cannot be removed is reported, not hidden, and never changes the measurement.
-async function stopChrome(b) {
-  const gone = new Promise((resolve) => { if (b.proc.exitCode !== null) resolve(); else b.proc.once("exit", resolve); });
-  b.proc.kill();
-  await Promise.race([gone, sleep(5000)]);
-  try {
-    rmSync(b.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  } catch (err) {
-    console.error(`warning: could not remove ${b.dir}: ${err.message}`);
-  }
 }
 
 // Host and path only: a redirect target carries a signed query string.
@@ -180,7 +167,11 @@ const clean = (u) => { try { const x = new URL(u); return `${x.host}${x.pathname
 
 // One cold load of `url`. Returns {ms, error, bytes, requests, chrome}.
 async function coldLoad(url, o, chrome) {
+  const tStart = Date.now();
   const b = await launch(chrome);
+  const launchMs = Date.now() - tStart;
+  let tReady = null;
+  const phases = {};   // filled in when the run ends: where the wall time went
   let cdp;
   try {
     cdp = await Cdp.open(b.wsUrl);
@@ -224,15 +215,22 @@ async function coldLoad(url, o, chrome) {
         const finished = reqs.filter((r) => r.bytes !== null);
         const bytes = finished.reduce((a, r) => a + r.bytes, 0);
         const snapshot = reqs.map((r) => ({ ...r }));
-        if (s.ready === "1") return { ms: s.ms, error: null, bytes, marks: s.marks, requests: snapshot, chrome: b.version };
-        return { ms: null, error: `the page showed an error: ${s.error || lastError || "no message"}`, bytes, marks: s.marks, requests: snapshot, chrome: b.version };
+        tReady = Date.now();
+        if (s.ready === "1") return { ms: s.ms, error: null, bytes, marks: s.marks, requests: snapshot, chrome: b.version, phases };
+        return { ms: null, error: `the page showed an error: ${s.error || lastError || "no message"}`, bytes, marks: s.marks, requests: snapshot, chrome: b.version, phases };
       }
       await sleep(POLL_MS);
     }
-    return { ms: null, error: `the page was not ready after ${o.timeout} ms${lastError ? `; last script error: ${lastError}` : ""}`, bytes: null, requests: reqs, chrome: b.version };
+    return { ms: null, error: `the page was not ready after ${o.timeout} ms${lastError ? `; last script error: ${lastError}` : ""}`, bytes: null, requests: reqs, chrome: b.version, phases };
   } finally {
     if (cdp) cdp.close();
+    // Housekeeping after the measurement: stopChrome never throws, so it cannot
+    // replace a timing (or the reason a run has none) with a cleanup error.
+    const tStop = Date.now();
     await stopChrome(b);
+    phases.launch_ms = launchMs;
+    phases.load_ms = (tReady ?? tStop) - tStart - launchMs;
+    phases.stop_ms = Date.now() - tStop;
   }
 }
 
@@ -263,7 +261,7 @@ async function main() {
         try { r = await coldLoad(`${origin}/${pagePath(page, o.tic)}`, o, chrome); }
         catch (err) { r = { ms: null, error: err.message, bytes: null, requests: [], chrome: null }; }
         runs.push({ run: k, ...r });
-        console.error(`${page} run ${k}: ${r.ms === null ? `no time (${r.error})` : `${r.ms} ms, ${r.bytes} bytes`}${r.marks && r.marks.length ? `; ${r.marks.map(([n, t]) => `${n} ${t}`).join(", ")}` : ""}`);
+        console.error(`${page} run ${k}: ${r.ms === null ? `no time (${r.error})` : `${r.ms} ms, ${r.bytes} bytes`}${r.marks && r.marks.length ? `; ${r.marks.map(([n, t]) => `${n} ${t}`).join(", ")}` : ""}${r.phases ? ` [wall: launch ${r.phases.launch_ms} ms, load ${r.phases.load_ms} ms, stop ${r.phases.stop_ms} ms]` : ""}`);
         if (o.waterfall && r.requests.length) console.error(waterfallText(r.requests));
       }
       pages.push({ page, runs });

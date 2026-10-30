@@ -12,6 +12,9 @@
 // FAIL beats INDETERMINATE: a page that is already over its limit stays over it
 // whatever the unmeasured pages do. The CLI maps the verdict to exit codes
 // 0 / 1 / 3.
+// Runs with no time are not dropped: the median is that of all N runs, so a page
+// is PASS or FAIL only if the median lands on the same side of the limit (and of
+// the aim) whatever values the missing runs took; otherwise it is INDETERMINATE.
 
 export const LIMITS = {
   sector: { limitMs: 5000, aimMs: 2500 },   // the stars table
@@ -36,23 +39,31 @@ export function judge(pages, limits = LIMITS) {
       return { page: p.page, n: p.runs.length, usable: 0, median_ms: null, max_ms: null, limit_ms: null, aim_ms: null, meets_aim: null, status: "INDETERMINATE", reason: `no limit is defined for page "${p.page}"` };
     }
     const good = p.runs.filter((r) => !r.error && Number.isFinite(r.ms));
-    const bad = p.runs.filter((r) => r.error || !Number.isFinite(r.ms));
+    const missing = p.runs.map((r, i) => ({ r, run: r.run ?? i + 1 })).filter(({ r }) => r.error || !Number.isFinite(r.ms));
     const base = { page: p.page, n: p.runs.length, usable: good.length, limit_ms: lim.limitMs, aim_ms: lim.aimMs ?? null };
-    if (good.length === 0 || bad.length > 0) {
-      const why = bad.length > 0 ? bad[0].error || "no time was recorded" : "no runs";
-      // a page with some good runs that are already over the limit is still a FAIL
-      const med = median(good.map((r) => r.ms));
-      if (good.length > 0 && med > lim.limitMs) {
-        return { ...base, median_ms: med, max_ms: Math.max(...good.map((r) => r.ms)), meets_aim: lim.aimMs == null ? null : false, status: "FAIL", reason: `median ${Math.round(med)} ms is over ${lim.limitMs} ms (${bad.length} of ${p.runs.length} runs had no time: ${why})` };
-      }
-      return { ...base, median_ms: med, max_ms: good.length ? Math.max(...good.map((r) => r.ms)) : null, meets_aim: null, status: "INDETERMINATE", reason: `${bad.length} of ${p.runs.length} runs had no time: ${why}` };
+    const ms = good.map((r) => r.ms);
+    const max = ms.length ? Math.max(...ms) : null;
+    if (p.runs.length === 0) {
+      return { ...base, median_ms: null, max_ms: null, meets_aim: null, status: "INDETERMINATE", reason: "no runs" };
     }
-    const med = median(good.map((r) => r.ms));
-    const max = Math.max(...good.map((r) => r.ms));
-    const meetsAim = lim.aimMs == null ? null : med <= lim.aimMs;
-    const pass = med <= lim.limitMs;
-    return { ...base, median_ms: med, max_ms: max, meets_aim: meetsAim, status: pass ? "PASS" : "FAIL",
-      reason: pass ? "within the limit" : `median ${Math.round(med)} ms is over ${lim.limitMs} ms` };
+    // The page time is the median of all N runs. A missing run could have taken any
+    // value, so bound the median from below (missing runs took 0) and from above
+    // (they took forever); a side is called only if both bounds agree on it.
+    const lo = median([...ms, ...missing.map(() => 0)]);
+    const hi = median([...ms, ...missing.map(() => Infinity)]);
+    const side = (x) => (hi <= x ? true : lo > x ? false : null);
+    const within = side(lim.limitMs);
+    const meetsAim = lim.aimMs == null ? null : side(lim.aimMs);
+    const med = missing.length === 0 ? lo : null;
+    if (within === null) {
+      const why = missing.map(({ r, run }) => `run ${run}: ${r.error || "no time was recorded"}`).join("; ");
+      return { ...base, median_ms: med, max_ms: max, meets_aim: meetsAim, status: "INDETERMINATE",
+        reason: `${missing.length} of ${p.runs.length} runs had no time (${why}), so the median could be on either side of ${lim.limitMs} ms` };
+    }
+    const note = missing.length ? ` (${missing.length} of ${p.runs.length} runs had no time: ${missing.map(({ r, run }) => `run ${run}: ${r.error || "no time was recorded"}`).join("; ")}; the verdict holds whatever they took)` : "";
+    const shown = med ?? (within ? hi : lo);
+    return { ...base, median_ms: med, max_ms: max, meets_aim: meetsAim, status: within ? "PASS" : "FAIL",
+      reason: within ? `within the limit${note}` : `median ${med === null ? `at least ${Math.round(shown)}` : Math.round(shown)} ms is over ${lim.limitMs} ms${note}` };
   });
   const verdict = out.length === 0 ? "INDETERMINATE"
     : out.some((p) => p.status === "FAIL") ? "FAIL"
