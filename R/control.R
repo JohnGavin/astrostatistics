@@ -443,3 +443,25 @@ compare_sample_outputs <- function(now_dir, ref_dir, tables) {
                    same_data = same_data, state = if (same_data) "SAME" else "DIFFERENT")
   }))
 }
+
+# The plan 0011 prediction, item by item, against the long result table. The
+# predicted outcomes are the plan's committed words; `held` is computed (NA for
+# an item the plan stated without a checkable bound).
+control_prediction_table <- function(long) {
+  v <- function(q) long$value[long$quantity == q][1]
+  num <- function(q) as.numeric(v(q))
+  tibble::tibble(
+    item = c("verdict", "period factor", "rank of the matching signal", "SNR against the cutoff",
+             "predicted transits with data", "events nearer an edge than one duration", "radius"),
+    predicted = c("RECOVERED", "1 (the claim, not an alias)", "1", "below",
+                  "most (more than half)", "at most a few (no bound stated)", "CONSISTENT"),
+    observed = c(v("verdict"), v("match_factor"), v("reported_rank"),
+                 if (identical(v("above_cutoff"), "TRUE")) "above" else "below",
+                 sprintf("%s of %s", v("n_events_with_data"), v("n_events_predicted")),
+                 v("n_events_near_edge"), v("radius_verdict")),
+    held = c(identical(v("verdict"), "RECOVERED"), isTRUE(num("match_factor") == 1),
+             isTRUE(num("reported_rank") == 1), identical(v("above_cutoff"), "FALSE"),
+             isTRUE(num("n_events_with_data") > num("n_events_predicted") / 2), NA,
+             identical(v("radius_verdict"), "CONSISTENT"))
+  )
+}

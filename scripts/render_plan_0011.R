@@ -48,6 +48,7 @@ csv <- function(nm) file.path("plans", paste0("control_", nm, ".csv"))
 if (file.exists(csv("result"))) {
   res <- utils::read.csv(csv("result"), stringsAsFactors = FALSE)
   text$verdict <- control_sentence(res)
+  text$prediction <- md_table(control_prediction_table(res))
 }
 log <- utils::read.csv(CONFIG$run_log_csv, stringsAsFactors = FALSE)
 log <- log[log$stage == CONFIG$stage, c("run", "step", "n_stars", "seconds_sum", "bytes_in", "bytes_out"), drop = FALSE]

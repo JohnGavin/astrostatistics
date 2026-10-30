@@ -281,3 +281,15 @@ test_that("control run-log rows use the shared columns", {
   expect_equal(rows$bytes_out[rows$step == paste0("parquet:", basename(p))], 10)
   expect_true(all(rows$stage == "1c-control"))
 })
+
+test_that("the prediction check is computed from the result, item by item", {
+  long <- tibble::tibble(tic_id = 1, quantity = CONTROL_REPORT, value = NA_character_)
+  set <- function(q, v) long$value[long$quantity == q] <<- v
+  set("verdict", "RECOVERED"); set("match_factor", "1"); set("reported_rank", "2")
+  set("above_cutoff", "FALSE"); set("n_events_with_data", "10"); set("n_events_predicted", "16")
+  set("n_events_near_edge", "1"); set("radius_verdict", "CONSISTENT")
+  p <- control_prediction_table(long)
+  expect_identical(p$held, c(TRUE, TRUE, FALSE, TRUE, TRUE, NA, TRUE))
+  set("verdict", "NOT RECOVERED")
+  expect_false(control_prediction_table(long)$held[1])
+})

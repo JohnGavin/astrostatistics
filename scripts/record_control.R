@@ -31,7 +31,6 @@ sig <- as.data.frame(tables$control_signals)
 utils::write.csv(sig, "plans/control_signals.csv", row.names = FALSE)
 ev <- as.data.frame(tables$control_events)
 utils::write.csv(ev, "plans/control_events.csv", row.names = FALSE)
-
 sample_tables <- c("signals", "stars", "events", "threshold", "calibration", "manifest")
 iso <- compare_sample_outputs(CONFIG$data_dir, ref_dir, sample_tables)
 iso$reference <- basename(ref_dir)
@@ -59,7 +58,7 @@ rows <- control_run_log_rows(
 append_run_log(rows, CONFIG$run_log_csv, CONFIG$data_dir)
 arch <- file.path(CONFIG$data_dir, "runs", paste(CONFIG$stage, run, sep = "_"))
 dir.create(arch, recursive = TRUE, showWarnings = FALSE)
-file.copy(parquet, arch, overwrite = TRUE)
+invisible(file.copy(parquet, arch, overwrite = TRUE))
 message("recorded ", nrow(rows), " rows for ", CONFIG$stage, "/", run, "; archived to ", arch)
 cat(control_sentence(long), sep = "\n")
 
