@@ -13,8 +13,9 @@
 # normalise_lc rejects non-positive medians
 
     Code
-      normalise_lc(1:3, c(-1, -2, -3), c(1, 1, 1))
+      normalise_lc(1:3, c(-1, -2, -3), c(1, 1, 1), gap_days = Inf, min_points = 1L)
     Condition
       Error in `normalise_lc()`:
-      ! Median flux must be positive and finite, got -2.
+      x Median flux of segment 1 must be positive and finite, got -2.
+      i Segments failing: 1 of 1.
 

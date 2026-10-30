@@ -1,0 +1,262 @@
+# Evidence and comparison tables for the per-segment normalisation experiment
+# (plans/0009-segment-normalisation.md). Pure functions over data frames; the
+# script scripts/compare_segments.R reads the parquet files and writes the CSVs.
+
+# Gap classes (days) for the gap-size evidence table.
+GAP_CLASS_BREAKS <- c(0, 0.1, 0.2, 0.3, 0.4, 0.5, 1, 4, Inf)
+
+# How many gaps between consecutive cadences of the same star fall in each
+# class. `cadences` needs tic_id and time; any gap of at most one 200-s cadence
+# plus a margin (below 0.1 d) is lumped into the first class.
+gap_class_table <- function(cadences, breaks = GAP_CLASS_BREAKS) {
+  cadences <- cadences[order(cadences$tic_id, cadences$time), , drop = FALSE]
+  same <- cadences$tic_id[-1] == cadences$tic_id[-nrow(cadences)]
+  gap <- diff(cadences$time)[same]
+  cls <- cut(gap, breaks, include.lowest = TRUE)
+  tab <- table(cls)
+  tibble::tibble(
+    gap_days = names(tab), n_gaps = as.integer(tab),
+    per_star = as.numeric(tab) / length(unique(cadences$tic_id))
+  )
+}
+
+# One row per star x segment: cadence count, time span, and whether the
+# per-segment rule keeps it.
+segment_table <- function(cadences, gap_days, min_points) {
+  cadences <- cadences[order(cadences$tic_id, cadences$time), , drop = FALSE]
+  parts <- split(cadences$time, cadences$tic_id)
+  rows <- lapply(names(parts), function(id) {
+    t <- parts[[id]]
+    seg <- segment_ids(t, gap_days)
+    n <- tabulate(seg)
+    tibble::tibble(
+      tic_id = as.numeric(id), segment = seq_along(n), n_cadences = n,
+      t_start = as.numeric(tapply(t, seg, min)),
+      t_end = as.numeric(tapply(t, seg, max)),
+      kept = n >= min_points
+    )
+  })
+  dplyr::bind_rows(rows)
+}
+
+# Segments per star (how many stars have 1, 2, ... segments) and how many
+# segments / cadences / stars the short-segment rule drops.
+segment_count_table <- function(seg) {
+  per_star <- tapply(seg$segment, seg$tic_id, length)
+  tab <- table(n_segments = as.integer(per_star))
+  tibble::tibble(n_segments = as.integer(names(tab)), n_stars = as.integer(tab))
+}
+
+segment_drop_table <- function(seg) {
+  dropped <- seg[!seg$kept, , drop = FALSE]
+  tibble::tibble(
+    quantity = c("segments", "segments dropped", "cadences", "cadences dropped",
+                 "stars", "stars with a dropped segment",
+                 "longest dropped segment (cadences)",
+                 "shortest kept segment (cadences)"),
+    value = c(nrow(seg), nrow(dropped), sum(seg$n_cadences),
+              sum(dropped$n_cadences), length(unique(seg$tic_id)),
+              length(unique(dropped$tic_id)),
+              if (nrow(dropped) > 0) max(dropped$n_cadences) else NA_real_,
+              min(seg$n_cadences[seg$kept]))
+  )
+}
+
+# Old vs new for the threshold table (metric, value).
+threshold_compare <- function(old, new) {
+  metric <- old$metric
+  old_value <- old$value
+  new_value <- new$value[match(metric, new$metric)]
+  tibble::tibble(
+    metric = metric, old = old_value, new = new_value,
+    change = new_value - old_value
+  )
+}
+
+# Injection-recovery rate by injected depth.
+recovery_by_depth <- function(calibration) {
+  inj <- calibration[calibration$kind == "injection_recovery", , drop = FALSE]
+  depths <- sort(unique(inj$inj_depth))
+  tibble::tibble(
+    inj_depth = depths,
+    n = vapply(depths, function(d) sum(inj$inj_depth == d), integer(1)),
+    n_recovered = vapply(depths, function(d)
+      sum(inj$recovered[inj$inj_depth == d]), integer(1))
+  ) |>
+    dplyr::mutate(rate = n_recovered / n)
+}
+
+# Stars whose best SNR exceeds `cutoff`, with their rank-1 signal.
+above_cutoff_table <- function(stars, signals, cutoff) {
+  above <- stars[!is.na(stars$best_snr) & stars$best_snr > cutoff, , drop = FALSE]
+  r1 <- signals[signals$rank == 1, , drop = FALSE]
+  m <- match(above$tic_id, r1$tic_id)
+  out <- tibble::tibble(
+    tic_id = above$tic_id, tessmag = above$tessmag, camera = above$camera,
+    best_snr = above$best_snr, period_d = r1$period[m],
+    duration_h = r1$duration[m] * 24, depth_ppm = r1$depth[m] * 1e6,
+    snr_rank1 = r1$snr[m]
+  )
+  out[order(-out$best_snr), ]
+}
+
+# Old vs new rank-1 result for chosen stars.
+tic_compare <- function(old_stars, old_signals, new_stars, new_signals,
+                        old_cutoff, new_cutoff, tics) {
+  one <- function(stars, signals, cutoff, tic) {
+    r1 <- signals[signals$tic_id == tic & signals$rank == 1, , drop = FALSE]
+    s <- stars$best_snr[match(tic, stars$tic_id)]
+    list(
+      period = if (nrow(r1) == 1) r1$period else NA_real_,
+      snr = if (nrow(r1) == 1) r1$snr else NA_real_,
+      depth_ppm = if (nrow(r1) == 1) r1$depth * 1e6 else NA_real_,
+      above = isTRUE(s > cutoff)
+    )
+  }
+  rows <- lapply(tics, function(tic) {
+    o <- one(old_stars, old_signals, old_cutoff, tic)
+    n <- one(new_stars, new_signals, new_cutoff, tic)
+    tibble::tibble(
+      tic_id = tic,
+      old_period_d = o$period, new_period_d = n$period,
+      old_snr = o$snr, new_snr = n$snr,
+      old_depth_ppm = o$depth_ppm, new_depth_ppm = n$depth_ppm,
+      old_above = o$above, new_above = n$above
+    )
+  })
+  dplyr::bind_rows(rows)
+}
+
+# Prediction: `keep` stays above the cutoff with the same period (relative
+# difference below `tol`), every other tic ends below it. Returns one row per
+# star with the prediction, the observation and whether it held.
+prediction_check <- function(cmp, keep, tol = 0.01) {
+  predicted <- ifelse(cmp$tic_id %in% keep, "stays above, same period",
+                      "drops below")
+  same_period <- is.finite(cmp$new_period_d) &
+    abs(cmp$new_period_d - cmp$old_period_d) / cmp$old_period_d < tol
+  held <- ifelse(cmp$tic_id %in% keep, cmp$new_above & same_period,
+                 !cmp$new_above)
+  tibble::tibble(
+    tic_id = cmp$tic_id, predicted = predicted,
+    observed_above = cmp$new_above, observed_same_period = same_period,
+    held = held
+  )
+}
+
+# Artefact flags for one star's signal (rank 1): does the dip sit on a level
+# step or a segment edge? `cad` is the star's raw cadences (time, flux),
+# `signal` its rank-1 signal row, `events` its rank-1 events (time, depth).
+# local depth = 1 - median(in-event flux) / median(flux within 1 d of the
+# event, same segment, outside the event).
+artefact_flags <- function(cad, signal, events, gap_days, edge_days = 0.25) {
+  cad <- cad[order(cad$time), , drop = FALSE]
+  seg <- segment_ids(cad$time, gap_days)
+  n_seg <- max(seg)
+  seg_med <- vapply(seq_len(n_seg), function(i) stats::median(cad$flux[seg == i]),
+                    numeric(1))
+  offset_ppm <- (seg_med / stats::median(cad$flux) - 1) * 1e6
+  edges <- c(tapply(cad$time, seg, min), tapply(cad$time, seg, max))
+  ev <- events[!is.na(events$depth), , drop = FALSE]
+  half <- signal$duration / 2
+  local <- vapply(ev$time, function(te) {
+    dd <- abs(cad$time - te)
+    inn <- dd <= half
+    if (!any(inn)) {
+      return(NA_real_)
+    }
+    base <- dd > half & dd <= half + 1 & seg == seg[which(inn)[1]]
+    if (sum(base) < 10) {
+      return(NA_real_)
+    }
+    (1 - stats::median(cad$flux[inn]) / stats::median(cad$flux[base])) * 1e6
+  }, numeric(1))
+  to_edge <- vapply(ev$time, function(te) min(abs(te - edges)), numeric(1))
+  tibble::tibble(
+    n_segments = n_seg,
+    max_segment_offset_ppm = max(abs(offset_ppm)),
+    n_events = nrow(ev),
+    listed_depth_ppm = stats::median(ev$depth) * 1e6,
+    local_depth_ppm = stats::median(local, na.rm = TRUE),
+    local_over_listed = stats::median(local, na.rm = TRUE) /
+      (stats::median(ev$depth) * 1e6),
+    n_events_near_edge = sum(to_edge <= edge_days),
+    share_near_edge = mean(to_edge <= edge_days)
+  )
+}
+
+# The experiment's settings as a three-column table, read from CONFIG.
+settings_table <- function(cfg) {
+  tibble::tibble(
+    setting = c("seg_gap_days", "seg_min_points"),
+    value = c(cfg$seg_gap_days, cfg$seg_min_points),
+    meaning = c("a gap between cadences longer than this (days) starts a new segment",
+                "a segment with fewer cadences than this is dropped")
+  )
+}
+
+# One sentence stating whether the prediction held, from the prediction table
+# (tic_id, held, observed_above) and the headline table (quantity, value).
+prediction_sentence <- function(pred, headline) {
+  val <- function(q) headline$value[headline$quantity == q]
+  sprintf(
+    paste0("The prediction held for %d of %d stars (%d of them above the new ",
+           "cutoff). Cutoff (flipped 99th percentile): %.2f before, %.2f ",
+           "after. Stars above the cutoff: %d before, %d after."),
+    sum(pred$held), nrow(pred), sum(pred$observed_above),
+    val("old cutoff (flipped q99)"), val("new cutoff (flipped q99)"),
+    as.integer(val("stars above cutoff, old")),
+    as.integer(val("stars above cutoff, new"))
+  )
+}
+
+# Render a data frame as a GitHub pipe table (numbers formatted with `digits`
+# significant digits; NA as an empty cell).
+md_table <- function(df, digits = 4) {
+  fmt <- function(x, name) {
+    if (is.numeric(x) && grepl("_id$", name)) {
+      # identifiers are printed in full, never rounded
+      out <- format(x, trim = TRUE, scientific = FALSE)
+      out[is.na(x)] <- ""
+      out
+    } else if (is.numeric(x)) {
+      out <- format(signif(x, digits), trim = TRUE, scientific = FALSE)
+      out[is.na(x)] <- ""
+      out
+    } else {
+      out <- as.character(x)
+      out[is.na(x)] <- ""
+      out
+    }
+  }
+  cells <- Map(fmt, df, names(df))
+  header <- paste0("| ", paste(names(df), collapse = " | "), " |")
+  rule <- paste0("|", paste(rep("---", ncol(df)), collapse = "|"), "|")
+  body <- vapply(seq_len(nrow(df)), function(i) {
+    paste0("| ", paste(vapply(cells, `[`, character(1), i), collapse = " | "), " |")
+  }, character(1))
+  c(header, rule, body)
+}
+
+# Replace the text between `<!-- BEGIN table:NAME -->` and `<!-- END table:NAME -->`
+# in `lines` with the rendered CSV `dir/NAME.csv` (or with `text[[NAME]]`, a
+# character vector, for generated sentences). Aborts if a marker pair is missing.
+fill_tables <- function(lines, dir, text = list()) {
+  names_in <- unique(sub("^<!-- BEGIN table:(.*) -->$", "\\1",
+                         grep("^<!-- BEGIN table:", lines, value = TRUE)))
+  for (nm in names_in) {
+    b <- which(lines == paste0("<!-- BEGIN table:", nm, " -->"))
+    e <- which(lines == paste0("<!-- END table:", nm, " -->"))
+    if (length(b) != 1L || length(e) != 1L || e < b) {
+      cli::cli_abort("Marker pair for table {.val {nm}} is missing or repeated.")
+    }
+    body <- if (!is.null(text[[nm]])) {
+      text[[nm]]
+    } else {
+      md_table(utils::read.csv(file.path(dir, paste0(nm, ".csv")),
+                               check.names = FALSE))
+    }
+    lines <- c(lines[seq_len(b)], "", body, "", lines[e:length(lines)])
+  }
+  lines
+}

@@ -1,0 +1,7 @@
+"tic_id","predicted","observed_above","observed_same_period","held"
+32829837,"stays above, same period",TRUE,TRUE,TRUE
+294094253,"drops below",TRUE,FALSE,FALSE
+317190875,"drops below",TRUE,FALSE,FALSE
+358108279,"drops below",TRUE,TRUE,FALSE
+436639526,"drops below",TRUE,FALSE,FALSE
+448894790,"drops below",TRUE,FALSE,FALSE

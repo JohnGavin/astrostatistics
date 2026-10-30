@@ -2,7 +2,7 @@
 # Stage 1a = 10 stars; 1b = 100; 1c = 1,000 (each the first n of the same shuffle).
 CONFIG <- list(
   # --- slice ---
-  stage = "1c",
+  stage = "1c-seg", # 1c data with per-segment normalisation (plans/0009)
   sector = 98L,
   target_list_url = "https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv",
   n_stars = 1000L,
@@ -20,6 +20,19 @@ CONFIG <- list(
   # --- reduction / search (grid matches bench/bls_bench.py) ---
   min_binned_points = 200L,
   bin_minutes = 10,
+  # Per-segment normalisation (plans/0009). A gap between consecutive cadences
+  # LONGER than seg_gap_days starts a new segment; each segment is divided by
+  # its own median. Evidence (9.9 M cadences, 821 searched stars, 200 s
+  # cadence): gaps are 0.2-0.5 d (about 5 per star, momentum dumps) or
+  # longer than 4 d (about 3 per star, orbit and pointing changes), with only 48
+  # in between (34 of 0.5-1 d, 14 of 1-4 d). 0.5 d keeps the short gaps inside
+  # one segment and splits at the rest, giving 4 segments for 757 of 821 stars.
+  seg_gap_days = 0.5,
+  # A segment with fewer cadences than this is dropped (its median is too
+  # noisy to set a level). 720 = 1 day at 200 s. At seg_gap_days = 0.5 the
+  # longest dropped segment has 599 cadences and the shortest kept has 952, so
+  # any value from 600 to 952 drops the same 103 segments (plans/segment_drops.csv).
+  seg_min_points = 720L,
   # days. The 1b grid (max 0.2 d). A longer grid (0.3, 0.4) was tried and
   # reverted by the owner 2026-10-24 (plans/0007 "Stage 1b fixes" section 4);
   # 0.6 d cannot be used: astropy requires the longest duration < bls_min_period.
@@ -67,7 +80,7 @@ CONFIG <- list(
 # R/ may mention CONFIG; tests/testthat/test-config-deps.R enforces it).
 # Every CONFIG key must appear here or in CONFIG_NOT_IN_TARGETS (same test).
 SEARCH_KEYS <- c(
-  "bin_minutes", "min_binned_points", "bls_durations", "bls_min_period",
+  "bin_minutes", "seg_gap_days", "seg_min_points", "min_binned_points", "bls_durations", "bls_min_period",
   "bls_max_period", "bls_frequency_factor", "bls_objective", "bls_top_n",
   "peak_mask_frac"
 )

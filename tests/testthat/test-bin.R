@@ -22,9 +22,13 @@ test_that("binning handles gaps and empty input", {
 })
 
 test_that("normalise_lc rejects non-positive medians", {
-  expect_error(normalise_lc(1:3, c(-1, -2, -3), c(1, 1, 1)))
-  expect_snapshot(error = TRUE, normalise_lc(1:3, c(-1, -2, -3), c(1, 1, 1)))
-  nl <- normalise_lc(1:3, c(2, 4, 6), c(0.2, 0.2, 0.2))
+  # gap_days = Inf: one segment, the old global normalisation
+  expect_error(normalise_lc(1:3, c(-1, -2, -3), c(1, 1, 1),
+                            gap_days = Inf, min_points = 1L))
+  expect_snapshot(error = TRUE, normalise_lc(1:3, c(-1, -2, -3), c(1, 1, 1),
+                                             gap_days = Inf, min_points = 1L))
+  nl <- normalise_lc(1:3, c(2, 4, 6), c(0.2, 0.2, 0.2),
+                     gap_days = Inf, min_points = 1L)
   expect_equal(nl$flux, c(0.5, 1, 1.5))
   expect_equal(nl$err, rep(0.05, 3))
 })

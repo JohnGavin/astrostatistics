@@ -24,6 +24,27 @@
   or sleeps a fixed time, so the extra time was outside the harness.
 - Tests: `dashboard/tests/timing_missing_run.test.mjs`, `dashboard/tests/chrome_cleanup.test.mjs`.
 
+## 2026-10-30 (normalise each light-curve segment by its own median; plans/0009)
+
+- Change: `normalise_lc()` (R/bin.R) splits a star's cadences at gaps longer than
+  `CONFIG$seg_gap_days` (0.5 d), divides flux and flux_err by each segment's own
+  median and drops segments shorter than `CONFIG$seg_min_points` (720 cadences).
+  Used by the real and flipped search and by injection-recovery (injection still
+  after normalisation). Nothing else changed.
+- Evidence for both settings (gap classes, segments per star, dropped segments)
+  is in `plans/segment_*.csv`, rendered into `plans/0009-segment-normalisation.md`
+  by `scripts/compare_segments.R` and `scripts/render_plan_0009.R`
+  (`R/segment_compare.R`, tested).
+- Re-run (stage `1c-seg`, run `n1000`, `plans/run_log.csv`): downloads and
+  reduction skipped, search and injection rebuilt, 16 min 34 s wall.
+- Result: the prediction did NOT hold. All six flagged stars stay above the
+  cutoff (which moved from 101.67 to 95.67) and ten stars are now above it. The
+  level-step signatures are gone, but most signals are now a single deep dip at
+  a segment edge. Next experiment: trim segment edges. Nothing uploaded or
+  restaged.
+- Tests written first; falsified once (single-segment bug and `>=` at the gap
+  threshold turned 12 expectations red).
+
 ## 2026-10-29 (dashboard loading speed: whole-file reads, progressive render, timing harness)
 
 - Problem (owner, real Chrome, cold, against Hugging Face, build 80759ad): Sector
