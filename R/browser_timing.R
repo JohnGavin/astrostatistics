@@ -94,7 +94,8 @@ validate_browser_results <- function(res) {
 
 # "browser-20261027T214512" from started_utc "2026-10-27T21:45:12.345Z".
 browser_run_label <- function(res) {
-  paste0("browser-", gsub("[^0-9T]", "", substr(res$started_utc, 1, 19)))
+  # a run against the local server (?data=local) is labelled so it is never read as a hosted run
+  paste0("browser-", if (identical(res$mode, "local")) "local-" else "", gsub("[^0-9T]", "", substr(res$started_utc, 1, 19)))
 }
 
 # One row per step.
@@ -104,7 +105,7 @@ browser_steps_table <- function(res) {
       step = s$id, ms = browser_num(s$ms), rows = browser_num(s$rows),
       limit_ms = browser_num(s$limit_ms), verdict = browser_chr(s$verdict),
       error = browser_chr(s$error), requests = browser_num(s$requests),
-      body_bytes = browser_num(s$body_bytes)
+      body_bytes = browser_num(s$body_bytes), candidate = isTRUE(s$candidate)
     )
   })
   dplyr::bind_rows(rows)
@@ -164,7 +165,7 @@ browser_run_log_rows <- function(res, git_sha, timestamp_utc, stage = "1c-hf") {
     s <- steps[i, ]
     n_stars <- if (startsWith(s$step, "stars_")) {
       s$rows
-    } else if (grepl("^(full|min10)_", s$step)) {
+    } else if (grepl("^(full_|min10_|prefetch_star|blob_|perstar_)", s$step)) {
       1
     } else {
       NA_real_
@@ -193,19 +194,50 @@ append_browser_requests <- function(tab, csv) {
   invisible(all)
 }
 
-# The printed summary: overall verdict, then each judged step against its limit.
+# The steps that decide the overall verdict (the owner's criteria): the stars table
+# and one star read with a single Range request into cadences_by_star.bin. The
+# parquet range reads of steps full_cold and min10_cold are still reported, but
+# are superseded by the byte-range read and no longer judged.
+BROWSER_JUDGED_STEPS <- c("stars_cold", "blob_cold")
+BROWSER_SUPERSEDED_STEPS <- c("full_cold", "min10_cold")
+
+# The overall verdict, recomputed from the steps by id (the same rule as overallOf()
+# in browser/read_timing.html): any judged step over its limit is FAIL; a missing,
+# unlimited or errored judged step makes it INDETERMINATE; otherwise PASS.
+browser_overall <- function(steps) {
+  judged <- steps[steps$step %in% BROWSER_JUDGED_STEPS & !is.na(steps$limit_ms), , drop = FALSE]
+  verdict <- ifelse(!is.na(judged$error), "INDETERMINATE",
+                    ifelse(judged$ms < judged$limit_ms, "PASS", "FAIL"))
+  if ("FAIL" %in% verdict) {
+    "FAIL"
+  } else if (nrow(judged) < length(BROWSER_JUDGED_STEPS) || "INDETERMINATE" %in% verdict) {
+    "INDETERMINATE"
+  } else {
+    "PASS"
+  }
+}
+
+# The printed summary: overall verdict (re-scored from the steps), then each judged
+# step against its limit, then the reported-but-not-judged parquet range reads.
 browser_summary_lines <- function(res) {
   steps <- browser_steps_table(res)
-  judged <- steps[!is.na(steps$limit_ms), , drop = FALSE]
-  one <- function(i) {
-    s <- judged[i, ]
+  judged <- steps[steps$step %in% BROWSER_JUDGED_STEPS & !is.na(steps$limit_ms), , drop = FALSE]
+  superseded <- steps[steps$step %in% BROWSER_SUPERSEDED_STEPS & !is.na(steps$limit_ms), , drop = FALSE]
+  overall <- browser_overall(steps)
+  show <- function(s, note = "") {
     shown <- if (!is.na(s$error)) paste0("INDETERMINATE (", s$error, ")")
-             else s$verdict
-    sprintf("  %-12s %8.0f ms (limit %.0f ms): %s", s$step, s$ms, s$limit_ms, shown)
+             else if (s$ms < s$limit_ms) "PASS" else "FAIL"
+    sprintf("  %-12s %8.0f ms (limit %.0f ms): %s%s", s$step, s$ms, s$limit_ms, shown, note)
   }
-  c(sprintf("Browser read timing %s: %s", browser_run_label(res), res$overall),
-    vapply(seq_len(nrow(judged)), one, character(1)),
-    if (nrow(judged) < 3) {
-      sprintf("  INDETERMINATE: %d of 3 criteria were judged", nrow(judged))
-    })
+  c(sprintf("Browser read timing %s: %s", browser_run_label(res), overall),
+    if (!identical(overall, res$overall)) {
+      sprintf("  re-scored: the file says %s", res$overall)
+    },
+    vapply(seq_len(nrow(judged)), function(i) show(judged[i, ]), character(1)),
+    if (nrow(judged) < length(BROWSER_JUDGED_STEPS)) {
+      sprintf("  INDETERMINATE: %d of %d criteria were judged", nrow(judged), length(BROWSER_JUDGED_STEPS))
+    },
+    vapply(seq_len(nrow(superseded)),
+           function(i) show(superseded[i, ], " [parquet range reads, superseded; reported, not judged]"),
+           character(1)))
 }

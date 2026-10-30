@@ -43,6 +43,8 @@ const spec = [
   ["full_warm", "6. same star, cadences.parquet (warm)", 35.9, 18000, null],
   ["min10_cold", "7. one star 201374538, cadences_10min.parquet (cold)", 1500.8, 3100, 2000],
   ["min10_warm", "8. same star, cadences_10min.parquet (warm)", 22.5, 3100, null],
+  ["blob_cold", "11. B: one star 201374538, one Range request into cadences_by_star.bin (judged)", 650.2, 11882, 2000],
+  ["blob_next", "12. B: a second star 201374539, same path", 600.4, 9000, null],
 ];
 const windows = [];
 const events = [];
@@ -53,6 +55,10 @@ for (const [id, label, ms, rows, limit] of spec) {
   if (id === "instantiate") {
     events.push({ kind: "fetch", method: "GET", url: "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/dist/duckdb-eh.wasm",
       final_url: null, range: null, t0: t + 5, ms: 3900.2, status: 200, bytes: 35659694 });
+  } else if (id === "blob_cold") {
+    // the page's own fetch of one star's byte range (a single request, redirected to the CDN)
+    events.push({ kind: "fetch", method: "GET", url: RESOLVE + "cadences_by_star.bin", final_url: SIGNED("cadences_by_star.bin"),
+      range: "bytes=500000-597656", t0: t + 10, ms: 560.1, status: 206, bytes: 97657 });
   } else if (id === "stars_cold" || id === "full_cold" || id === "min10_cold") {
     const f = id === "stars_cold" ? "stars.parquet" : id === "full_cold" ? "cadences.parquet" : "cadences_10min.parquet";
     events.push(

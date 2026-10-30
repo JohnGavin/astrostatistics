@@ -25,13 +25,16 @@ out_dir <- if (length(args) >= 2) args[2] else CONFIG$hf_stage_dir
 run <- if (length(args) >= 3) args[3] else "stage"
 
 res <- stage_hf(input_dir, out_dir, repo = CONFIG$hf_repo, sector = CONFIG$sector,
-                bin_minutes = CONFIG$bin_minutes, row_group = CONFIG$hf_row_group)
+                bin_minutes = CONFIG$bin_minutes, row_group = CONFIG$hf_row_group,
+                star_columns = CONFIG$hf_star_columns)
 m <- res$manifest
 print(m[, c("file", "bytes", "rows", "row_groups")], row.names = FALSE)
 total <- sum(m$bytes)
 cat(sprintf("staged %d files, %.1f MB, %.1f s; dropped columns: %s\n",
             nrow(m), total / 1e6, res$seconds,
             if (length(res$dropped) > 0) paste(res$dropped, collapse = ", ") else "none"))
+cat(sprintf("per-star file %s: %d stars, %.1f MB, %.1f s (built and read back against the source)\n",
+            res$blob$file, res$blob$n_stars, res$blob$bytes / 1e6, res$blob$seconds))
 
 sha <- system2("git", c("rev-parse", "--short=12", "HEAD"), stdout = TRUE, stderr = FALSE)
 if (!is.null(attr(sha, "status"))) sha <- NA_character_
@@ -42,6 +45,7 @@ mk <- function(step, secs, bin = NA_real_, bout = NA_real_) {
 }
 rows <- dplyr::bind_rows(
   mk("stage", res$seconds, bin = res$bytes_in, bout = total),
+  mk("star_blob", res$blob$seconds, bin = res$bytes_in, bout = res$blob$bytes),
   lapply(seq_len(nrow(m)), function(i) mk(paste0("file:", m$file[i]), NA_real_, bout = m$bytes[i]))
 )
 append_run_log(rows, CONFIG$run_log_csv, CONFIG$data_dir)

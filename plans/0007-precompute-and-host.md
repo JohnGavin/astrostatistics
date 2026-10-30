@@ -1218,6 +1218,137 @@ requests do is part of what the page tests. Neither answer carries
 window";"resolvers";q=3000;w=300`, 3,000 per 5 minutes, unauthenticated), and
 each query sends one resolve per request (7 for a cold star).
 
+### One-star read layout (measured 2026-10-29, LOCAL server; HF times are estimates)
+
+Problem: one star cold in the browser took 3.0 to 3.7 s because duckdb-wasm makes
+8 sequential range requests (a 1-byte probe, 3 footer reads, 4 data reads that grow
+16 KB, 64 KB, 256 KB, 1 MB), each about 0.41 s through the HF resolve URL (median of
+57 measured requests in `plans/browser_read_timing.csv`, 10th to 90th percentile
+0.35 to 0.51 s). Bytes hardly matter, the request count does.
+
+Three layouts were built and read in Chrome with duckdb-wasm 1.29.0 from
+`scripts/serve_browser.py` (now serves `/data/` with byte ranges, HEAD and a
+request log; the page is opened with `?data=local`). Star 201374538, 13,114 rows.
+Request counts and bytes are measured (browser recorder and the server's own log
+agree); a local server has no network latency, so no local time is a result.
+
+| Layout | Requests for the star | Bytes | Estimated HF cold time |
+|---|---|---|---|
+| Today: `cadences.parquet` (step 5; same 8 requests as on HF) | 8 | 1,453,827 | 3.3 s (the model reproduces the measured 3.3 to 3.6 s) |
+| A. footer read at page load, then the star (`cadences_a.parquet`) | footer 4 (61,187 B) at load, then 4 | 1,392,640 | 1.6 s (p90 2.0 s) after load; 3.3 s if the footer is not prefetched |
+| **B. one Range request into `cadences_by_star.bin`** | **1** | **105,939** | **0.4 to 0.5 s** (up to about 0.9 s if the browser sends a CORS preflight) |
+| B, a second star | 1 | 106,619 | same |
+| C. one parquet file per star | 5 | 113,575 | 2.0 s (p90 2.5 s) |
+
+Estimate basis: requests x 0.41 s (median measured HF request); for B the
+requests beyond the range fetch cost local decoding only (31 ms measured
+locally), and 0.457 s is the median of the measured requests of 200 KB or more.
+The preflight bound adds one more request at 0.4 s; the HF resolve URL answers
+OPTIONS with `access-control-max-age: 86400` (table above), so it is paid once per
+day per browser at most. These are estimates: the HF time of B was not measured
+because nothing was uploaded.
+
+Findings:
+
+- A removes 4 of 8 requests, not 7: duckdb-wasm does reuse what the footer read
+  fetched (the 1-byte probe and the three tail reads, 61,187 B, are not repeated)
+  but the four doubling data reads (16 KB, 64 KB, 256 KB, 1 MB) remain. About 1.6 s, with no margin under 2 s
+  at the 90th percentile. It also reads 1.4 MB for a 106 KB star.
+- C costs 5 requests (probe, tail, then 16 KB, 64 KB and the rest) and for ~39k stars
+  means ~39k files in one repo; HF's file-count limits were not checked here.
+- B needs no duckdb-wasm cooperation: the page does one `fetch()` with
+  `Range: bytes=<cad_offset>-<cad_offset + cad_bytes - 1>`, checks status 206 and
+  the length, `registerFileBuffer`s the bytes and queries them locally (works in
+  duckdb-wasm 1.29.0, 13,114 rows read, row count checked against `cad_rows`).
+  The offset and length come from the stars table, which the page already loads;
+  they are DOUBLE columns, exact below 2^53 bytes.
+- Not done and not needed for B: the 10-minute cadences have no per-star file;
+  the page still reads them the old way.
+
+Layout and cost of B (`R/star_blob.R`, `scripts/stage_hf.R`): each star is a
+parquet file of `time, flux, flux_err` (one row group, zstd level 19; the
+nanoparquet default wrote the bytes uncompressed: 190,885 B against 97,657 B at
+level 19 for an 11,882-row star), laid end to end in `tic_id` order. 821 stars,
+81.0 MB (the first attempt without compression was 159.2 MB; run
+`byte-range-1`, kept in the run log), against 101.8 MB for `cadences.parquet`
+with five columns. Staging builds it in 36 s and reads every star back and
+compares it value for value with the source (`verify_star_blob`, also
+`scripts/verify_star_blob.R`: exit 0 pass, 1 fail, 2 usage, 3 indeterminate). At
+~39k stars it would be about 4 GB; stars are processed 250 at a time, so memory
+does not grow with the star count.
+
+Checks that can fail: the round-trip test covers the first and last star and
+sizes from 1 to 2,065 rows; the verifier is tested against a moved offset, a
+short length, a wrong count, a missing star and a flipped byte (each FAIL, with
+a PASS control). Falsified: adding one stray byte to every offset in the
+builder turned 8 tests red; making the server ignore `Range` turned 3 server
+tests red; both restored.
+
+Staging command (local files only, nothing uploaded):
+
+    Rscript --vanilla scripts/stage_hf.R <input data dir> data/hf_stage <run label>
+    Rscript --vanilla scripts/verify_star_blob.R data/hf_stage <input data dir>/cadences.parquet
+
+Files that WOULD be uploaded (`data/hf_stage/`, run `byte-range-2`): the existing
+ones with `stars.parquet` regenerated (three new columns, 64,765 B) and the new
+`cadences_by_star.bin` (81.0 MB); `README.md` and `MANIFEST.csv` change. The
+upload is `scripts/upload_hf.sh` (APPLY=1) and needs the owner. Full list with
+sizes (bytes): `cadences.parquet` 101,775,233 and `cadences_10min.parquet`
+37,890,702 (unchanged), `cadences_by_star.bin` 80,988,209 (new), `stars.parquet`
+64,765, `signals.parquet` 160,402, `events.parquet` 489,856, `manifest.parquet`
+34,946, `quality_bits.parquet` 85,930, `calibration.parquet` 28,445,
+`threshold.parquet` 550, `README.md` 5,177, `MANIFEST.csv` 2,505. The approach-C
+probe files (3 stars, `write_star_files`) were kept OUT of `data/hf_stage/`
+(in `data/perstar_probe/`), because the upload check refuses unlisted files.
+For a local run of step 13 they are moved into `data/hf_stage/perstar/` (the server
+serves only real files inside its data dir) and must be moved back before an upload.
+
+#### Measured on Hugging Face (2026-10-29, Chrome, duckdb-wasm 1.29.0, three runs)
+
+After the owner uploaded the staged files (HF commit
+`91a0f398397130485953e2a216ff45e13287ead8`; the hosted `cadences_by_star.bin`
+sha256 equals `MANIFEST.csv`), the page was run three times against the hosted
+dataset, star 201374538. Source: `plans/run_log.csv`, stage `1c-hf`, runs
+`browser-20261029T143057`, `browser-20261029T143121` and `browser-20261029T143141`
+(saved results `browser/results/20261029T143116Z-d925f845.json`,
+`...143137Z-22338f9c.json`, `...143157Z-5633109e.json`). Seconds, in that run order:
+
+| Step | Run 1 | Run 2 | Run 3 | Requests / bytes | Judged |
+|---|---|---|---|---|---|
+| `stars_cold` (stars table, limit 5 s) | 2.602 | 1.883 | 1.876 | 2.9 MB | yes |
+| `blob_cold` (B, one Range request, limit 2 s) | 0.605 | 0.515 | 0.494 | 1 request, 105,939 B | yes |
+| `blob_next` (B, a second star) | 0.392 | 0.518 | 0.391 | 1 request, 106,619 B | no |
+| `prefetch_star` (A, after the footer read) | 1.689 | 1.981 | 1.697 | 1,392,640 B | no |
+| `full_cold` (`cadences.parquet`, parquet range reads, superseded) | 3.763 | 3.322 | 3.493 | 8 requests, 1,453,827 B | no |
+| `min10_cold` (`cadences_10min.parquet`, parquet range reads, superseded) | 3.250 | 2.923 | 3.089 | 1,419,919 B | no |
+
+B is measured at 0.49 to 0.61 s cold against the 0.4 to 0.5 s estimate above (the
+first run was about 0.1 s over it) and 6.2 to 7.1 times faster than `full_cold` run
+for run (3.763 / 0.605, 3.322 / 0.515, 3.493 / 0.494).
+
+Judging: the page and `R/browser_timing.R` now judge one-star loading on
+`blob_cold` (limit 2,000 ms) and the stars table on `stars_cold` (5,000 ms);
+`full_cold` and `min10_cold` are reported, labelled "parquet range reads,
+superseded", and not judged. The three saved results were re-scored with
+`Rscript --vanilla scripts/record_browser_timing.R --dry-run <file>` (no run-log
+rows appended): all three PASS (the files themselves say FAIL, because they were
+saved under the old rule that judged `full_cold`). A fixture with `blob_cold` at
+2,500 ms gives FAIL (tests `test-browser-timing.R`; the page's own `overallOf()` is
+exercised by `scripts/read_timing_overall.mjs`).
+
+Hosted read-back (`scripts/verify_hf.R`, live): now also checks
+`cadences_by_star.bin`: its HEAD size equals the manifest's bytes, and the first,
+a middle and the last star by `cad_offset` (TIC 613256, 177240289, 766107955),
+each read with one Range request, equal that star's rows in the hosted
+`cadences.parquet`. STATUS: PASS.
+
+Dataset card: README.md regenerated with a "Schema" section (every table's columns,
+types read from the files, one-line meanings from `HF_COLUMN_MEANINGS`, and the
+`.bin` layout); 11,792 B against 5,177 B. Run `byte-range-3` re-staged everything:
+every data file is byte-identical to the uploaded one (same sha256); only
+`README.md` and `MANIFEST.csv` differ, so the hosted README no longer matches
+until the owner uploads it again.
+
 ## Checks that must be able to fail
 
 - Injected transit at a known period is recovered (positive control);

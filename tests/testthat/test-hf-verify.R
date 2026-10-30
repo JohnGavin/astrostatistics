@@ -13,7 +13,8 @@ test_that("a hosted copy identical to the manifest passes", {
   expect_identical(r$status, "PASS")
   expect_true(all(r$table$state == "PASS"))
   expect_setequal(r$table$file, c(grep("parquet$", s$manifest$file, value = TRUE),
-                                  "README.md", "MANIFEST.csv"))
+                                  "README.md", "MANIFEST.csv", STAR_BLOB_NAME,
+                                  paste0(STAR_BLOB_NAME, " range, star ", c(1001, 2002))))
   expect_snapshot(print(r$table[order(r$table$file, method = "radix"), c("file", "state")], row.names = FALSE))
 })
 
@@ -162,4 +163,146 @@ test_that("verify_hf.R with no manifest exits 3 (not 1) and says why", {
   expect_identical(r$status, 3L)
   expect_match(r$stderr, "MANIFEST.csv")
   expect_no_match(r$stderr, "argument is of length zero")
+})
+
+# ---- cadences_by_star.bin ----------------------------------------------------
+
+blob_state <- function(r) r$table[grepl("^cadences_by_star", r$table$file), c("file", "state")]
+
+test_that("the per-star file is checked: size from the manifest, up to three stars by byte range", {
+  s <- staged()
+  r <- verify_hosted(s$out, s$manifest, s$out)
+  b <- blob_state(r)
+  expect_true(all(b$state == "PASS"))
+  # the tiny fixture has 2 stars with a range, so both are read
+  expect_identical(b$file, c("cadences_by_star.bin", "cadences_by_star.bin range, star 1001",
+                             "cadences_by_star.bin range, star 2002"))
+  expect_snapshot(print(b, row.names = FALSE))
+})
+
+test_that("stars are picked first, middle and last by cad_offset, skipping stars with no range", {
+  idx <- data.frame(tic_id = c(5, 4, 3, 2, 1, 9), cad_offset = c(40, 30, 20, 10, 0, NA),
+                    cad_bytes = 10, cad_rows = 1)
+  expect_identical(pick_blob_stars(idx)$tic_id, c(1, 3, 5))
+  expect_identical(nrow(pick_blob_stars(idx[idx$tic_id == 9, ])), 0L)
+  expect_identical(pick_blob_stars(idx[1:2, ])$tic_id, c(4, 5))
+})
+
+test_that("a wrong offset is a FAIL; a valid range for another star is a FAIL too (falsification)", {
+  s <- staged()
+  idx <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "stars.parquet")))
+  a <- idx[idx$tic_id == 1001, ]
+  b <- idx[idx$tic_id == 2002, ]
+  expect_identical(check_blob_star(s$out, a)$state, "PASS") # the control: the right range passes
+  shifted <- a
+  shifted$cad_offset <- shifted$cad_offset + 7
+  wrong <- check_blob_star(s$out, shifted)
+  expect_identical(wrong$state, "FAIL")
+  expect_match(wrong$detail, "not a parquet file")
+  # the other star's bytes are a valid parquet file with the same row count: rows must still differ
+  other <- a
+  other[c("cad_offset", "cad_bytes", "cad_rows")] <- b[c("cad_offset", "cad_bytes", "cad_rows")]
+  swapped <- check_blob_star(s$out, other)
+  expect_identical(swapped$state, "FAIL")
+  expect_match(swapped$detail, "differ from hosted cadences.parquet")
+  # a wrong row count in the index
+  rows <- a
+  rows$cad_rows <- rows$cad_rows + 1
+  off_by_one <- check_blob_star(s$out, rows)
+  expect_match(off_by_one$detail, "range holds 300 rows, cad_rows is 301")
+  expect_snapshot(print(data.frame(case = c("offset+7", "other star", "cad_rows+1"),
+                                   state = c(wrong$state, swapped$state, off_by_one$state))))
+})
+
+test_that("a hosted size that differs from the manifest is a FAIL; a missing file is INDETERMINATE", {
+  s <- staged()
+  m <- s$manifest
+  m$bytes[m$file == STAR_BLOB_NAME] <- m$bytes[m$file == STAR_BLOB_NAME] + 1
+  r <- verify_hosted(s$out, m, s$out)
+  expect_identical(r$status, "FAIL")
+  expect_match(r$table$detail[r$table$file == STAR_BLOB_NAME], "hosted \\d+ bytes, manifest \\d+")
+  # truncated hosted copy
+  other <- withr::local_tempdir()
+  file.copy(list.files(s$out, full.names = TRUE), other)
+  full <- readBin(file.path(other, STAR_BLOB_NAME), "raw", n = 1e6)
+  writeBin(full[seq_len(length(full) - 5L)], file.path(other, STAR_BLOB_NAME))
+  r2 <- verify_hosted(other, s$manifest, s$out)
+  expect_identical(r2$status, "FAIL")
+  expect_identical(r2$table$state[r2$table$file == STAR_BLOB_NAME], "FAIL")
+  # absent: nothing can be said, so INDETERMINATE and never FAIL
+  unlink(file.path(other, STAR_BLOB_NAME))
+  r3 <- verify_hosted(other, s$manifest, s$out)
+  expect_identical(r3$table$state[r3$table$file == STAR_BLOB_NAME], "INDETERMINATE")
+  expect_false("FAIL" %in% r3$table$state[grepl("^cadences_by_star", r3$table$file)])
+})
+
+test_that("transport helpers: the hf:// address, redirect headers and a local range", {
+  expect_identical(hf_object_url("hf://datasets/o/n", "a.bin"),
+                   "https://huggingface.co/datasets/o/n/resolve/main/a.bin")
+  expect_identical(hf_object_url("/tmp/x/", "a.bin"), "/tmp/x/a.bin")
+  raw <- charToRaw(paste0("HTTP/2 302 \r\nlocation: https://cdn.example.test/x\r\ncontent-length: 0\r\n\r\n",
+                          "HTTP/2 206 \r\nContent-Length: 97657\r\ncontent-range: bytes 0-97656/80988209\r\n\r\n"))
+  h <- hf_final_headers(raw)
+  expect_identical(h[["content-length"]], "97657") # the last hop, not the redirect
+  expect_false("location" %in% names(h))
+  s <- staged()
+  r <- hf_object_range(file.path(s$out, STAR_BLOB_NAME), 0, 4)
+  expect_identical(r$status, 206L)
+  expect_identical(r$bytes, charToRaw("PAR1"))
+  expect_error(hf_object_range(file.path(s$out, "nope.bin"), 0, 4), "No such file")
+})
+
+test_that("the HTTP path reads size by HEAD and a star by one Range request (local server)", {
+  skip_if(!nzchar(Sys.which("python3")), "python3 is not available")
+  s <- staged()
+  port <- sample(41000:59000, 1)
+  log <- withr::local_tempfile()
+  srv <- processx::process$new("python3", c("-I", file.path(project_root, "scripts", "range_server.py"),
+                                            s$out, as.character(port), log), stderr = "|")
+  withr::defer(srv$kill())
+  base <- sprintf("http://127.0.0.1:%d", port)
+  up <- FALSE
+  for (i in 1:50) {
+    up <- !inherits(try(hf_http(paste0(base, "/README.md"), head = TRUE), silent = TRUE), "try-error")
+    if (up) break
+    Sys.sleep(0.1)
+  }
+  skip_if(!up, "the local range server did not start")
+  m <- s$manifest
+  expect_equal(hf_object_size(hf_object_url(base, STAR_BLOB_NAME)), m$bytes[m$file == STAR_BLOB_NAME])
+  r <- verify_hosted(base, m, s$out)
+  expect_true(all(blob_state(r)$state == "PASS"))
+  # exactly one ranged GET per star, and a HEAD for the size
+  entries <- strsplit(readLines(log), "\t")
+  ranged <- Filter(function(e) e[2] == paste0("/", STAR_BLOB_NAME) && e[1] == "GET", entries)
+  expect_length(ranged, 2L)
+  expect_true(all(vapply(ranged, function(e) grepl("^bytes=[0-9]+-[0-9]+$", e[3]) && e[4] == "206", logical(1))))
+  expect_true(any(vapply(entries, function(e) e[1] == "HEAD" && e[2] == paste0("/", STAR_BLOB_NAME), logical(1))))
+  # a 404 from the server says nothing about the data: INDETERMINATE
+  unlink(file.path(s$out, STAR_BLOB_NAME))
+  r2 <- verify_hosted(base, m, s$out)
+  expect_identical(r2$table$state[r2$table$file == STAR_BLOB_NAME], "INDETERMINATE")
+  # nobody listening: a network error is INDETERMINATE, never FAIL
+  srv$kill()
+  srv$wait()
+  r3 <- verify_hosted(base, m, s$out)
+  expect_identical(r3$status, "INDETERMINATE")
+  expect_false("FAIL" %in% r3$table$state)
+})
+
+test_that("verify_hf.R exits 1 on a tampered per-star file and 3 when it is missing", {
+  s <- staged()
+  other <- withr::local_tempdir()
+  file.copy(list.files(s$out, full.names = TRUE), other)
+  blob <- file.path(other, STAR_BLOB_NAME)
+  raw <- readBin(blob, "raw", n = 1e6)
+  raw[20] <- as.raw(bitwXor(as.integer(raw[20]), 255L)) # one byte inside the first star
+  writeBin(raw, blob)
+  bad <- run_verify(c(other, s$out))
+  expect_identical(bad$status, 1L)
+  expect_match(bad$stdout, "cadences_by_star.bin")
+  unlink(blob)
+  gone <- run_verify(c(other, s$out))
+  expect_identical(gone$status, 3L)
+  expect_match(gone$stdout, "STATUS: INDETERMINATE")
 })

@@ -235,9 +235,58 @@
       "request_ms_sum": 0,
       "request_list": [],
       "verdict": "n/a"
+    },
+    {
+      "id": "blob_cold",
+      "label": "11. B: one star 201374538, one Range request into cadences_by_star.bin (judged)",
+      "ms": 650.2,
+      "rows": 11882,
+      "limit_ms": 2000,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 1,
+      "requests_xhr": 0,
+      "body_bytes": 97657,
+      "request_ms_sum": 560,
+      "request_list": [
+        {
+          "method": "GET",
+          "host_class": "cdn",
+          "requested_host_class": "resolve",
+          "file": "cadences_by_star.bin",
+          "range": "bytes=500000-597656",
+          "status": 206,
+          "bytes": 97657,
+          "ms": 560
+        }
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "blob_next",
+      "label": "12. B: a second star 201374539, same path",
+      "ms": 600.4,
+      "rows": 9000,
+      "limit_ms": null,
+      "error": null,
+      "page_resource_timing": {
+        "entries": 0,
+        "withheld_entries": 0,
+        "transfer_bytes": null
+      },
+      "requests": 0,
+      "requests_xhr": 0,
+      "body_bytes": 0,
+      "request_ms_sum": 0,
+      "request_list": [],
+      "verdict": "n/a"
     }
   ],
-  "overall": "FAIL",
+  "overall": "PASS",
   "notes": [
     "Fixture note that quotes a signed address https://cdn-lfs.example.test/repos/ab/cd/stars.parquet and continues."
   ],

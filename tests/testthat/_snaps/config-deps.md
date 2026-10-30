@@ -14,7 +14,7 @@
       [25] "inj_seed"             "inj_n_stars"          "inj_depths"          
       [28] "inj_period_range"     "threshold_probs"      "data_dir"            
       [31] "run_log_csv"          "hf_repo"              "hf_stage_dir"        
-      [34] "hf_row_group"        
+      [34] "hf_row_group"         "hf_star_columns"     
 
 # stage_cfg returns only the stage's settings and rejects a typo
 

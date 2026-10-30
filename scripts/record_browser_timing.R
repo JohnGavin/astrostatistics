@@ -8,13 +8,18 @@
 #   - print the PASS / FAIL / INDETERMINATE summary.
 # The file is refused if it still holds a signature, an expiry or a URL query string.
 # Usage (any working directory):
-#   Rscript --vanilla scripts/record_browser_timing.R <results.json>
+#   Rscript --vanilla scripts/record_browser_timing.R [--dry-run] <results.json>
 # Exit codes: 0 recorded (the verdict is printed, not the exit code), 2 usage,
 # 3 INDETERMINATE (the file was refused or unreadable; nothing was written).
-# ASTRO_BROWSER_NOLOG=1 prints the summary without writing either CSV.
+# --dry-run (or ASTRO_BROWSER_NOLOG=1) prints the summary without writing either CSV.
+# The printed verdict is re-scored from the steps with the current judging rule
+# (R/browser_timing.R, browser_overall()); when it differs from the verdict saved in
+# the file, the summary says so.
 args <- commandArgs(trailingOnly = TRUE)
+dry_run <- "--dry-run" %in% args
+args <- setdiff(args, "--dry-run")
 if (length(args) != 1) {
-  message("usage: record_browser_timing.R <results.json>")
+  message("usage: record_browser_timing.R [--dry-run] <results.json>")
   quit(status = 2)
 }
 file_arg <- normalizePath(args[1], mustWork = FALSE)
@@ -36,7 +41,7 @@ if (inherits(res, "error")) {
 
 cat(browser_summary_lines(res), sep = "\n")
 
-if (!identical(Sys.getenv("ASTRO_BROWSER_NOLOG"), "1")) {
+if (!dry_run && !identical(Sys.getenv("ASTRO_BROWSER_NOLOG"), "1")) {
   sha <- tryCatch(
     system2("git", c("rev-parse", "--short=12", "HEAD"), stdout = TRUE, stderr = FALSE),
     error = function(e) NA_character_,

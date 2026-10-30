@@ -4,6 +4,10 @@
 #   Rscript --vanilla scripts/verify_hf.R [base] [stage_dir] [run label]
 # base defaults to hf://datasets/<CONFIG$hf_repo>; a local directory works too
 # (that is how the comparison logic is tested offline).
+# Checks: every parquet file against the manifest, README.md and MANIFEST.csv
+# byte for byte, and cadences_by_star.bin (hosted size equals the manifest's bytes;
+# three stars, the first, a middle and the last by cad_offset, each read with ONE
+# HTTP Range request that must equal that star's rows in the hosted cadences.parquet).
 # Exit codes: 0 PASS (timings appended to the run log, stage "1c-hf"),
 #             1 FAIL (a read succeeded and disagrees with the manifest),
 #             2 usage (also: project root not found), 3 INDETERMINATE

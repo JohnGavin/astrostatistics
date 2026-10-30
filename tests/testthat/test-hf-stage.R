@@ -65,7 +65,7 @@ test_that("stage_hf writes the agreed files, sorted, with the row-group size", {
   s <- make_hf_stage(root)
   files <- list.files(s$out)
   expect_setequal(files, c(paste0(c(HF_SMALL_TABLES, "cadences", "cadences_10min"), ".parquet"),
-                           "README.md", "MANIFEST.csv"))
+                           STAR_BLOB_NAME, "README.md", "MANIFEST.csv"))
   expect_false(any(grepl("quality_cadences|30min", files)))
   expect_snapshot(sort(files, method = "radix")) # the agreed file set
   # sorted by tic_id then time, although the input was not in id order
@@ -153,7 +153,105 @@ test_that("stage_hf refuses a missing input and re-staging replaces old files", 
   writeLines("stale", file.path(s$out, "README.md"))
   again <- stage_hf(s$input, s$out, repo = "owner/name", sector = 98L, row_group = 2048L)
   expect_match(readLines(file.path(s$out, "README.md"))[1], "^---$")
-  expect_identical(nrow(again$manifest), 10L)
+  expect_identical(nrow(again$manifest), 11L)
+  # a missing input must leave the existing stage untouched
+  before <- tools::md5sum(list.files(s$out, full.names = TRUE))
+  expect_error(stage_hf("nope", s$out, "a/b", 98L), "Missing input")
+  expect_identical(tools::md5sum(list.files(s$out, full.names = TRUE)), before)
+})
+
+test_that("stage_hf stages the per-star file and gives the stars table its byte ranges", {
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root)
+  stars <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "stars.parquet")))
+  expect_identical(tail(names(stars), 3L), c("cad_offset", "cad_bytes", "cad_rows"))
+  expect_identical(stars$cad_rows, c(300, 300, NA)) # 3003 has no cadences: no range
+  expect_true(all(is.na(stars[3, c("cad_offset", "cad_bytes")])))
+  blob <- file.path(s$out, STAR_BLOB_NAME)
+  expect_identical(as.numeric(file.size(blob)), sum(stars$cad_bytes, na.rm = TRUE))
+  # the range the stars table gives for one star returns that star's rows
+  i <- which(stars$tic_id == 2002)
+  got <- decode_star_bytes(read_star_bytes(blob, stars$cad_offset[i], stars$cad_bytes[i]))
+  cad <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "cadences.parquet")))
+  want <- cad[cad$tic_id == 2002, STAR_BLOB_COLUMNS]
+  rownames(want) <- NULL
+  expect_identical(as.list(got), as.list(want))
+  expect_identical(s$res$blob$n_stars, 2L)
+  expect_identical(s$res$blob$bytes, as.numeric(file.size(blob)))
+  # the manifest lists it (so the upload check covers it) and the card describes it
+  m <- read_hf_manifest(file.path(s$out, "MANIFEST.csv"))
+  expect_true(STAR_BLOB_NAME %in% m$file)
+  card <- paste(readLines(file.path(s$out, "README.md")), collapse = "\n")
+  expect_match(card, "Read one star in a single request", fixed = TRUE)
+  expect_match(card, sprintf("the file is %s bytes", format(s$res$blob$bytes, big.mark = ",")),
+               fixed = TRUE)
+  expect_false(any(is_private_text(readLines(file.path(s$out, "README.md")))))
+  # no private string inside the binary either (the same grep upload_hf.sh runs; 0 = found)
+  found <- vapply(HF_FORBIDDEN, function(p) {
+    system2("grep", c("-aqF", "--", shQuote(p), shQuote(blob))) == 0L
+  }, logical(1))
+  expect_false(any(found))
+  expect_snapshot(names(stars))
+})
+
+test_that("every hosted column has one meaning and no meaning lacks a column", {
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root)
+  stems <- c(HF_SMALL_TABLES, "cadences", "cadences_10min")
+  info <- stats::setNames(lapply(stems, function(t) {
+    parquet_info(file.path(s$out, paste0(t, ".parquet")))
+  }), stems)
+  gaps <- schema_meaning_gaps(info)
+  expect_identical(nrow(gaps), 0L)
+  expect_setequal(names(HF_COLUMN_MEANINGS), stems)
+  for (t in stems) {
+    expect_false(anyDuplicated(names(HF_COLUMN_MEANINGS[[t]])) > 0, info = t)
+    expect_true(all(nzchar(HF_COLUMN_MEANINGS[[t]])), info = t)
+  }
+  # falsification: a column without a meaning, and a meaning without a column, are both reported
+  less <- HF_COLUMN_MEANINGS
+  less$stars <- less$stars[setdiff(names(less$stars), "ra")]
+  less$threshold <- c(less$threshold, nonexistent = "no such column")
+  g <- schema_meaning_gaps(info, less)
+  expect_identical(g$problem[g$column == "ra"], "missing")
+  expect_identical(g$problem[g$column == "nonexistent"], "extra")
+  expect_error(schema_card_lines(info, data.frame(search_status = "ok"), meanings = less),
+               "stars.ra")
+  expect_snapshot(print(g, row.names = FALSE))
+})
+
+test_that("the card's Schema section lists every table with types read from the files", {
+  root <- withr::local_tempdir()
+  s <- make_hf_stage(root)
+  card <- readLines(file.path(s$out, "README.md"))
+  txt <- paste(card, collapse = "\n")
+  expect_match(txt, "## Schema", fixed = TRUE)
+  for (t in c(HF_SMALL_TABLES, "cadences", "cadences_10min")) {
+    expect_match(txt, sprintf("### `%s.parquet`", t), fixed = TRUE)
+    f <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, paste0(t, ".parquet"))))
+    for (col in names(f)) {
+      expect_match(txt, sprintf("| `%s` |", col), fixed = TRUE, info = paste(t, col))
+    }
+  }
+  # types: INTEGER and DOUBLE as the files hold them, not as a list in the code says
+  expect_match(txt, "| `n_signals` | INTEGER |", fixed = TRUE)
+  expect_match(txt, "| `tessmag` | DOUBLE |", fixed = TRUE)
+  expect_match(txt, "| `search_status` | VARCHAR |", fixed = TRUE)
+  expect_match(txt, "| `recovered` | BOOLEAN |", fixed = TRUE)
+  # control: the type shown follows the data (change one type in `info`, the card changes)
+  info <- list(threshold = parquet_info(file.path(s$out, "threshold.parquet")))
+  info$threshold$types[info$threshold$columns == "value"] <- "HUGEINT"
+  shown <- schema_card_lines(info, data.frame(search_status = "ok"),
+                             meanings = HF_COLUMN_MEANINGS["threshold"])
+  expect_match(paste(shown, collapse = "\n"), "| `value` | HUGEINT |", fixed = TRUE)
+  expect_snapshot(cat(shown, sep = "\n"))
+  # the per-star file's layout
+  expect_match(txt, "### `cadences_by_star.bin`", fixed = TRUE)
+  expect_match(txt, "each star is its own zstd-compressed parquet file", fixed = TRUE)
+  expect_match(txt, "the 1 stars with `search_status` `no_good_rows` have no range", fixed = TRUE)
+  expect_match(txt, "| `flux_err` | DOUBLE |", fixed = TRUE)
+  expect_identical(s$res$blob$types[["time"]], "DOUBLE")
+  expect_false(any(is_private_text(card)))
 })
 
 test_that("config, R and the upload script agree on repo and forbidden strings", {
@@ -165,4 +263,5 @@ test_that("config, R and the upload script agree on repo and forbidden strings",
     stdout = TRUE)
   expect_identical(out, HF_FORBIDDEN)
   expect_identical(CONFIG$hf_row_group, 98304L)
+  expect_identical(CONFIG$hf_star_columns, STAR_BLOB_COLUMNS)
 })
