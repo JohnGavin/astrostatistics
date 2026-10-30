@@ -231,3 +231,53 @@ test_that("no sample, calibration or threshold target depends on a control targe
   # the falsification: the control table itself does depend on control targets
   expect_true(any(grepl("^control_", upstream("controls"))))
 })
+
+# ---- reporting and the isolation comparison ------------------------------------------------
+test_that("compare_sample_outputs: SAME, DIFFERENT, and INDETERMINATE for a missing table", {
+  a <- withr::local_tempdir()
+  b <- withr::local_tempdir()
+  df <- data.frame(tic_id = c(1, 2), snr = c(3.5, 4.5))
+  nanoparquet::write_parquet(df, file.path(a, "signals.parquet"))
+  nanoparquet::write_parquet(df, file.path(b, "signals.parquet"))
+  nanoparquet::write_parquet(df, file.path(a, "stars.parquet"))
+  df2 <- df
+  df2$snr[2] <- 4.6
+  nanoparquet::write_parquet(df2, file.path(b, "stars.parquet"))
+  out <- compare_sample_outputs(a, b, c("signals", "stars", "threshold"))
+  expect_identical(out$state, c("SAME", "DIFFERENT", "INDETERMINATE"))
+  expect_identical(out$same_sha256[1:2], c(TRUE, FALSE))
+})
+
+test_that("the report table and sentence are derived from the controls row", {
+  ct <- tibble::as_tibble(stats::setNames(as.list(rep(NA, length(CONTROL_COLUMNS))), CONTROL_COLUMNS))
+  ct$tic_id <- 111; ct$verdict <- "RECOVERED"; ct$verdict_reason <- "top signal 1 is at the claimed period"
+  ct$search_status <- "ok"; ct$period <- 5.01; ct$claimed_period_days <- 5; ct$reported_rank <- 1L
+  ct$snr <- 9.25; ct$cutoff_snr <- 52; ct$cutoff_metric <- "flipped_q99"; ct$above_cutoff <- FALSE
+  ct$depth <- 4e-4; ct$depth_err <- 5e-5; ct$duration <- 0.08
+  ct$n_events_predicted <- 18L; ct$n_events_with_data <- 14L; ct$n_events_near_edge <- 1L
+  ct$min_edge_distance_days <- 0.05; ct$implied_radius_earth <- 1.3; ct$implied_radius_err <- 0.15
+  ct$claimed_radius_earth <- 1.4; ct$radius_verdict <- "CONSISTENT"; ct$radius_reason <- "ok"
+  long <- control_result_long(ct)
+  expect_setequal(long$quantity, CONTROL_REPORT)
+  expect_identical(long$value[long$quantity == "depth_ppm"], "400")
+  s <- control_sentence(long)
+  expect_match(s, "RECOVERED")
+  expect_match(s, "below the cutoff 52.0")
+  expect_match(s, "14 of 18 predicted transits")
+  expect_snapshot(cat(s))
+})
+
+test_that("control run-log rows use the shared columns", {
+  man <- manifest_row(111, "ok", bytes = 1e6, seconds = 2, download_seconds = 1.5, reduce_seconds = 0.5)
+  summ <- tibble::tibble(tic_id = 111, search_status = "ok", bin_seconds = 0.1, bls_seconds = 3,
+                         flipped_seconds = 3)
+  meta <- data.frame(name = c("control_stellar_abc", "x"), parent = c("control_stellar", NA),
+                     seconds = c(0.7, 9), type = c("branch", "stem"))
+  p <- withr::local_tempfile(fileext = ".parquet")
+  writeBin(raw(10), p)
+  rows <- control_run_log_rows("1c-control", "n1", 8L, man, summ, meta, c(controls = p), 60, "abc", "t")
+  expect_identical(names(rows), RUN_LOG_COLUMNS)
+  expect_equal(rows$seconds_sum[rows$step == "control:tic_query"], 0.7)
+  expect_equal(rows$bytes_out[rows$step == paste0("parquet:", basename(p))], 10)
+  expect_true(all(rows$stage == "1c-control"))
+})

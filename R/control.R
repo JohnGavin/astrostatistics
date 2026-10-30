@@ -338,3 +338,108 @@ build_control_tables <- function(claims, fetched, searched, stellar, threshold,
     control_cadences = dplyr::bind_rows(lapply(rows, `[[`, "cadences"))
   )
 }
+
+# ---- reporting ----------------------------------------------------------------------------
+# The controls table in long form (tic_id, quantity, value as text), for the
+# plan. Depth in ppm and duration in hours, as the dashboard shows them.
+CONTROL_REPORT <- c(
+  "fetch_status", "search_status", "in_random_sample", "verdict", "verdict_reason",
+  "claimed_period_days", "period", "match_factor", "period_rel_error", "reported_rank",
+  "snr", "cutoff_metric", "cutoff_snr", "above_cutoff", "best_snr", "flipped_best_snr",
+  "noise_ppm", "depth_ppm", "depth_err_ppm", "duration_hours", "odd_even_sigma",
+  "n_events_predicted", "n_events_with_data", "min_edge_distance_days", "n_events_near_edge",
+  "tic_status", "tic_rad", "tic_e_rad", "tic_teff", "header_radius", "claimed_radius_earth",
+  "implied_radius_earth", "implied_radius_err", "radius_verdict", "radius_reason"
+)
+
+control_result_long <- function(controls) {
+  d <- as.data.frame(controls)
+  d$depth_ppm <- d$depth * 1e6
+  d$depth_err_ppm <- d$depth_err * 1e6
+  d$duration_hours <- d$duration * 24
+  txt <- function(x) {
+    if (is.numeric(x)) format(signif(x, 6), trim = TRUE, scientific = FALSE) else as.character(x)
+  }
+  dplyr::bind_rows(lapply(seq_len(nrow(d)), function(i) {
+    tibble::tibble(tic_id = d$tic_id[i], quantity = CONTROL_REPORT,
+                   value = vapply(CONTROL_REPORT, function(q) txt(d[[q]][i]), character(1),
+                                  USE.NAMES = FALSE))
+  }))
+}
+
+# One sentence per control star from the long table (control_result_long()).
+control_sentence <- function(long) {
+  vapply(unique(long$tic_id), function(tic) {
+    g <- long[long$tic_id == tic, , drop = FALSE]
+    v <- function(q) g$value[g$quantity == q]
+    n <- function(q, d = 2) {
+      x <- as.numeric(v(q))
+      if (length(x) == 0 || !is.finite(x)) "n/a" else formatC(x, format = "f", digits = d)
+    }
+    head <- sprintf("TIC %.0f: **%s** (%s).", tic, v("verdict"), v("verdict_reason"))
+    if (!v("search_status") %in% "ok") {
+      return(paste(head, "Radius:", v("radius_verdict"), paste0("(", v("radius_reason"), ").")))
+    }
+    side <- if (identical(v("above_cutoff"), "TRUE")) "above" else "below"
+    paste(
+      head,
+      sprintf("Reported signal (rank %s): period %s d against the claimed %s d.",
+              v("reported_rank"), n("period", 4), n("claimed_period_days")),
+      sprintf("SNR %s, %s the cutoff %s (%s).", n("snr", 1), side, n("cutoff_snr", 1), v("cutoff_metric")),
+      sprintf("Depth %s ppm; %s of %s predicted transits have data, %s closer to a segment edge than the transit duration (smallest distance %s d).",
+              n("depth_ppm", 0), v("n_events_with_data"), v("n_events_predicted"),
+              v("n_events_near_edge"), n("min_edge_distance_days")),
+      sprintf("Radius: implied %s +/- %s Earth radii against the claimed %s: %s (%s).",
+              n("implied_radius_earth"), n("implied_radius_err"), n("claimed_radius_earth", 1),
+              v("radius_verdict"), v("radius_reason"))
+    )
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# Run-log rows of the control run (same columns as every stage, R/runlog.R).
+#   manifest: the control stars' manifest rows; summary: their search summary;
+#   meta: tar_meta(fields = c("seconds", "parent", "type", "name"));
+#   parquet: named paths of the control parquet files.
+control_run_log_rows <- function(stage, run, n_workers, manifest, summary, meta,
+                                 parquet, wall_seconds, git_sha, timestamp_utc) {
+  mk <- function(step, n, secs, bin = NA_real_, bout = NA_real_) {
+    run_log_row(stage, run, step, n, n_workers, secs, bin, bout, timestamp_utc, git_sha)
+  }
+  ssum <- function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
+  ok <- summary[summary$search_status == "ok", , drop = FALSE]
+  tic <- meta[!is.na(meta$parent) & meta$parent == "control_stellar", , drop = FALSE]
+  sizes <- vapply(parquet, function(p) as.numeric(file.size(p)), numeric(1))
+  rows <- list(
+    mk("control:download", nrow(manifest), ssum(manifest$download_seconds), bin = sum(manifest$bytes)),
+    mk("control:reduce", sum(manifest$status == "ok"), ssum(manifest$reduce_seconds)),
+    mk("control:bin", nrow(ok), ssum(ok$bin_seconds)),
+    mk("control:bls_real", nrow(ok), ssum(ok$bls_seconds)),
+    mk("control:bls_flipped", nrow(ok), ssum(ok$flipped_seconds)),
+    mk("control:tic_query", nrow(tic), ssum(tic$seconds))
+  )
+  for (i in seq_along(parquet)) {
+    rows[[length(rows) + 1L]] <- mk(paste0("parquet:", basename(parquet[[i]])), 1L, NA_real_, bout = sizes[[i]])
+  }
+  rows[[length(rows) + 1L]] <- mk("total_wall", nrow(manifest), wall_seconds)
+  dplyr::bind_rows(rows)
+}
+
+# Sample outputs now against an archived run: one row per table with rows,
+# sha256 of the file and whether the decoded tables are identical. A table
+# missing on either side is INDETERMINATE, never "same".
+compare_sample_outputs <- function(now_dir, ref_dir, tables) {
+  dplyr::bind_rows(lapply(tables, function(t) {
+    a <- file.path(now_dir, paste0(t, ".parquet"))
+    b <- file.path(ref_dir, paste0(t, ".parquet"))
+    if (!file.exists(a) || !file.exists(b)) {
+      return(tibble::tibble(table = t, rows_now = NA_real_, rows_ref = NA_real_,
+                            same_sha256 = NA, same_data = NA, state = "INDETERMINATE"))
+    }
+    da <- as.data.frame(nanoparquet::read_parquet(a))
+    db <- as.data.frame(nanoparquet::read_parquet(b))
+    same_data <- identical(da, db)
+    same_sha <- identical(file_sha256(a), file_sha256(b))
+    tibble::tibble(table = t, rows_now = nrow(da), rows_ref = nrow(db), same_sha256 = same_sha,
+                   same_data = same_data, state = if (same_data) "SAME" else "DIFFERENT")
+  }))
+}
