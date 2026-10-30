@@ -213,8 +213,13 @@ prediction_sentence <- function(pred, headline) {
 # Render a data frame as a GitHub pipe table (numbers formatted with `digits`
 # significant digits; NA as an empty cell).
 md_table <- function(df, digits = 4) {
-  fmt <- function(x) {
-    if (is.numeric(x)) {
+  fmt <- function(x, name) {
+    if (is.numeric(x) && grepl("_id$", name)) {
+      # identifiers are printed in full, never rounded
+      out <- format(x, trim = TRUE, scientific = FALSE)
+      out[is.na(x)] <- ""
+      out
+    } else if (is.numeric(x)) {
       out <- format(signif(x, digits), trim = TRUE, scientific = FALSE)
       out[is.na(x)] <- ""
       out
@@ -224,7 +229,7 @@ md_table <- function(df, digits = 4) {
       out
     }
   }
-  cells <- lapply(df, fmt)
+  cells <- Map(fmt, df, names(df))
   header <- paste0("| ", paste(names(df), collapse = " | "), " |")
   rule <- paste0("|", paste(rep("---", ncol(df)), collapse = "|"), "|")
   body <- vapply(seq_len(nrow(df)), function(i) {

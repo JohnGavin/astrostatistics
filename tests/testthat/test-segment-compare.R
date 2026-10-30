@@ -122,6 +122,9 @@ test_that("md_table renders a pipe table and fill_tables swaps marked blocks", {
   df <- data.frame(a = c("x", NA), b = c(1.23456, NA))
   expect_equal(md_table(df, digits = 3),
                c("| a | b |", "|---|---|", "| x | 1.23 |", "|  |  |"))
+  # identifiers are never rounded to significant digits
+  expect_equal(md_table(data.frame(tic_id = 436639526, x = 1.23456), digits = 3)[3],
+               "| 436639526 | 1.23 |")
   dir <- withr::local_tempdir()
   utils::write.csv(df, file.path(dir, "t1.csv"), row.names = FALSE)
   lines <- c("intro", "<!-- BEGIN table:t1 -->", "old", "<!-- END table:t1 -->",
