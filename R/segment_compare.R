@@ -130,13 +130,16 @@ tic_compare <- function(old_stars, old_signals, new_stars, new_signals,
 # Prediction: `keep` stays above the cutoff with the same period (relative
 # difference below `tol`), every other tic ends below it. Returns one row per
 # star with the prediction, the observation and whether it held.
-prediction_check <- function(cmp, keep, tol = 0.01) {
-  predicted <- ifelse(cmp$tic_id %in% keep, "stays above, same period",
+# With require_same_period = FALSE (plans/0010) a kept star only has to stay
+# above; the period column is still reported.
+prediction_check <- function(cmp, keep, tol = 0.01, require_same_period = TRUE) {
+  predicted <- ifelse(cmp$tic_id %in% keep,
+                      if (require_same_period) "stays above, same period" else "stays above",
                       "drops below")
   same_period <- is.finite(cmp$new_period_d) &
     abs(cmp$new_period_d - cmp$old_period_d) / cmp$old_period_d < tol
-  held <- ifelse(cmp$tic_id %in% keep, cmp$new_above & same_period,
-                 !cmp$new_above)
+  stays <- if (require_same_period) cmp$new_above & same_period else cmp$new_above
+  held <- ifelse(cmp$tic_id %in% keep, stays, !cmp$new_above)
   tibble::tibble(
     tic_id = cmp$tic_id, predicted = predicted,
     observed_above = cmp$new_above, observed_same_period = same_period,
@@ -183,6 +186,114 @@ artefact_flags <- function(cad, signal, events, gap_days, edge_days = 0.25) {
     n_events_near_edge = sum(to_edge <= edge_days),
     share_near_edge = mean(to_edge <= edge_days)
   )
+}
+
+# ---- Segment-edge trim evidence (plans/0010-segment-edge-trim.md) ----
+
+# Distance (days) from each event centre to the nearest edge of the kept
+# segment that holds it. `time`, `segment`: one star's cadences after
+# normalise_lc() (kept segments only). Positive inside a segment; when the
+# centre falls in a gap, minus the distance to the closest edge.
+event_edge_distance <- function(time, segment, event_time) {
+  start <- as.numeric(tapply(time, segment, min))
+  end <- as.numeric(tapply(time, segment, max))
+  vapply(event_time, function(te) {
+    inside <- te >= start & te <= end
+    if (any(inside)) {
+      i <- which(inside)[1]
+      min(te - start[i], end[i] - te)
+    } else {
+      -min(abs(c(te - start, te - end)))
+    }
+  }, numeric(1))
+}
+
+# One row per event (with in-transit data) of each listed star's rank-1
+# signal. cover_d = distance + duration / 2 is the smallest trim margin that
+# removes every in-transit cadence of that event (the BLS box; a ramp wider
+# than the box would need more). `cad`: tic_id, time, flux, flux_err.
+edge_event_table <- function(cad, stars, signals, events, tics, cutoff,
+                             gap_days, min_points, trim_days) {
+  rows <- lapply(tics, function(tic) {
+    s1 <- signals[signals$tic_id == tic & signals$rank == 1, , drop = FALSE]
+    ev <- events[events$tic_id == tic & events$rank == 1 & events$n_in > 0, ,
+                 drop = FALSE]
+    cd <- cad[cad$tic_id == tic, , drop = FALSE]
+    cd <- cd[order(cd$time), , drop = FALSE]
+    # edges as the search saw them: after the trim when trim_days > 0
+    nl <- prepare_lc(cd$time, cd$flux, cd$flux_err, gap_days, min_points,
+                     trim_days)
+    d <- event_edge_distance(nl$time, nl$segment, ev$time)
+    snr <- stars$best_snr[match(tic, stars$tic_id)]
+    tibble::tibble(
+      tic_id = tic, best_snr = snr, above_cutoff = snr > cutoff,
+      period_d = s1$period, duration_d = s1$duration, n_events = nrow(ev),
+      event_time = ev$time, event_depth_ppm = ev$depth * 1e6,
+      dist_to_edge_d = d, cover_d = d + s1$duration / 2
+    )
+  })
+  dplyr::bind_rows(rows)
+}
+
+# Per star: is its rank-1 signal a single event (one event with data), and the
+# margin that would remove its events (max cover_d over its events, so every
+# event goes) and its nearest-edge event (min cover_d).
+edge_signal_table <- function(ev) {
+  ev |>
+    dplyr::summarise(
+      best_snr = dplyr::first(best_snr), above_cutoff = dplyr::first(above_cutoff),
+      period_d = dplyr::first(period_d), n_events = dplyr::first(n_events),
+      n_events_within_0_25d = sum(dist_to_edge_d <= 0.25),
+      min_dist_to_edge_d = min(dist_to_edge_d),
+      min_cover_d = min(cover_d), max_cover_d = max(cover_d),
+      .by = tic_id
+    ) |>
+    dplyr::mutate(
+      single_event_edge = n_events == 1L & n_events_within_0_25d == 1L
+    ) |>
+    dplyr::arrange(dplyr::desc(best_snr))
+}
+
+# Cadences lost to the trim, per candidate margin, over all stars' cadences
+# AFTER normalisation (short segments already dropped). `cad`: tic_id, time
+# (sorted by tic_id then time), flux, flux_err. Uses trim_edges() itself.
+trim_loss_table <- function(cad, gap_days, min_points, margins) {
+  parts <- split(cad, cad$tic_id)
+  base <- lapply(parts, function(p) {
+    nl <- normalise_lc(p$time, p$flux, p$flux_err, gap_days, min_points)
+    list(time = nl$time, segment = nl$segment)
+  })
+  n_base <- sum(vapply(base, function(b) length(b$time), integer(1)))
+  n_seg <- sum(vapply(base, function(b) length(unique(b$segment)), integer(1)))
+  rows <- lapply(margins, function(m) {
+    kept <- lapply(base, function(b) trim_edges(b$time, b$segment, m))
+    n_kept <- sum(vapply(kept, sum, integer(1)))
+    emptied <- sum(vapply(seq_along(base), function(i) {
+      k <- tapply(kept[[i]], base[[i]]$segment, any)
+      sum(!k)
+    }, integer(1)))
+    tibble::tibble(
+      margin_d = m, cadences_before = n_base, cadences_dropped = n_base - n_kept,
+      share_dropped = (n_base - n_kept) / n_base, segments = n_seg,
+      segments_emptied = emptied
+    )
+  })
+  dplyr::bind_rows(rows)
+}
+
+# How many of the listed signals each margin would remove completely (every
+# event's cover_d <= margin), split by single-event edge signals and the rest.
+margin_cover_table <- function(sig, margins) {
+  one <- function(m, which) sum(sig$max_cover_d[which] <= m)
+  dplyr::bind_rows(lapply(margins, function(m) {
+    tibble::tibble(
+      margin_d = m,
+      single_event_edge_signals = sum(sig$single_event_edge),
+      single_event_edge_removed = one(m, sig$single_event_edge),
+      other_signals = sum(!sig$single_event_edge),
+      other_removed = one(m, !sig$single_event_edge)
+    )
+  }))
 }
 
 # The experiment's settings as a three-column table, read from CONFIG.

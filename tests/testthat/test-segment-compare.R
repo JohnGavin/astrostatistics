@@ -71,6 +71,12 @@ test_that("above_cutoff_table and the prediction check", {
   expect_equal(p$held, c(TRUE, TRUE))
   p2 <- prediction_check(cmp, keep = 2)
   expect_equal(p2$held, c(FALSE, FALSE))
+  # staying above with a new period counts only when the period is not required
+  cmp2 <- cmp
+  cmp2$new_period_d[1] <- 3
+  expect_equal(prediction_check(cmp2, keep = 1)$held, c(FALSE, TRUE))
+  expect_equal(prediction_check(cmp2, keep = 1, require_same_period = FALSE)$held,
+               c(TRUE, TRUE))
   expect_snapshot(print(as.data.frame(p)))
 })
 

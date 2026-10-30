@@ -118,7 +118,8 @@ test_that("a non-positive, non-finite median or unsorted time aborts clearly", {
 test_that("prepare_binned removes a level step between segments", {
   d <- three_segments(levels = c(1000, 987, 1010), n = 120)
   cad <- data.frame(time = d$time, flux = d$flux, flux_err = d$err)
-  b <- prepare_binned(cad, bin_minutes = 10, gap_days = 0.5, min_points = 10L)
+  b <- prepare_binned(cad, bin_minutes = 10, gap_days = 0.5, min_points = 10L,
+                      trim_days = 0)
   expect_snapshot(print(round(range(b$flux), 6)))
   expect_equal(range(b$flux), c(1, 1))
 })

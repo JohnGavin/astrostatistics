@@ -2,7 +2,7 @@
 # Stage 1a = 10 stars; 1b = 100; 1c = 1,000 (each the first n of the same shuffle).
 CONFIG <- list(
   # --- slice ---
-  stage = "1c-seg", # 1c data with per-segment normalisation (plans/0009)
+  stage = "1c-trim", # 1c-seg plus segment-edge trimming (plans/0010)
   sector = 98L,
   target_list_url = "https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv",
   n_stars = 1000L,
@@ -33,6 +33,14 @@ CONFIG <- list(
   # longest dropped segment has 599 cadences and the shortest kept has 952, so
   # any value from 600 to 952 drops the same 103 segments (plans/segment_drops.csv).
   seg_min_points = 720L,
+  # Segment-edge trim (plans/0010). After normalisation, cadences closer than
+  # this (days) to their segment's first or last cadence are dropped, in the
+  # search, the flipped search and injection-recovery alike. 0 = no trim.
+  # The value is the smallest 0.05-d step that removes every event (the whole
+  # BLS box) of every single-event edge signal above the flipped 95th
+  # percentile in stage 1c-seg (plans/edge_trim_cover.csv; cadences lost per
+  # margin in plans/edge_trim_loss.csv).
+  seg_edge_trim_days = 0.35,
   # days. The 1b grid (max 0.2 d). A longer grid (0.3, 0.4) was tried and
   # reverted by the owner 2026-10-24 (plans/0007 "Stage 1b fixes" section 4);
   # 0.6 d cannot be used: astropy requires the longest duration < bls_min_period.
@@ -80,7 +88,8 @@ CONFIG <- list(
 # R/ may mention CONFIG; tests/testthat/test-config-deps.R enforces it).
 # Every CONFIG key must appear here or in CONFIG_NOT_IN_TARGETS (same test).
 SEARCH_KEYS <- c(
-  "bin_minutes", "seg_gap_days", "seg_min_points", "min_binned_points", "bls_durations", "bls_min_period",
+  "bin_minutes", "seg_gap_days", "seg_min_points", "seg_edge_trim_days",
+  "min_binned_points", "bls_durations", "bls_min_period",
   "bls_max_period", "bls_frequency_factor", "bls_objective", "bls_top_n",
   "peak_mask_frac"
 )

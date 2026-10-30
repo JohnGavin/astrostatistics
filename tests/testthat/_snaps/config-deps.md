@@ -7,15 +7,15 @@
        [4] "n_stars"              "seed"                 "prev_stage_n"        
        [7] "n_workers"            "mast_base"            "download_tries"      
       [10] "download_timeout_s"   "min_binned_points"    "bin_minutes"         
-      [13] "seg_gap_days"         "seg_min_points"       "bls_durations"       
-      [16] "bls_min_period"       "bls_max_period"       "bls_frequency_factor"
-      [19] "bls_objective"        "bls_top_n"            "peak_mask_frac"      
-      [22] "orbit_gap_days"       "inj_period"           "inj_duration"        
-      [25] "inj_depth_sigma"      "inj_tolerance"        "inj_seed"            
-      [28] "inj_n_stars"          "inj_depths"           "inj_period_range"    
-      [31] "threshold_probs"      "data_dir"             "run_log_csv"         
-      [34] "hf_repo"              "hf_stage_dir"         "hf_row_group"        
-      [37] "hf_star_columns"     
+      [13] "seg_gap_days"         "seg_min_points"       "seg_edge_trim_days"  
+      [16] "bls_durations"        "bls_min_period"       "bls_max_period"      
+      [19] "bls_frequency_factor" "bls_objective"        "bls_top_n"           
+      [22] "peak_mask_frac"       "orbit_gap_days"       "inj_period"          
+      [25] "inj_duration"         "inj_depth_sigma"      "inj_tolerance"       
+      [28] "inj_seed"             "inj_n_stars"          "inj_depths"          
+      [31] "inj_period_range"     "threshold_probs"      "data_dir"            
+      [34] "run_log_csv"          "hf_repo"              "hf_stage_dir"        
+      [37] "hf_row_group"         "hf_star_columns"     
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -42,21 +42,21 @@
       
       $search
        [1] "bin_minutes"          "seg_gap_days"         "seg_min_points"      
-       [4] "min_binned_points"    "bls_durations"        "bls_min_period"      
-       [7] "bls_max_period"       "bls_frequency_factor" "bls_objective"       
-      [10] "bls_top_n"            "peak_mask_frac"      
+       [4] "seg_edge_trim_days"   "min_binned_points"    "bls_durations"       
+       [7] "bls_min_period"       "bls_max_period"       "bls_frequency_factor"
+      [10] "bls_objective"        "bls_top_n"            "peak_mask_frac"      
       
       $inject_design
       [1] "inj_seed"         "inj_n_stars"      "inj_depths"       "inj_period_range"
       
       $calibrate
        [1] "bin_minutes"          "seg_gap_days"         "seg_min_points"      
-       [4] "min_binned_points"    "bls_durations"        "bls_min_period"      
-       [7] "bls_max_period"       "bls_frequency_factor" "bls_objective"       
-      [10] "bls_top_n"            "peak_mask_frac"       "inj_period"          
-      [13] "inj_duration"         "inj_depth_sigma"      "inj_tolerance"       
-      [16] "inj_seed"             "inj_n_stars"          "inj_depths"          
-      [19] "inj_period_range"    
+       [4] "seg_edge_trim_days"   "min_binned_points"    "bls_durations"       
+       [7] "bls_min_period"       "bls_max_period"       "bls_frequency_factor"
+      [10] "bls_objective"        "bls_top_n"            "peak_mask_frac"      
+      [13] "inj_period"           "inj_duration"         "inj_depth_sigma"     
+      [16] "inj_tolerance"        "inj_seed"             "inj_n_stars"         
+      [19] "inj_depths"           "inj_period_range"    
       
       $threshold
       [1] "threshold_probs"
