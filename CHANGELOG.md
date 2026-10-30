@@ -1,5 +1,45 @@
 # Changelog
 
+## 2026-10-30 (positive control: does the pipeline find the article's candidate signal? plans/0011)
+
+- What: a positive control (a case where the answer is believed known) for the
+  star the 9 October article reports, TIC 4206066 (TESS Input Catalog number),
+  in Sector 98. The article's values (period, planet size, other years, tests,
+  prediction window, source, date read) are typed by hand into one file,
+  `controls/article_claims.csv`, marked `# MANUAL: no source (see #9)`
+  (ISSUES.md #9); everything else reads them from there.
+- How: the star goes through the same download, quality mask, per-segment
+  normalisation, edge trim and BLS (box least squares, a search for repeating
+  box-shaped dips) as the random sample, in separate targets and tables
+  (`controls`, `control_signals`, `control_events`, `control_cadences`). It never
+  enters the sample, the noise cutoff or the calibration; a test checks the
+  target graph, and after the run the six sample tables were byte-identical to
+  stage `1c-trim` (`plans/control_isolation.csv`). The stellar radius comes from
+  the TIC through the public MAST (Mikulski Archive for Space Telescopes)
+  catalogue API, in the pipeline.
+- Rule and prediction committed before the run (`plans/0011-positive-control.md`):
+  RECOVERED when a top signal is within the injection-recovery tolerance of the
+  claimed period or of its half or double; NOT RECOVERED; or INDETERMINATE with
+  the reason.
+- Result (stage `1c-control`, run `n1000`; only the 12 control targets built, 13 s):
+  RECOVERED at the claimed period, but as the second-strongest peak, not the
+  first (the one missed prediction). Its SNR (signal-to-noise ratio) is far below
+  the sample's noise cutoff, so a blind run would not have flagged the star; the
+  radius implied by the dip depth agrees with the article's. Numbers are in the
+  plan's tables, generated from `plans/control_*.csv`.
+- Dashboard: new "Positive control" page (`dashboard/control.qmd`, in the nav):
+  claim against result, the verdict, the folded light curve, single transits
+  with edge distance, the SNR against the noise cutoff, and what the check does
+  not cover. The control tables are added to the Hugging Face staging and the
+  dataset card (nothing uploaded). Checked with real data by serving the rendered
+  site and a staged copy locally (`scripts/serve_browser.py --static-dir`, and
+  `?data=local`, which only a 127.0.0.1/localhost page honours) and opening every
+  tab in headless Chrome (`scripts/check_page_chrome.mjs`). A new build check
+  fails when a page is missing from the nav or from the rendered site.
+- Tests written first; falsified once by ignoring the alias factors (5
+  expectations red). Snapshot changes: config keys, staged file list, catalogue
+  tabs and exports only.
+
 ## 2026-10-30 (trim a margin from each light-curve segment's edges; plans/0010)
 
 - Change: after per-segment normalisation (each stretch of data between long

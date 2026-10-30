@@ -10,3 +10,7 @@ signal_snr,signal,signal,dot,snr;flipped_best_snr,Is this signal stronger than t
 signal_events,signal,signal,dot,time;snr;depth;n_in,Which single transits make up this signal?,Events,no,none
 calibration_recovery,calibration,sector,dot,inj_depth;recovered,How often does the search recover a planted transit?,Recovery,yes,none
 calibration_noise,calibration,sector,line,best_snr;flipped_best_snr,How strong are the peaks the search finds in noise?,Noise,yes,none
+control_verdict,control,star,table,tic_id;claimed_period_days;period;verdict;snr;cutoff_snr;claimed_radius_earth;implied_radius_earth,Does our pipeline find the signal the article reports?,Verdict,no,none
+control_folded,control,star,point,time;flux;period;t0;duration,Does the light curve dip at the period our pipeline found?,Fold,no,none
+control_events,control,star,dot,time;snr;depth;n_in;edge_distance_days,Which single transits make up the signal?,Transits,no,none
+control_snr,control,star,dot,snr;flipped_best_snr;cutoff_snr,Is the signal stronger than the noise the search makes?,Versus noise,no,none

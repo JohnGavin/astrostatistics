@@ -17,7 +17,8 @@ CONTROL_CLAIM_COLUMNS <- c(
 SOLAR_TO_EARTH_RADII <- 695700 / 6378.1
 
 # Read the claims file. Lines starting with "#" are comments; one of them must
-# be the "# MANUAL: no source" marker (hand entry is allowed only with it).
+# be the "# MANUAL: no source (see #9)" marker (hand entry is allowed only
+# with it; ISSUES.md #9 tracks replacing it with a machine-readable source).
 # Returns a tibble with CONTROL_CLAIM_COLUMNS, tic_id numeric, dates as Date.
 read_control_claims <- function(path) {
   lines <- readLines(path, warn = FALSE)
