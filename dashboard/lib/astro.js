@@ -140,6 +140,36 @@ export function parseId(text) {
   return /^[0-9]{1,12}$/.test(text) ? Number(text) : null;
 }
 
+// One value read from an Arrow vector. duckdb-wasm returns a 64-bit integer
+// column (BIGINT, e.g. cad_offset) as a JavaScript BigInt, which cannot be mixed
+// with a Number (1n + 1 throws), is not === to a Number (1n === 1 is false) and
+// breaks toLocaleString/Plot scales. 32-bit integers (INTEGER, e.g. tic_id,
+// camera, ccd) and doubles already arrive as Numbers. A BigInt becomes a Number
+// when that is exact (inside +/- 2^53 - 1); otherwise it throws instead of
+// rounding. Everything else (null, string, boolean, Number) is returned as is.
+export function plainNumber(v) {
+  if (typeof v !== "bigint") return v;
+  if (v > BigInt(Number.MAX_SAFE_INTEGER) || v < -BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError(`the 64-bit integer ${v} does not fit a JavaScript number exactly`);
+  }
+  return Number(v);
+}
+
+// Arrow result -> array of plain objects. `res` needs numRows, schema.fields and
+// getChild(name).get(i). Nulls stay null; 64-bit integers become Numbers
+// (plainNumber), so a row's ids and counts compare with === and do arithmetic.
+export function resultRows(res) {
+  const names = res.schema.fields.map((f) => f.name);
+  const vecs = names.map((n) => res.getChild(n));
+  const out = new Array(res.numRows);
+  for (let i = 0; i < res.numRows; i++) {
+    const o = {};
+    for (let k = 0; k < names.length; k++) o[names[k]] = plainNumber(vecs[k].get(i));
+    out[i] = o;
+  }
+  return out;
+}
+
 // Period in days, with the hours as the hover hint (plan 0008 "unit hint").
 export function periodHint(days) {
   return `${(days * 24).toFixed(2)} h`;

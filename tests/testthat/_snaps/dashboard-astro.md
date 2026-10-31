@@ -7,6 +7,6 @@
        [5] "dataBase"       "epochOf"        "fold"           "histogram"     
        [9] "jitter"         "mean"           "median"         "normalise"     
       [13] "parityDepth"    "parseCsv"       "parseId"        "periodHint"    
-      [17] "phaseDays"      "sectorFromRepo" "sliceRange"     "thin"          
-      [21] "toPpm"          "wilson"        
+      [17] "phaseDays"      "plainNumber"    "resultRows"     "sectorFromRepo"
+      [21] "sliceRange"     "thin"           "toPpm"          "wilson"        
 

@@ -73,7 +73,7 @@ test_that("stage_hf writes the agreed files, sorted, with the row-group size", {
   expect_equal(nrow(cad), 600)
   expect_false(is.unsorted(cad$tic_id))
   expect_false(is.unsorted(cad$time[cad$tic_id == 1001]))
-  expect_identical(cad$tic_id[1], 1001)
+  expect_identical(cad$tic_id[1], 1001L) # INTEGER since plans/0012
   bin <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "cadences_10min.parquet")))
   expect_false(is.unsorted(bin$tic_id))
   expect_equal(sum(bin$n_points), 600)
@@ -165,10 +165,10 @@ test_that("stage_hf stages the per-star file and gives the stars table its byte 
   s <- make_hf_stage(root)
   stars <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "stars.parquet")))
   expect_identical(tail(names(stars), 3L), c("cad_offset", "cad_bytes", "cad_rows"))
-  expect_identical(stars$cad_rows, c(300, 300, NA)) # 3003 has no cadences: no range
+  expect_identical(stars$cad_rows, c(300L, 300L, NA)) # 3003 has no cadences: no range
   expect_true(all(is.na(stars[3, c("cad_offset", "cad_bytes")])))
   blob <- file.path(s$out, STAR_BLOB_NAME)
-  expect_identical(as.numeric(file.size(blob)), sum(stars$cad_bytes, na.rm = TRUE))
+  expect_identical(as.numeric(file.size(blob)), as.numeric(sum(stars$cad_bytes, na.rm = TRUE)))
   # the range the stars table gives for one star returns that star's rows
   i <- which(stars$tic_id == 2002)
   got <- decode_star_bytes(read_star_bytes(blob, stars$cad_offset[i], stars$cad_bytes[i]))

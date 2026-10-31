@@ -13,7 +13,9 @@
 #
 # A reader takes the star's row from the stars table it already has, sends one
 # `Range: bytes=<cad_offset>-<cad_offset + cad_bytes - 1>` request, and opens the
-# returned bytes as a parquet file. Offsets are DOUBLE (exact below 2^53 bytes).
+# returned bytes as a parquet file. In R the three index columns are doubles
+# (exact below 2^53 bytes); the hosted stars table stores cad_offset as BIGINT
+# and cad_bytes, cad_rows as INTEGER (WHOLE_NUMBER_TYPES, R/schema_types.R).
 
 STAR_BLOB_COLUMNS <- c("time", "flux", "flux_err")
 STAR_INDEX_COLUMNS <- c("tic_id", "cad_offset", "cad_bytes", "cad_rows")

@@ -14,7 +14,7 @@
 // below; pages and charts read them from here (tests/testthat/test-dashboard-*
 // check that the dataset id equals config.R and that every CDN URL is pinned).
 
-import { parseCsv, sectorFromRepo, dataBase } from "./astro.js";
+import { parseCsv, sectorFromRepo, dataBase, resultRows, plainNumber } from "./astro.js";
 
 // ---- the single home of the dashboard's settings --------------------------------
 export const HF_REPO = "JohnGavin/tess-qlp-s0098-prototype";
@@ -154,22 +154,8 @@ export function getDb() {
   return dbPromise;
 }
 
-// Arrow result -> array of plain objects. Nulls stay null; 64-bit integers
-// become numbers (every id and count here is far below 2^53).
-export function resultRows(res) {
-  const names = res.schema.fields.map((f) => f.name);
-  const vecs = names.map((n) => res.getChild(n));
-  const out = new Array(res.numRows);
-  for (let i = 0; i < res.numRows; i++) {
-    const o = {};
-    for (let k = 0; k < names.length; k++) {
-      const v = vecs[k].get(i);
-      o[names[k]] = typeof v === "bigint" ? Number(v) : v;
-    }
-    out[i] = o;
-  }
-  return out;
-}
+// resultRows (Arrow result -> plain objects; BIGINT -> Number) lives in
+// astro.js so node tests can run it (plans/0012-integer-ids.md).
 
 // Whole-file fetch of one small table: started at most once, cached, never
 // waits for duckdb-wasm. A failed fetch can be retried.
@@ -241,7 +227,7 @@ export async function readStar(row) {
   if (row.cad_offset === null || row.cad_offset === undefined) {
     throw new Error("this star has no light curve in the dataset (no usable rows)");
   }
-  const off = Number(row.cad_offset), len = Number(row.cad_bytes);
+  const off = plainNumber(row.cad_offset), len = plainNumber(row.cad_bytes);   // cad_offset is BIGINT in the hosted table
   mark("star:fetch");
   // the Range request leaves now; the database is usually ready by the time it returns
   const fetched = fetch(`${DATA_BASE}${BLOB_FILE}`, { headers: { Range: `bytes=${off}-${off + len - 1}` } })
