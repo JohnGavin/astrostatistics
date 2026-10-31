@@ -8,11 +8,16 @@
 # byte for byte, and cadences_by_star.bin (hosted size equals the manifest's bytes;
 # three stars, the first, a middle and the last by cad_offset, each read with ONE
 # HTTP Range request that must equal that star's rows in the hosted cadences.parquet).
-# Exit codes: 0 PASS (timings appended to the run log, stage "1c-hf"),
+# Exit codes: 0 PASS (timings appended to the run log, stage HF_VERIFY_LOG_STAGE
+#             in R/runlog.R, "1c-hf-verify"; stage_hf.R logs under its own
+#             stage name, so both can use one run label),
 #             1 FAIL (a read succeeded and disagrees with the manifest),
 #             2 usage (also: project root not found), 3 INDETERMINATE
 #             (network or repo unreachable, or the manifest is missing or
-#             empty: nothing can be said).
+#             empty: nothing can be said; also the checks PASSED but the run
+#             log could not be written, e.g. a repeated run label: STATUS: PASS
+#             is still printed, and the message says the log write failed).
+#             A run-log problem never exits 1.
 # ASTRO_VERIFY_NOLOG=1 skips the run-log append (offline checks).
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) > 3) {
@@ -76,11 +81,19 @@ if (!identical(Sys.getenv("ASTRO_VERIFY_NOLOG"), "1")) {
                 "hf_read:one_star_10min" = "cadences_10min.parquet")
   t <- tm$value
   rows <- dplyr::bind_rows(lapply(seq_len(nrow(t)), function(i) {
-    run_log_row("1c-hf", run, t$step[i], t$n[i], NA_integer_, t$seconds[i],
+    run_log_row(HF_VERIFY_LOG_STAGE, run, t$step[i], t$n[i], NA_integer_, t$seconds[i],
                 bytes_in = pq$bytes[pq$file == bytes_of[[t$step[i]]]],
                 timestamp_utc = now, git_sha = sha)
   }))
-  append_run_log(rows, CONFIG$run_log_csv, CONFIG$data_dir)
-  cat("run log: appended", nrow(rows), "rows for 1c-hf /", run, "\n")
+  logged <- hf_capture(function() {
+    append_run_log(rows, CONFIG$run_log_csv, CONFIG$data_dir)
+  })
+  if (!is.null(logged$error)) {
+    # The checks are already decided (PASS, printed above); only the log failed.
+    message("INDETERMINATE: checks passed but the run log write failed: ",
+            gsub("\n", " ", logged$error))
+    quit(status = 3)
+  }
+  cat("run log: appended", nrow(rows), "rows for", HF_VERIFY_LOG_STAGE, "/", run, "\n")
 }
 quit(status = 0)

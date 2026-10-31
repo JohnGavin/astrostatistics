@@ -165,6 +165,56 @@ test_that("verify_hf.R with no manifest exits 3 (not 1) and says why", {
   expect_no_match(r$stderr, "argument is of length zero")
 })
 
+# ---- run log: stage and verify must not collide (issue 11) --------------------
+# A scratch copy of the project, so the scripts append to a scratch run log.
+scratch_project <- function() {
+  root <- withr::local_tempdir(.local_envir = parent.frame())
+  file.copy(file.path(project_root, "config.R"), root)
+  file.copy(file.path(project_root, "R"), root, recursive = TRUE)
+  dir.create(file.path(root, "scripts"))
+  file.copy(file.path(project_root, "scripts", c("stage_hf.R", "verify_hf.R")),
+            file.path(root, "scripts"))
+  root
+}
+run_script <- function(root, script, args) {
+  processx::run(file.path(R.home("bin"), "Rscript"),
+                c("--vanilla", file.path(root, "scripts", script), args),
+                wd = root, env = c("current", ASTRO_VERIFY_NOLOG = ""),
+                error_on_status = FALSE)
+}
+read_scratch_log <- function(root) {
+  utils::read.csv(file.path(root, "plans", "run_log.csv"), stringsAsFactors = FALSE)
+}
+
+test_that("verify after stage with the same run label still exits 0", {
+  root <- scratch_project()
+  input <- file.path(root, "in")
+  make_hf_input(input)
+  out <- file.path(root, "stage")
+  st <- run_script(root, "stage_hf.R", c(input, out, "same-label"))
+  expect_identical(st$status, 0L, info = st$stderr)
+  ve <- run_script(root, "verify_hf.R", c(out, out, "same-label"))
+  expect_identical(ve$status, 0L, info = ve$stderr)
+  expect_match(ve$stdout, "STATUS: PASS")
+  log <- read_scratch_log(root)
+  expect_identical(sort(unique(log$stage)),
+                   sort(c(HF_STAGE_LOG_STAGE, HF_VERIFY_LOG_STAGE)))
+  expect_false(identical(HF_STAGE_LOG_STAGE, HF_VERIFY_LOG_STAGE))
+})
+
+test_that("a run-log write failure after a PASS exits 3, never the FAIL code 1", {
+  root <- scratch_project()
+  s <- make_hf_stage(withr::local_tempdir())
+  first <- run_script(root, "verify_hf.R", c(s$out, s$out, "dup"))
+  expect_identical(first$status, 0L, info = first$stderr)
+  # the same label again: append_run_log refuses; the PASS is still reported
+  again <- run_script(root, "verify_hf.R", c(s$out, s$out, "dup"))
+  expect_identical(again$status, 3L)
+  expect_match(again$stdout, "STATUS: PASS")
+  expect_match(again$stderr, "INDETERMINATE: .*run log")
+  expect_identical(sum(read_scratch_log(root)$run == "dup"), 3L) # first run's rows only
+})
+
 # ---- cadences_by_star.bin ----------------------------------------------------
 
 blob_state <- function(r) r$table[grepl("^cadences_by_star", r$table$file), c("file", "state")]

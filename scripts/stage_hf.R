@@ -2,9 +2,11 @@
 # Usage (any working directory; relative arguments are relative to it):
 #   Rscript --vanilla scripts/stage_hf.R [input_dir] [out_dir] [run label]
 # input_dir holds the pipeline's parquet (default CONFIG$data_dir); out_dir
-# defaults to CONFIG$hf_stage_dir. Appends stage "1c-hf", step "stage" (and one
-# row per staged file) to the run log, then prints the manifest. The upload
-# itself is scripts/upload_hf.sh (dry run unless APPLY=1).
+# defaults to CONFIG$hf_stage_dir. Appends stage HF_STAGE_LOG_STAGE (R/runlog.R;
+# "1c-hf-stage"), step "stage" (and one row per staged file) to the run log, then
+# prints the manifest. verify_hf.R logs under its own stage name, so the same run
+# label can be used for both. The upload itself is scripts/upload_hf.sh (dry run
+# unless APPLY=1).
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) > 3) {
   cli::cli_abort("usage: stage_hf.R [input_dir] [out_dir] [run label]")
@@ -41,7 +43,7 @@ if (!is.null(attr(sha, "status"))) sha <- NA_character_
 now <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 n_stars <- m$rows[m$file == "stars.parquet"]
 mk <- function(step, secs, bin = NA_real_, bout = NA_real_) {
-  run_log_row("1c-hf", run, step, n_stars, NA_integer_, secs, bin, bout, now, sha)
+  run_log_row(HF_STAGE_LOG_STAGE, run, step, n_stars, NA_integer_, secs, bin, bout, now, sha)
 }
 rows <- dplyr::bind_rows(
   mk("stage", res$seconds, bin = res$bytes_in, bout = total),
@@ -49,4 +51,4 @@ rows <- dplyr::bind_rows(
   lapply(seq_len(nrow(m)), function(i) mk(paste0("file:", m$file[i]), NA_real_, bout = m$bytes[i]))
 )
 append_run_log(rows, CONFIG$run_log_csv, CONFIG$data_dir)
-cat("run log: appended", nrow(rows), "rows for 1c-hf /", run, "\n")
+cat("run log: appended", nrow(rows), "rows for", HF_STAGE_LOG_STAGE, "/", run, "\n")
