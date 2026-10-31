@@ -17,7 +17,9 @@ DASHBOARD_PAGES <- list(
   sector = list(level = "sector", file = "index.qmd"),
   star = list(level = "star", file = "star.qmd"),
   signal = list(level = "signal", file = "signal.qmd"),
-  calibration = list(level = "sector", file = "calibration.qmd")
+  calibration = list(level = "sector", file = "calibration.qmd"),
+  # one star with a published signal, kept out of the sample (plans/0011)
+  control = list(level = "star", file = "control.qmd")
 )
 
 # No bar charts and no pie charts: dot plots, lines, points, histograms (drawn
@@ -40,7 +42,12 @@ DASHBOARD_SCHEMA <- list(
   calibration = c("kind", "tic_id", "inj_period", "inj_depth", "best_period",
                   "best_snr", "recovered", "seconds"),
   threshold = c("metric", "value"),
-  cadences = c("tic_id", "time", "flux", "flux_err", "quality")
+  cadences = c("tic_id", "time", "flux", "flux_err", "quality"),
+  # positive-control tables (R/control.R sets the controls columns)
+  controls = CONTROL_COLUMNS,
+  control_events = c("tic_id", "rank", "time", "depth", "n_in", "snr",
+                     "edge_distance_days", "near_edge"),
+  control_cadences = c("tic_id", "time", "flux", "flux_err", "segment")
 )
 
 read_catalogue <- function(path) {

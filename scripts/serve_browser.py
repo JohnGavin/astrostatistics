@@ -2,9 +2,14 @@
 """Serve browser/ on 127.0.0.1 and accept sanitised timing results on POST /results.
 
 Usage: serve_browser.py [port] [--results-dir DIR] [--data-dir DIR] [--request-log FILE]
+                        [--static-dir DIR]
        (port default 8765)
 
-- Static files come from browser/ (GET and HEAD only).
+- Static files come from browser/ (GET and HEAD only), or from --static-dir.
+  To check the dashboard against a staged copy of the data before upload:
+    serve_browser.py 8766 --static-dir dashboard/_site --data-dir data/hf_stage
+  then open http://127.0.0.1:8766/control.html?data=local (dashboard/lib/astro.js
+  dataBase: only a 127.0.0.1/localhost page with ?data=local reads /data/).
 - GET and HEAD /data/<path> serve files from --data-dir (default data/hf_stage,
   gitignored) WITH byte ranges (Range: bytes=a-b, a-, -n; 206 and Content-Range,
   416 when the start is past the end), so the page can read a local copy of the
@@ -91,12 +96,12 @@ def refusal(body_text, parsed):
     return problems[0] if problems else None
 
 
-def make_handler(results_dir, data_dir=DEFAULT_DATA_DIR, request_log=None):
+def make_handler(results_dir, data_dir=DEFAULT_DATA_DIR, request_log=None, static_dir=BROWSER_DIR):
     data_root = os.path.realpath(data_dir)
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
-            super().__init__(*a, directory=BROWSER_DIR, **kw)
+            super().__init__(*a, directory=static_dir, **kw)
 
         def _json(self, code, obj):
             data = json.dumps(obj).encode()
@@ -223,11 +228,14 @@ def main(argv=None):
     ap.add_argument("--results-dir", default=os.path.join(BROWSER_DIR, "results"))
     ap.add_argument("--data-dir", default=DEFAULT_DATA_DIR)
     ap.add_argument("--request-log", default=None)
+    ap.add_argument("--static-dir", default=BROWSER_DIR)
     args = ap.parse_args(argv)
+    static_dir = os.path.abspath(args.static_dir)
     server = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", args.port), make_handler(args.results_dir, args.data_dir, args.request_log))
+        ("127.0.0.1", args.port),
+        make_handler(args.results_dir, args.data_dir, args.request_log, static_dir))
     print("Serving %s on 127.0.0.1:%d; results go to %s; /data/ from %s" % (
-        BROWSER_DIR, server.server_address[1], args.results_dir, args.data_dir), flush=True)
+        static_dir, server.server_address[1], args.results_dir, args.data_dir), flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

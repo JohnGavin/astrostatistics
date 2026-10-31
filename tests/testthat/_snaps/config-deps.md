@@ -3,19 +3,21 @@
     Code
       names(CONFIG)
     Output
-       [1] "stage"                "sector"               "target_list_url"     
-       [4] "n_stars"              "seed"                 "prev_stage_n"        
-       [7] "n_workers"            "mast_base"            "download_tries"      
-      [10] "download_timeout_s"   "min_binned_points"    "bin_minutes"         
-      [13] "seg_gap_days"         "seg_min_points"       "seg_edge_trim_days"  
-      [16] "bls_durations"        "bls_min_period"       "bls_max_period"      
-      [19] "bls_frequency_factor" "bls_objective"        "bls_top_n"           
-      [22] "peak_mask_frac"       "orbit_gap_days"       "inj_period"          
-      [25] "inj_duration"         "inj_depth_sigma"      "inj_tolerance"       
-      [28] "inj_seed"             "inj_n_stars"          "inj_depths"          
-      [31] "inj_period_range"     "threshold_probs"      "data_dir"            
-      [34] "run_log_csv"          "hf_repo"              "hf_stage_dir"        
-      [37] "hf_row_group"         "hf_star_columns"     
+       [1] "stage"                 "sector"                "target_list_url"      
+       [4] "n_stars"               "seed"                  "prev_stage_n"         
+       [7] "n_workers"             "mast_base"             "download_tries"       
+      [10] "download_timeout_s"    "min_binned_points"     "bin_minutes"          
+      [13] "seg_gap_days"          "seg_min_points"        "seg_edge_trim_days"   
+      [16] "bls_durations"         "bls_min_period"        "bls_max_period"       
+      [19] "bls_frequency_factor"  "bls_objective"         "bls_top_n"            
+      [22] "peak_mask_frac"        "orbit_gap_days"        "inj_period"           
+      [25] "inj_duration"          "inj_depth_sigma"       "inj_tolerance"        
+      [28] "inj_seed"              "inj_n_stars"           "inj_depths"           
+      [31] "inj_period_range"      "threshold_probs"       "control_claims_file"  
+      [34] "control_alias_factors" "control_cutoff_metric" "control_radius_nsigma"
+      [37] "tic_api_url"           "data_dir"              "run_log_csv"          
+      [40] "hf_repo"               "hf_stage_dir"          "hf_row_group"         
+      [43] "hf_star_columns"      
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -60,6 +62,11 @@
       
       $threshold
       [1] "threshold_probs"
+      
+      $control
+      [1] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
+      [4] "control_radius_nsigma" "tic_api_url"           "inj_tolerance"        
+      [7] "sector"                "download_tries"        "download_timeout_s"   
       
       $output
       [1] "data_dir"

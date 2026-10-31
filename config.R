@@ -2,7 +2,7 @@
 # Stage 1a = 10 stars; 1b = 100; 1c = 1,000 (each the first n of the same shuffle).
 CONFIG <- list(
   # --- slice ---
-  stage = "1c-trim", # 1c-seg plus segment-edge trimming (plans/0010)
+  stage = "1c-control", # 1c-trim plus the positive-control star(s) (plans/0011)
   sector = 98L,
   target_list_url = "https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv",
   n_stars = 1000L,
@@ -70,6 +70,22 @@ CONFIG <- list(
   # --- noise threshold from flipped light curves ---
   threshold_probs = c(0.5, 0.9, 0.95, 0.99, 0.999),
 
+  # --- positive controls (plans/0011): published signals the pipeline should find ---
+  # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
+  # They go through the same fetch and search settings as the sample but never
+  # enter the sample, the noise cutoff or the calibration.
+  control_claims_file = "controls/article_claims.csv",
+  # A top signal "recovers" the claim when its period is within inj_tolerance
+  # (the same rule as injection-recovery) of the claim times one of these factors:
+  # the claim itself, and its half and double aliases.
+  control_alias_factors = c(1, 0.5, 2),
+  # noise cutoff the control's SNR is compared with: a metric of the threshold table
+  control_cutoff_metric = "flipped_q99",
+  # implied and claimed radius agree when within this many errors of each other
+  control_radius_nsigma = 2,
+  # public TIC catalogue query (stellar radius); a POST of one JSON request
+  tic_api_url = "https://mast.stsci.edu/api/v0/invoke",
+
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
   run_log_csv = "plans/run_log.csv",
@@ -104,6 +120,9 @@ CONFIG_STAGES <- list(
                 "inj_tolerance", "inj_seed", "inj_n_stars", "inj_depths",
                 "inj_period_range"),
   threshold = "threshold_probs",
+  control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
+              "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
+              "download_tries", "download_timeout_s"),
   output = "data_dir"
 )
 # Settings no target uses (controller size, labels, the run-log path).

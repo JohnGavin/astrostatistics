@@ -231,6 +231,18 @@ find_external_hosts <- function(html, script_hosts = "cdn.jsdelivr.net",
   c(setdiff(unique(sh), script_hosts), setdiff(unique(lh), style_hosts))
 }
 
+# ---- every page reachable -----------------------------------------------------------------
+# Rendered file names (x.qmd -> x.html) of the pages in `pages` (DASHBOARD_PAGES)
+# that no <a href> in the nav HTML points to. A page the nav does not link is
+# one a reader cannot find.
+find_unlinked_pages <- function(nav_html, pages) {
+  nav_html <- paste(nav_html, collapse = "\n")
+  hrefs <- sub('^.*href\\s*=\\s*"([^"]+)".*$', "\\1",
+               regmatches(nav_html, gregexpr('<a\\b[^>]*href\\s*=\\s*"[^"]+"', nav_html, perl = TRUE))[[1]])
+  want <- sub("\\.qmd$", ".html", vapply(pages, function(p) p$file, character(1)))
+  unname(want[!want %in% hrefs])
+}
+
 # ---- CSS tokens ---------------------------------------------------------------------------
 # Every colour is a token on :root. Dark mode redefines the same tokens twice:
 # under prefers-color-scheme (guarded by :root:not([data-theme="light"])) and
@@ -328,9 +340,13 @@ check_dashboard <- function(dir, site = file.path(dir, "_site"),
   v <- js_versions(read(file.path(dir, "lib", "dash.js")))
   for (nm in names(v)[!grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", v)]) add("unpinned CDN version", "lib/dash.js", paste0("VERSIONS.", nm, " = ", v[[nm]]))
   for (p in css_token_problems(read(file.path(dir, "css", "dashboard.css")))) add("css tokens", "css/dashboard.css", p)
+  for (p in find_unlinked_pages(read(file.path(dir, "_nav.html")), DASHBOARD_PAGES)) add("page not in the nav", "_nav.html", p)
   if (is.null(site)) {
     # source-only run (no rendered site): the page checks are skipped on purpose
   } else if (dir.exists(site)) {
+    for (p in sub("\\.qmd$", ".html", vapply(DASHBOARD_PAGES, function(x) x$file, character(1)))) {
+      if (!file.exists(file.path(site, p))) add("page not rendered", p, "listed in DASHBOARD_PAGES but absent from the rendered site")
+    }
     for (f in list.files(site, pattern = "\\.html$")) {
       html <- read(file.path(site, f))
       s <- find_stacked_cards(html)

@@ -179,3 +179,32 @@ export function parseCsv(text) {
   const [head, ...body] = rows.filter((r) => r.some((x) => x !== ""));
   return body.map((r) => Object.fromEntries(head.map((h, k) => [h, r[k] ?? ""])));
 }
+
+// Where the hosted tables are read from. The default is Hugging Face
+// (`hfBase`). Only a page served from this machine (127.0.0.1 or localhost)
+// may read its own /data/ path instead, with ?data=local in the address: that
+// checks a staged copy before it is uploaded (scripts/serve_browser.py
+// --static-dir dashboard/_site --data-dir <staged dir>). Any other host, or no
+// flag, keeps Hugging Face.
+export function dataBase(loc, hfBase) {
+  const local = loc.hostname === "127.0.0.1" || loc.hostname === "localhost";
+  const wanted = new URLSearchParams(loc.search).get("data") === "local";
+  return local && wanted ? `${loc.origin}/data/` : hfBase;
+}
+
+// What the positive control does not cover, as sentences built from the
+// control star's row of the controls table (the claims' only home is the
+// claims file the pipeline read; no value is typed here).
+export function controlLimits(row) {
+  const years = String(row.other_years ?? "").split(";").map((s) => s.trim()).filter(Boolean);
+  return [
+    years.length
+      ? `Other sectors: the article says the same dips appear in its data from ${years.join(" and ")}; only sector ${row.sector} is searched here.`
+      : `Other sectors: only sector ${row.sector} is searched here.`,
+    Number.isFinite(row.n_tests)
+      ? `The article's ${row.n_tests} tests, mostly attempts to disprove the signal, are not repeated here.`
+      : "The article's own tests are not repeated here.",
+    "Astrophysical vetting: an eclipsing binary, or light from a neighbouring star, can make the same dip. Finding the period does not rule either out.",
+    `The prediction posted on Zenodo, to be tested by new TESS observations from ${row.prediction_start} to ${row.prediction_end}, is not tested here.`,
+  ];
+}

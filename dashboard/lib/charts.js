@@ -14,7 +14,7 @@ import {
 } from "./dash.js";
 import {
   median, normalise, thin, sliceRange, fold, binMeans, parityDepth, histogram,
-  wilson, parseId, toPpm, jitter, epochOf, WILSON_PCT, BTJD_OFFSET,
+  wilson, parseId, toPpm, jitter, epochOf, WILSON_PCT, BTJD_OFFSET, controlLimits,
 } from "./astro.js";
 
 // The noise cutoffs come from the `threshold` table by metric name; the
@@ -321,12 +321,13 @@ async function renderOddEven(ctx) {
   };
 }
 
-async function renderSignalSnr(ctx) {
-  const [Plot, st, th, sig] = await Promise.all([getPlot(), stars(), thresholds(), signalOf(ctx)]);
+// One signal's SNR (a large dot) against the strongest peak of every inverted
+// light curve in the sample (grey) and the percentile lines of those peaks.
+// Shared by the Signal and Positive control pages.
+function snrStrip(Plot, st, th, snr, above) {
   const flipped = st.filter((r) => r.search_status === "ok" && Number.isFinite(r.flipped_best_snr)).map((r, i) => ({ snr: r.flipped_best_snr, j: jitter(i) }));
   const rules = [CUT_LO, CUT, CUT_HI].filter((c) => Number.isFinite(th[c.key])).map((c) => ({ x: th[c.key], label: `${c.pct}%` }));
-  const above = sig.snr > th[CUT.key];
-  const allSnr = [...flipped.map((d) => d.snr), sig.snr, ...rules.map((r) => r.x)];
+  const allSnr = [...flipped.map((d) => d.snr), snr, ...rules.map((r) => r.x)];
   const snrDomain = [Math.min(...allSnr) * 0.9, Math.max(...allSnr) * 1.1];
   const figure = Plot.plot({
     ...baseOpts(), height: 240,
@@ -336,33 +337,155 @@ async function renderSignalSnr(ctx) {
       Plot.dot(flipped, { x: "snr", y: (d) => d.j, r: 2, fillOpacity: 0.4, ...cls("s-muted") }),
       Plot.ruleX(rules, { x: "x", ...cls("s-rule") }),
       Plot.text(rules, { x: "x", y: () => 0.95, text: "label", dx: 4, textAnchor: "start", ...cls("s-label") }),
-      Plot.dot([sig], { x: "snr", y: () => 0, r: 7, ...cls(above ? "s-accent" : "s-primary") }),
+      Plot.dot([{ snr }], { x: "snr", y: () => 0, r: 7, ...cls(above ? "s-accent" : "s-primary") }),
     ],
   });
+  return { figure, nFlipped: flipped.length };
+}
+
+async function renderSignalSnr(ctx) {
+  const [Plot, st, th, sig] = await Promise.all([getPlot(), stars(), thresholds(), signalOf(ctx)]);
+  const above = sig.snr > th[CUT.key];
+  const { figure, nFlipped } = snrStrip(Plot, st, th, sig.snr, above);
   return {
     figure: el("div", {}, legend([["circle", "s-muted", "strongest peak in each flipped curve"], ["circle", above ? "s-accent" : "s-primary", "this signal"]]), figure),
-    caption: el("span", {}, `This signal: SNR ${sig.snr.toFixed(1)}. Grey: the strongest peak found in each of ${fmt.int(flipped.length)} inverted light curves, so any peak there is noise. Lines mark percentiles of those peaks. `,
+    caption: el("span", {}, `This signal: SNR ${sig.snr.toFixed(1)}. Grey: the strongest peak found in each of ${fmt.int(nFlipped)} inverted light curves, so any peak there is noise. Lines mark percentiles of those peaks. `,
       el("strong", {}, above ? `Above the ${CUT.pct}% line.` : `Not above the ${CUT.pct}% line.`), ` Caveat: the cutoff compares only each star's strongest peak, so a lower-ranked signal of the same star is judged more leniently.`),
     table: { columns: [{ key: "metric", label: "Metric" }, { key: "value", label: "Value", num: true, fmt: fmt.fixed(2) }],
       rows: [{ metric: "this signal SNR", value: sig.snr }, ...Object.entries(th).filter(([k]) => k.startsWith("flipped_")).map(([metric, value]) => ({ metric, value }))] },
   };
 }
 
-async function renderSignalEvents(ctx) {
-  const [Plot, sig] = await Promise.all([getPlot(), signalOf(ctx)]);
-  const ev = await eventsOf(ctx, sig);
-  const figure = Plot.plot({
+// Single transits over time. `ev` rows: time, snr, depth_ppm, n_in (and epoch);
+// rows with `flag` true are drawn in the accent colour.
+function eventsFigure(Plot, ev) {
+  const plain = ev.filter((e) => !e.flag), flagged = ev.filter((e) => e.flag);
+  return Plot.plot({
     ...baseOpts(), height: 300,
     x: { label: "Time of the transit (days, BTJD) →", grid: true, tickFormat: "d" },
     y: { label: "↑ SNR of the single transit", grid: true },
-    marks: [Plot.dot(ev, { x: "time", y: "snr", r: 4, ...cls("s-primary") }),
+    marks: [Plot.dot(plain, { x: "time", y: "snr", r: 4, ...cls("s-primary") }),
+      Plot.dot(flagged, { x: "time", y: "snr", r: 5, symbol: "triangle", ...cls("s-accent") }),
       Plot.tip(ev, Plot.pointer({ x: "time", y: "snr", title: (d) => `${d.time.toFixed(3)} d\n${d.depth_ppm} ppm, ${d.n_in} points` }))],
   });
+}
+
+async function renderSignalEvents(ctx) {
+  const [Plot, sig] = await Promise.all([getPlot(), signalOf(ctx)]);
+  const ev = await eventsOf(ctx, sig);
   return {
-    figure,
+    figure: eventsFigure(Plot, ev),
     caption: `n = ${fmt.int(ev.length)} single transits at period ${sig.period.toFixed(4)} d. Method: each event is the flux inside one predicted transit window. Caveat: an event with few points in transit has a noisy SNR.`,
     table: { columns: [{ key: "time", label: "Time d", num: true, fmt: fmt.plain(3) }, { key: "epoch", label: "Epoch", num: true, fmt: fmt.int }, { key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "n_in", label: "Points in transit", num: true, fmt: fmt.int }, { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) }], rows: ev, sortKey: "time", maxRows: TABLE_ROWS },
     openTable: true,
+  };
+}
+
+// ---- positive control (plans/0011) -------------------------------------------------------------
+// The control star's row of the controls table: ?tic= when the address names
+// one, else the first control star. The claims in it come from the pipeline's
+// claims file; the verdict was computed by the pipeline, not here.
+async function controlRow() {
+  const rows = await loadTable("controls");
+  const q = new URLSearchParams(location.search);
+  const want = parseId(q.get("tic"));
+  const row = want === null ? rows[0] : rows.find((r) => r.tic_id === want);
+  if (!row) throw new Error(want === null ? "the controls table has no rows" : `TIC ${want} is not a control star`);
+  return row;
+}
+const controlLc = new Map();
+function controlLightCurve(tic) {
+  if (!controlLc.has(tic)) {
+    const p = loadTable("control_cadences").then((rows) => {
+      const mine = rows.filter((r) => r.tic_id === tic).sort((a, b) => a.time - b.time);
+      if (mine.length === 0) throw new Error(`no light curve for control star ${tic}`);
+      return { time: Float64Array.from(mine, (r) => r.time), flux: Float64Array.from(mine, (r) => r.flux) };
+    });
+    p.catch(() => controlLc.delete(tic));
+    controlLc.set(tic, p);
+  }
+  return controlLc.get(tic);
+}
+const reportedSignal = (row) => ({ rank: row.reported_rank, period: row.period, t0: row.t0, duration: row.duration, snr: row.snr });
+const pm = (x, e, d) => (Number.isFinite(x) ? `${x.toFixed(d)}${Number.isFinite(e) ? ` ± ${e.toFixed(d)}` : ""}` : "n/a");
+const verdictBadge = (v) => el("span", { class: v === "RECOVERED" || v === "CONSISTENT" ? "badge" : "badge muted" }, v);
+
+async function renderControlVerdict() {
+  const [row, sigs] = await Promise.all([controlRow(), loadTable("control_signals")]);
+  const mine = sigs.filter((s) => s.tic_id === row.tic_id).sort((a, b) => a.rank - b.rank);
+  const exact = row.match_factor === 1;
+  const where = exact ? "at the claimed period" : String(row.match_factor) + " times the claimed period";
+  const found = row.matched_rank === null || row.matched_rank === undefined
+    ? "no top signal matches"
+    : `rank ${row.matched_rank} of ${mine.length}, ${where}`;
+  const rows = [
+    { what: "Verdict", claim: "a dip that repeats", ours: el("span", {}, verdictBadge(row.verdict), ` ${row.verdict_reason}`) },
+    { what: "Period, days", claim: fmt.fixed(2)(row.claimed_period_days), ours: Number.isFinite(row.period) ? `${row.period.toFixed(4)} (${found})` : "n/a" },
+    { what: "Planet radius, Earth radii", claim: fmt.fixed(1)(row.claimed_radius_earth), ours: el("span", {}, `${pm(row.implied_radius_earth, row.implied_radius_err, 2)} `, verdictBadge(row.radius_verdict), ` ${row.radius_reason}`) },
+    { what: "Depth, ppm", claim: "not stated", ours: `${fmt.int(ppm(row.depth))} ± ${fmt.int(ppm(row.depth_err))}` },
+    { what: "Duration, hours", claim: "not stated", ours: Number.isFinite(row.duration) ? (row.duration * 24).toFixed(1) : "n/a" },
+    { what: "SNR against the noise cutoff", claim: "not applicable", ours: `${f1(row.snr)} against ${f1(row.cutoff_snr)} (${row.cutoff_metric}): ${row.above_cutoff ? "above" : "below"}` },
+    { what: "Transits", claim: "not stated", ours: `${fmt.int(row.n_events_with_data)} of ${fmt.int(row.n_events_predicted)} predicted have data; ${fmt.int(row.n_events_near_edge)} nearer a segment edge than one duration` },
+    { what: "Stellar radius, solar radii", claim: "not stated", ours: `${pm(row.tic_rad, row.tic_e_rad, 3)} (TESS Input Catalog, ${row.tic_status})` },
+  ];
+  const cols = [
+    { key: "what", label: "Quantity" },
+    { key: "claim", label: "Article" },
+    { key: "ours", label: "Our pipeline", cell: (r) => r.ours, sortValue: (r) => String(r.ours.textContent ?? r.ours) },
+  ];
+  const limits = el("div", { class: "prose" },
+    el("h4", {}, "What this check does not cover"),
+    el("ul", {}, controlLimits(row).map((t) => el("li", {}, t))));
+  return {
+    figure: el("div", {}, dataTable(cols, rows, {}), limits),
+    caption: el("span", {}, `TIC ${fmt.id(row.tic_id)}, sector ${row.sector}, not in the random sample. Method: the star's light curve went through the same download, quality mask, normalisation, edge trim and BLS (box least squares) search as the sample; a top signal counts when its period is within ${row.period_tolerance * 100}% of the claimed period or of its half or double. The article's values were read on ${row.date_read} from `,
+      el("a", { href: row.source_url }, "the article"), `. Caveat: matching a period is not vetting the signal; the radius uses the TIC stellar radius with no correction for light from neighbours.`),
+    table: { columns: [
+      { key: "rank", label: "Rank", num: true, fmt: fmt.int },
+      { key: "period", label: "Period d", num: true, fmt: fmt.fixed(4) },
+      { key: "duration", label: "Duration h", num: true, cell: (r) => (r.duration * 24).toFixed(1), sortValue: (r) => r.duration },
+      { key: "depth", label: "Depth ppm", num: true, cell: (r) => fmt.int(ppm(r.depth)), sortValue: (r) => r.depth },
+      { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) },
+      { key: "odd_even_sigma", label: "Odd-even σ", num: true, fmt: fmt.fixed(2) }], rows: mine, sortKey: "rank" },
+  };
+}
+
+async function renderControlFold() {
+  const [Plot, row] = await Promise.all([getPlot(), controlRow()]);
+  if (!Number.isFinite(row.period)) throw new Error(`no signal to fold: ${row.verdict_reason}`);
+  const lc = await controlLightCurve(row.tic_id);
+  const sig = reportedSignal(row);
+  const f = foldedFigure(Plot, lc, sig, halfWindow(sig));
+  return {
+    figure: f.figure,
+    caption: `Signal ${sig.rank}: period ${sig.period.toFixed(4)} d, mid-transit ${sig.t0.toFixed(3)} d, box duration ${(sig.duration * 24).toFixed(1)} h, SNR ${sig.snr.toFixed(1)}. n = ${fmt.int(f.n)} cadences within ${(halfWindow(sig) * 24).toFixed(1)} h of mid-transit, from ${fmt.int(lc.time.length)}. Method: the light curve the search used (each segment divided by its own median, segment edges trimmed) folded in this browser at the pipeline's period; lines are bin means of odd and even transits. Caveat: a period twice or half the true one folds to a similar shape.`,
+    table: foldTable(f.rows),
+  };
+}
+
+async function renderControlEvents() {
+  const [Plot, row, all] = await Promise.all([getPlot(), controlRow(), loadTable("control_events")]);
+  const ev = all.filter((e) => e.tic_id === row.tic_id && e.n_in > 0)
+    .map((e) => ({ ...e, depth_ppm: ppm(e.depth), epoch: epochOf(e.time, row.period, row.t0), flag: e.near_edge === true }));
+  const gaps = all.filter((e) => e.tic_id === row.tic_id && !(e.n_in > 0)).length;
+  return {
+    figure: el("div", {}, legend([["circle", "s-primary", "single transit"], ["triangle", "s-accent", "nearer a segment edge than one transit duration"]]), eventsFigure(Plot, ev)),
+    caption: `n = ${fmt.int(ev.length)} single transits with data at period ${row.period.toFixed(4)} d; ${fmt.int(gaps)} more fall in gaps between segments. The nearest to a segment edge is ${f1(row.min_edge_distance_days * 24)} h from it. Method: each event is the flux inside one predicted transit window of the binned light curve. Caveat: one transit has a low SNR on its own; the signal is the sum of them.`,
+    table: { columns: [{ key: "time", label: "Time d", num: true, fmt: fmt.plain(3) }, { key: "epoch", label: "Epoch", num: true, fmt: fmt.int }, { key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "n_in", label: "Points in transit", num: true, fmt: fmt.int }, { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) }, { key: "edge_distance_days", label: "Edge distance d", num: true, fmt: fmt.fixed(2) }], rows: ev, sortKey: "time", maxRows: TABLE_ROWS },
+    openTable: true,
+  };
+}
+
+async function renderControlSnr() {
+  const [Plot, st, th, row] = await Promise.all([getPlot(), stars(), thresholds(), controlRow()]);
+  const { figure, nFlipped } = snrStrip(Plot, st, th, row.snr, row.above_cutoff);
+  return {
+    figure: el("div", {}, legend([["circle", "s-muted", "strongest peak in each flipped curve of the sample"], ["circle", row.above_cutoff ? "s-accent" : "s-primary", "the control star's signal"]]), figure),
+    caption: el("span", {}, `The control star's signal: SNR ${f1(row.snr)}. Grey: the strongest peak in each of ${fmt.int(nFlipped)} inverted light curves of the random sample, so any peak there is noise; lines mark percentiles of those peaks. The cutoff (${row.cutoff_metric}) is ${f1(row.cutoff_snr)}. `,
+      el("strong", {}, row.above_cutoff ? "Above the cutoff." : "Below the cutoff: a blind run of the sector would not flag this star."),
+      ` The star's own inverted light curve peaks at SNR ${f1(row.flipped_best_snr)}. Caveat: the control is not part of the sample, so it does not move these percentiles.`),
+    table: { columns: [{ key: "metric", label: "Metric" }, { key: "value", label: "Value", num: true, fmt: fmt.fixed(2) }],
+      rows: [{ metric: "control signal SNR", value: row.snr }, { metric: "control star flipped SNR", value: row.flipped_best_snr }, ...Object.entries(th).filter(([k]) => k.startsWith("flipped_")).map(([metric, value]) => ({ metric, value }))] },
   };
 }
 
@@ -431,6 +554,10 @@ export const REGISTRY = {
   signal_events: renderSignalEvents,
   calibration_recovery: renderRecovery,
   calibration_noise: renderNoise,
+  control_verdict: renderControlVerdict,
+  control_folded: renderControlFold,
+  control_events: renderControlEvents,
+  control_snr: renderControlSnr,
 };
 
 function notice(text, linkText, href) {
@@ -439,7 +566,8 @@ function notice(text, linkText, href) {
 
 async function pageContext(page) {
   const q = new URLSearchParams(location.search);
-  if (page === "sector" || page === "calibration") return {};
+  // the control page picks its star from the controls table (controlRow)
+  if (page === "sector" || page === "calibration" || page === "control") return {};
   const tic = parseId(q.get("tic"));
   if (tic === null) {
     const e = new Error(q.has("tic") ? "the address has ?tic= but it is not a plain integer" : "no star chosen: the address needs ?tic=<id>");
@@ -522,7 +650,19 @@ async function signalChips(ctx) {
   ]);
 }
 
-const CHIPS = { sector: sectorChips, star: starChips, signal: signalChips };
+async function controlChips() {
+  const row = await controlRow();
+  return chips([
+    { label: "control star", value: fmt.id(row.tic_id), hint: "TESS Input Catalog identifier; not in the random sample" },
+    { label: "verdict", value: row.verdict, accent: row.verdict === "RECOVERED", hint: row.verdict_reason },
+    { label: "claimed period", value: `${fmt.fixed(2)(row.claimed_period_days)} d`, hint: "From the article (typed by hand; one home in the pipeline's claims file)" },
+    { label: "found period", value: Number.isFinite(row.period) ? `${row.period.toFixed(4)} d` : "n/a", hint: `Signal of rank ${row.reported_rank}` },
+    { label: `SNR, cutoff ${f1(row.cutoff_snr)}`, value: f1(row.snr), hint: `Signal-to-noise ratio against the sample's ${row.cutoff_metric}` },
+    { label: "radius", value: row.radius_verdict, hint: row.radius_reason },
+  ]);
+}
+
+const CHIPS = { sector: sectorChips, star: starChips, signal: signalChips, control: controlChips };
 // Work that waits until the page's first chart is up (lowest priority).
 const AFTER = { sector: addDaysChip };
 // The small tables a page's first view needs; others are fetched when a tab opens.
@@ -531,6 +671,7 @@ const PAGE_TABLES = {
   star: ["stars", "signals"],
   signal: ["stars", "signals"],
   calibration: ["calibration"],
+  control: ["controls", "control_signals"],
 };
 
 // Mount a page: chips into `chipsHost` (if the page has them) and the page's

@@ -13,6 +13,10 @@
        cadences_by_star.bin range, star 1001  PASS
        cadences_by_star.bin range, star 2002  PASS
                          calibration.parquet  PASS
+                    control_cadences.parquet  PASS
+                      control_events.parquet  PASS
+                     control_signals.parquet  PASS
+                            controls.parquet  PASS
                               events.parquet  PASS
                             manifest.parquet  PASS
                         quality_bits.parquet  PASS
@@ -35,7 +39,7 @@
     Output
       
                FAIL INDETERMINATE          PASS 
-                  1            11             2 
+                  1            15             2 
 
 # time_hosted_reads reads stars and one star's cadences
 

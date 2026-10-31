@@ -28,4 +28,8 @@
             signal       Events       no    none
        calibration     Recovery      yes    none
        calibration        Noise      yes    none
+           control      Verdict       no    none
+           control         Fold       no    none
+           control     Transits       no    none
+           control Versus noise       no    none
 

@@ -98,3 +98,29 @@ test("jitter is deterministic and bounded", () => {
   assert.equal(jitter(5), jitter(5));
   for (let i = 0; i < 200; i++) assert.ok(jitter(i) >= -0.5 && jitter(i) < 0.5);
 });
+
+import { dataBase, controlLimits } from "../lib/astro.js";
+
+test("dataBase keeps Hugging Face unless a local page asks for its own /data/", () => {
+  const hf = "https://huggingface.co/datasets/o/n/resolve/main/";
+  const at = (href) => new URL(href);
+  assert.equal(dataBase(at("http://127.0.0.1:8766/control.html?data=local"), hf), "http://127.0.0.1:8766/data/");
+  assert.equal(dataBase(at("http://localhost:9000/index.html?data=local&tic=1"), hf), "http://localhost:9000/data/");
+  assert.equal(dataBase(at("http://127.0.0.1:8766/control.html"), hf), hf);
+  // a public host never switches, whatever the address says
+  assert.equal(dataBase(at("https://example.org/control.html?data=local"), hf), hf);
+  assert.equal(dataBase(at("http://127.0.0.1:8766/control.html?data=elsewhere"), hf), hf);
+});
+
+test("controlLimits builds every sentence from the row", () => {
+  const row = { sector: 7, other_years: "2001;2003", n_tests: 12, prediction_start: "2030-01-01", prediction_end: "2030-02-01" };
+  const out = controlLimits(row);
+  assert.equal(out.length, 4);
+  assert.match(out[0], /2001 and 2003/);
+  assert.match(out[0], /sector 7/);
+  assert.match(out[1], /12 tests/);
+  assert.match(out[3], /2030-01-01 to 2030-02-01/);
+  const bare = controlLimits({ sector: 7, other_years: "", n_tests: null, prediction_start: "a", prediction_end: "b" });
+  assert.doesNotMatch(bare[0], /appear/);
+  assert.doesNotMatch(bare[1], /null/);
+});

@@ -10,10 +10,14 @@
     Code
       sort(files, method = "radix")
     Output
-       [1] "MANIFEST.csv"           "README.md"              "cadences.parquet"      
-       [4] "cadences_10min.parquet" "cadences_by_star.bin"   "calibration.parquet"   
-       [7] "events.parquet"         "manifest.parquet"       "quality_bits.parquet"  
-      [10] "signals.parquet"        "stars.parquet"          "threshold.parquet"     
+       [1] "MANIFEST.csv"             "README.md"               
+       [3] "cadences.parquet"         "cadences_10min.parquet"  
+       [5] "cadences_by_star.bin"     "calibration.parquet"     
+       [7] "control_cadences.parquet" "control_events.parquet"  
+       [9] "control_signals.parquet"  "controls.parquet"        
+      [11] "events.parquet"           "manifest.parquet"        
+      [13] "quality_bits.parquet"     "signals.parquet"         
+      [15] "stars.parquet"            "threshold.parquet"       
 
 # the staged manifest matches the files: sha256, rows, and it detects a change
 
@@ -30,7 +34,7 @@
     Condition
       Error in `stage_hf()`:
       x Missing input parquet in 'nope'.
-      i Missing: stars.parquet, signals.parquet, events.parquet, manifest.parquet, calibration.parquet, threshold.parquet, quality_bits.parquet, and cadences.parquet
+      i Missing: stars.parquet, signals.parquet, events.parquet, manifest.parquet, calibration.parquet, threshold.parquet, quality_bits.parquet, controls.parquet, control_signals.parquet, control_events.parquet, control_cadences.parquet, and cadences.parquet
 
 # stage_hf stages the per-star file and gives the stars table its byte ranges
 

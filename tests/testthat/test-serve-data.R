@@ -102,3 +102,30 @@ test_that("/data/ does not change the other routes", {
   expect_identical(fetch_path(port, "/data")$status, 404L) # no trailing slash: not the data route
   expect_snapshot(cat(page$status, fetch_path(port, "/data/x")$status, "\n"))
 })
+
+test_that("--static-dir serves another site (the rendered dashboard) beside /data/", {
+  skip_if(!nzchar(Sys.which("python3")) || !nzchar(Sys.which("curl")), "python3 or curl is not available")
+  site <- withr::local_tempdir()
+  writeLines("<!doctype html><title>control</title>", file.path(site, "control.html"))
+  data_dir <- withr::local_tempdir()
+  writeBin(as.raw(1:9), file.path(data_dir, "controls.parquet"))
+  results_dir <- withr::local_tempdir()
+  p <- processx::process$new(
+    "python3", c("-I", file.path(project_root, "scripts", "serve_browser.py"), "0",
+                 "--results-dir", results_dir, "--data-dir", data_dir, "--static-dir", site),
+    stdout = "|", stderr = "|")
+  withr::defer(p$kill())
+  line <- character()
+  for (i in 1:100) {
+    p$poll_io(100)
+    line <- c(line, p$read_output_lines())
+    if (any(grepl("Serving .* on 127\\.0\\.0\\.1:[0-9]+", line))) break
+  }
+  port <- sub(".* on 127\\.0\\.0\\.1:([0-9]+);.*", "\\1", grep("Serving", line, value = TRUE)[1])
+  page <- fetch_path(port, "/control.html")
+  expect_identical(page$status, 200L)
+  expect_match(page$headers[["content-type"]], "text/html")
+  expect_identical(fetch_path(port, "/data/controls.parquet")$body, as.raw(1:9))
+  # the default site (browser/) is not served when another is chosen
+  expect_identical(fetch_path(port, "/read_timing.html")$status, 404L)
+})

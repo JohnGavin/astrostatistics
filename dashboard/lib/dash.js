@@ -14,7 +14,7 @@
 // below; pages and charts read them from here (tests/testthat/test-dashboard-*
 // check that the dataset id equals config.R and that every CDN URL is pinned).
 
-import { parseCsv, sectorFromRepo } from "./astro.js";
+import { parseCsv, sectorFromRepo, dataBase } from "./astro.js";
 
 // ---- the single home of the dashboard's settings --------------------------------
 export const HF_REPO = "JohnGavin/tess-qlp-s0098-prototype";
@@ -25,10 +25,15 @@ export const SOURCES = {
   targetList: "https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv",
 };
 const HF_BASE = `https://huggingface.co/datasets/${HF_REPO}/resolve/main/`;
+// Every data read uses DATA_BASE: Hugging Face, unless a page served from this
+// machine asks for its own staged copy with ?data=local (astro.js dataBase).
+const DATA_BASE = dataBase(location, HF_BASE);
 export const HF_PAGE = `https://huggingface.co/datasets/${HF_REPO}`;
 const BLOB_FILE = "cadences_by_star.bin";
 const HTTP_PARTIAL_CONTENT = 206;   // the status a byte-range request must answer with
-const TABLES = ["stars", "signals", "events", "calibration", "threshold", "manifest"];
+const TABLES = ["stars", "signals", "events", "calibration", "threshold", "manifest",
+  // positive controls (plans/0011): stars with a published signal, kept out of the sample
+  "controls", "control_signals", "control_events", "control_cadences"];
 const DUCKDB_URL = `https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@${VERSIONS.duckdbWasm}/+esm`;
 const DUCKDB_DIST = `https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@${VERSIONS.duckdbWasm}/dist/`;
 const PLOT_URL = `https://cdn.jsdelivr.net/npm/@observablehq/plot@${VERSIONS.plot}/+esm`;
@@ -173,7 +178,7 @@ function tableBytes(name) {
   if (!TABLES.includes(name)) return Promise.reject(new Error(`unknown table ${name}`));
   if (!bytesCache.has(name)) {
     const p = (async () => {
-      const res = await fetch(`${HF_BASE}${name}.parquet`);
+      const res = await fetch(`${DATA_BASE}${name}.parquet`);
       if (!res.ok) throw new Error(`${name}.parquet answered ${res.status}`);
       return new Uint8Array(await res.arrayBuffer());
     })();
@@ -219,7 +224,7 @@ let cadencesRegistered = null;
 export async function sectorTimeRange() {
   const { duckdb, db, conn } = await getDb();
   if (!cadencesRegistered) {
-    cadencesRegistered = db.registerFileURL("cadences_10min.parquet", `${HF_BASE}cadences_10min.parquet`, duckdb.DuckDBDataProtocol.HTTP, false);
+    cadencesRegistered = db.registerFileURL("cadences_10min.parquet", `${DATA_BASE}cadences_10min.parquet`, duckdb.DuckDBDataProtocol.HTTP, false);
   }
   await cadencesRegistered;
   const res = await conn.query(
@@ -239,7 +244,7 @@ export async function readStar(row) {
   const off = Number(row.cad_offset), len = Number(row.cad_bytes);
   mark("star:fetch");
   // the Range request leaves now; the database is usually ready by the time it returns
-  const fetched = fetch(`${HF_BASE}${BLOB_FILE}`, { headers: { Range: `bytes=${off}-${off + len - 1}` } })
+  const fetched = fetch(`${DATA_BASE}${BLOB_FILE}`, { headers: { Range: `bytes=${off}-${off + len - 1}` } })
     .then(async (r) => ({ res: r, buf: new Uint8Array(await r.arrayBuffer()) }));
   const [{ db, conn }, { res, buf }] = await Promise.all([getDb(), fetched]);
   if (res.status !== HTTP_PARTIAL_CONTENT || buf.byteLength !== len) {

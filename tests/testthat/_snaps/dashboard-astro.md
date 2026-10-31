@@ -3,9 +3,10 @@
     Code
       print(exports)
     Output
-       [1] "BTJD_OFFSET"    "WILSON_PCT"     "binMeans"       "epochOf"       
-       [5] "fold"           "histogram"      "jitter"         "mean"          
-       [9] "median"         "normalise"      "parityDepth"    "parseCsv"      
-      [13] "parseId"        "periodHint"     "phaseDays"      "sectorFromRepo"
-      [17] "sliceRange"     "thin"           "toPpm"          "wilson"        
+       [1] "BTJD_OFFSET"    "WILSON_PCT"     "binMeans"       "controlLimits" 
+       [5] "dataBase"       "epochOf"        "fold"           "histogram"     
+       [9] "jitter"         "mean"           "median"         "normalise"     
+      [13] "parityDepth"    "parseCsv"       "parseId"        "periodHint"    
+      [17] "phaseDays"      "sectorFromRepo" "sliceRange"     "thin"          
+      [21] "toPpm"          "wilson"        
 

@@ -1,0 +1,282 @@
+# 0011: positive control, the article's candidate star
+
+Status: rule and prediction written and committed before the run (stage
+`1c-control`, run `n1000`). Tables between `BEGIN`/`END` markers are filled
+by `scripts/render_plan_0011.R` from the claims file, `config.R` and the
+CSVs that `scripts/record_control.R` writes after the run; none is typed.
+
+## Question
+
+Does our unchanged pipeline recover the signal that the article in ISSUES.md
+#1 reports for its candidate star in Sector 98? A positive control is a
+case where the answer is believed known: if the pipeline misses a published
+signal on a bright star, its sensitivity is worse than we think. It does
+not confirm a planet, and it is not a replication of that study (#1).
+
+## What the article claims
+
+Typed by hand from the article; their single home is
+`controls/article_claims.csv` (ISSUES.md #9). This table is read from it.
+
+<!-- BEGIN table:claims -->
+
+| tic_id | sector | claimed_period_days | claimed_radius_earth | other_years | n_tests | prediction_start | prediction_end | source_url | date_read |
+|---|---|---|---|---|---|---|---|---|---|
+| 4206066 | 98 | 3.18 | 1.4 | 2018;2020 | 74 | 2026-10-31 | 2026-11-26 | https://gizmodo.com/did-claude-help-an-amateur-astronomer-discover-a-new-planet-2000824393 | 2026-10-21 |
+
+<!-- END table:claims -->
+
+## Method (one change: a second, separate list of stars)
+
+- The control star goes through the same functions with the same settings
+  as the random sample: `fetch_reduce_star()` with `cfg_fetch`, then
+  `search_one()` with `cfg_search` (quality mask, per-segment
+  normalisation, segment-edge trim, 10-minute bins, BLS (box least squares,
+  a search for repeating box-shaped dips) with the same period and duration
+  grid, top peaks with harmonic masking, and the flipped search on the
+  inverted light curve).
+- Separate targets and tables (`controls`, `control_signals`,
+  `control_events`, `control_cadences`). The star is not added to the
+  random sample, the noise cutoff (threshold), the injection-recovery
+  calibration or the sample tables. `test-control.R` checks the target
+  graph: no sample, calibration or threshold target has a control target
+  upstream. After the run, the sample outputs are compared with the archived
+  stage `1c-trim` outputs (isolation table below).
+- Stellar radius: from the TIC (TESS Input Catalog) through the public MAST
+  catalogue API, by code in the pipeline (`fetch_tic_stellar()`), so it is
+  reproducible. If the request fails or the row has no radius, the radius
+  comparison is INDETERMINATE and says why.
+
+## Rule (stated before the run)
+
+<!-- BEGIN table:rule -->
+
+| setting | value | meaning |
+|---|---|---|
+| inj_tolerance | 0.01 | a period matches when its relative error is below this (strict) |
+| control_alias_factors | 1.0, 0.5, 2.0 | multiples of the claimed period tried: the claim, its half and its double |
+| bls_top_n | 3 | top signals per star that may match |
+| control_cutoff_metric | flipped_q99 | noise cutoff the control's SNR is compared with |
+| cutoff value (sample threshold table) | 52.04 | its value in the stage 1c-trim sample, not changed by the control |
+| control_radius_nsigma | 2 | implied and claimed radius agree within this many errors |
+
+<!-- END table:rule -->
+
+- **RECOVERED**: a top signal of the control star (the `bls_top_n` peaks)
+  has a period within `inj_tolerance` (relative, strict `<`, the same rule
+  injection-recovery uses) of the claimed period times one of the alias
+  factors: the claim itself, half of it, or double it. The lowest-rank
+  matching signal is reported; at that rank the factor with the smallest
+  error.
+- **NOT RECOVERED**: the star was searched and no top signal matches.
+- **INDETERMINATE**: the claim is missing or names another sector, the file
+  did not download or parse, the star had too few usable points to search,
+  or the search returned no signal. The reason is recorded.
+- Also reported for the reported signal (the matched one, else rank 1):
+  its SNR (signal-to-noise ratio) against the cutoff (the sample's noise
+  cutoff metric named in the rule table, read from the stage `1c-trim`
+  threshold table), its depth, the number of predicted transits and how
+  many have data, and edge proximity: each event's distance in days to the
+  first or last cadence of the light-curve segment it falls in, the smallest
+  of these, and the number of events closer to an edge than the signal's
+  own duration.
+- **Radius**: implied planet radius = stellar radius times the square root
+  of the box depth (no dilution or limb-darkening correction), with an
+  error from the depth error and the TIC radius error. CONSISTENT when the
+  claimed radius is within `control_radius_nsigma` errors of it,
+  INCONSISTENT otherwise, INDETERMINATE when the signal is not recovered or
+  there is no stellar radius.
+
+## Prediction (committed before the run)
+
+- Verdict RECOVERED, at the claimed period itself (factor 1, not an alias),
+  as the rank-1 signal: the star is bright and the claimed dips repeat many
+  times in one sector.
+- Its SNR stays **below** the noise cutoff: the claimed planet is small, so
+  the dip is shallow, and the cutoff is set by the strongest noise peaks of
+  the whole searched sample. So the pipeline would find it when pointed at the star, but
+  would not have flagged it in a blind run at the current cutoff.
+- Most predicted transits have data; at most a few sit closer to a segment
+  edge than one transit duration.
+- Radius CONSISTENT with the claim, given a TIC stellar radius. (The TIC
+  reply for this star was seen once while the API request was being
+  written, before this plan; the period and SNR outcome was not.)
+
+## Results
+
+<!-- BEGIN table:verdict -->
+
+TIC 4206066: **RECOVERED** (top signal 2 is at the claimed period). Reported signal (rank 2): period 3.1818 d against the claimed 3.18 d. SNR 8.0, below the cutoff 52.0 (flipped_q99). Depth 382 ppm; 10 of 16 predicted transits have data, 1 closer to a segment edge than the transit duration (smallest distance 0.04 d). Radius: implied 1.38 +/- 0.16 Earth radii against the claimed 1.4: CONSISTENT (claim is 0.11 errors from the implied radius (limit 2)).
+
+<!-- END table:verdict -->
+
+### Did the prediction hold
+
+<!-- BEGIN table:prediction -->
+
+| item | predicted | observed | held |
+|---|---|---|---|
+| verdict | RECOVERED | RECOVERED | TRUE |
+| period factor | 1 (the claim, not an alias) | 1 | TRUE |
+| rank of the matching signal | 1 | 2 | FALSE |
+| SNR against the cutoff | below | below | TRUE |
+| predicted transits with data | most (more than half) | 10 of 16 | TRUE |
+| events nearer an edge than one duration | at most a few (no bound stated) | 1 |  |
+| radius | CONSISTENT | CONSISTENT | TRUE |
+
+<!-- END table:prediction -->
+
+### The control star
+
+<!-- BEGIN table:result -->
+
+| tic_id | quantity | value |
+|---|---|---|
+| 4206066 | fetch_status | ok |
+| 4206066 | search_status | ok |
+| 4206066 | in_random_sample | FALSE |
+| 4206066 | verdict | RECOVERED |
+| 4206066 | verdict_reason | top signal 2 is at the claimed period |
+| 4206066 | claimed_period_days | 3.18 |
+| 4206066 | period | 3.18183 |
+| 4206066 | match_factor | 1 |
+| 4206066 | period_rel_error | 0.000575981 |
+| 4206066 | reported_rank | 2 |
+| 4206066 | snr | 7.99313 |
+| 4206066 | cutoff_metric | flipped_q99 |
+| 4206066 | cutoff_snr | 52.0384 |
+| 4206066 | above_cutoff | FALSE |
+| 4206066 | best_snr | 8.66029 |
+| 4206066 | flipped_best_snr | 4.89338 |
+| 4206066 | noise_ppm | 369.748 |
+| 4206066 | depth_ppm | 382.246 |
+| 4206066 | depth_err_ppm | 47.8218 |
+| 4206066 | duration_hours | 1.944 |
+| 4206066 | odd_even_sigma | -0.663945 |
+| 4206066 | n_events_predicted | 16 |
+| 4206066 | n_events_with_data | 10 |
+| 4206066 | min_edge_distance_days | 0.0428149 |
+| 4206066 | n_events_near_edge | 1 |
+| 4206066 | tic_status | ok |
+| 4206066 | tic_rad | 0.648133 |
+| 4206066 | tic_e_rad | 0.0645854 |
+| 4206066 | tic_teff | 4010 |
+| 4206066 | header_radius | 0.648133 |
+| 4206066 | claimed_radius_earth | 1.4 |
+| 4206066 | implied_radius_earth | 1.38219 |
+| 4206066 | implied_radius_err | 0.162621 |
+| 4206066 | radius_verdict | CONSISTENT |
+| 4206066 | radius_reason | claim is 0.11 errors from the implied radius (limit 2) |
+
+<!-- END table:result -->
+
+### Its top signals
+
+<!-- BEGIN table:signals -->
+
+| tic_id | rank | period | t0 | duration | depth | depth_err | snr | power | depth_odd | depth_even | odd_even_sigma |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 4206066 | 1 | 11.130 | 4001 | 0.051 | 0.0009304 | 0.00010740 | 8.660 | 8.660 | 0.0010960 | 0.0008027 | 1.3560 |
+| 4206066 | 2 | 3.182 | 3996 | 0.081 | 0.0003822 | 0.00004782 | 7.993 | 7.993 | 0.0003473 | 0.0004110 | -0.6639 |
+| 4206066 | 3 | 9.968 | 4002 | 0.051 | 0.0008412 | 0.00011970 | 7.030 | 7.030 | 0.0010950 | 0.0005427 | 2.3010 |
+
+<!-- END table:signals -->
+
+### Its single transits (reported signal)
+
+<!-- BEGIN table:events -->
+
+| tic_id | rank | time | depth | n_in | snr | edge_distance_days | near_edge |
+|---|---|---|---|---|---|---|---|
+| 4206066 | 2 | 3996 | 0.0004999 | 11 | 4.524 | 0.04281 | TRUE |
+| 4206066 | 2 | 3999 | 0.0003664 | 11 | 3.315 | 3.22500 | FALSE |
+| 4206066 | 2 | 4002 | 0.0003182 | 11 | 2.880 | 0.86000 | FALSE |
+| 4206066 | 2 | 4005 |  | 0 |  |  | FALSE |
+| 4206066 | 2 | 4008 |  | 0 |  |  | FALSE |
+| 4206066 | 2 | 4011 | 0.0003251 | 12 | 3.073 | 1.72000 | FALSE |
+| 4206066 | 2 | 4015 | 0.0004886 | 11 | 4.421 | 2.22100 | FALSE |
+| 4206066 | 2 | 4018 |  | 0 |  |  | FALSE |
+| 4206066 | 2 | 4021 |  | 0 |  |  | FALSE |
+| 4206066 | 2 | 4024 | -0.0002824 | 5 | -1.723 | 0.34550 | FALSE |
+| 4206066 | 2 | 4027 | 0.0003503 | 12 | 3.311 | 3.52700 | FALSE |
+| 4206066 | 2 | 4031 | 0.0003500 | 11 | 3.167 | 0.93660 | FALSE |
+| 4206066 | 2 | 4034 |  | 0 |  |  | FALSE |
+| 4206066 | 2 | 4037 |  | 0 |  |  | FALSE |
+| 4206066 | 2 | 4040 | 0.0004333 | 12 | 4.096 | 1.60200 | FALSE |
+| 4206066 | 2 | 4043 | 0.0004645 | 12 | 4.391 | 2.21100 | FALSE |
+
+<!-- END table:events -->
+
+### Isolation: the sample outputs against stage 1c-trim
+
+<!-- BEGIN table:isolation -->
+
+| table | rows_now | rows_ref | same_sha256 | same_data | state | reference |
+|---|---|---|---|---|---|---|
+| signals | 2463 | 2463 | TRUE | TRUE | SAME | 1c-trim_n1000 |
+| stars | 1000 | 1000 | TRUE | TRUE | SAME | 1c-trim_n1000 |
+| events | 58080 | 58080 | TRUE | TRUE | SAME | 1c-trim_n1000 |
+| threshold | 14 | 14 | TRUE | TRUE | SAME | 1c-trim_n1000 |
+| calibration | 1123 | 1123 | TRUE | TRUE | SAME | 1c-trim_n1000 |
+| manifest | 1000 | 1000 | TRUE | TRUE | SAME | 1c-trim_n1000 |
+
+<!-- END table:isolation -->
+
+### Time and size
+
+<!-- BEGIN table:runlog -->
+
+| run | step | n_stars | seconds_sum | bytes_in | bytes_out |
+|---|---|---|---|---|---|
+| n1000 | control:download | 1 | 0.676 | 1460000 |  |
+| n1000 | control:reduce | 1 | 0.819 |  |  |
+| n1000 | control:bin | 1 | 0.016 |  |  |
+| n1000 | control:bls_real | 1 | 4.913 |  |  |
+| n1000 | control:bls_flipped | 1 | 3.371 |  |  |
+| n1000 | control:tic_query | 1 | 0.512 |  |  |
+| n1000 | parquet:controls.parquet | 1 |  |  | 9321 |
+| n1000 | parquet:control_signals.parquet | 1 |  |  | 2274 |
+| n1000 | parquet:control_events.parquet | 1 |  |  | 1920 |
+| n1000 | parquet:control_cadences.parquet | 1 |  |  | 180800 |
+| n1000 | total_wall | 1 | 13.000 |  |  |
+
+<!-- END table:runlog -->
+
+## What the results say (written after the run)
+
+- The pipeline, unchanged, finds the claimed period: a top signal matches
+  the claim itself, not an alias, with a relative error far inside the
+  tolerance (result table). Its implied radius, from the box depth and the
+  TIC stellar radius, agrees with the claimed size.
+- It is **not** the strongest peak for this star. The rank-1 peak is a
+  longer period with a shorter box and a similar SNR (signals table);
+  its odd and even depths differ more than those of the claimed signal.
+  The prediction missed on this item only.
+- Its SNR is far below the noise cutoff. So in a blind run of the whole
+  sector at the current settings this star would not be flagged: the
+  cutoff is set by the strongest noise peaks of the sample, and a small
+  planet on one star sits well inside them. This is the main lesson for
+  the pipeline: the cutoff (one number for every star, from each star's
+  strongest peak only) is tuned to keep false alarms down, and it costs
+  shallow real signals. The injection-recovery table (Calibration page)
+  says the same thing for planted dips of similar depth.
+- The claimed signal's SNR is above the star's own flipped-light-curve
+  peak (result table: `snr` against `flipped_best_snr`), a per-star check
+  that a sector-wide cutoff throws away.
+- Several predicted transits fall in gaps; one event with data sits closer
+  to a segment edge than one transit duration (events table). The match
+  does not rest on edge events.
+
+Next steps (not done here): a per-star noise comparison, or a cutoff on
+lower-ranked peaks, would let shallow repeating signals through; test any
+such change against this control and against injection-recovery together.
+
+## What this check does not cover
+
+- Other sectors: the article says the same dips appear in earlier years
+  (claims table); only Sector 98 is searched here.
+- The article's own tests, mostly attempts to disprove the signal.
+- Astrophysical vetting: an eclipsing binary, or light from a neighbouring
+  star, can make the same dip. Matching a period says nothing about that.
+- The posted prediction, which new TESS observations test in the window in
+  the claims table.

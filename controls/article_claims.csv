@@ -1,0 +1,6 @@
+# MANUAL: no source (see #9). Typed by hand from the article named in source_url; it publishes no machine-readable data (ISSUES.md #9).
+# The single home of these values: the pipeline, tests, plans and dashboard derive every mention from this file (R/control.R read_control_claims).
+# Columns: tic_id; sector the claim refers to; claimed_period_days; claimed_radius_earth (Earth radii); other_years (other years with the same dips, ";"-separated);
+# n_tests (tests the article says were run); prediction_start and prediction_end (window of the new TESS observations the posted prediction is tested by); source_url; date_read.
+tic_id,sector,claimed_period_days,claimed_radius_earth,other_years,n_tests,prediction_start,prediction_end,source_url,date_read
+4206066,98,3.18,1.4,2018;2020,74,2026-10-31,2026-11-26,https://gizmodo.com/did-claude-help-an-amateur-astronomer-discover-a-new-planet-2000824393,2026-10-21

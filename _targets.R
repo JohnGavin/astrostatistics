@@ -30,6 +30,7 @@ list(
   tar_target(cfg_calibrate, stage_cfg(CONFIG, CONFIG_STAGES$calibrate)),
   tar_target(cfg_threshold, stage_cfg(CONFIG, CONFIG_STAGES$threshold)),
   tar_target(cfg_output, stage_cfg(CONFIG, CONFIG_STAGES$output)),
+  tar_target(cfg_control, stage_cfg(CONFIG, CONFIG_STAGES$control)),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -150,5 +151,48 @@ list(
   tar_target(threshold_file,
              write_parquet_file(threshold, "threshold.parquet",
                                   cfg_output$data_dir),
+             format = "file"),
+
+  # 9. positive controls (plans/0011): stars with a published signal, through
+  #    the SAME fetch and search functions and settings as the sample. Separate
+  #    targets and tables: no sample, calibration or threshold target reads
+  #    them (tests/testthat/test-control.R checks the graph). They read the
+  #    threshold table only to compare their SNR with the cutoff.
+  tar_target(control_claims_file, cfg_control$control_claims_file, format = "file"),
+  tar_target(control_claims, read_control_claims(control_claims_file)),
+  tar_target(control_tic, control_claims$tic_id),
+  tar_target(
+    control_fetched, fetch_reduce_star(control_tic, cfg_fetch),
+    pattern = map(control_tic), iteration = "list"
+  ),
+  tar_target(
+    control_searched, search_one(control_fetched, cfg_search),
+    pattern = map(control_fetched), iteration = "list"
+  ),
+  tar_target(
+    control_stellar, fetch_tic_stellar(control_tic, cfg_control),
+    pattern = map(control_tic)
+  ),
+  tar_target(
+    control_tables,
+    build_control_tables(control_claims, control_fetched, control_searched,
+                         control_stellar, threshold, sampled_tic, cfg_search,
+                         cfg_control)
+  ),
+  tar_target(controls, control_tables$controls),
+  tar_target(controls_file, write_parquet_file(controls, "controls.parquet",
+                                               cfg_output$data_dir),
+             format = "file"),
+  tar_target(control_signals_file,
+             write_parquet_file(control_tables$control_signals,
+                                "control_signals.parquet", cfg_output$data_dir),
+             format = "file"),
+  tar_target(control_events_file,
+             write_parquet_file(control_tables$control_events,
+                                "control_events.parquet", cfg_output$data_dir),
+             format = "file"),
+  tar_target(control_cadences_file,
+             write_parquet_file(control_tables$control_cadences,
+                                "control_cadences.parquet", cfg_output$data_dir),
              format = "file")
 )

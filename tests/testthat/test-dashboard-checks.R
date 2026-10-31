@@ -142,3 +142,26 @@ test_that("the run-log rows of a build use the shared columns and the dashboard 
   writeBin(raw(5), file.path(d, "sub", "b"))
   expect_equal(dir_bytes(d), 15)
 })
+
+test_that("every page is linked from the nav and rendered; a missing link or page is named", {
+  nav <- '<nav class="pills"><a class="pill" href="index.html">S</a><a class="pill" href="control.html">C</a></nav>'
+  pages <- list(sector = list(file = "index.qmd"), control = list(file = "control.qmd"),
+                star = list(file = "star.qmd"))
+  expect_identical(find_unlinked_pages(nav, pages), "star.html")
+  expect_length(find_unlinked_pages(nav, pages[1:2]), 0)
+  # the shipped nav links every page, the positive-control page among them
+  expect_true("control" %in% names(DASHBOARD_PAGES))
+  expect_length(find_unlinked_pages(readLines(file.path(dash_dir, "_nav.html")), DASHBOARD_PAGES), 0)
+  # check_dashboard reports a page the rendered site lacks
+  d <- withr::local_tempdir()
+  file.copy(list.files(dash_dir, full.names = TRUE, pattern = "\\.(qmd|html|csv)$"), d)
+  dir.create(file.path(d, "lib")); dir.create(file.path(d, "css")); dir.create(file.path(d, "_site"))
+  file.copy(list.files(file.path(dash_dir, "lib"), full.names = TRUE), file.path(d, "lib"))
+  file.copy(file.path(dash_dir, "css", "dashboard.css"), file.path(d, "css"))
+  for (p in DASHBOARD_PAGES) writeLines("<p>x</p>", file.path(d, "_site", sub("\\.qmd$", ".html", p$file)))
+  expect_identical(nrow(check_dashboard(d)), 0L)
+  file.remove(file.path(d, "_site", "control.html"))
+  found <- check_dashboard(d)
+  expect_identical(found$check, "page not rendered")
+  expect_identical(found$file, "control.html")
+})
