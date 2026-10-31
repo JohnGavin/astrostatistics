@@ -3,6 +3,11 @@ library(targets)
 source("config.R")
 tar_source("R")
 
+# One global list per stage (CFG_FETCH, CFG_SEARCH, ...), from CONFIG_STAGES.
+# targets hashes each global separately, so a cfg_* target below depends on its
+# own stage's settings only, not on the whole of CONFIG.
+list2env(stage_cfg_globals(CONFIG, CONFIG_STAGES), envir = globalenv())
+
 tar_option_set(
   packages = c("tibble", "dplyr"),
   # Local workers (CONFIG$n_workers); fetch and search branches run in parallel.
@@ -22,15 +27,15 @@ list(
   #    read CONFIG; every other target gets a stage's list as an argument, so
   #    it is outdated only when a setting it uses changes (config.R:
   #    CONFIG_STAGES; test-config-deps.R).
-  tar_target(cfg_list_file, stage_cfg(CONFIG, CONFIG_STAGES$list_file)),
-  tar_target(cfg_sample, stage_cfg(CONFIG, CONFIG_STAGES$sample)),
-  tar_target(cfg_fetch, stage_cfg(CONFIG, CONFIG_STAGES$fetch)),
-  tar_target(cfg_search, stage_cfg(CONFIG, CONFIG_STAGES$search)),
-  tar_target(cfg_inject_design, stage_cfg(CONFIG, CONFIG_STAGES$inject_design)),
-  tar_target(cfg_calibrate, stage_cfg(CONFIG, CONFIG_STAGES$calibrate)),
-  tar_target(cfg_threshold, stage_cfg(CONFIG, CONFIG_STAGES$threshold)),
-  tar_target(cfg_output, stage_cfg(CONFIG, CONFIG_STAGES$output)),
-  tar_target(cfg_control, stage_cfg(CONFIG, CONFIG_STAGES$control)),
+  tar_target(cfg_list_file, CFG_LIST_FILE),
+  tar_target(cfg_sample, CFG_SAMPLE),
+  tar_target(cfg_fetch, CFG_FETCH),
+  tar_target(cfg_search, CFG_SEARCH),
+  tar_target(cfg_inject_design, CFG_INJECT_DESIGN),
+  tar_target(cfg_calibrate, CFG_CALIBRATE),
+  tar_target(cfg_threshold, CFG_THRESHOLD),
+  tar_target(cfg_output, CFG_OUTPUT),
+  tar_target(cfg_control, CFG_CONTROL),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(

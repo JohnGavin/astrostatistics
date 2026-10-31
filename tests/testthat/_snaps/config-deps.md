@@ -72,3 +72,36 @@
       [1] "data_dir"
       
 
+# each cfg_* target reads its own per-stage global, never CONFIG
+
+    Code
+      print(g[order(names(g))])
+    Output
+      $cfg_calibrate
+      [1] "CFG_CALIBRATE"
+      
+      $cfg_control
+      [1] "CFG_CONTROL"
+      
+      $cfg_fetch
+      [1] "CFG_FETCH"
+      
+      $cfg_inject_design
+      [1] "CFG_INJECT_DESIGN"
+      
+      $cfg_list_file
+      [1] "CFG_LIST_FILE"
+      
+      $cfg_output
+      [1] "CFG_OUTPUT"
+      
+      $cfg_sample
+      [1] "CFG_SAMPLE"
+      
+      $cfg_search
+      [1] "CFG_SEARCH"
+      
+      $cfg_threshold
+      [1] "CFG_THRESHOLD"
+      
+
