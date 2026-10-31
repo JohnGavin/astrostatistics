@@ -17,7 +17,7 @@ issues stay in numeric order underneath it.
 | 5 | #5 — output hierarchy and dashboard (reuse an existing dashboard) | Output | #2, #4 | Medium |
 | 2a | #7 — storage prototype: does parquet + duckdb on Hugging Face scale? | Data | #2 | Medium |
 | — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
-| — | #8 — store whole-number IDs as integers, not DOUBLE | Data | next full restage | Small |
+| — | #8 — store whole-number IDs as integers, not DOUBLE — CLOSED 2026-10-31 | Data | — | Small |
 | — | #9 — positive-control claims are typed by hand (no machine-readable source) | Data | — | Small |
 
 Origin: moved here from [JohnGavin/llm#1505](https://github.com/JohnGavin/llm/issues/1505)
@@ -328,8 +328,12 @@ is a file size; `cad_*` are doubles in the `.bin` index builder.
 Do it at the next full restage, not as a patch, because every table and
 the `.bin` index change together.
 
-Status (2026-10-31): DONE LOCALLY on branch `integer-ids`, not closed. Not
-merged and NOT uploaded: the hosted dataset still has DOUBLE columns. Types
+Status (2026-10-31): CLOSED. Merged to main and uploaded as Hugging Face
+commit `33556bc`; `verify_hf.R` against the hosted copy passes (run log
+`1c-int-verify`), and the hosted `stars.parquet` reads back `tic_id`,
+`camera`, `ccd`, `cad_bytes`, `cad_rows` as INTEGER and `cad_offset` as
+BIGINT. Earlier status, kept for the record: done locally on branch
+`integer-ids` before the merge. Types
 (`WHOLE_NUMBER_TYPES`, R/schema_types.R): `tic_id` INTEGER (largest id in the
 target list is below the 32-bit limit; a larger id stops the write), `camera`,
 `ccd`, `bytes`, `cad_bytes`, `cad_rows` INTEGER, `cad_offset` BIGINT. Set at
