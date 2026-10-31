@@ -19,6 +19,22 @@ issues stay in numeric order underneath it.
 | — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
 | — | #8 — store whole-number IDs as integers, not DOUBLE — CLOSED 2026-10-31 | Data | — | Small |
 | — | #9 — positive-control claims are typed by hand (no machine-readable source) | Data | — | Small |
+| — | #10 — any `config.R` edit marks fetch and reduce outdated | Tooling | — | Small |
+| — | #11 — staging and verify log under one stage name; verify exits FAIL after a PASS | Tooling | — | Small |
+| — | #12 — code check reports an error at `R/hf_stage.R` (`star_blob_types`) | Tooling | — | Small |
+| — | #13 — negative distance to a segment edge for two stars | Search | — | Small |
+| — | #14 — one-star read from Hugging Face takes about 3.6 s, over the 2 s target | Output | — | Medium |
+| — | #15 — single-event and edge signals above the cutoff (TIC 139670098, 358108279) | Search | — | Medium |
+
+## Groups by similarity, in priority order (2026-10-31)
+
+| Group | Theme | Issues | Why this rank |
+|---|---|---|---|
+| 1 | Pipeline tooling that misreports or wastes work | #10, #11, #12 | Small, and each one makes later evidence less trustworthy: a false "outdated", a FAIL exit after a PASS, a standing code-check error |
+| 2 | Search correctness and vetting | #13, #15, #9 | The results themselves: an impossible negative distance, signals carried by one edge event, and the hand-typed control claims |
+| 3 | Speed and scale | #14, #3, #7, #4 | Needed before the next stage (one CCD, ~39k stars) and for the browser target |
+| 4 | Dashboard and publishing | #5 | Deferred pages and hosting; waits on the repo going public |
+| 5 | Scope and reference | #1, #2, #6 | Charter and survey are reference; #6 is the owner's private notes, outside the repo |
 
 Origin: moved here from [JohnGavin/llm#1505](https://github.com/JohnGavin/llm/issues/1505)
 on 2026-10-21. That issue should be closed from an llm session.
@@ -379,3 +395,71 @@ example a TESS Object of Interest (TOI) or ExoFOP (Exoplanet Follow-up
 Observing Program) entry for the star, or the Zenodo record of the
 prediction), read by a parser with tests; or the control is dropped (#1
 says to drop it if it distracts).
+
+---
+
+## 10. Any `config.R` edit marks fetch and reduce outdated
+
+Opened 2026-10-31. Every `cfg_*` target is `stage_cfg(CONFIG, CONFIG_STAGES$x)`
+(`_targets.R`, `R/config_stage.R`), so each depends on the whole `CONFIG`
+list. Editing any setting reruns all nine `cfg_*` targets, and until they
+have rerun `tar_outdated()` lists `fetched` (1,000 downloads) and everything
+after it as outdated. In practice targets then skips them, because the
+`cfg_*` values have not changed, but the report is false and has to be worked
+around by building the `cfg_*` targets first.
+
+Done when: changing a setting used by one stage marks only that stage's
+`cfg_*` target (and what depends on it) outdated, shown by a test that edits
+one setting in a scratch copy and lists `tar_outdated()`.
+
+## 11. Staging and verify log under one stage name; verify exits FAIL after a PASS
+
+Opened 2026-10-31. `scripts/stage_hf.R` and `scripts/verify_hf.R` both append
+run-log rows with stage `1c-hf`. `append_run_log()` refuses a stage and run
+label that already exist, so reusing a label for the verify step aborts it
+after every check has passed, and the script exits 1, which its header defines
+as FAIL ("a read succeeded and disagrees with the manifest"). Seen twice on
+2026-10-31.
+
+Done when: the two steps cannot collide on a label, and a run-log write
+problem after a PASS cannot exit with the FAIL code.
+
+## 12. Code check reports an error at `R/hf_stage.R` (`star_blob_types`)
+
+Opened 2026-10-31. `~/.claude/scripts/r_code_check.sh R/` reports one
+error at `star_blob_types()` in `R/hf_stage.R` (an SQL string built with
+`sprintf`). It predates the integer-ids work. Earlier notes put this error
+at `R/hf_verify.R:119`; that location was wrong.
+
+Done when: `r_code_check.sh R/` reports 0 errors.
+
+## 13. Negative distance to a segment edge for two stars
+
+Opened 2026-10-31. In plan 0010's evidence table, `min_dist_to_edge_d` is
+negative for TIC 140899863 and 201370911 (`R/segment_compare.R`). A
+distance cannot be negative, so either an event lies outside every kept
+segment or the distance is signed. Unexplained.
+
+Done when: the cause is known, and the value is either corrected or
+documented as signed, with a test.
+
+## 14. One-star read from Hugging Face takes about 3.6 s, over the 2 s target
+
+Opened 2026-10-31. `verify_hf.R` timings on 2026-10-31: `hf_read:one_star_full`
+3.6 s and `hf_read:one_star_10min` 3.5 s against the 2 s target for one star
+(#5). The stars table is 1.4 s, inside its 2.5 s aim. These are R/duckdb
+reads; the browser page timings are recorded separately in `plans/run_log.csv`.
+
+Done when: a measured one-star read is under 2 s, or the target is revised
+with a reason.
+
+## 15. Single-event and edge signals above the cutoff
+
+Opened 2026-10-31. After the edge trim (plan 0010), TIC 139670098 stays just
+above the cutoff (52.17 against 52.04) on a single event near a segment edge,
+and TIC 358108279 now peaks at 7.2 d with 3 events. Candidate next
+experiments, one at a time: a minimum number of events with data per signal,
+or a by-eye check of these two stars.
+
+Done when: a rule (or a decision not to add one) is chosen with a prediction
+written first, and the effect on the stars above the cutoff is recorded.
