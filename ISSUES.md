@@ -321,11 +321,23 @@ conversion, and DOUBLE costs more bytes than a 32-bit integer for
 integer). For `tic_id`, check the largest id in the TIC catalogue before
 choosing INTEGER or BIGINT; if unsure, BIGINT.
 
-Not yet known: which step first produces DOUBLE (the target list read,
-the FITS header read, or a join). Find it before changing anything.
+Origin found (plans/0012-integer-ids.md): `tic_id` is `as.numeric()` in the
+target-list read; `camera`, `ccd` come from the FITS header read; `bytes`
+is a file size; `cad_*` are doubles in the `.bin` index builder.
 
 Do it at the next full restage, not as a patch, because every table and
 the `.bin` index change together.
+
+Status (2026-10-31): DONE LOCALLY on branch `integer-ids`, not closed. Not
+merged and NOT uploaded: the hosted dataset still has DOUBLE columns. Types
+(`WHOLE_NUMBER_TYPES`, R/schema_types.R): `tic_id` INTEGER (largest id in the
+target list is below the 32-bit limit; a larger id stops the write), `camera`,
+`ccd`, `bytes`, `cad_bytes`, `cad_rows` INTEGER, `cad_offset` BIGINT. Set at
+the write, not at the source, because a source change would re-download all
+1,000 stars. Values proven equal to the old tables, join counts equal, local
+`verify_hf.R` and the upload dry run pass (plans/int_ids_compare.csv). Close
+after the merge and the upload (`APPLY=1`) plus `verify_hf.R` against Hugging
+Face.
 
 Done when:
 
