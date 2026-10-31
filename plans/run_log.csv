@@ -477,3 +477,6 @@
 "1c-hf","1c-int-verify","hf_read:stars",1000,,1.444,0.001444,65401,,"2026-10-31T13:38:15Z","8e2d7af8f9d1"
 "1c-hf","1c-int-verify","hf_read:one_star_full",13114,,3.87700000000001,0.00029563824919933,101771700,,"2026-10-31T13:38:15Z","8e2d7af8f9d1"
 "1c-hf","1c-int-verify","hf_read:one_star_10min",4467,,3.902,0.000873516901723752,37889174,,"2026-10-31T13:38:15Z","8e2d7af8f9d1"
+"dashboard","dashboard-20261031T133916","dashboard:render",,,4.48168706893921,,,,"2026-10-31T13:39:16Z","fe07de198658"
+"dashboard","dashboard-20261031T133916","dashboard:site",,,,,,1237770,"2026-10-31T13:39:16Z","fe07de198658"
+"dashboard","dashboard-20261031T133916","dashboard:checks",,,2.04575204849243,,,,"2026-10-31T13:39:16Z","fe07de198658"
