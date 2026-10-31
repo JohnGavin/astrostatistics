@@ -165,6 +165,21 @@ test_that("verify_hf.R with no manifest exits 3 (not 1) and says why", {
   expect_no_match(r$stderr, "argument is of length zero")
 })
 
+# ---- hf_object_size content-length handling (issue 12) ------------------------
+test_that("hf_object_size reads a content-length and errors clearly without a usable one", {
+  fake <- function(headers, status = 200L) function(url, range = NULL, head = FALSE) {
+    list(status = status, headers = headers, body = raw())
+  }
+  local_override("hf_http", fake(c("content-length" = "12345")))
+  expect_identical(hf_object_size("https://example.org/x"), 12345)
+  local_override("hf_http", fake(c("content-length" = "not-a-number")))
+  expect_error(hf_object_size("https://example.org/x"), "no content-length")
+  local_override("hf_http", fake(c("content-type" = "text/plain")))
+  expect_error(hf_object_size("https://example.org/x"), "no content-length")
+  local_override("hf_http", fake(c("content-length" = "1"), status = 404L))
+  expect_error(hf_object_size("https://example.org/x"), "HTTP 404")
+})
+
 # ---- run log: stage and verify must not collide (issue 11) --------------------
 # A scratch copy of the project, so the scripts append to a scratch run log.
 scratch_project <- function() {

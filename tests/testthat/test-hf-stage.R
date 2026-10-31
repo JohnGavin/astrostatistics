@@ -254,6 +254,31 @@ test_that("the card's Schema section lists every table with types read from the 
   expect_false(any(is_private_text(card)))
 })
 
+# issue 12: column types are read from the parquet schema, not by a query. The
+# labels must be the ones DuckDB's DESCRIBE gives (the card shows them).
+test_that("parquet_schema_types gives DuckDB's labels and refuses types it does not know", {
+  p <- withr::local_tempfile(fileext = ".parquet")
+  nanoparquet::write_parquet(
+    data.frame(a = 1.5, b = 2L, c = TRUE, d = "x", e = 2^40), p)
+  got <- parquet_schema_types(p)
+  con <- DBI::dbConnect(duckdb::duckdb())
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  want <- DBI::dbGetQuery(con, sprintf("DESCRIBE SELECT * FROM read_parquet('%s')", p))
+  expect_identical(got, stats::setNames(want$column_type, want$column_name))
+  expect_identical(unname(got), c("DOUBLE", "INTEGER", "BOOLEAN", "VARCHAR", "DOUBLE"))
+  # a Date is INT32 with a DATE logical type: not a label this function knows
+  d <- withr::local_tempfile(fileext = ".parquet")
+  nanoparquet::write_parquet(data.frame(day = as.Date("2026-01-01")), d)
+  expect_error(parquet_schema_types(d), "day")
+})
+
+test_that("star_blob_types reads the types of the first star's file", {
+  s <- make_hf_stage(withr::local_tempdir())
+  stars <- as.data.frame(nanoparquet::read_parquet(file.path(s$out, "stars.parquet")))
+  types <- star_blob_types(file.path(s$out, STAR_BLOB_NAME), stars)
+  expect_identical(types, c(time = "DOUBLE", flux = "DOUBLE", flux_err = "DOUBLE"))
+})
+
 test_that("config, R and the upload script agree on repo and forbidden strings", {
   script <- file.path(project_root, "scripts", "upload_hf.sh")
   line <- grep('^DEFAULT_REPO=', readLines(script), value = TRUE)

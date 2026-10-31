@@ -339,10 +339,40 @@ star_blob_types <- function(blob_file, index) {
   p <- tempfile(fileext = ".parquet")
   on.exit(unlink(p), add = TRUE)
   writeBin(bytes, p)
-  con <- DBI::dbConnect(duckdb::duckdb())
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
-  d <- DBI::dbGetQuery(con, sprintf("DESCRIBE SELECT * FROM read_parquet(%s)", sql_quote(p)))
-  stats::setNames(d$column_type, d$column_name)
+  parquet_schema_types(p)
+}
+
+# Column types of a local parquet file, read from its schema (no query), named
+# by column and labelled as DuckDB's DESCRIBE labels them. Only the types the
+# project's files hold are known; any other type is an error, never a guess.
+parquet_schema_types <- function(path) {
+  s <- as.data.frame(nanoparquet::read_parquet_schema(path))
+  s$logical_type <- unclass(s$logical_type)
+  s <- s[!is.na(s$type), , drop = FALSE] # drop the root "schema" element
+  label <- function(type, lt) {
+    lt_type <- if (is.null(lt)) NA_character_ else lt$type
+    signed_int <- is.na(lt_type) || (identical(lt_type, "INT") && isTRUE(lt$is_signed))
+    if (type == "DOUBLE" && is.na(lt_type)) return("DOUBLE")
+    if (type == "FLOAT" && is.na(lt_type)) return("FLOAT")
+    if (type == "BOOLEAN" && is.na(lt_type)) return("BOOLEAN")
+    if (type == "INT32" && signed_int && !identical(lt$bit_width, 8L) && !identical(lt$bit_width, 16L)) {
+      return("INTEGER")
+    }
+    if (type == "INT64" && signed_int) return("BIGINT")
+    if (type == "BYTE_ARRAY" && identical(lt_type, "STRING")) return("VARCHAR")
+    NA_character_
+  }
+  out <- vapply(seq_len(nrow(s)), function(i) label(s$type[i], s$logical_type[[i]]),
+                character(1))
+  unknown <- s$name[is.na(out)]
+  if (length(unknown) > 0) {
+    file <- basename(path)
+    cli::cli_abort(c(
+      "x" = "No type label for column(s) {.val {unknown}} in {.file {file}}.",
+      "i" = "Add the parquet type to parquet_schema_types() in R/hf_stage.R."
+    ))
+  }
+  stats::setNames(out, s$name)
 }
 
 # "Schema" section of the dataset card: one table of (column, type, meaning) per
