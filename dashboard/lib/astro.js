@@ -150,7 +150,7 @@ export function parseId(text) {
 export function plainNumber(v) {
   if (typeof v !== "bigint") return v;
   if (v > BigInt(Number.MAX_SAFE_INTEGER) || v < -BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new RangeError(`the 64-bit integer ${v} does not fit a JavaScript number exactly`);
+    throw new RangeError(`the BIGINT value ${v} does not fit a JavaScript number exactly`);
   }
   return Number(v);
 }

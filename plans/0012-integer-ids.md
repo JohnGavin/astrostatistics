@@ -117,3 +117,32 @@ Single home: `WHOLE_NUMBER_TYPES` in `R/schema_types.R`.
 
 The hosted dataset is NOT changed here: the upload (`APPLY=1`) is a separate
 step, after merge.
+
+## Result (stage `1c-int`, run `n1000`, after the run)
+
+Numbers are in `plans/int_ids_compare.csv` (every column of every table, old
+against new, made by `scripts/compare_int_ids.R`), `plans/int_ids_bytes.csv`
+(bytes per file) and `plans/run_log.csv` (stage `1c-int` and `1c-hf` / `1c-int`).
+
+| Prediction | Result |
+|---|---|
+| 1. every value equal, only types differ | HELD. 0 unequal values in every column of every table (`data/` and `data/hf_stage/`); the compare script exits 0. Cutoff (`threshold`), `signals`, `events` and the positive-control verdict (`controls`) are among the equal columns. `cadences_by_star.bin` has the same md5. |
+| 2. only the listed columns change type, to the chosen type | HELD. 37 column changes, all in `WHOLE_NUMBER_TYPES`; `cad_offset` is INT64 (BIGINT), the rest INT32. `quality_cadences.quality` stays DOUBLE on purpose. |
+| 3. each file changes by under 1%; total falls by under 40 KB | PARTLY WRONG. The total staged size fell by 6,227 bytes (of about 222 MB), so the second half held. But four small hosted files moved by more than 1% (`stars.parquet` +1.26%, `manifest.parquet` -1.22%, `calibration.parquet` -1.17%, `control_events.parquet` -1.17%; the pipeline's own `stars` and `manifest` parquet by -2.6% and -4.3%), and I predicted `stars.parquet` would shrink by 5 to 10%: it GREW by 814 bytes. In `stars.parquet`, `tic_id` as INT32 is stored plain and compresses worse than the DOUBLE did (3,957 B against 3,131 B), and `cad_offset` as INT64 is 200 B larger; the smaller `cad_rows`, `cad_bytes`, `camera` and `ccd` did not make up for it. The 100 MB cadences file shrank by 3.5 KB (0.003%), as expected: its size is flux and time. |
+| 4. only the 13 `*_file` targets re-run | HELD. `tar_outdated()` listed exactly those 13; `tar_make()` ran them plus the 9 settings targets (their value is unchanged because `stage` is not in any stage list) and skipped 2,329. Wall time 9.3 s, far below my "under 2 minutes". Staging took 40.5 s (the per-star file 32.9 s). |
+| 5. join row counts unchanged | HELD. stars-signals, stars-events, stars-cadences and stars-manifest join to the same row counts in `data/` and `data/hf_stage/` (listed in the compare CSV). |
+
+Checked once on purpose that the comparison can fail: one `tic_id` in a copy of
+`stars.parquet` shifted by 1 gave exit 1, one unequal value and the four join
+counts changed (2,463 to 2,460, and so on); restored, exit 0. The new type
+tests were run on the unchanged code first and failed on the types
+(`tic_id`, `camera`, `ccd`, `bytes` were DOUBLE).
+
+Checked with real data: the rebuilt site, served from `dashboard/_site` with
+`data/hf_stage` (`?data=local`), was opened in headless Chrome
+(`scripts/check_page_chrome.mjs`) on the sector page, a star page (a Range read
+using the BIGINT `cad_offset`) and the positive-control page: every tab drew and
+none showed an error.
+
+Not done here: the upload to Hugging Face (`APPLY=1`) and its `verify_hf.R`
+against the hosted copy. The hosted dataset still has DOUBLE columns until then.
