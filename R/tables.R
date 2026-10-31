@@ -94,10 +94,12 @@ check_integrity <- function(sampled_ids, manifest, stars, signals, events) {
   TRUE
 }
 
-# Write a data frame to parquet and return the path (format = "file").
+# Write a data frame to parquet and return the path (format = "file"). The
+# whole-number columns of WHOLE_NUMBER_TYPES (R/schema_types.R) are written as
+# 32-bit integers; a value that does not fit stops the write.
 write_parquet_file <- function(df, name, dir) {
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   path <- file.path(dir, name)
-  nanoparquet::write_parquet(as.data.frame(df), path)
+  nanoparquet::write_parquet(as_whole_number_columns(as.data.frame(df)), path)
   path
 }

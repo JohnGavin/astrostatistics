@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-10-31 (store whole-number columns as integers, not DOUBLE; ISSUES.md #8, plans/0012)
+
+- What: `tic_id`, `camera`, `ccd`, `bytes`, `cad_bytes` and `cad_rows` are now
+  32-bit integers (INTEGER) and `cad_offset` a 64-bit integer (BIGINT) in the
+  pipeline's parquet and in every hosted table. The largest `tic_id` in the
+  Sector 98 target list is 806,269,899, below the 32-bit limit 2,147,483,647, so
+  INTEGER is enough; a larger id stops the write with a message to switch the
+  column to BIGINT. A byte position in the whole-sector per-star file passes the
+  32-bit limit, hence BIGINT for `cad_offset`.
+- Where DOUBLE came from: `as.numeric()` in the target-list read (`tic_id`), the
+  FITS header read (`camera`, `ccd`), a file size (`bytes`) and the per-star
+  index builder (`cad_*`).
+- How: one type table, `WHOLE_NUMBER_TYPES` (R/schema_types.R). The types are set
+  where tables are written (`write_parquet_file()`, `write_parquet_ordered(types =)`),
+  not at the source: changing the type of the ids that feed the download branches
+  would rename every branch and re-download all 1,000 stars. bit64 is not in the
+  project shell, so a 64-bit value is only ever cast by DuckDB at staging.
+- Dashboard: duckdb-wasm gives BIGINT back as a JavaScript BigInt, which throws
+  in arithmetic and is never `===` a Number. `resultRows()` moved to
+  `dashboard/lib/astro.js` with a new `plainNumber()` (BigInt to Number, and an
+  error instead of rounding past 2^53); node tests added. INTEGER columns arrive
+  as Numbers already.
+- Run (stage `1c-int`, `plans/run_log.csv`): only the 13 parquet-writing targets
+  re-ran, 9.3 s; restaged in 40.5 s. Every value in every table is equal to the
+  old one (`scripts/compare_int_ids.R`, `plans/int_ids_compare.csv`), including the
+  noise cutoff, signals and the positive-control verdict; join row counts are
+  equal; the per-star file is byte for byte the same. Staged size fell by 6,227
+  bytes of about 222 MB; `stars.parquet` grew by 814 bytes (a prediction missed:
+  I expected it to shrink; plans/0012 has the table).
+- Checked: new tests failed on the old code before the change; local
+  `verify_hf.R` PASS; upload script dry run passes; rebuilt dashboard opened in
+  headless Chrome against the staged data (sector, star, control pages).
+- Not done: the upload to Hugging Face and the check against the hosted copy.
+  ISSUES.md #8 stays open until then.
+
 ## 2026-10-30 (positive control: does the pipeline find the article's candidate signal? plans/0011)
 
 - What: a positive control (a case where the answer is believed known) for the

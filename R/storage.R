@@ -19,9 +19,12 @@ bin_cadences <- function(cadences, minutes) {
 
 # Write `source` (a data frame, or a path to a parquet file) to `out` with an
 # explicit row-group size, compression and ORDER BY clause ("" = keep order,
-# "random()" = shuffle, seeded with `seed`). Returns the file size in bytes.
+# "random()" = shuffle, seeded with `seed`). `types`: a named character vector
+# column -> SQL type (WHOLE_NUMBER_TYPES for the hosted files); the columns of
+# `source` it names are cast (a value that does not fit stops the write), NULL =
+# keep every type. Returns the file size in bytes.
 write_parquet_ordered <- function(source, out, order_by = "", row_group_size,
-                                  compression = "zstd", seed = 1L) {
+                                  compression = "zstd", seed = 1L, types = NULL) {
   con <- DBI::dbConnect(duckdb::duckdb())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   if (is.data.frame(source)) {
@@ -33,9 +36,14 @@ write_parquet_ordered <- function(source, out, order_by = "", row_group_size,
   DBI::dbExecute(con, sprintf("SELECT setseed(%f)", (seed %% 1000) / 1000))
   DBI::dbExecute(con, "SET threads TO 1") # keeps ORDER BY random() reproducible
   ord <- if (nzchar(order_by)) paste("ORDER BY", order_by) else ""
+  select <- "*"
+  if (!is.null(types)) {
+    cols <- DBI::dbGetQuery(con, sprintf("DESCRIBE SELECT * FROM %s", from))$column_name
+    select <- typed_select_list(cols, types)
+  }
   DBI::dbExecute(con, sprintf(
-    "COPY (SELECT * FROM %s %s) TO '%s' (FORMAT parquet, ROW_GROUP_SIZE %d, COMPRESSION %s)",
-    from, ord, out, as.integer(row_group_size), compression
+    "COPY (SELECT %s FROM %s %s) TO '%s' (FORMAT parquet, ROW_GROUP_SIZE %d, COMPRESSION %s)",
+    select, from, ord, out, as.integer(row_group_size), compression
   ))
   as.numeric(file.size(out))
 }

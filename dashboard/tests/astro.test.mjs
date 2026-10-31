@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   median, phaseDays, epochOf, fold, binMeans, thin, sliceRange, parityDepth,
-  histogram, wilson, sectorFromRepo, parseId, parseCsv, normalise, jitter,
+  histogram, wilson, sectorFromRepo, parseId, parseCsv, normalise, jitter, plainNumber, resultRows,
 } from "../lib/astro.js";
 
 const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
@@ -123,4 +123,51 @@ test("controlLimits builds every sentence from the row", () => {
   const bare = controlLimits({ sector: 7, other_years: "", n_tests: null, prediction_start: "a", prediction_end: "b" });
   assert.doesNotMatch(bare[0], /appear/);
   assert.doesNotMatch(bare[1], /null/);
+});
+
+// duckdb-wasm hands BIGINT back as a BigInt and INTEGER as a Number. The hosted
+// stars table has tic_id, camera, ccd, cad_rows, cad_bytes as INTEGER and
+// cad_offset as BIGINT (plans/0012-integer-ids.md). A fake Arrow result with
+// exactly those JavaScript types:
+const fakeArrow = (cols, n) => ({
+  numRows: n,
+  schema: { fields: Object.keys(cols).map((name) => ({ name })) },
+  getChild: (name) => ({ get: (i) => cols[name][i] }),
+});
+
+test("a BigInt is not a Number: why rows must be converted", () => {
+  assert.equal(5n === 5, false);                    // strict equality with a Number fails
+  assert.throws(() => 5n + 1, TypeError);           // arithmetic with a Number throws
+});
+
+test("plainNumber turns a BigInt into an exact Number and leaves the rest", () => {
+  assert.equal(plainNumber(7n), 7);
+  assert.equal(plainNumber(81_000_000_000n), 81_000_000_000);       // a byte position past 2^31
+  assert.equal(plainNumber(-3n), -3);
+  assert.equal(plainNumber(BigInt(Number.MAX_SAFE_INTEGER)), Number.MAX_SAFE_INTEGER);
+  for (const v of [null, undefined, 4, 1.5, NaN, "a", true]) assert.ok(Object.is(plainNumber(v), v), String(v));
+  assert.throws(() => plainNumber(BigInt(Number.MAX_SAFE_INTEGER) + 1n), RangeError);
+  assert.throws(() => plainNumber(-BigInt(Number.MAX_SAFE_INTEGER) - 1n), RangeError);
+});
+
+test("resultRows gives Numbers for INTEGER and BIGINT columns, null stays null", () => {
+  const rows = resultRows(fakeArrow({
+    tic_id: [201374538, 4206066, 12],
+    camera: [1, 4, null],
+    cad_offset: [0n, 81_000_000_000n, null],      // BIGINT
+    cad_bytes: [84000, 90000, null],
+    flux: [1.5, 2.5, NaN],
+  }, 3));
+  assert.equal(rows.length, 3);
+  // equality with an id read from the address bar (parseId gives a Number)
+  assert.equal(rows[0].tic_id, parseId("201374538"));
+  assert.equal(rows.find((r) => r.tic_id === parseId("4206066")).camera, 4);
+  // arithmetic the Range request does: offset + length - 1
+  assert.equal(rows[1].cad_offset + rows[1].cad_bytes - 1, 81_000_089_999);
+  for (const r of rows) for (const v of Object.values(r)) assert.notEqual(typeof v, "bigint");
+  assert.equal(rows[2].cad_offset, null);
+  assert.equal(rows[2].camera, null);
+  assert.ok(Number.isNaN(rows[2].flux));
+  // formatting that a BigInt breaks (toLocaleString works, Math does not)
+  assert.equal(Math.max(rows[0].cad_offset, rows[1].cad_offset), 81_000_000_000);
 });

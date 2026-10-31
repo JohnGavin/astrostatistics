@@ -623,16 +623,16 @@ stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
     dropped <- c(dropped, if (length(d$dropped) > 0) paste0(t, ".", d$dropped))
     if (t == "stars") d$data <- add_star_index(d$data, star_index)
     write_parquet_ordered(d$data, file.path(out_dir, paste0(t, ".parquet")),
-                          row_group_size = row_group)
+                          row_group_size = row_group, types = WHOLE_NUMBER_TYPES)
   }
 
   write_parquet_ordered(cad_in, file.path(out_dir, "cadences.parquet"),
-                        "tic_id, time", row_group)
+                        "tic_id, time", row_group, types = WHOLE_NUMBER_TYPES)
   cad <- as.data.frame(nanoparquet::read_parquet(cad_in))
   b <- bin_cadences(cad, bin_minutes)
   rm(cad)
   write_parquet_ordered(b, file.path(out_dir, "cadences_10min.parquet"),
-                        "tic_id, time", row_group)
+                        "tic_id, time", row_group, types = WHOLE_NUMBER_TYPES)
 
   hits <- do.call(rbind, lapply(paste0(stems, ".parquet"), function(f) {
     h <- scan_parquet_private(file.path(out_dir, f))

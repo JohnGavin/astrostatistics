@@ -2,7 +2,7 @@
 # Stage 1a = 10 stars; 1b = 100; 1c = 1,000 (each the first n of the same shuffle).
 CONFIG <- list(
   # --- slice ---
-  stage = "1c-control", # 1c-trim plus the positive-control star(s) (plans/0011)
+  stage = "1c-int", # 1c-control with whole-number columns stored as integers (plans/0012)
   sector = 98L,
   target_list_url = "https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv",
   n_stars = 1000L,
