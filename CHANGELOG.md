@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-10-31 (tooling fixes: config dependencies, stage/verify log, code check; ISSUES.md #10-#12)
+
+- #10: each `cfg_*` target now mentions one per-stage global (`CFG_FETCH`,
+  `CFG_SEARCH`, ...), built from `CONFIG` and `CONFIG_STAGES` by
+  `stage_cfg_globals()` (R/config_stage.R) and assigned in `_targets.R`. targets
+  hashes each global separately, so a `config.R` edit outdates only the stage
+  that uses the setting. Evidence in a scratch copy: before, changing
+  `bls_max_period` listed 54 outdated targets including `fetched`; after, 27, with
+  `fetched` and every download-side target current. Real run (stage `1c-int`,
+  run `tooling-10`): only the nine `cfg_*` targets reran (4 s, values unchanged);
+  `tar_outdated()` is then 0. Tests: no `cfg_*` command mentions `CONFIG`, and a
+  scratch pipeline shows a search-only edit leaves `fetched` current.
+- #11: `scripts/stage_hf.R` and `scripts/verify_hf.R` log under `1c-hf-stage` and
+  `1c-hf-verify` (`HF_STAGE_LOG_STAGE`, `HF_VERIFY_LOG_STAGE` in R/runlog.R), so
+  one run label serves both. A run-log write failure after a decided result in
+  `verify_hf.R` now prints the result and exits 3 (INDETERMINATE), never 1 (FAIL).
+  Older rows under `1c-hf` are unchanged.
+- #12: `r_code_check.sh R/` reported its one error at `R/hf_verify.R:119`
+  (`suppressWarnings(as.numeric())` on the content-length header), not at
+  `star_blob_types()` (that SQL is a warning). `hf_object_size()` now checks the
+  header explicitly. `star_blob_types()` reads types with
+  `nanoparquet::read_parquet_schema()` through the new `parquet_schema_types()`,
+  which gives DuckDB's labels and aborts on a type it does not know. Errors 1 to
+  0; warnings 24 to 23 (the other raw-SQL warnings remain). Snapshots unchanged.
+
 ## 2026-10-31 (store whole-number columns as integers, not DOUBLE; ISSUES.md #8, plans/0012)
 
 - What: `tic_id`, `camera`, `ccd`, `bytes`, `cad_bytes` and `cad_rows` are now
