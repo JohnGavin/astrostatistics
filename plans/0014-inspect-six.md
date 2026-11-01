@@ -74,8 +74,9 @@ Systematic indicators (S):
   the kept cadences longer than 0.1 d (this includes the 0.2 to 0.5 d gaps the
   project attributes to momentum dumps and every run of quality-flagged
   cadences, because kept cadences are those with `QUALITY == 0`), window 0.25 d.
-  The pipeline does not decode what each quality bit means (`R/quality.R`), so
-  no bit is called a momentum dump.
+  The expected share at random phase is the share of the star's kept cadences
+  within 0.25 d of such a boundary. The pipeline does not decode what each
+  quality bit means (`R/quality.R`), so no bit is called a momentum dump.
 - S3 other stars. Another searched star shares the signal when it has a signal
   (rank 1 to 3) with period within 1% of `P` and, for at least half of this
   star's events with data (and at least 2), an event centre within
@@ -110,7 +111,8 @@ Planet-consistency requirements (P):
 
 - P1 repeats: at least 3 events with data (two cannot show spacing and depth
   agreement).
-- P2 depths agree: among events with data and a positive SNR, the chi-squared
+- P2 depths agree: among events with data and a finite, non-zero event SNR (an
+  event that shows no dip counts, with its negative depth), the chi-squared
   p-value of the depths against their weighted mean is above 0.01, and no
   single event carries more than half of the summed squared event SNR.
 - P3 not V shaped (E3 not TRUE).
@@ -121,6 +123,11 @@ Planet-consistency requirements (P):
   (0.03, 0.05, 0.08, 0.12, 0.2 d), so a factor of 1.5 is the least tolerance
   that does not reject by grid step alone.
 - P5 size: E4 not TRUE.
+
+Amendments made while writing the code, committed before any plot was made or
+any check was computed on these stars: P2 originally said "a positive SNR",
+which would have dropped events that show no dip from the agreement test; and
+the S2 expected share was left implicit. Both are stated above now.
 
 ## Verdict classes and rule
 
