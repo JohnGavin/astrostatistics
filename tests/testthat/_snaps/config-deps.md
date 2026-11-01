@@ -13,11 +13,12 @@
       [22] "peak_mask_frac"        "orbit_gap_days"        "inj_period"           
       [25] "inj_duration"          "inj_depth_sigma"       "inj_tolerance"        
       [28] "inj_seed"              "inj_n_stars"           "inj_depths"           
-      [31] "inj_period_range"      "threshold_probs"       "control_claims_file"  
-      [34] "control_alias_factors" "control_cutoff_metric" "control_radius_nsigma"
-      [37] "tic_api_url"           "data_dir"              "run_log_csv"          
-      [40] "hf_repo"               "hf_stage_dir"          "hf_row_group"         
-      [43] "hf_star_columns"      
+      [31] "inj_period_range"      "threshold_probs"       "min_events"           
+      [34] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
+      [37] "control_radius_nsigma" "tic_api_url"           "prereg_record_url"    
+      [40] "prereg_file_key"       "prereg_member"         "data_dir"             
+      [43] "run_log_csv"           "hf_repo"               "hf_stage_dir"         
+      [46] "hf_row_group"          "hf_star_columns"      
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -63,10 +64,17 @@
       $threshold
       [1] "threshold_probs"
       
+      $vet
+      [1] "min_events"
+      
       $control
       [1] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
       [4] "control_radius_nsigma" "tic_api_url"           "inj_tolerance"        
       [7] "sector"                "download_tries"        "download_timeout_s"   
+      
+      $prereg
+      [1] "prereg_record_url"  "prereg_file_key"    "prereg_member"     
+      [4] "download_tries"     "download_timeout_s"
       
       $output
       [1] "data_dir"
@@ -95,6 +103,9 @@
       $cfg_output
       [1] "CFG_OUTPUT"
       
+      $cfg_prereg
+      [1] "CFG_PREREG"
+      
       $cfg_sample
       [1] "CFG_SAMPLE"
       
@@ -103,5 +114,8 @@
       
       $cfg_threshold
       [1] "CFG_THRESHOLD"
+      
+      $cfg_vet
+      [1] "CFG_VET"
       
 

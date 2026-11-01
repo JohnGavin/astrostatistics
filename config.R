@@ -70,6 +70,17 @@ CONFIG <- list(
   # --- noise threshold from flipped light curves ---
   threshold_probs = c(0.5, 0.9, 0.95, 0.99, 0.999),
 
+  # --- vetting after the search (plans/0013) ---
+  # A signal counts only if at least this many of its events have in-transit
+  # data (a binned point inside the BLS box). Applied to the real signals and
+  # to the flipped (null) signals alike, so the noise cutoff and the stars
+  # compared with it are on the same footing. 1 = no rule (every signal has at
+  # least one event with data). Measured at 2 (plans/min_events_*.csv): the two
+  # single-event stars leave the list and the control stays RECOVERED, but the
+  # vetted cutoff falls and more stars rise above it, which nothing
+  # predicted. The decision is "ambiguous", so the setting is left at 1.
+  min_events = 1L,
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -85,6 +96,14 @@ CONFIG <- list(
   control_radius_nsigma = 2,
   # public TIC catalogue query (stellar radius); a POST of one JSON request
   tic_api_url = "https://mast.stsci.edu/api/v0/invoke",
+
+  # --- cross-check of the control's claims against a machine-readable source (ISSUES.md #9) ---
+  # Zenodo record 23175179 (CC BY 4.0), a pre-registration of the Sector 110 test
+  # of the control star: its ZIP holds ephemeris_final.json (period of signal A,
+  # predicted transit times). The ZIP is checked against the record's own md5.
+  prereg_record_url = "https://zenodo.org/api/records/23175179",
+  prereg_file_key = "tic4206066_S110_prereg_final.zip",
+  prereg_member = "tic4206066_S110_prereg_final/ephemeris_final.json",
 
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
@@ -120,9 +139,12 @@ CONFIG_STAGES <- list(
                 "inj_tolerance", "inj_seed", "inj_n_stars", "inj_depths",
                 "inj_period_range"),
   threshold = "threshold_probs",
+  vet = "min_events",
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
+  prereg = c("prereg_record_url", "prereg_file_key", "prereg_member",
+             "download_tries", "download_timeout_s"),
   output = "data_dir"
 )
 # Settings no target uses (controller size, labels, the run-log path).

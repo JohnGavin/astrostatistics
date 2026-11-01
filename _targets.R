@@ -34,8 +34,10 @@ list(
   tar_target(cfg_inject_design, CFG_INJECT_DESIGN),
   tar_target(cfg_calibrate, CFG_CALIBRATE),
   tar_target(cfg_threshold, CFG_THRESHOLD),
+  tar_target(cfg_vet, CFG_VET),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
+  tar_target(cfg_prereg, CFG_PREREG),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -123,6 +125,27 @@ list(
   ),
   tar_target(camera_summary_tbl, camera_summary(stars, quality_bits)),
 
+  # vetting after the search (plans/0013): a signal counts only if at least
+  # cfg_vet$min_events of its events have data, on the real AND the flipped
+  # signals. The real search is not rerun; the flipped search is repeated (top
+  # peaks, with t0 and duration) because the search stored only its rank-1
+  # SNR and period. These targets read cfg_search for that repeat and cfg_vet
+  # for the rule; no existing table reads them.
+  tar_target(
+    flipped_searched, flipped_signals_one(fetched, cfg_search),
+    pattern = map(fetched), iteration = "list"
+  ),
+  tar_target(
+    flipped_signals, combine_flipped_signals(flipped_searched, search_tables$summary)
+  ),
+  tar_target(vet_signals, count_events_with_data(signals, events)),
+  tar_target(
+    vetting, vetting_star_table(stars, vet_signals, flipped_signals, cfg_vet$min_events)
+  ),
+  tar_target(
+    vetting_summary, vetting_summary_table(vetting, threshold, cfg_vet$min_events)
+  ),
+
   # referential checks: fails the pipeline if any rule is violated
   tar_target(
     integrity, check_integrity(sampled$tic_id, manifest, stars, signals, events)
@@ -157,6 +180,21 @@ list(
              write_parquet_file(threshold, "threshold.parquet",
                                   cfg_output$data_dir),
              format = "file"),
+  tar_target(vetting_file,
+             write_parquet_file(vetting, "vetting.parquet", cfg_output$data_dir),
+             format = "file"),
+  tar_target(vetting_summary_file,
+             write_parquet_file(vetting_summary, "vetting_summary.parquet",
+                                  cfg_output$data_dir),
+             format = "file"),
+  tar_target(flipped_signals_file,
+             write_parquet_file(flipped_signals, "flipped_signals.parquet",
+                                  cfg_output$data_dir),
+             format = "file"),
+  tar_target(vet_signals_file,
+             write_parquet_file(vet_signals, "vet_signals.parquet",
+                                  cfg_output$data_dir),
+             format = "file"),
 
   # 9. positive controls (plans/0011): stars with a published signal, through
   #    the SAME fetch and search functions and settings as the sample. Separate
@@ -165,6 +203,14 @@ list(
   #    threshold table only to compare their SNR with the cutoff.
   tar_target(control_claims_file, cfg_control$control_claims_file, format = "file"),
   tar_target(control_claims, read_control_claims(control_claims_file)),
+  # the claims' period and prediction window checked against a machine-readable
+  # source (ISSUES.md #9); a failed fetch is INDETERMINATE with its reason
+  tar_target(prereg_ephemeris, fetch_prereg_ephemeris(cfg_prereg)),
+  tar_target(claims_check, claims_vs_source(control_claims, prereg_ephemeris)),
+  tar_target(claims_check_file,
+             write_parquet_file(claims_check, "claims_check.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
   tar_target(control_tic, control_claims$tic_id),
   tar_target(
     control_fetched, fetch_reduce_star(control_tic, cfg_fetch),
@@ -196,8 +242,17 @@ list(
              write_parquet_file(control_tables$control_events,
                                 "control_events.parquet", cfg_output$data_dir),
              format = "file"),
+  tar_target(
+    control_vetting_tbl,
+    control_vetting(controls, control_tables$control_signals,
+                    control_tables$control_events, cfg_vet$min_events)
+  ),
   tar_target(control_cadences_file,
              write_parquet_file(control_tables$control_cadences,
                                 "control_cadences.parquet", cfg_output$data_dir),
+             format = "file"),
+  tar_target(control_vetting_file,
+             write_parquet_file(control_vetting_tbl, "control_vetting.parquet",
+                                cfg_output$data_dir),
              format = "file")
 )

@@ -1,0 +1,7 @@
+"tic_id","check","claimed","source","verdict","reason"
+4206066,"record names the star","4206066","A Pre-registered TESS Sector 110 Test of Two Transit-like Signals in TIC 4206066","AGREES","the record title contains the TIC id"
+4206066,"period","3.18","3.182784","AGREES","|claim - source| = 0.00278, limit 0.005 (half the claim's last digit)"
+4206066,"predicted dates inside the window","2026-10-31 to 2026-11-26","2026-11-01 to 2026-11-26","AGREES","9 of 9 predicted dates inside the window"
+4206066,"radius (Earth radii)","1.4",,"NOT CHECKED","no machine-readable source for this value was read (ISSUES.md #9)"
+4206066,"number of tests","74",,"NOT CHECKED","no machine-readable source for this value was read (ISSUES.md #9)"
+4206066,"other years","2018;2020",,"NOT CHECKED","no machine-readable source for this value was read (ISSUES.md #9)"

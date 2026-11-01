@@ -115,10 +115,57 @@ test_that("search, flipped search and injection all prepare through prepare_lc",
 
 # ---- evidence helpers (R/segment_compare.R) ----
 
-test_that("event_edge_distance measures inside the segment, negative in a gap", {
+test_that("the signed edge distance is positive inside a segment, negative in a gap", {
   d <- int_segments() # segments [0, 10], [20, 30], [40, 50]
-  dist <- event_edge_distance(d$time, d$seg, c(1.5, 5, 28, 15, 18.5))
+  dist <- event_signed_edge_distance(d$time, d$seg, c(1.5, 5, 28, 15, 18.5))
   expect_equal(dist, c(1.5, 5, 2, -5, -1.5))
+})
+
+test_that("event_edge_context flags a centre in a gap and names the edges around it", {
+  d <- int_segments()
+  ctx <- event_edge_context(d$time, d$seg, c(1.5, 15, 18.5, 20))
+  expect_equal(ctx$centre_in_gap, c(FALSE, TRUE, TRUE, FALSE))
+  expect_equal(ctx$signed_edge_dist_d, c(1.5, -5, -1.5, 0))
+  # inside a segment: its own start and end; in a gap: the neighbours' edges
+  expect_equal(ctx$edge_before_t, c(0, 10, 10, 20))
+  expect_equal(ctx$edge_after_t, c(10, 20, 20, 20))
+  expect_snapshot(print(as.data.frame(ctx)))
+})
+
+test_that("a centre in the trimmed edge is in a gap; cover_d still removes its box", {
+  step <- 200 / 86400
+  n <- 2000 # one segment of 4.6 d
+  cad <- data.frame(tic_id = 1, time = (seq_len(n) - 1) * step, flux = 1000,
+                    flux_err = 1)
+  stars <- data.frame(tic_id = 1, best_snr = 80)
+  signals <- data.frame(tic_id = 1, rank = 1, period = 2, duration = 0.1)
+  # centre 0.30 d after the segment start: inside the 0.35 d trim, so in a gap
+  # once trimmed; the box (0.25 to 0.35 d) is all removed, margin 0.35 needed
+  # only to clear it, but the distance to the new edge is 0.05 d
+  # second event centre 2 d in: inside the segment, positive
+  events <- data.frame(tic_id = 1, rank = 1, time = c(0.30, 2), depth = 0.01,
+                       n_in = c(3L, 5L))
+  trimmed <- edge_event_table(cad, stars, signals, events, tics = 1, cutoff = 50,
+                              gap_days = 0.5, min_points = 10L, trim_days = 0.35)
+  untrimmed <- edge_event_table(cad, stars, signals, events, tics = 1,
+                                cutoff = 50, gap_days = 0.5, min_points = 10L,
+                                trim_days = 0)
+  expect_true(trimmed$centre_in_gap[1])
+  expect_lt(trimmed$signed_edge_dist_d[1], 0)
+  expect_lt(abs(trimmed$signed_edge_dist_d[1] - (-0.05)), 0.005) # one 200 s step
+  expect_false(trimmed$centre_in_gap[2])
+  expect_gt(trimmed$signed_edge_dist_d[2], 0)
+  expect_false(untrimmed$centre_in_gap[1])
+  expect_equal(untrimmed$signed_edge_dist_d[1], 0.30, tolerance = 0.002)
+  # box half-width 0.05: with a centre 0.05 d inside the gap it reaches 0 d
+  # into kept data, so no margin is needed (cover_d is about 0, one step off)
+  expect_lt(abs(trimmed$cover_d[1]), 0.005)
+  sig <- edge_signal_table(trimmed)
+  expect_equal(sig$n_events_centre_in_gap, 1L)
+  expect_lt(sig$min_signed_edge_dist_d, 0)
+  # a centre in a gap counts as within 0.25 d of an edge
+  expect_equal(sig$n_events_within_0_25d, 1L)
+  expect_snapshot(print(as.data.frame(sig)))
 })
 
 test_that("edge tables: single-event edge signals and the margin that removes them", {
