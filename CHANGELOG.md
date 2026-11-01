@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-11-01 (by-eye check of the six stars that `min_events = 2` would add; ISSUES.md #15)
+
+Branch `inspect-six`. EXPLORATORY. Run-log stage `2-search`, run `inspect-six-1`.
+
+- Plan `plans/0014-inspect-six.md`: checklist, numeric checks and verdict
+  criteria committed before any plot (two clarifications, also committed before
+  any check was computed).
+- `R/inspect.R`, `R/inspect_plots.R`, `scripts/inspect_stars.R`: recompute the
+  list of stars from the stored tables, compute the checks (edge and gap
+  excess, other stars sharing the signal, flipped-curve match, odd/even,
+  secondary, shape, implied size, duration, depth agreement), and draw five
+  figure panels per star plus one zoom per event into the gitignored
+  `data/inspect/`. The Nix R has no png or cairo device and no ggplot2, so the
+  figures are base graphics in PDF, converted with `pdftoppm` (outside Nix; no
+  package added).
+- Results: `plans/inspect_six_checks.csv`, `plans/inspect_six_verdicts.csv`
+  (verdict equals the rule's, enforced by a test), summary tables rendered into
+  the plan by `scripts/render_plan_0014.R`. The recomputed list is the six stars
+  of the dispatch. Five are smooth periodic variables (flipped curve peaks at
+  the same period; secondary as deep as the primary), none shows edge or gap
+  excess; TIC 713222452 looks like a real dip and is `inconclusive` (no stellar
+  radius in the catalogue; the depth-agreement test is unusable on a bright,
+  correlated-noise star). Recommendation by the pre-written rule: keep
+  `min_events = 1`; `config.R` untouched.
+- Tests: `tests/testthat/test-inspect.R` (unit tests per check, a snapshot of the
+  checks table for a synthetic star); 13 mutations of `R/inspect.R` were each
+  caught by at least one test.
+
 ## 2026-11-01 (search correctness: signed edge distance, minimum events per signal, claims cross-check; ISSUES.md #13, #15, #9)
 
 Branch `search-correctness`. Pipeline stage label in `plans/run_log.csv`: `2-search`

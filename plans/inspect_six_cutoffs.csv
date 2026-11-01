@@ -1,0 +1,5 @@
+"quantity","value"
+"baseline cutoff (flipped q99)",52.0384330213942
+"vetted cutoff (flipped q99, rule on both sides)",38.5745870037616
+"stars above the baseline cutoff",9
+"stars above the vetted cutoff",13

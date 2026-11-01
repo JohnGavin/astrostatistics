@@ -571,3 +571,7 @@
 "dashboard","dashboard-20261101T213048","dashboard:render",,,4.66666412353516,,,,"2026-11-01T21:30:48Z","918e27ef90d5"
 "dashboard","dashboard-20261101T213048","dashboard:site",,,,,,1237770,"2026-11-01T21:30:48Z","918e27ef90d5"
 "dashboard","dashboard-20261101T213048","dashboard:checks",,,2.11932802200317,,,,"2026-11-01T21:30:48Z","918e27ef90d5"
+"2-search","inspect-six-1","inspect_read",6,1,1.74355697631836,0.290592829386393,,,"2026-11-01T21:58:40Z","ba01882abe0d"
+"2-search","inspect-six-1","inspect_checks",6,1,0.457551002502441,0.0762585004170736,,,"2026-11-01T21:58:40Z","ba01882abe0d"
+"2-search","inspect-six-1","inspect_plots",6,1,9.57220268249512,1.59536711374919,,,"2026-11-01T21:58:40Z","ba01882abe0d"
+"2-search","inspect-six-1","total_wall",6,1,11.8203418254852,1.9700569709142,,,"2026-11-01T21:58:40Z","ba01882abe0d"
