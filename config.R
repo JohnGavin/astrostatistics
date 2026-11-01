@@ -70,6 +70,14 @@ CONFIG <- list(
   # --- noise threshold from flipped light curves ---
   threshold_probs = c(0.5, 0.9, 0.95, 0.99, 0.999),
 
+  # --- vetting after the search (plans/0013) ---
+  # A signal counts only if at least this many of its events have in-transit
+  # data (a binned point inside the BLS box). Applied to the real signals and
+  # to the flipped (null) signals alike, so the noise cutoff and the stars
+  # compared with it are on the same footing. 1 = no rule (every signal has at
+  # least one event with data).
+  min_events = 2L,
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -120,6 +128,7 @@ CONFIG_STAGES <- list(
                 "inj_tolerance", "inj_seed", "inj_n_stars", "inj_depths",
                 "inj_period_range"),
   threshold = "threshold_probs",
+  vet = "min_events",
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
