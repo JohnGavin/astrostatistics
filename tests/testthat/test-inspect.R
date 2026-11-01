@@ -421,3 +421,27 @@ test_that("a PDF is turned into a PNG, and a missing converter is an error", {
   expect_equal(readBin(png, "raw", 4), as.raw(c(0x89, 0x50, 0x4e, 0x47)))
   expect_error(inspect_pdf_to_png(file.path(tempdir(), "none.pdf"), png), "not found")
 })
+
+# ---- the recorded results -----------------------------------------------------------------
+
+test_that("the verdict sentence counts every class", {
+  v <- c("systematic", "systematic", "planet-like", "inconclusive")
+  expect_equal(inspect_verdict_sentence(v),
+               "Of 4 stars: 2 systematic, 0 eclipsing-binary-like, 1 planet-like, 1 inconclusive.")
+})
+
+test_that("the recorded verdicts are the rule's and each reason cites a check and a panel", {
+  checks <- utils::read.csv(file.path(project_root, "plans", "inspect_six_checks.csv"))
+  verdicts <- utils::read.csv(file.path(project_root, "plans", "inspect_six_verdicts.csv"),
+                              stringsAsFactors = FALSE)
+  expect_setequal(verdicts$tic_id, checks$tic_id)
+  expect_true(all(verdicts$verdict %in% INSPECT_VERDICTS))
+  # the rule applied again to the stored flags gives the stored rule verdict ...
+  expect_equal(inspect_rule_verdict(checks), checks$rule_verdict)
+  # ... and the recorded verdict is that one, star by star
+  expect_equal(verdicts$verdict[match(checks$tic_id, verdicts$tic_id)], checks$rule_verdict)
+  expect_true(all(grepl("\\b[SEP][1-5]_[a-z_]+", verdicts$reasons)))
+  expect_true(all(grepl("[Pp]anel|figure", verdicts$reasons)))
+  # the recommendation is computed from them, never typed
+  expect_equal(inspect_recommendation(verdicts$verdict)$n_stars, nrow(verdicts))
+})

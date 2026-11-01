@@ -29,8 +29,6 @@ events <- rd("events")
 vsig <- rd("vet_signals")
 flip <- rd("flipped_signals")
 threshold <- rd("threshold")
-t_read <- Sys.time()
-
 # the cutoffs and the list, recomputed (same calls as scripts/record_min_events.R)
 vet2 <- vetting_star_table(stars, vsig, flip, MIN_EVENTS)
 summ <- vetting_summary_table(vet2, threshold, MIN_EVENTS)
@@ -55,6 +53,7 @@ qual <- rd("quality_cadences", c("tic_id", "time", "quality"))
 qual <- qual[qual$tic_id %in% cands$tic_id & is.finite(qual$time) &
                !is.na(qual$quality) & qual$quality != 0, , drop = FALSE]
 
+t_read <- Sys.time()
 others_signals <- vsig[, c("tic_id", "rank", "period")]
 events_all <- events[!is.na(events$n_in) & events$n_in > 0, c("tic_id", "rank", "time")]
 out_dir <- file.path(CONFIG$data_dir, "inspect")

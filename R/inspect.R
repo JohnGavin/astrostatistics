@@ -482,3 +482,13 @@ inspect_prepare <- function(cad, cfg) {
     cad_time = cad$time
   )
 }
+
+# One sentence of verdict counts, for the plan's results section.
+inspect_verdict_sentence <- function(verdicts) {
+  n <- table(factor(verdicts, levels = INSPECT_VERDICTS))
+  sprintf(
+    "Of %d stars: %d systematic, %d eclipsing-binary-like, %d planet-like, %d inconclusive.",
+    length(verdicts), n[["systematic"]], n[["eclipsing-binary-like"]],
+    n[["planet-like"]], n[["inconclusive"]]
+  )
+}
