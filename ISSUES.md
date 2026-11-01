@@ -455,6 +455,23 @@ segment or the distance is signed. Unexplained.
 Done when: the cause is known, and the value is either corrected or
 documented as signed, with a test.
 
+Status (2026-11-01): done on branch `search-correctness`, not closed until merged.
+Cause: the distance is signed by design. `event_edge_distance()` returned minus
+the distance to the nearest kept edge when the event centre lies in a gap
+between kept segments, while `edge_event_table()` keeps events with data in the
+BLS (box least squares) box, which is half a duration wide on each side of the
+centre. Evidence (`scripts/edge_gap_check.R`, `plans/edge_gap_events.csv`,
+`plans/edge_gap_summary.csv`): every centre in a gap is 0.027 to 0.057 d from
+the nearest kept edge, below half the BLS duration (0.1005 d), and its box holds
+7 to 11 binned points. TIC 201370911 has 1 such event untrimmed and 2 with the
+0.35 d trim; TIC 140899863 has none untrimmed and 1 with the trim. Fix: the
+columns are now `signed_edge_dist_d` and `min_signed_edge_dist_d`, a logical
+`centre_in_gap` and a count `n_events_centre_in_gap` were added, and the
+function is `event_signed_edge_distance()`. `n_events_within_0_25d` still
+counts a centre in a gap (it is near an edge), and `cover_d = signed distance +
+duration / 2` is still right for such an event (the box reaches duration / 2
+minus the gap depth into kept data). Tests in `tests/testthat/test-edge-trim.R`.
+
 ## 14. One-star read from Hugging Face takes about 3.6 s, over the 2 s target
 
 Opened 2026-10-31. `verify_hf.R` timings on 2026-10-31: `hf_read:one_star_full`

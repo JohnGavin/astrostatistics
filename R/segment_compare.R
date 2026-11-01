@@ -190,28 +190,56 @@ artefact_flags <- function(cad, signal, events, gap_days, edge_days = 0.25) {
 
 # ---- Segment-edge trim evidence (plans/0010-segment-edge-trim.md) ----
 
-# Distance (days) from each event centre to the nearest edge of the kept
-# segment that holds it. `time`, `segment`: one star's cadences after
-# normalise_lc() (kept segments only). Positive inside a segment; when the
-# centre falls in a gap, minus the distance to the closest edge.
-event_edge_distance <- function(time, segment, event_time) {
+# Where each event centre sits relative to the kept segments. `time`,
+# `segment`: one star's cadences after normalise_lc() or prepare_lc() (kept
+# segments only). One row per event centre:
+#   centre_in_gap       TRUE when the centre lies in a gap between kept segments
+#                       (for example inside the trimmed edge); the BLS box can
+#                       still overlap kept data at the edge of the gap
+#   edge_before_t/after_t  the nearest kept-segment boundary at or before / at
+#                       or after the centre (inside a segment: its start and
+#                       end; in a gap: the previous segment's end and the next
+#                       segment's start); NA when there is none
+#   signed_edge_dist_d  SIGNED distance in days to the nearest edge of the
+#                       kept segment that holds the centre: positive inside a
+#                       segment, negative (minus the distance to the closest
+#                       kept edge) when the centre is in a gap
+event_edge_context <- function(time, segment, event_time) {
   start <- as.numeric(tapply(time, segment, min))
   end <- as.numeric(tapply(time, segment, max))
-  vapply(event_time, function(te) {
+  bounds <- c(start, end)
+  rows <- lapply(event_time, function(te) {
     inside <- te >= start & te <= end
+    before <- bounds[bounds <= te]
+    after <- bounds[bounds >= te]
     if (any(inside)) {
       i <- which(inside)[1]
-      min(te - start[i], end[i] - te)
+      d <- min(te - start[i], end[i] - te)
     } else {
-      -min(abs(c(te - start, te - end)))
+      d <- -min(abs(te - bounds))
     }
-  }, numeric(1))
+    tibble::tibble(
+      centre_in_gap = !any(inside),
+      edge_before_t = if (length(before)) max(before) else NA_real_,
+      edge_after_t = if (length(after)) min(after) else NA_real_,
+      signed_edge_dist_d = d
+    )
+  })
+  dplyr::bind_rows(rows)
+}
+
+# The signed distance alone (see event_edge_context()): negative means the
+# centre is in a gap, never a distance below zero in the unsigned sense.
+event_signed_edge_distance <- function(time, segment, event_time) {
+  event_edge_context(time, segment, event_time)$signed_edge_dist_d
 }
 
 # One row per event (with in-transit data) of each listed star's rank-1
-# signal. cover_d = distance + duration / 2 is the smallest trim margin that
-# removes every in-transit cadence of that event (the BLS box; a ramp wider
-# than the box would need more). `cad`: tic_id, time, flux, flux_err.
+# signal. cover_d = signed distance + duration / 2 is the smallest trim margin
+# that removes every in-transit cadence of that event (the BLS box; a ramp
+# wider than the box would need more). It holds for a centre in a gap too: the
+# box reaches duration / 2 - |distance| into the kept segment, and that is the
+# margin needed to remove it. `cad`: tic_id, time, flux, flux_err.
 edge_event_table <- function(cad, stars, signals, events, tics, cutoff,
                              gap_days, min_points, trim_days) {
   rows <- lapply(tics, function(tic) {
@@ -223,13 +251,17 @@ edge_event_table <- function(cad, stars, signals, events, tics, cutoff,
     # edges as the search saw them: after the trim when trim_days > 0
     nl <- prepare_lc(cd$time, cd$flux, cd$flux_err, gap_days, min_points,
                      trim_days)
-    d <- event_edge_distance(nl$time, nl$segment, ev$time)
+    ctx <- event_edge_context(nl$time, nl$segment, ev$time)
     snr <- stars$best_snr[match(tic, stars$tic_id)]
-    tibble::tibble(
-      tic_id = tic, best_snr = snr, above_cutoff = snr > cutoff,
-      period_d = s1$period, duration_d = s1$duration, n_events = nrow(ev),
-      event_time = ev$time, event_depth_ppm = ev$depth * 1e6,
-      dist_to_edge_d = d, cover_d = d + s1$duration / 2
+    dplyr::bind_cols(
+      tibble::tibble(
+        tic_id = tic, best_snr = snr, above_cutoff = snr > cutoff,
+        period_d = s1$period, duration_d = s1$duration, n_events = nrow(ev),
+        event_time = ev$time, event_depth_ppm = ev$depth * 1e6,
+        n_in = ev$n_in
+      ),
+      ctx,
+      tibble::tibble(cover_d = ctx$signed_edge_dist_d + s1$duration / 2)
     )
   })
   dplyr::bind_rows(rows)
@@ -238,13 +270,19 @@ edge_event_table <- function(cad, stars, signals, events, tics, cutoff,
 # Per star: is its rank-1 signal a single event (one event with data), and the
 # margin that would remove its events (max cover_d over its events, so every
 # event goes) and its nearest-edge event (min cover_d).
+# min_signed_edge_dist_d is the smallest SIGNED distance: negative when at
+# least one event centre is in a gap (n_events_centre_in_gap counts them).
+# n_events_within_0_25d counts events whose signed distance is at most 0.25 d,
+# so a centre in a gap counts as near an edge, which it is: it can have data
+# only within duration / 2 (at most 0.1 d) of the edge.
 edge_signal_table <- function(ev) {
   ev |>
     dplyr::summarise(
       best_snr = dplyr::first(best_snr), above_cutoff = dplyr::first(above_cutoff),
       period_d = dplyr::first(period_d), n_events = dplyr::first(n_events),
-      n_events_within_0_25d = sum(dist_to_edge_d <= 0.25),
-      min_dist_to_edge_d = min(dist_to_edge_d),
+      n_events_within_0_25d = sum(signed_edge_dist_d <= 0.25),
+      n_events_centre_in_gap = sum(centre_in_gap),
+      min_signed_edge_dist_d = min(signed_edge_dist_d),
       min_cover_d = min(cover_d), max_cover_d = max(cover_d),
       .by = tic_id
     ) |>

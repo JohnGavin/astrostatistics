@@ -63,8 +63,8 @@ wr(tibble::tibble(
   old_snr = cmp$old_snr, new_snr = cmp$new_snr,
   old_period_d = cmp$old_period_d, new_period_d = cmp$new_period_d,
   old_n_events = eo$n_events[m_o], new_n_events = en$n_events[m_n],
-  old_min_edge_d = eo$min_dist_to_edge_d[m_o],
-  new_min_edge_d = en$min_dist_to_edge_d[m_n]
+  old_min_signed_edge_d = eo$min_signed_edge_dist_d[m_o],
+  new_min_signed_edge_d = en$min_signed_edge_dist_d[m_n]
 ), "ten")
 pred <- prediction_check(cmp, KEEP, require_same_period = FALSE)
 wr(pred, "prediction")
@@ -78,7 +78,8 @@ if (nrow(an) > 0) {
     CONFIG$seg_gap_days, CONFIG$seg_min_points, CONFIG$seg_edge_trim_days
   ))
   wr(ea[, c("tic_id", "best_snr", "period_d", "n_events",
-            "n_events_within_0_25d", "min_dist_to_edge_d", "single_event_edge")],
+            "n_events_within_0_25d", "n_events_centre_in_gap",
+            "min_signed_edge_dist_d", "single_event_edge")],
      "above_new_edges")
 }
 
