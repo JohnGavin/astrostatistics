@@ -73,7 +73,17 @@ that table.
 
 <!-- BEGIN table:baseline -->
 
-Not yet run.
+| tic_id | best_snr | period_d | n_events_data_rank1 |
+|---|---|---|---|
+| 32829837 | 218.80 | 1.4690 | 19 |
+| 180977390 | 97.51 | 0.8501 | 34 |
+| 358108279 | 71.78 | 7.2000 | 3 |
+| 199754469 | 65.44 | 12.3600 | 1 |
+| 140899863 | 62.34 | 0.5628 | 49 |
+| 201370911 | 59.96 | 0.6373 | 48 |
+| 766107955 | 54.48 | 0.6585 | 44 |
+| 38707720 | 53.72 | 3.3480 | 8 |
+| 139670098 | 52.17 | 14.2000 | 1 |
 
 <!-- END table:baseline -->
 
@@ -120,7 +130,21 @@ With `min_events = 2`:
 
 <!-- BEGIN table:headline -->
 
-Not yet run.
+| quantity | value |
+|---|---|
+| min_events proposed | 2.00 |
+| min_events in config.R after the decision | 1.00 |
+| baseline cutoff (flipped q99) | 52.04 |
+| vetted cutoff (flipped q99, rule on both sides) | 38.57 |
+| stars above the baseline cutoff | 9.00 |
+| stars above the vetted cutoff | 13.00 |
+| stars above the baseline cutoff with the rule on the real side only | 7.00 |
+| stars that leave the list | 2.00 |
+| stars that enter the list | 6.00 |
+| searched stars | 821.00 |
+| stars with no passing flipped peak | 33.00 |
+| switched-off cutoff (min_events = 1) | 52.04 |
+| switched-off stars above | 9.00 |
 
 <!-- END table:headline -->
 
@@ -128,15 +152,46 @@ Not yet run.
 
 <!-- BEGIN table:prediction -->
 
-Not yet run.
+| id | prediction | observed | held |
+|---|---|---|---|
+| P1 | min_events = 1 reproduces the baseline cutoff and the count of stars above it | cutoff 52.038 vs 52.038; above 9 vs 9 | TRUE |
+| P2 | TIC 139670098 leaves the list | above after the rule: no | TRUE |
+| P3 | TIC 199754469 leaves the list | above after the rule: no | TRUE |
+| P4 | TIC 358108279 stays above the cutoff | above after the rule: yes | TRUE |
+| P5 | no star whose rank-1 signal has 8 or more events with data leaves the list | 6 such stars above before; 6 still above | TRUE |
+| P6 | the vetted cutoff is lower than the baseline cutoff and not below 35 | vetted cutoff 38.575 vs baseline 52.038 | TRUE |
+| P7 | 7 stars (range 6 to 8) are above the vetted cutoff | 13 stars above 38.575 | FALSE |
+| P8 | fewer than 5% of searched stars have no passing flipped peak | 33 of 821 (4.0195%) | TRUE |
+| P9 | the positive control stays RECOVERED at rank 2 with at least 2 events with data | RECOVERED, rank 2, 10 events with data | TRUE |
+| P10 | rule on the real side only (baseline cutoff) leaves the same stars above as both sides | 7 stars above 52.038 vs 13 above 38.575; same set: no | FALSE |
 
 <!-- END table:prediction -->
+
+### Decision, from the rule stated above
+
+<!-- BEGIN table:decision -->
+
+| decision | min_events | failed |
+|---|---|---|
+| ambiguous | 1 | P7, P10 |
+
+<!-- END table:decision -->
 
 ### The stars above the cutoff, before and after
 
 <!-- BEGIN table:above -->
 
-Not yet run.
+| tic_id | best_snr | best_snr_vetted | n_events_data_rank1 | above_baseline | above_vetted | change |
+|---|---|---|---|---|---|---|
+| 32829837 | 218.80 | 218.80 | 19 | TRUE | TRUE | stays |
+| 180977390 | 97.51 | 97.51 | 34 | TRUE | TRUE | stays |
+| 358108279 | 71.78 | 71.78 | 3 | TRUE | TRUE | stays |
+| 199754469 | 65.44 |  | 1 | TRUE | FALSE | leaves |
+| 140899863 | 62.34 | 62.34 | 49 | TRUE | TRUE | stays |
+| 201370911 | 59.96 | 59.96 | 48 | TRUE | TRUE | stays |
+| 766107955 | 54.48 | 54.48 | 44 | TRUE | TRUE | stays |
+| 38707720 | 53.72 | 53.72 | 8 | TRUE | TRUE | stays |
+| 139670098 | 52.17 |  | 1 | TRUE | FALSE | leaves |
 
 <!-- END table:above -->
 
@@ -144,10 +199,98 @@ Not yet run.
 
 <!-- BEGIN table:named -->
 
-Not yet run.
+| what | tic_id | rank | period | snr | n_events_data | passes_rule |
+|---|---|---|---|---|---|---|
+| single-event star (leaves, predicted) | 139670098 | 1 | 14.200 | 52.170 | 1 | FALSE |
+| single-event star (leaves, predicted) | 139670098 | 2 | 14.520 | 52.170 | 1 | FALSE |
+| single-event star (leaves, predicted) | 139670098 | 3 | 15.340 | 49.840 | 1 | FALSE |
+| single-event star (leaves, predicted) | 199754469 | 1 | 12.360 | 65.440 | 1 | FALSE |
+| single-event star (leaves, predicted) | 199754469 | 2 | 12.620 | 65.440 | 1 | FALSE |
+| single-event star (leaves, predicted) | 199754469 | 3 | 12.920 | 65.440 | 1 | FALSE |
+| three-event star (stays, predicted) | 358108279 | 1 | 7.200 | 71.780 | 3 | TRUE |
+| three-event star (stays, predicted) | 358108279 | 2 | 22.550 | 66.010 | 1 | FALSE |
+| three-event star (stays, predicted) | 358108279 | 3 | 20.500 | 59.670 | 2 | TRUE |
+| positive control | 4206066 | 1 | 11.130 | 8.660 | 0 | FALSE |
+| positive control | 4206066 | 2 | 3.182 | 7.993 | 10 | TRUE |
+| positive control | 4206066 | 3 | 9.968 | 7.030 | 0 | FALSE |
 
 <!-- END table:named -->
 
+### How the rule acts on the two sides
+
+<!-- BEGIN table:sides -->
+
+| quantity | value |
+|---|---|
+| flipped rank-1 peaks | 821 |
+| flipped rank-1 peaks failing the rule | 38 |
+| flipped rank-1 failing, among the 10 highest | 4 |
+| real rank-1 signals (all searched stars) | 821 |
+| real rank-1 signals failing the rule | 32 |
+| real rank-1 failing, among stars above the baseline cutoff | 2 |
+
+<!-- END table:sides -->
+
 ## What the results say
 
-Not yet run.
+Decision: ambiguous, so `min_events` stays at 1 (no rule) in `config.R`.
+
+Reading the decision rule. The rule written before the run has two bullets
+that overlap when the only failed predictions are P6, P7 or P10: the first says
+add if P1 to P5, P8 and P9 hold; the third says an effect that fails only
+P2, P3, P6, P7 or P10 is ambiguous. P7 and P10 failed and everything else
+held, so both bullets apply. I read it conservatively (an effect nobody
+predicted is not evidence for the rule, which is the third bullet's own
+reason), after seeing the results and before changing `config.R`. Read
+literally, the first bullet alone would have said add. `min_events_decision()`
+in `R/vetting_report.R` now applies the conservative reading and its test
+covers the overlap. The owner can overrule it by setting `min_events = 2L`; only
+the vetting targets rerun (`cfg_vet`, `vetting`, `vetting_summary`, the
+control check and their files).
+
+What worked, as predicted (prediction table): the switched-off check
+reproduces the old cutoff and count exactly (P1), so the machinery adds
+nothing when off; both single-event stars leave (P2, P3); the three-event star
+and the stars with many events stay (P4, P5); the positive control stays
+RECOVERED at rank 2 with several events with data (P9); few searched stars
+have no passing flipped peak (P8); the vetted cutoff is lower (P6).
+
+What did not (P7, P10): the vetted cutoff fell far enough that more stars rise
+above it than leave (`headline`: stars that enter versus leave). The entering
+stars have many events with data (`above`, column `n_events_data_rank1`), so the
+rule did not remove them; they were simply below the old cutoff, and the old
+cutoff was set in part by flipped peaks that are themselves single events
+(`sides`: flipped rank-1 peaks failing the rule, including among the ten
+highest). My reasoning for P6 ("the cutoff can only fall or stay") ignored that
+dropping a star with no passing flipped peak can move a quantile either way;
+the unit test that checked it failed once for that reason (commit body). Why
+the entering stars sit between the two cutoffs was not investigated: they could
+be real, or periodic systematics that the old cutoff happened to hide. Nothing
+here says which.
+
+The real-side-only variant (rule on real signals, old cutoff kept;
+`headline`) is shown for comparison. It would not be on the same footing as
+its cutoff, which is the point of the plan, so it is not a candidate.
+
+Not tried, by design: another N. N = 3 would keep the three-event star by one
+event and N = 4 would lose it; either is its own experiment with its own
+prediction.
+
+Cost: the flipped search had to be repeated for the events (the search stored
+only its rank-1 SNR and period). Timings are in `plans/run_log.csv` under stage
+`2-search`, run `min-events-1`; the second run, `min-events-2`, changed only
+`min_events` and reran seven vetting targets (the setting isolation of #10
+held: `fetched`, `searched` and the flipped search were skipped).
+
+Hosting: no hosted table changed (`stars`, `signals`, `events`, `threshold` and
+the staged files are untouched), so no Hugging Face upload is needed.
+
+## Recommended next steps
+
+- By eye: look at the stars that enter the list at the vetted cutoff
+  (`artefact_flags()` in `R/segment_compare.R` gives the edge and level-step
+  flags) before deciding whether the vetted cutoff finds real signals or
+  hides systematics.
+- If the rule is wanted, decide the reading of the overlap above and set
+  `min_events = 2L`; add vetted columns to the `stars` and `signals` tables only
+  then (that change would need a dashboard rebuild and an upload).

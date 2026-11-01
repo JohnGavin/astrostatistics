@@ -75,8 +75,11 @@ CONFIG <- list(
   # data (a binned point inside the BLS box). Applied to the real signals and
   # to the flipped (null) signals alike, so the noise cutoff and the stars
   # compared with it are on the same footing. 1 = no rule (every signal has at
-  # least one event with data).
-  min_events = 2L,
+  # least one event with data). Measured at 2 (plans/min_events_*.csv): the two
+  # single-event stars leave the list and the control stays RECOVERED, but the
+  # vetted cutoff falls and more stars rise above it, which nothing
+  # predicted. The decision is "ambiguous", so the setting is left at 1.
+  min_events = 1L,
 
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).

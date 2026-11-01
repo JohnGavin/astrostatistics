@@ -1,0 +1,14 @@
+"quantity","value"
+"min_events proposed",2
+"min_events in config.R after the decision",1
+"baseline cutoff (flipped q99)",52.0384330213942
+"vetted cutoff (flipped q99, rule on both sides)",38.5745870037616
+"stars above the baseline cutoff",9
+"stars above the vetted cutoff",13
+"stars above the baseline cutoff with the rule on the real side only",7
+"stars that leave the list",2
+"stars that enter the list",6
+"searched stars",821
+"stars with no passing flipped peak",33
+"switched-off cutoff (min_events = 1)",52.0384330213942
+"switched-off stars above",9

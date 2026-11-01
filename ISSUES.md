@@ -492,3 +492,16 @@ or a by-eye check of these two stars.
 
 Done when: a rule (or a decision not to add one) is chosen with a prediction
 written first, and the effect on the stars above the cutoff is recorded.
+
+Status (2026-11-01): done on branch `search-correctness`, not closed until merged.
+Prediction and decision rule: `plans/0013-min-events.md`, committed before the
+run. Result (`plans/min_events_*.csv`): with `min_events = 2` (a signal counts
+only if at least 2 of its events have in-transit data, applied to the real and
+the flipped signals before the 99th percentile is taken) TIC 139670098 and
+199754469 leave the list, TIC 358108279 and the positive control TIC 4206066
+(RECOVERED, rank 2) stay, and the switched-off check reproduces the old cutoff
+exactly. Two predictions failed: the vetted cutoff falls (52.04 to 38.57) and
+more stars rise above it than leave (13 above, 2 leave, 6 enter). The pre-run
+decision rule is ambiguous for that case, so the outcome is a decision not to
+add the rule for now: `min_events` is left at 1 (no rule) in `config.R`.
+Another N was not tried. Next: look at the six entering stars by eye.
