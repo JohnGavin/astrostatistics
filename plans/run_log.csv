@@ -568,3 +568,6 @@
 "2-search","prereg-1","parquet:claims_check.parquet",1,8,0.016,0.016,,1915,"2026-11-01T12:04:31Z","99be99badcf9"
 "2-search","prereg-1","targets_seconds_sum",1000,8,13437.404,13.437404,,,"2026-11-01T12:04:31Z","99be99badcf9"
 "2-search","prereg-1","total_wall",1000,8,11.9,0.0119,,,"2026-11-01T12:04:31Z","99be99badcf9"
+"dashboard","dashboard-20261101T213048","dashboard:render",,,4.66666412353516,,,,"2026-11-01T21:30:48Z","918e27ef90d5"
+"dashboard","dashboard-20261101T213048","dashboard:site",,,,,,1237770,"2026-11-01T21:30:48Z","918e27ef90d5"
+"dashboard","dashboard-20261101T213048","dashboard:checks",,,2.11932802200317,,,,"2026-11-01T21:30:48Z","918e27ef90d5"

@@ -22,7 +22,7 @@ issues stay in numeric order underneath it.
 | — | #10 — any `config.R` edit marks fetch and reduce outdated — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #11 — staging and verify log under one stage name; verify exits FAIL after a PASS — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #12 — code check reports an error at `R/hf_stage.R` (`star_blob_types`) — CLOSED 2026-11-01 | Tooling | — | Small |
-| — | #13 — negative distance to a segment edge for two stars | Search | — | Small |
+| — | #13 — negative distance to a segment edge for two stars — CLOSED 2026-11-01 | Search | — | Small |
 | — | #14 — one-star read from Hugging Face takes about 3.6 s, over the 2 s target | Output | — | Medium |
 | — | #15 — single-event and edge signals above the cutoff (TIC 139670098, 358108279) | Search | — | Medium |
 
@@ -396,7 +396,7 @@ Observing Program) entry for the star, or the Zenodo record of the
 prediction), read by a parser with tests; or the control is dropped (#1
 says to drop it if it distracts).
 
-Status (2026-11-01): partly done on branch `search-correctness`, not closed (open
+Status (2026-11-01): partly done and merged to main, not closed (open
 until the radius, `n_tests` and `other_years` have a source or are dropped).
 Sources searched, read-only GETs on 2026-11-01:
 - ExoFOP TOI table, `https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=csv`:
@@ -481,7 +481,7 @@ segment or the distance is signed. Unexplained.
 Done when: the cause is known, and the value is either corrected or
 documented as signed, with a test.
 
-Status (2026-11-01): done on branch `search-correctness`, not closed until merged.
+Status (2026-11-01): CLOSED. Merged to main; on main 1,488 R tests pass with 0 skips and `tar_outdated()` is 0. Branch notes:
 Cause: the distance is signed by design. `event_edge_distance()` returned minus
 the distance to the nearest kept edge when the event centre lies in a gap
 between kept segments, while `edge_event_table()` keeps events with data in the
@@ -519,7 +519,7 @@ or a by-eye check of these two stars.
 Done when: a rule (or a decision not to add one) is chosen with a prediction
 written first, and the effect on the stars above the cutoff is recorded.
 
-Status (2026-11-01): done on branch `search-correctness`, not closed until merged.
+Status (2026-11-01): merged to main; kept open for the by-eye check of the six entering stars.
 Prediction and decision rule: `plans/0013-min-events.md`, committed before the
 run. Result (`plans/min_events_*.csv`): with `min_events = 2` (a signal counts
 only if at least 2 of its events have in-transit data, applied to the real and
