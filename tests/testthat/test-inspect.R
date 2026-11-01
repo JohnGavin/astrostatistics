@@ -1,5 +1,8 @@
 testthat::local_edition(3)
 
+# PNG signature (8 bytes)
+png_magic <- as.raw(c(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))
+
 # ---- geometry ----------------------------------------------------------------
 
 test_that("nearest_distance is the distance to the closest value, either side", {
@@ -396,30 +399,37 @@ test_that("the figures are written, with and without data in the events", {
     events = ev, binned = b,
     flipped = tibble::tibble(tic_id = 1, rank = 1L, period = 1.4, snr = 5)
   )
-  a <- tempfile(fileext = ".pdf")
-  e <- tempfile(fileext = ".pdf")
+  a <- tempfile(fileext = ".png")
+  e <- tempfile(fileext = ".png")
   withr::defer(unlink(c(a, e)))
   inspect_plot_overview(inp, prep, flagged = c(2.1, 2.2), file = a)
   inspect_plot_events(inp, prep, flagged = c(2.1, 2.2), file = e)
   expect_gt(file.size(a), 5000)
   expect_gt(file.size(e), 5000)
+  expect_equal(readBin(a, "raw", 8), png_magic)
+  expect_equal(readBin(e, "raw", 8), png_magic)
   # an event panel with no data at all does not break the axis limits
   expect_equal(inspect_ylim(numeric(), c(0.9, 1)), c(0.9 - 0.008, 1 + 0.008))
 })
 
-test_that("a PDF is turned into a PNG, and a missing converter is an error", {
-  skip_if(!nzchar(Sys.which("pdftoppm")) && !nzchar(Sys.which("sips")),
-          "no PDF converter on this machine")
-  pdf <- tempfile(fileext = ".pdf")
+test_that("the figure device writes a valid PNG of the requested size", {
   png <- tempfile(fileext = ".png")
-  withr::defer(unlink(c(pdf, png)))
+  withr::defer(unlink(png))
+  inspect_png_open(png, width = 4, height = 3)
+  graphics::plot(1:3)
+  grDevices::dev.off()
+  hdr <- readBin(png, "raw", 24)
+  expect_equal(hdr[1:8], png_magic)
+  # IHDR width and height are big-endian 32-bit integers at bytes 17-24
+  dims <- readBin(hdr[17:24], "integer", n = 2, size = 4, endian = "big")
+  expect_equal(dims, c(4L, 3L) * as.integer(INSPECT_PNG_DPI))
+  # the check can fail: a PDF is not a PNG
+  pdf <- tempfile(fileext = ".pdf")
+  withr::defer(unlink(pdf))
   grDevices::pdf(pdf, width = 4, height = 3)
   graphics::plot(1:3)
   grDevices::dev.off()
-  expect_equal(inspect_pdf_to_png(pdf, png), png)
-  # PNG signature: 0x89 'P' 'N' 'G'
-  expect_equal(readBin(png, "raw", 4), as.raw(c(0x89, 0x50, 0x4e, 0x47)))
-  expect_error(inspect_pdf_to_png(file.path(tempdir(), "none.pdf"), png), "not found")
+  expect_false(identical(readBin(pdf, "raw", 8), png_magic))
 })
 
 # ---- the recorded results -----------------------------------------------------------------

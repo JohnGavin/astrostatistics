@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-01 (PNG device inside the Nix shell; ISSUES.md #18)
+
+Branch `png-device`. Run-log stage `2-search`, run `png-device-1`.
+
+- `default.R`: added `ragg` to `r_pkgs` (nothing else changed); `default.nix`
+  regenerated, the only change is `ragg` (and the date in rix's header).
+- `R/inspect_plots.R`: figures are written straight to PNG with `ragg::agg_png`
+  (100 dpi, same inches as before, so 1400 px wide); the PDF-to-PNG converter
+  (`pdftoppm` or `sips`, outside Nix) is removed. `scripts/inspect_stars.R`
+  writes the PNGs directly. The converter test is replaced by a PNG signature
+  and size test.
+- The six stars' figures regenerated in the new shell: same content as before,
+  `plans/inspect_six_*.csv` unchanged.
+
 ## 2026-11-01 (by-eye check of the six stars that `min_events = 2` would add; ISSUES.md #15)
 
 Branch `inspect-six`. EXPLORATORY. Run-log stage `2-search`, run `inspect-six-1`.

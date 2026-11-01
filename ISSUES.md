@@ -585,3 +585,5 @@ reproducible from `default.nix`.
 Done when: a PNG device is available inside the project's Nix shell (via
 `default.R`, regenerated into `default.nix`), the inspect plots use it with no
 outside tool, and the figures regenerate identically in content.
+
+Status (2026-11-01): done on branch `png-device`, not closed until merged.

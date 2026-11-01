@@ -4,7 +4,8 @@ library(rix)
 rix(
   r_pkgs = c(
     "targets", "crew", "FITSio", "nanoparquet", "duckdb",
-    "reticulate", "dplyr", "tibble", "curl", "testthat", "withr", "cli"
+    "reticulate", "dplyr", "tibble", "curl", "testthat", "withr", "cli",
+    "ragg"
   ),
   system_pkgs = c("pandoc", "quarto"),
   py_conf = list(
