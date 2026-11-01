@@ -575,3 +575,6 @@
 "2-search","inspect-six-1","inspect_checks",6,1,0.457551002502441,0.0762585004170736,,,"2026-11-01T21:58:40Z","ba01882abe0d"
 "2-search","inspect-six-1","inspect_plots",6,1,9.57220268249512,1.59536711374919,,,"2026-11-01T21:58:40Z","ba01882abe0d"
 "2-search","inspect-six-1","total_wall",6,1,11.8203418254852,1.9700569709142,,,"2026-11-01T21:58:40Z","ba01882abe0d"
+"dashboard","dashboard-20261101T224206","dashboard:render",,,4.52231979370117,,,,"2026-11-01T22:42:06Z","5e8c022cd1d7"
+"dashboard","dashboard-20261101T224206","dashboard:site",,,,,,1237770,"2026-11-01T22:42:06Z","5e8c022cd1d7"
+"dashboard","dashboard-20261101T224206","dashboard:checks",,,1.94959020614624,,,,"2026-11-01T22:42:06Z","5e8c022cd1d7"
