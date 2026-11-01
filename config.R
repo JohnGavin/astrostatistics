@@ -85,7 +85,11 @@ CONFIG <- list(
   # variable_flag_tol) is removed from the real list and from the flipped
   # distribution the noise cutoff comes from. TRUE applies it when the flagged
   # tables are built; FALSE leaves every star in (the flags are still computed).
-  # Off until the evidence says otherwise.
+  # Measured at 0.01 (plans/variable_flag_*.csv): 66 of 821 stars flagged, the
+  # cutoff falls from 52.04 to 30.88, but TIC 713222452 (the one real-looking
+  # dip) is itself flagged, because its flipped light curve has a weak peak
+  # (SNR 14, against 47 real) at the same period. The pre-written rule says do
+  # not adopt, so the setting stays FALSE; plan 0015 proposes the follow-up.
   variable_flag = FALSE,
   variable_flag_tol = 0.01, # relative; fixed before the run, not tuned after it
 
