@@ -1,5 +1,45 @@
 # Changelog
 
+## 2026-11-01 (search correctness: signed edge distance, minimum events per signal, claims cross-check; ISSUES.md #13, #15, #9)
+
+Branch `search-correctness`. Pipeline stage label in `plans/run_log.csv`: `2-search`
+(runs `min-events-1`, `min-events-2`, `prereg-1`).
+
+- #13: the distance from an event centre to its kept-segment edge is signed by
+  design (negative when the centre lies in a gap, for example inside the trimmed
+  edge, while the BLS box (box least squares, the search for box-shaped dips) still
+  overlaps kept data). The columns are now `signed_edge_dist_d` and
+  `min_signed_edge_dist_d`, with a logical `centre_in_gap` and a count
+  `n_events_centre_in_gap`; `event_edge_distance()` became
+  `event_signed_edge_distance()`. `n_events_within_0_25d` and `cover_d` were
+  checked and are still right for such events. Evidence for TIC 140899863 and
+  201370911: `scripts/edge_gap_check.R` writes `plans/edge_gap_events.csv` and
+  `plans/edge_gap_summary.csv`. Plan CSVs and plan 0010 regenerated; only the
+  renamed and added columns changed.
+- #15: plan 0013 (`plans/0013-min-events.md`) with the prediction and decision rule,
+  committed before any code. New vetting step (`R/vetting.R`): a signal counts
+  only if at least `min_events` of its events have in-transit data, applied to
+  the real signals and to the flipped (null, light curve turned upside down)
+  signals before the 99th percentile is taken. The real search is not rerun; the
+  flipped search is repeated for its events (top 3 peaks), and the target aborts
+  unless its rank-1 SNR equals the stored one (it did for all searched stars).
+  `min_events` is its own stage (`vet`). Result (`plans/min_events_*.csv`): with
+  N = 2 the two single-event stars leave the list, the three-event star and the
+  positive control stay (RECOVERED, rank 2), and the switched-off check
+  reproduces the old cutoff; but the vetted cutoff falls and more stars enter the
+  list than leave, which was not predicted. The decision is ambiguous, so
+  `min_events` is left at 1 (no rule). No other N was tried.
+- #9: found a machine-readable source for part of the claims: the Zenodo
+  pre-registration record's `ephemeris_final.json`. `R/prereg.R` reads it (md5
+  checked, failures INDETERMINATE with a reason); the `claims_check` target and
+  `plans/claims_check.csv` show the period and the prediction window agree. The
+  radius, number of tests and other years are not covered; the issue stays open
+  with the sources searched listed.
+- Tests: `test-vetting.R`, `test-vetting-report.R`, `test-prereg.R` and new cases
+  in `test-edge-trim.R`; `config-deps` snapshots updated for the new settings
+  and targets. `scripts/record_run.R` takes an optional stage label.
+- Hugging Face: no hosted table changed, so no upload is needed after merge.
+
 ## 2026-10-31 (tooling fixes: config dependencies, stage/verify log, code check; ISSUES.md #10-#12)
 
 - #10: each `cfg_*` target now mentions one per-stage global (`CFG_FETCH`,

@@ -37,6 +37,7 @@ list(
   tar_target(cfg_vet, CFG_VET),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
+  tar_target(cfg_prereg, CFG_PREREG),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -202,6 +203,14 @@ list(
   #    threshold table only to compare their SNR with the cutoff.
   tar_target(control_claims_file, cfg_control$control_claims_file, format = "file"),
   tar_target(control_claims, read_control_claims(control_claims_file)),
+  # the claims' period and prediction window checked against a machine-readable
+  # source (ISSUES.md #9); a failed fetch is INDETERMINATE with its reason
+  tar_target(prereg_ephemeris, fetch_prereg_ephemeris(cfg_prereg)),
+  tar_target(claims_check, claims_vs_source(control_claims, prereg_ephemeris)),
+  tar_target(claims_check_file,
+             write_parquet_file(claims_check, "claims_check.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
   tar_target(control_tic, control_claims$tic_id),
   tar_target(
     control_fetched, fetch_reduce_star(control_tic, cfg_fetch),

@@ -37,7 +37,8 @@ if (is.na(wall)) {
 meta <- targets::tar_meta(fields = c("seconds", "parent", "type"))
 names_pq <- c("cadences", "stars", "signals", "events", "manifest",
               "calibration", "quality_bits", "quality_cadences", "threshold",
-              "vetting", "vetting_summary", "flipped_signals", "vet_signals")
+              "vetting", "vetting_summary", "flipped_signals", "vet_signals",
+              "claims_check")
 parquet <- stats::setNames(
   file.path(CONFIG$data_dir, paste0(names_pq, ".parquet")), names_pq
 )

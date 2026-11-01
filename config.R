@@ -97,6 +97,14 @@ CONFIG <- list(
   # public TIC catalogue query (stellar radius); a POST of one JSON request
   tic_api_url = "https://mast.stsci.edu/api/v0/invoke",
 
+  # --- cross-check of the control's claims against a machine-readable source (ISSUES.md #9) ---
+  # Zenodo record 23175179 (CC BY 4.0), a pre-registration of the Sector 110 test
+  # of the control star: its ZIP holds ephemeris_final.json (period of signal A,
+  # predicted transit times). The ZIP is checked against the record's own md5.
+  prereg_record_url = "https://zenodo.org/api/records/23175179",
+  prereg_file_key = "tic4206066_S110_prereg_final.zip",
+  prereg_member = "tic4206066_S110_prereg_final/ephemeris_final.json",
+
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
   run_log_csv = "plans/run_log.csv",
@@ -135,6 +143,8 @@ CONFIG_STAGES <- list(
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
+  prereg = c("prereg_record_url", "prereg_file_key", "prereg_member",
+             "download_tries", "download_timeout_s"),
   output = "data_dir"
 )
 # Settings no target uses (controller size, labels, the run-log path).

@@ -396,6 +396,32 @@ Observing Program) entry for the star, or the Zenodo record of the
 prediction), read by a parser with tests; or the control is dropped (#1
 says to drop it if it distracts).
 
+Status (2026-11-01): partly done on branch `search-correctness`, not closed (open
+until the radius, `n_tests` and `other_years` have a source or are dropped).
+Sources searched, read-only GETs on 2026-11-01:
+- ExoFOP TOI table, `https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=csv`:
+  HTTP 200, 8,152 lines; no row for TIC 4206066.
+- ExoFOP CTOI (community TOI) table, `https://exofop.ipac.caltech.edu/tess/download_ctoi.php?sort=ctoi&output=csv`:
+  HTTP 200, 5,140 lines; no row for TIC 4206066.
+- ExoFOP target page, `https://exofop.ipac.caltech.edu/tess/target.php?id=4206066`:
+  HTTP 502 (bad gateway from the host); not read, to retry.
+- Zenodo, `https://zenodo.org/api/records?q="TIC 4206066"&size=10`: 5 records, of
+  which three concern this star: 23175179 (pre-registration of the Sector 110
+  test, CC BY 4.0, a ZIP holding `ephemeris_final.json`), 22967456 (the preprint,
+  a PDF) and 22999133 (supporting data: a README and three ZIPs).
+- Read: the README of 23175179 and of 22999133, and `ephemeris_final.json` from
+  inside the 23175179 ZIP. Not read: the preprint PDF and the three ZIPs of
+  22999133; that README says the radius comes from
+  `02_transits_A/from_T2_A_shape/out/r03_derived.json` in one of them, a
+  candidate source for the radius, not yet fetched.
+What a machine-readable source now covers: the period of the 3.18 d signal and
+the predicted transit dates (the Sector 110 window). `R/prereg.R` reads
+`ephemeris_final.json` (the ZIP is checked against the record's own md5; a
+failed fetch is INDETERMINATE with its reason) and the `claims_check` target
+compares it with `controls/article_claims.csv`; `plans/claims_check.csv` shows
+period and window AGREES. Radius, `n_tests` and `other_years` are listed as NOT
+CHECKED; the claims file stays hand-typed (its `# MANUAL: no source` line stays).
+
 ---
 
 ## 10. Any `config.R` edit marks fetch and reduce outdated

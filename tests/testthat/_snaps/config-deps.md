@@ -15,9 +15,10 @@
       [28] "inj_seed"              "inj_n_stars"           "inj_depths"           
       [31] "inj_period_range"      "threshold_probs"       "min_events"           
       [34] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
-      [37] "control_radius_nsigma" "tic_api_url"           "data_dir"             
-      [40] "run_log_csv"           "hf_repo"               "hf_stage_dir"         
-      [43] "hf_row_group"          "hf_star_columns"      
+      [37] "control_radius_nsigma" "tic_api_url"           "prereg_record_url"    
+      [40] "prereg_file_key"       "prereg_member"         "data_dir"             
+      [43] "run_log_csv"           "hf_repo"               "hf_stage_dir"         
+      [46] "hf_row_group"          "hf_star_columns"      
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -71,6 +72,10 @@
       [4] "control_radius_nsigma" "tic_api_url"           "inj_tolerance"        
       [7] "sector"                "download_tries"        "download_timeout_s"   
       
+      $prereg
+      [1] "prereg_record_url"  "prereg_file_key"    "prereg_member"     
+      [4] "download_tries"     "download_timeout_s"
+      
       $output
       [1] "data_dir"
       
@@ -97,6 +102,9 @@
       
       $cfg_output
       [1] "CFG_OUTPUT"
+      
+      $cfg_prereg
+      [1] "CFG_PREREG"
       
       $cfg_sample
       [1] "CFG_SAMPLE"
