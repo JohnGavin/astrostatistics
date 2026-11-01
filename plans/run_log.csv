@@ -498,3 +498,6 @@
 "1c-int","tooling-10","parquet:threshold.parquet",1,8,0.003,0.003,,783,"2026-10-31T15:08:36Z","c3b471638538"
 "1c-int","tooling-10","targets_seconds_sum",1000,8,9303.805,9.303805,,,"2026-10-31T15:08:36Z","c3b471638538"
 "1c-int","tooling-10","total_wall",1000,8,4,0.004,,,"2026-10-31T15:08:36Z","c3b471638538"
+"dashboard","dashboard-20261101T110248","dashboard:render",,,4.16893410682678,,,,"2026-11-01T11:02:47Z","1b124d9a4c79"
+"dashboard","dashboard-20261101T110248","dashboard:site",,,,,,1237770,"2026-11-01T11:02:47Z","1b124d9a4c79"
+"dashboard","dashboard-20261101T110248","dashboard:checks",,,1.96546506881714,,,,"2026-11-01T11:02:47Z","1b124d9a4c79"
