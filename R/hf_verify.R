@@ -116,9 +116,13 @@ hf_object_size <- function(url) {
   }
   r <- hf_http(url, head = TRUE)
   if (r$status >= 400) stop("HTTP ", r$status, " on HEAD", call. = FALSE)
-  len <- suppressWarnings(as.numeric(r$headers[["content-length"]]))
-  if (length(len) != 1L || is.na(len)) stop("HTTP HEAD gave no content-length", call. = FALSE)
-  len
+  # Only a plain digit string is a length; anything else is "no content-length"
+  # (checked explicitly, so no coercion warning is needed or hidden).
+  hdr <- unname(r$headers["content-length"]) # NA when the header is absent
+  if (length(hdr) != 1L || !grepl("^[0-9]+$", trimws(hdr))) {
+    stop("HTTP HEAD gave no content-length", call. = FALSE)
+  }
+  as.numeric(trimws(hdr))
 }
 
 # `length` bytes from `start` of the object at `url`: list(status, bytes). A local

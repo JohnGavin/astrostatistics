@@ -412,6 +412,9 @@ Done when: changing a setting used by one stage marks only that stage's
 `cfg_*` target (and what depends on it) outdated, shown by a test that edits
 one setting in a scratch copy and lists `tar_outdated()`.
 
+Status: done on branch `tooling-fixes`, not closed until merged. Each `cfg_*`
+target reads one `CFG_<STAGE>` global from `stage_cfg_globals()`.
+
 ## 11. Staging and verify log under one stage name; verify exits FAIL after a PASS
 
 Opened 2026-10-31. `scripts/stage_hf.R` and `scripts/verify_hf.R` both append
@@ -424,6 +427,9 @@ as FAIL ("a read succeeded and disagrees with the manifest"). Seen twice on
 Done when: the two steps cannot collide on a label, and a run-log write
 problem after a PASS cannot exit with the FAIL code.
 
+Status: done on branch `tooling-fixes`, not closed until merged. Stages
+`1c-hf-stage` and `1c-hf-verify`; a log failure after a decided result exits 3.
+
 ## 12. Code check reports an error at `R/hf_stage.R` (`star_blob_types`)
 
 Opened 2026-10-31. `~/.claude/scripts/r_code_check.sh R/` reports one
@@ -432,6 +438,12 @@ error at `star_blob_types()` in `R/hf_stage.R` (an SQL string built with
 at `R/hf_verify.R:119`; that location was wrong.
 
 Done when: `r_code_check.sh R/` reports 0 errors.
+
+Status: done on branch `tooling-fixes`, not closed until merged. Correction:
+the one error is `suppressWarnings(as.numeric())` at `R/hf_verify.R:119`, so the
+earlier note giving that location was right and the "wrong" correction above
+was itself wrong; the `star_blob_types` SQL is a warning (now removed). 0 errors
+now; 23 raw-SQL and `stop()` warnings remain elsewhere.
 
 ## 13. Negative distance to a segment edge for two stars
 

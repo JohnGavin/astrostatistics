@@ -3,6 +3,13 @@
 # data/ is derived from it. Timings come from the manifest, the search
 # summary and targets metadata; sizes from file.size() on the written parquet.
 
+# Run-log stage names of the Hugging Face steps: the one home, used by
+# scripts/stage_hf.R and scripts/verify_hf.R. They must differ, because
+# append_run_log() refuses an existing (stage, run) and the two steps are
+# usually run with the same run label. (Rows logged earlier under "1c-hf" stay.)
+HF_STAGE_LOG_STAGE <- "1c-hf-stage"
+HF_VERIFY_LOG_STAGE <- "1c-hf-verify"
+
 RUN_LOG_COLUMNS <- c(
   "stage", "run", "step", "n_stars", "n_workers", "seconds_sum",
   "seconds_per_star", "bytes_in", "bytes_out", "timestamp_utc", "git_sha"
