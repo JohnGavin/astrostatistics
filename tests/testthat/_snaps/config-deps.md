@@ -14,11 +14,12 @@
       [25] "inj_duration"          "inj_depth_sigma"       "inj_tolerance"        
       [28] "inj_seed"              "inj_n_stars"           "inj_depths"           
       [31] "inj_period_range"      "threshold_probs"       "min_events"           
-      [34] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
-      [37] "control_radius_nsigma" "tic_api_url"           "prereg_record_url"    
-      [40] "prereg_file_key"       "prereg_member"         "data_dir"             
-      [43] "run_log_csv"           "hf_repo"               "hf_stage_dir"         
-      [46] "hf_row_group"          "hf_star_columns"      
+      [34] "variable_flag"         "variable_flag_tol"     "control_claims_file"  
+      [37] "control_alias_factors" "control_cutoff_metric" "control_radius_nsigma"
+      [40] "tic_api_url"           "prereg_record_url"     "prereg_file_key"      
+      [43] "prereg_member"         "data_dir"              "run_log_csv"          
+      [46] "hf_repo"               "hf_stage_dir"          "hf_row_group"         
+      [49] "hf_star_columns"      
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -65,7 +66,7 @@
       [1] "threshold_probs"
       
       $vet
-      [1] "min_events"
+      [1] "min_events"        "variable_flag"     "variable_flag_tol"
       
       $control
       [1] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"

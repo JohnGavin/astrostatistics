@@ -562,6 +562,23 @@ records the cutoff and the stars above it with and without the flag, checks
 the positive control is still recovered, and either adopts the flag or records
 a decision not to.
 
+Status (2026-11-01): done on branch `variable-flag`, not closed until merged.
+Plan `plans/0015-variable-flag.md` (prediction and decision rule committed
+before any code or run), results `plans/variable_flag_*.csv`. Rule: a star is
+variable when its real and flipped rank-1 BLS peaks are at the same period
+(ratio 1, 0.5 or 2, within 1%); a flagged star leaves both the real list and
+the flipped distribution. Result: 66 of 821 stars flagged (about 11 expected by
+chance), the cutoff falls from 52.04 to 30.88, 4 of the 9 stars above 52.04
+leave and 3 enter, the positive control is unaffected (not flagged, RECOVERED).
+But TIC 713222452 (#17) is flagged too: its flipped light curve has a weak peak
+(SNR 14, against 47 real) at the same period, and the rule has no SNR
+condition. By the pre-written rule the decision is do not adopt:
+`variable_flag = FALSE` in `config.R`. Only 4 of the 10 highest flipped SNRs
+belong to flagged stars, so the claim that variable stars set the top of the
+flipped distribution is not supported by this rule. Follow-up proposed, not
+done: the same rule with a flipped-SNR condition (at least half the real SNR),
+prediction first. No hosted table changed, so no Hugging Face upload.
+
 ## 17. TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown
 
 Opened 2026-11-01, from #15. Period 2.526 d, SNR 46.8 (below the 52.04

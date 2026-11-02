@@ -254,5 +254,55 @@ list(
   tar_target(control_vetting_file,
              write_parquet_file(control_vetting_tbl, "control_vetting.parquet",
                                 cfg_output$data_dir),
+             format = "file"),
+
+  # 10. variable-star flag (plans/0015): a star whose real and flipped rank-1
+  #     peaks are at the same period is removed from the real list and from the
+  #     flipped distribution the cutoff comes from. Stored tables only
+  #     (signals, flipped_signals); the one new search is the control's flipped
+  #     light curve, because only its flipped best SNR was stored. These
+  #     targets read cfg_vet for the rule; no existing table reads them.
+  tar_target(
+    variable_flags,
+    variable_flag_table(signals, flipped_signals, cfg_vet$variable_flag_tol)
+  ),
+  tar_target(
+    variable_vetting,
+    variable_vetting_table(stars, variable_flags, cfg_vet$variable_flag)
+  ),
+  tar_target(
+    variable_summary,
+    variable_summary_table(variable_vetting, threshold, cfg_vet$variable_flag)
+  ),
+  tar_target(
+    control_flipped_searched, flipped_signals_one(control_fetched, cfg_search),
+    pattern = map(control_fetched), iteration = "list"
+  ),
+  tar_target(control_flipped, dplyr::bind_rows(control_flipped_searched)),
+  tar_target(
+    control_variable,
+    control_variable_check(controls, control_tables$control_signals,
+                           control_flipped, cfg_vet$variable_flag_tol,
+                           cfg_vet$variable_flag)
+  ),
+  tar_target(variable_flags_file,
+             write_parquet_file(variable_flags, "variable_flags.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
+  tar_target(variable_vetting_file,
+             write_parquet_file(variable_vetting, "variable_vetting.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
+  tar_target(variable_summary_file,
+             write_parquet_file(variable_summary, "variable_summary.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
+  tar_target(control_flipped_file,
+             write_parquet_file(control_flipped, "control_flipped.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
+  tar_target(control_variable_file,
+             write_parquet_file(control_variable, "control_variable.parquet",
+                                cfg_output$data_dir),
              format = "file")
 )

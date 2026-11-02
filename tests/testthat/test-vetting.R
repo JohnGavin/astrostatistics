@@ -139,7 +139,7 @@ test_that("the control keeps its verdict only if the matched signal passes the r
   expect_snapshot(print(as.data.frame(v2)))
 })
 
-test_that("min_events is the only setting of its own stage", {
-  expect_identical(CONFIG_STAGES$vet, "min_events")
+test_that("min_events belongs to the vet stage and to no other", {
+  expect_true("min_events" %in% CONFIG_STAGES$vet)
   expect_false("min_events" %in% unlist(CONFIG_STAGES[names(CONFIG_STAGES) != "vet"]))
 })

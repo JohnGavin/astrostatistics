@@ -14,6 +14,26 @@ Branch `png-device`. Run-log stage `2-search`, run `png-device-1`.
 - The six stars' figures regenerated in the new shell: same content as before,
   `plans/inspect_six_*.csv` unchanged.
 
+## 2026-11-01 (variable-star flag; ISSUES.md #16)
+
+Branch `variable-flag`. Run-log stage `2-search`, runs `variable-flag-1` to `-3`.
+
+- Plan `plans/0015-variable-flag.md`: one rule (real and flipped rank-1 BLS
+  peaks at the same period, ratio 1, 0.5 or 2, within 1%), ten predictions and a
+  three-line decision rule, committed before any code or run.
+- `R/variable_flag.R`, `R/variable_flag_report.R`, `config.R` (vet stage:
+  `variable_flag`, default FALSE; `variable_flag_tol` 0.01), `_targets.R`
+  (`variable_flags`, `variable_vetting`, `variable_summary`, the control's
+  flipped search, parquet files). Stored tables only, except one flipped search
+  on the positive control. No existing table changed.
+- Result (`plans/variable_flag_*.csv`, rendered by `scripts/render_plan_0015.R`,
+  recorded by `scripts/record_variable_flag.R`): 66 of 821 stars flagged, the
+  cutoff falls from 52.04 to 30.88, but TIC 713222452 (the real-looking dip) is
+  flagged too. Decision by the pre-written rule: do not adopt; `variable_flag`
+  stays FALSE. Follow-up proposed: add a flipped-SNR condition.
+- Tests: `test-variable-flag.R`, `test-variable-flag-report.R` (snapshots for the
+  new tables); 21 mutations of the new code each made a test fail.
+
 ## 2026-11-01 (by-eye check of the six stars that `min_events = 2` would add; ISSUES.md #15)
 
 Branch `inspect-six`. EXPLORATORY. Run-log stage `2-search`, run `inspect-six-1`.

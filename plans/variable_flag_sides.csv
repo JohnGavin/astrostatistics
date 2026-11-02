@@ -1,0 +1,10 @@
+"quantity","value"
+"searched stars",821
+"flagged (real rank-1 peak removed)",66
+"flagged (flipped rank-1 peak removed)",66
+"flagged by chance, flipped periods shuffled across stars (mean of 200)",11.1
+"flagged by chance, 95th percentile of the 200 shuffles",16
+"flagged with real period under 1 d",44
+"flagged with real period 1 d or over",22
+"flagged among the 10 highest flipped rank-1 SNRs",4
+"flagged among the stars above the baseline cutoff",4

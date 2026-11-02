@@ -80,6 +80,18 @@ CONFIG <- list(
   # vetted cutoff falls and more stars rise above it, which nothing
   # predicted. The decision is "ambiguous", so the setting is left at 1.
   min_events = 1L,
+  # Variable-star flag (plans/0015-variable-flag.md): a star whose real and
+  # flipped rank-1 peaks are at the same period (ratio 1, 0.5 or 2, within
+  # variable_flag_tol) is removed from the real list and from the flipped
+  # distribution the noise cutoff comes from. TRUE applies it when the flagged
+  # tables are built; FALSE leaves every star in (the flags are still computed).
+  # Measured at 0.01 (plans/variable_flag_*.csv): 66 of 821 stars flagged, the
+  # cutoff falls from 52.04 to 30.88, but TIC 713222452 (the one real-looking
+  # dip) is itself flagged, because its flipped light curve has a weak peak
+  # (SNR 14, against 47 real) at the same period. The pre-written rule says do
+  # not adopt, so the setting stays FALSE; plan 0015 proposes the follow-up.
+  variable_flag = FALSE,
+  variable_flag_tol = 0.01, # relative; fixed before the run, not tuned after it
 
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
@@ -139,7 +151,7 @@ CONFIG_STAGES <- list(
                 "inj_tolerance", "inj_seed", "inj_n_stars", "inj_depths",
                 "inj_period_range"),
   threshold = "threshold_probs",
-  vet = "min_events",
+  vet = c("min_events", "variable_flag", "variable_flag_tol"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
