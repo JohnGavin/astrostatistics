@@ -29,8 +29,27 @@ issues stay in numeric order underneath it.
 | — | #17 — TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown — CLOSED 2026-11-02 | Search | — | Small |
 | — | #18 — plots need a PNG device inside the Nix shell — CLOSED 2026-11-02 | Tooling | — | Small |
 | — | #19 — glossary of technical terms with hover popups and worked formulas — CLOSED 2026-11-02 | Output | — | Medium |
+| — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source | Data | — | Small |
+| — | #21 — the shared glossary page is a hand-edited copy, not a build output | Output | — | Small |
 
-## Groups by similarity, in priority order (2026-10-31)
+## Groups by similarity, in priority order (2026-11-02)
+
+Open issues only. Order follows the owner's priorities (reproducibility,
+safety, privacy, simplicity), then size.
+
+| Group | Theme | Issues | Why this rank |
+|---|---|---|---|
+| 1 | Values with no machine-readable source | #20, #9 | A number the pipeline reports rests on a typed constant or a typed claim; fixing it changes stored results, so it comes before anything built on them |
+| 2 | Published pages that are not build outputs | #21 | The shared glossary page was made by hand from the build output, so it can drift from the repo; caption links and link checks belong to the same build |
+| 3 | Read speed and storage scale | #14, #7 | Needed before the next stage (one CCD, ~39k stars) and for the browser; #7's one-CCD slice needs an "upload" before it can be measured on Hugging Face |
+| 4 | Search compute and stack | #3, #4 | Large; the period grid and kernel choices wait on #7's scale numbers |
+| 5 | Dashboard hosting | #5 | Waits on the repo going public and the 0.1.0 bump |
+| 6 | Scope and reference | #1, #2, #6 | Charter and survey are reference; #6 is the owner's private notes, outside the repo |
+
+Previous grouping (2026-10-31): 1 tooling #10 #11 #12; 2 search correctness
+#13 #15 #9; 3 speed #14 #3 #7 #4; 4 dashboard #5; 5 reference #1 #2 #6.
+
+## Groups by similarity, in priority order (2026-10-31, superseded)
 
 | Group | Theme | Issues | Why this rank |
 |---|---|---|---|
@@ -661,3 +680,35 @@ linked to the glossary.
 Status (2026-11-02): CLOSED. Merged to main (2,971 R tests pass, 0 skips;
 `tar_outdated()` 0; `build_glossary.R --check` up to date; dashboard 8 pages,
 contrast audit 0 violations). The open items above move to later issues.
+
+## 20. The Jupiter radius constant `RJUP_IN_RSUN` has no source
+
+Opened 2026-11-02, found while building the glossary (#19).
+`RJUP_IN_RSUN <- 0.10045` in `R/inspect.R` carries no citation, unlike the
+IAU 2015 nominal values beside it in `R/followup.R`. It matches Jupiter's
+mean radius (69,911 km) over a solar radius of about 6.96e8 m; astropy and
+the IAU 2015 nominal equatorial Jupiter radius over the nominal solar radius
+give 0.10276. The ratio feeds the E4 size test (largest planet-sized
+companion), plan 0016's largest star for TIC 713222452 (1.27 solar radii
+now, 1.30 with the equatorial ratio) and the glossary's worked examples.
+
+Done when: the ratio is computed from named, cited constants (one home), the
+choice between equatorial and mean radius is written down with its reason,
+every stored number that uses it is rebuilt by the pipeline, and a test
+fails if the ratio is typed again elsewhere.
+
+## 21. The shared glossary page is a hand-edited copy, not a build output
+
+Opened 2026-11-02. The private shared copy of the glossary
+(https://claude.ai/artifact/JuvD1D6XtviczaW8a5ScVQ) was made by deleting
+lines from `glossary/glossary_standalone.html` with `sed` and adding a side
+margin by hand, so it can drift from the repo. Its header still says
+"Project Glossary". Chart captions in `dashboard/lib/charts.js` are not
+linked to the glossary. Five reference links (the CDS sites SIMBAD and
+VizieR, the CDS home page, tess.mit.edu, Zenodo) were never confirmed.
+
+Done when: `scripts/build_glossary.R` writes the shareable page itself (no
+document wrapper tags, the side margin, the project's name in the title and
+header), `--check` covers it, a test fails when it is stale; first uses of
+glossary terms in chart captions are linked; a committed link check reports
+each reference link as reachable, broken or could not tell (with its reason).
