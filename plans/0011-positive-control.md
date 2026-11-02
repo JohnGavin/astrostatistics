@@ -332,6 +332,50 @@ missing for every sector of a year).
   I expect Sector 32 to hold either way. Depth in both within a factor of two
   of the Sector 98 depth.
 
+### What happened on the first runs (written after them, before the variant)
+
+- The first fetch of sectors 6 and 32 failed to parse: the older QLP files
+  name the detrended flux `KSPSAP_FLUX` (error `KSPSAP_FLUX_ERR`), the
+  Sector 98 files `DET_FLUX`. `read_qlp_fits()` was not edited (every fetch
+  target depends on it); `read_qlp_fits_any()` in `R/other_years.R` is the
+  same reader with the flux pair picked from the file, tested against the
+  original on a file of the old layout. Assumption, not checked against QLP's
+  documentation from here: the two are the same product's detrended flux (both
+  are normalised to a median of 1 and are far less noisy than `SAP_FLUX`).
+- Sector 32 (2020) was then searched by the unchanged rule: result in the
+  table below. Sector 6 (2018) was NOT searched: `seg_min_points = 720` counts
+  cadences ("1 day at 200 s" in `config.R`), which is 15 days at 30 minutes, so
+  every orbit segment of Sector 6 is dropped and the search stops with
+  `too_few_points`. By the rule above the claim for 2018 is therefore
+  INDETERMINATE, and the claim as a whole INDETERMINATE with that reason.
+  This is the result of the rule, and it stays the entry of `claims_check`
+  named "other years".
+
+### Variant, post hoc: the segment minimum in days, not cadences
+
+Added after seeing the above, so it is NOT part of the rule and cannot turn
+the entry above into AGREES or DISAGREES. It is a second row in `claims_check`,
+named as a variant. The only change: `seg_min_points` is scaled by the ratio
+of the Sector 98 cadence to the sector's own cadence (both read from the MAST
+reply, not typed), so that it still means one day: 720 becomes 80 for 1800 s
+and 240 for 600 s. Nothing else changes. The rule for RECOVERED, AGREES,
+DISAGREES and INDETERMINATE is the one above.
+
+Prediction for the variant (written before it is run). Before writing it I had
+looked at the scatter of the two older light curves (median absolute deviation
+of the flux: about 220 ppm per 30-minute point in Sector 6): the transit
+(about 1.9 h, about 380 ppm deep in Sector 98) then has about four points of
+about 220 ppm each, so each transit has SNR near 3.4 and 7 or 8 transits with
+data give about 9; Sector 32 gave 6.6 with 7 events.
+
+- Sector 6 with the scaled minimum: RECOVERED at the claimed period itself
+  (factor 1), in the top 3, SNR between 4 and 12, below the Sector 98 noise
+  cutoff. I give it about 65% (a 30-minute cadence smears a 1.9 h transit,
+  and the BLS duration grid starts at 0.03 d).
+- Sector 32 with the scaled minimum: the same as without (RECOVERED, factor 1).
+- If both hold, the variant row is AGREES; if Sector 6 is not recovered, the
+  variant row is DISAGREES, with the caveat given in the rule.
+
 <!-- BEGIN table:other_years -->
 
 (filled after the run)
