@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-02 (sources for typed values; ISSUES.md #20 and #9)
+
+Branch `sources`. Run-log stage `sources` (and `2-search`, run `sources-a`).
+
+- #20: `R_JUP_M` (IAU 2015 nominal equatorial Jupiter radius) beside `R_SUN_M`
+  in `R/followup.R`; `RJUP_IN_RSUN` is derived from the two, no longer typed in
+  `R/inspect.R`. Test `tests/testthat/test-constants.R`: equals astropy's
+  `R_jup / R_sun` to 1e-6, and no hand-written source types the ratio. Rebuilt:
+  `followup` (largest planet-sized star 1.272 -> 1.302 solar radii, Teff bound
+  12220 -> 12082 K), `glossary_examples`, the glossary pages, plans 0014 and
+  0016 tables, `plans/inspect_six_checks.csv`; no E4 flag or verdict changed.
+  Glossary: new term `equatorial-radius`; the constants note no longer
+  describes a discrepancy.
+
 ## 2026-11-02 (glossary with hover popups and worked formulas; ISSUES.md #19)
 
 Branch `glossary`. Run-log stage `glossary`.

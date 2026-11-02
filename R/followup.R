@@ -18,12 +18,23 @@ FOLLOWUP <- list(
   eb_bit = 4L # Gaia non_single_star: bit 4 = eclipsing binary
 )
 
-# IAU 2015 nominal values (Resolution B3) and the Gaia G absolute magnitude of
-# the Sun (Casagrande and VandenBerg 2018, rounded).
+# IAU 2015 nominal values (Resolution B3, Prsa et al. 2016, arXiv:1510.07674)
+# and the Gaia G absolute magnitude of the Sun (Casagrande and VandenBerg 2018,
+# rounded). These constants are the one home of every solar and Jovian size in
+# the code (ISSUES.md #20); no other file types them.
 GM_SUN_M3_S2 <- 1.3271244e20
 R_SUN_M <- 6.957e8
+# Nominal EQUATORIAL Jupiter radius (7.1492e7 m, IAU 2015 B3). The equatorial
+# radius is the convention of the IAU nominal set, astropy (R_jup) and the
+# exoplanet literature, which quote radii in "Jupiter radii" this way. Until
+# ISSUES.md #20 the code used a typed ratio with no citation, which matches
+# Jupiter's MEAN radius (69,911 km) over a solar radius of about 6.96e8 m, a
+# different quantity; it made every Jupiter-radius figure about 2% off.
+R_JUP_M <- 7.1492e7
 TEFF_SUN_K <- 5772
 M_G_SUN <- 4.67
+# Jupiter radii in solar radii: derived, never typed (ISSUES.md #20).
+RJUP_IN_RSUN <- R_JUP_M / R_SUN_M
 
 QUERY_COLUMNS <- c("purpose", "url", "detail", "http_status", "status", "message", "n_rows")
 

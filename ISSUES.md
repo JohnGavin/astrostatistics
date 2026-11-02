@@ -29,7 +29,7 @@ issues stay in numeric order underneath it.
 | — | #17 — TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown — CLOSED 2026-11-02 | Search | — | Small |
 | — | #18 — plots need a PNG device inside the Nix shell — CLOSED 2026-11-02 | Tooling | — | Small |
 | — | #19 — glossary of technical terms with hover popups and worked formulas — CLOSED 2026-11-02 | Output | — | Medium |
-| — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source | Data | — | Small |
+| — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source — done on branch `sources`, not closed until merged | Data | — | Small |
 | — | #21 — the shared glossary page is a hand-edited copy, not a build output | Output | — | Small |
 
 ## Groups by similarity, in priority order (2026-11-02)
@@ -696,6 +696,34 @@ Done when: the ratio is computed from named, cited constants (one home), the
 choice between equatorial and mean radius is written down with its reason,
 every stored number that uses it is rebuilt by the pipeline, and a test
 fails if the ratio is typed again elsewhere.
+
+Status (2026-11-02): done on branch `sources`, not closed until merged.
+`R_JUP_M` (7.1492e7 m, IAU 2015 B3 nominal equatorial radius) sits beside
+`R_SUN_M` in `R/followup.R`, with the citation; `RJUP_IN_RSUN` is
+`R_JUP_M / R_SUN_M` (0.10276), no longer typed. Equatorial, not mean: it is
+the IAU nominal, astropy (`R_jup`) and exoplanet-paper convention for "Jupiter
+radii", and the old typed value matched the mean radius, a different quantity.
+Tests (`tests/testthat/test-constants.R`): the ratio equals astropy's
+`R_jup / R_sun` to 1e-6; no hand-written source in `R/`, `config.R`,
+`scripts/`, `dashboard/`, `glossary/` types the old or a new ratio. Falsified:
+a planted literal in `R/` turned the scan (and the equality and astropy checks)
+red; the test also plants one in a scratch copy on every run. Rebuilt with
+`tar_make()` (6 targets: `followup_tables`, `followup`, `glossary_examples`,
+and their files); values read from the targets store before and after:
+- `followup$rstar_max_planet_rsun` 1.272478 -> 1.301774 solar radii
+- `followup$teff_needed_k` 12220.2 -> 12081.9 K
+- `glossary_examples`: `rstar_max` "1.27" -> "1.3"; the radius example, the
+  Stefan-Boltzmann example and the constants table follow (pipeline ratio
+  0.10045 -> 0.10276, difference to astropy -2.3% -> 0%)
+- No other stored target changed (79 small targets compared): the controls,
+  vetting, thresholds and signals do not use the ratio. TIC 713222452 stays
+  `indeterminate` (no stellar radius).
+- E4 size test (`scripts/inspect_stars.R`, `plans/inspect_six_checks.csv`),
+  implied radius in Jupiter radii: TIC 317480955 9.69 -> 9.47, 192853284 4.08
+  -> 3.99, 382266319 6.09 -> 5.95, 271642504 1.69 -> 1.65, 248614881 5.29 ->
+  5.17 (713222452 has no radius). No E4 flag and no verdict changed.
+Plan 0016's typed copies of the old figures were replaced by pointers to the
+rebuilt result table; plans 0014 and 0016 tables re-rendered.
 
 ## 21. The shared glossary page is a hand-edited copy, not a build output
 

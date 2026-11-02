@@ -629,6 +629,18 @@ terms:
     see_also: [jupiter-radius, depth, formula-constants]
     formula: formula-radius-from-depth
 
+  - id: equatorial-radius
+    term: Equatorial radius
+    aka: mean radius
+    category: Stellar and planet physics
+    short: "The radius measured across the equator; a spinning planet bulges there, so it is larger than the mean radius."
+    body: |
+      Jupiter spins fast and is flattened, so its radius depends on where it is measured. The equatorial radius is the one the IAU nominal values, astropy and the exoplanet papers use when they quote a size in [Jupiter radii](#term-jupiter-radius). The mean radius, averaged over the whole surface, is about two percent smaller.
+    links:
+      - {label: "Wikipedia: Jupiter radius", url: "https://en.wikipedia.org/wiki/Jupiter_radius"}
+      - {label: "IAU 2015 Resolution B3 (Prsa et al.)", url: "https://arxiv.org/abs/1510.07674"}
+    see_also: [jupiter-radius, solar-radius, formula-constants]
+
   - id: jupiter-radius
     term: Jupiter radius (R_Jup)
     category: Stellar and planet physics
@@ -636,7 +648,7 @@ terms:
     body: |
       Gas giants, brown dwarfs and the lowest-mass stars all have radii of about one Jupiter radius, so a size from a dip alone cannot tell them apart; only a mass can.
 
-      The constant the pipeline uses for Jupiter's radius in solar radii differs slightly from astropy's equatorial value; both are listed in the [constants](#term-formula-constants) entry.
+      The pipeline takes Jupiter's [equatorial radius](#term-equatorial-radius) from the IAU nominal value and divides it by the nominal solar radius, so the ratio has one source and agrees with astropy's; both are listed in the [constants](#term-formula-constants) entry.
     links:
       - {label: "Wikipedia: Jupiter radius", url: "https://en.wikipedia.org/wiki/Jupiter_radius"}
     see_also: [solar-radius, depth, formula-constants]
@@ -764,7 +776,7 @@ terms:
     category: Formulas (worked examples)
     short: "The physical constants the formulas use, the pipeline's value of each beside astropy's."
     body: |
-      The table lists each constant as the pipeline's code has it, the astropy.constants entry it was compared with (astropy cites the IAU and CODATA for them) and their relative difference. Where the two differ, the examples use the pipeline's constant, so that they reproduce the pipeline's stored numbers, and the difference is shown here.
+      The table lists each constant as the pipeline's code has it, the astropy.constants entry it was compared with (astropy cites the IAU and CODATA for them) and their relative difference. Where the two differ, the examples use the pipeline's constant, so that they reproduce the pipeline's stored numbers, and the difference is shown here. For the Jupiter radius over the solar radius the pipeline derives the ratio from the two IAU nominal radii, so the difference is only rounding.
     links:
       - {label: "astropy.constants", url: "https://docs.astropy.org/en/stable/constants/index.html"}
       - {label: "IAU 2015 Resolution B3 (Prsa et al.)", url: "https://arxiv.org/abs/1510.07674"}

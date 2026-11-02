@@ -184,9 +184,10 @@ test_that("a worked example that differs from the stored value is caught", {
   expect_true(gl_check("stored", c0$check$pipeline_value, c0$check$pipeline_value)$ok)
 })
 
-test_that("the headline numbers are the ones quoted in plan 0016 (1.27 solar radii, 12,000 K) and the noise cutoff", {
+test_that("the headline numbers are the ones plan 0016 quotes (largest star, hottest bound) and the noise cutoff", {
   v <- gl_ex$values
-  expect_identical(v$rstar_max, "1.27")
+  case_b <- gl_ex$examples[["formula-radius-from-depth"]]$cases[[2]]
+  expect_identical(v$rstar_max, gl_fmt(case_b$check$pipeline_value, 3L))
   expect_identical(v$teff_bound, "12,000")
   expect_identical(v$cutoff, "52.04")
   expect_identical(v$rjup_max, "2")

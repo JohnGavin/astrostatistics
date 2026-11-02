@@ -13,7 +13,7 @@
 #
 # Reused, not copied: radius_from_depth() / implied_radius() (R/control.R),
 # absolute_mag_g() (R/followup.R). The Sun's constants (R_SUN_M, TEFF_SUN_K,
-# M_G_SUN) are those of R/followup.R; RJUP_IN_RSUN is that of R/inspect.R. No
+# M_G_SUN) are those of R/followup.R, as is RJUP_IN_RSUN (R_JUP_M / R_SUN_M). No
 # function here reads the global CONFIG; settings come in as arguments.
 
 GLOSSARY_EXAMPLES_SCHEMA <- 1L
@@ -200,7 +200,6 @@ build_glossary_examples <- function(followup, controls, threshold, search_summar
   b_args <- list(depth = followup$depth_used, rp_max_rjup = rjmax, rjup_in_rsun = RJUP_IN_RSUN)
   b_val <- gl_eval("max_star_radius_rsun", b_args)
   rp_max_rsun <- rjmax * RJUP_IN_RSUN
-  b_alt <- max_star_radius_rsun(followup$depth_used, rjmax, jup_r$value / sun_r$value)
   case_b <- list(
     label = sprintf("TIC %s: the largest star that lets the dip come from a planet-sized body", fid),
     fn = "max_star_radius_rsun", args = b_args, pick = NULL,
@@ -210,7 +209,7 @@ build_glossary_examples <- function(followup, controls, threshold, search_summar
       gl_input("Rₚ,max", "largest companion radius called planet-sized", rjmax, "R♃",
                "INSPECT$rjup_max in R/inspect.R", 2L),
       gl_input("R♃ / R☉", "Jupiter radius in solar radii", RJUP_IN_RSUN, "",
-               "RJUP_IN_RSUN in R/inspect.R", 5L)
+               "RJUP_IN_RSUN = R_JUP_M / R_SUN_M in R/followup.R (IAU 2015 nominal equatorial radii)", 5L)
     ),
     steps = c(
       sprintf("Rₚ,max = %s R♃ × %s R☉ per R♃ = %s R☉",
@@ -221,8 +220,8 @@ build_glossary_examples <- function(followup, controls, threshold, search_summar
     ),
     result = list(symbol = "R★,max", value = b_val, shown = gl_fmt(b_val), unit = "R☉"),
     check = gl_check("followup$rstar_max_planet_rsun", followup$rstar_max_planet_rsun, b_val),
-    note = sprintf("The pipeline uses %s R☉ per R♃ (RJUP_IN_RSUN). astropy's equatorial Jupiter radius over its solar radius is %s; with that ratio the bound would be %s R☉. See the constants entry.",
-                   gl_fmt(RJUP_IN_RSUN, 5L), gl_fmt(jup_r$value / sun_r$value, 5L), gl_fmt(b_alt))
+    note = sprintf("The pipeline derives %s R☉ per R♃ (RJUP_IN_RSUN) from the IAU 2015 nominal equatorial Jupiter radius and nominal solar radius; astropy's R_jup / R_sun is the same ratio. See the constants entry.",
+                   gl_fmt(RJUP_IN_RSUN, 5L))
   )
 
   # ---- distance from parallax
@@ -380,7 +379,7 @@ build_glossary_examples <- function(followup, controls, threshold, search_summar
   }
   const_rows <- list(
     crow("Solar radius", rs_pipeline, "m", "R_SUN_M in R/followup.R", "R_sun", sun_r$value, sun_r$unit, sun_r$reference),
-    crow("Jupiter radius over solar radius", rj_pipeline, "", "RJUP_IN_RSUN in R/inspect.R",
+    crow("Jupiter radius over solar radius", rj_pipeline, "", "RJUP_IN_RSUN = R_JUP_M / R_SUN_M in R/followup.R",
          "R_jup / R_sun", rj_astropy, "", paste(jup_r$reference, "(equatorial radius)")),
     crow("Solar radius over Earth radius", re_pipeline, "", "SOLAR_TO_EARTH_RADII in R/control.R",
          "R_sun / R_earth", re_astropy, "", earth_r$reference),
