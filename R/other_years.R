@@ -12,6 +12,9 @@
 # settings come in as arguments (cfg_other_years, cfg_fetch, cfg_search,
 # cfg_control), never CONFIG.
 
+# The name of the claims_check row for the post hoc variant (not the rule).
+OTHER_YEARS_VARIANT_CHECK <- "other years (post hoc variant: segment minimum scaled to cadence)"
+
 OTHER_YEARS_COLUMNS <- c("tic_id", "sector", "provenance", "exptime_s", "t_min_mjd", "year")
 
 # The MAST catalogue request: every time-series product of one target.
@@ -113,9 +116,12 @@ parse_claim_years <- function(text) {
 # that year with the product `provenance` (QLP), other than the sector the
 # pipeline already searched (claim$sector). `query` is fetch_mast_sectors()'s
 # result for the claims' stars: list(status, message, sectors). Returns a
-# tibble tic_id, sector, year, exptime_s (empty when the query failed).
+# tibble tic_id, sector, year, exptime_s, and ref_exptime_s (the cadence of the
+# searched sector's own light curve, NA if MAST does not list it); empty when
+# the query failed.
 other_years_plan <- function(claims, query, provenance) {
-  empty <- tibble::tibble(tic_id = numeric(), sector = integer(), year = integer(), exptime_s = numeric())
+  empty <- tibble::tibble(tic_id = numeric(), sector = integer(), year = integer(),
+                          exptime_s = numeric(), ref_exptime_s = numeric())
   if (!identical(query$status, "ok") || nrow(query$sectors) == 0) {
     return(empty)
   }
@@ -126,6 +132,10 @@ other_years_plan <- function(claims, query, provenance) {
     s <- s[s$tic_id == cl$tic_id & !is.na(s$provenance) & s$provenance == provenance &
              !is.na(s$year) & s$year %in% yrs & s$sector != cl$sector, , drop = FALSE]
     s <- s[!duplicated(s$sector), c("tic_id", "sector", "year", "exptime_s"), drop = FALSE]
+    ref <- query$sectors$exptime_s[query$sectors$tic_id == cl$tic_id & !is.na(query$sectors$provenance) &
+                                     query$sectors$provenance == provenance &
+                                     query$sectors$sector == cl$sector]
+    s$ref_exptime_s <- if (length(ref) > 0) ref[1] else NA_real_
     s[order(s$sector), , drop = FALSE]
   })
   dplyr::bind_rows(c(list(empty), out))
@@ -169,6 +179,25 @@ read_qlp_fits_any <- function(path, orbit_gap_days) {
   cards <- parse_fits_cards(FITSio::readFITSheader(con))
   list(data = data, stellar = header_stellar(cards),
        orbit_source = if (has_orbit) "ORBITID" else "time_gap", flux_column = pair[1])
+}
+
+# The search settings with the segment minimum rescaled to the sector's cadence.
+# seg_min_points counts cadences and means one day at the searched sector's
+# cadence ("720 = 1 day at 200 s" in config.R); at a longer cadence the same
+# count is many days and drops every orbit segment. Scaled by ref/own, rounded
+# up; unchanged when either cadence is unknown. The ONLY change to the settings.
+scale_search_cfg <- function(cfg, exptime_s, ref_exptime_s) {
+  if (!is.finite(exptime_s) || !is.finite(ref_exptime_s) || exptime_s <= 0 || ref_exptime_s <= 0) {
+    return(cfg)
+  }
+  cfg$seg_min_points <- as.integer(ceiling(cfg$seg_min_points * ref_exptime_s / exptime_s))
+  cfg
+}
+
+# search_one() on one fetched sector with the segment minimum rescaled (the
+# post hoc variant of plans/0011's amendment).
+search_sector_scaled <- function(item, exptime_s, ref_exptime_s, cfg) {
+  search_one(item, scale_search_cfg(cfg, exptime_s, ref_exptime_s))
 }
 
 # One sector of one star through the pipeline's fetch steps (download with
@@ -305,11 +334,11 @@ other_years_table <- function(plan, claims, fetched, searched, query, threshold,
 # AGREES if some searched sector of that year is RECOVERED, DISAGREES if it has
 # searched sectors and none is, INDETERMINATE otherwise. The claim: DISAGREES if
 # any year does, else INDETERMINATE if any year is, else AGREES. Returns a
-# one-row tibble in claims_vs_source()'s format.
-other_years_claim_row <- function(cl, tbl) {
+# one-row tibble in claims_vs_source()'s format; `check` names the row.
+other_years_claim_row <- function(cl, tbl, check = "other years") {
   yrs <- parse_claim_years(cl$other_years)
   mk <- function(source, verdict, reason) {
-    tibble::tibble(tic_id = cl$tic_id, check = "other years", claimed = cl$other_years,
+    tibble::tibble(tic_id = cl$tic_id, check = check, claimed = cl$other_years,
                    source = source, verdict = verdict, reason = reason)
   }
   if (length(yrs) == 0) {

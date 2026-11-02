@@ -189,6 +189,56 @@ test_that("claims_vs_source carries the years verdict, and says NOT CHECKED with
   expect_identical(with$verdict[with$check == "other years"], "AGREES")
 })
 
+test_that("the segment minimum is rescaled to the cadence, and nothing else changes", {
+  cfg <- list(seg_min_points = 720L, seg_gap_days = 0.5, bin_minutes = 10)
+  s <- scale_search_cfg(cfg, 1800, 200)
+  expect_identical(s$seg_min_points, 80L) # one day at 30 minutes
+  expect_identical(scale_search_cfg(cfg, 600, 200)$seg_min_points, 240L)
+  expect_identical(scale_search_cfg(cfg, 200, 200)$seg_min_points, 720L)
+  # rounded up, so a segment of exactly one day is kept
+  expect_identical(scale_search_cfg(cfg, 700, 200)$seg_min_points, 206L)
+  expect_identical(s[setdiff(names(s), "seg_min_points")], cfg[setdiff(names(cfg), "seg_min_points")])
+  # an unknown cadence leaves the settings alone
+  expect_identical(scale_search_cfg(cfg, NA_real_, 200), cfg)
+  expect_identical(scale_search_cfg(cfg, 600, NA_real_), cfg)
+  expect_identical(scale_search_cfg(cfg, 0, 200), cfg)
+  seen <- NULL
+  local_override("search_one", function(item, cfg) {
+    seen <<- cfg
+    "searched"
+  })
+  expect_identical(search_sector_scaled(list(), 1800, 200, cfg), "searched")
+  expect_identical(seen$seg_min_points, 80L)
+})
+
+test_that("the plan carries the cadence of the searched sector, from the MAST reply", {
+  q <- parse_mast_sectors(mast_reply(), 111)
+  plan <- other_years_plan(claims_oy(), q, "QLP")
+  expect_identical(plan$ref_exptime_s, c(200, 200))
+  expect_identical(plan$exptime_s, c(1800, 600))
+  # a reply without the searched sector gives NA, so the scaling leaves the settings alone
+  no98 <- parse_mast_sectors(mast_reply(rows = list(
+    list(sequence_number = 6, provenance_name = "QLP", t_exptime = 1800, t_min = 58467.8))), 111)
+  expect_true(is.na(other_years_plan(claims_oy(), no98, "QLP")$ref_exptime_s))
+})
+
+test_that("the variant is its own row in claims_vs_source and never changes the rule's row", {
+  ephemeris <- as.character(jsonlite::toJSON(list(A = list(P = 3.1827, T0 = 3998.7, epochs = list(
+    list(epoch = 101L, tc_btjd = 4301, tc_utc_calendar = "2026-11-01 03:46:50.716")))), auto_unbox = TRUE))
+  src <- c(list(status = "ok", message = NA_character_, title = "TIC 111 test", md5 = "x"),
+           parse_prereg_ephemeris(ephemeris))
+  rule <- tibble::tibble(tic_id = 111, year = c(2018L, 2020L), sector = c(6L, 32L),
+                         verdict = c("INDETERMINATE", "RECOVERED"), verdict_reason = c("not searched", "x"))
+  variant <- rule
+  variant$verdict <- "RECOVERED"
+  out <- claims_vs_source(claims_oy(), src, years_src = rule, years_scaled_src = variant)
+  expect_identical(out$verdict[out$check == "other years"], "INDETERMINATE")
+  expect_identical(out$verdict[out$check == OTHER_YEARS_VARIANT_CHECK], "AGREES")
+  expect_match(OTHER_YEARS_VARIANT_CHECK, "post hoc")
+  without <- claims_vs_source(claims_oy(), src, years_src = rule)
+  expect_false(OTHER_YEARS_VARIANT_CHECK %in% without$check)
+})
+
 test_that("the run-log rows name each step and keep the NA of a step that did not run", {
   manifest <- tibble::tibble(tic_id = 111, status = c("ok", "download_failed"),
                              download_seconds = c(1, 2), reduce_seconds = c(0.5, NA), bytes = c(100, 0))

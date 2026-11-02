@@ -238,12 +238,32 @@ list(
                       other_sectors, threshold, cfg_control,
                       cfg_other_years$other_years_provenance)
   ),
+  # post hoc variant (plans/0011 amendment): the same, with the segment minimum
+  # counted in days instead of cadences; reported as its own claims_check row
+  tar_target(other_exptime, other_plan$exptime_s),
+  tar_target(other_ref_exptime, other_plan$ref_exptime_s),
+  tar_target(
+    other_searched_scaled,
+    search_sector_scaled(other_fetched, other_exptime, other_ref_exptime, cfg_search),
+    pattern = map(other_fetched, other_exptime, other_ref_exptime), iteration = "list"
+  ),
+  tar_target(
+    other_years_scaled_tbl,
+    other_years_table(other_plan, control_claims, other_fetched, other_searched_scaled,
+                      other_sectors, threshold, cfg_control,
+                      cfg_other_years$other_years_provenance)
+  ),
+  tar_target(other_years_scaled_file,
+             write_parquet_file(other_years_scaled_tbl, "other_years_scaled.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
   tar_target(other_years_file,
              write_parquet_file(other_years_tbl, "other_years.parquet", cfg_output$data_dir),
              format = "file"),
   tar_target(
     claims_check,
-    claims_vs_source(control_claims, prereg_ephemeris, prereg_radius, other_years_tbl)
+    claims_vs_source(control_claims, prereg_ephemeris, prereg_radius, other_years_tbl,
+                     other_years_scaled_tbl)
   ),
   tar_target(claims_check_file,
              write_parquet_file(claims_check, "claims_check.parquet",

@@ -272,7 +272,10 @@ radius_claim_row <- function(cl, radius_src, no_source) {
 # listed as NOT CHECKED so nothing looks verified that was not.
 # radius_src: fetch_prereg_radius()'s result (NULL = not read: NOT CHECKED).
 # years_src: other_years_table()'s result (NULL = not searched: NOT CHECKED).
-claims_vs_source <- function(claims, src, radius_src = NULL, years_src = NULL) {
+# years_scaled_src: the same table for the post hoc variant (segment minimum
+# scaled to the cadence); NULL adds no row.
+claims_vs_source <- function(claims, src, radius_src = NULL, years_src = NULL,
+                             years_scaled_src = NULL) {
   one <- function(cl) {
     tic <- sprintf("%.0f", cl$tic_id)
     if (!identical(src$status, "ok")) {
@@ -327,6 +330,9 @@ claims_vs_source <- function(claims, src, radius_src = NULL, years_src = NULL) {
                     "the earlier sectors were not searched (R/other_years.R)")
       } else {
         other_years_claim_row(cl, years_src)
+      },
+      if (!is.null(years_scaled_src)) {
+        other_years_claim_row(cl, years_scaled_src, check = OTHER_YEARS_VARIANT_CHECK)
       }
     )
   }
