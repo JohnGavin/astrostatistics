@@ -703,3 +703,6 @@
 "2-search","gaia-radius-2","parquet:claims_check.parquet",1,8,0.016,0.016,,1915,"2026-11-02T00:11:52Z","da5a499008e0"
 "2-search","gaia-radius-2","targets_seconds_sum",1000,8,13912.464,13.912464,,,"2026-11-02T00:11:52Z","da5a499008e0"
 "2-search","gaia-radius-2","total_wall",1000,8,230.7,0.2307,,,"2026-11-02T00:11:52Z","da5a499008e0"
+"dashboard","dashboard-20261102T101858","dashboard:render",,,4.83312106132507,,,,"2026-11-02T10:18:58Z","900dbfa041a9"
+"dashboard","dashboard-20261102T101858","dashboard:site",,,,,,1237770,"2026-11-02T10:18:58Z","900dbfa041a9"
+"dashboard","dashboard-20261102T101858","dashboard:checks",,,1.98687291145325,,,,"2026-11-02T10:18:58Z","900dbfa041a9"

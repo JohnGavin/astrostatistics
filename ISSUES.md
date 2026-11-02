@@ -25,9 +25,9 @@ issues stay in numeric order underneath it.
 | — | #13 — negative distance to a segment edge for two stars — CLOSED 2026-11-01 | Search | — | Small |
 | — | #14 — one-star read from Hugging Face takes about 3.6 s, over the 2 s target | Output | — | Medium |
 | — | #15 — single-event and edge signals above the cutoff (TIC 139670098, 358108279) — CLOSED 2026-11-01 | Search | — | Medium |
-| — | #16 — the noise cutoff may be set by smoothly varying stars on the flipped side | Search | — | Medium |
-| — | #17 — TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown | Search | — | Small |
-| — | #18 — plots need a PNG device inside the Nix shell | Tooling | — | Small |
+| — | #16 — the noise cutoff may be set by smoothly varying stars on the flipped side — CLOSED 2026-11-02 | Search | — | Medium |
+| — | #17 — TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown — CLOSED 2026-11-02 | Search | — | Small |
+| — | #18 — plots need a PNG device inside the Nix shell — CLOSED 2026-11-02 | Tooling | — | Small |
 
 ## Groups by similarity, in priority order (2026-10-31)
 
@@ -579,6 +579,9 @@ flipped distribution is not supported by this rule. Follow-up proposed, not
 done: the same rule with a flipped-SNR condition (at least half the real SNR),
 prediction first. No hosted table changed, so no Hugging Face upload.
 
+Status (2026-11-02): CLOSED (decision recorded: not adopted). Merged to main with
+#17 and #18.
+
 ## 17. TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown
 
 Opened 2026-11-01, from #15. Period 2.526 d, SNR 46.8 (below the 52.04
@@ -607,6 +610,10 @@ luminosities in the G band, which needs at least 12,200 K for that size.
 Open: a spectroscopic Teff or a radius from another catalogue (CDS services
 did not answer from here), then rerun `followup_*`.
 
+Status (2026-11-02): CLOSED (verdict recorded: indeterminate, with its reason).
+Merged to main with #16 and #18. The open part above (a Teff or radius from
+another catalogue) is a possible follow-up, not part of this issue's "Done when".
+
 ## 18. Plots need a PNG device inside the Nix shell
 
 Opened 2026-11-01, from #15. The project's Nix R has no PNG device, so
@@ -619,3 +626,7 @@ Done when: a PNG device is available inside the project's Nix shell (via
 outside tool, and the figures regenerate identically in content.
 
 Status (2026-11-01): done on branch `png-device`, not closed until merged.
+
+Status (2026-11-02): CLOSED. Merged to main with #16 and #17 (2,375 R tests
+pass, 0 skips; `tar_outdated()` 0). `ragg` is in `default.R`/`default.nix`; the
+inspect figures are written by `ragg::agg_png` with no outside tool.
