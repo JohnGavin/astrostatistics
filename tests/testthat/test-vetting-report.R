@@ -76,10 +76,46 @@ test_that("each harm prediction can fail and flips the decision", {
   s2 <- f$s2
   s2$value[s2$metric == "n_flipped_no_passing"] <- 20
   expect_equal(run(s2 = s2)$decision, "not add")
+  # P5: the repeating star 1 is lost
+  v5 <- f$vet
+  v5$best_snr_vetted[1] <- 10
+  d5 <- run(vet = v5)
+  expect_equal(d5$decision, "not add")
+  expect_match(d5$failed, "P5")
   # P2 alone failing is ambiguous, not harmful
   v2 <- f$vet
   v2$best_snr_vetted[2] <- 90
   d2 <- run(vet = v2)
   expect_equal(d2$decision, "ambiguous")
   expect_equal(d2$min_events, 1L)
+})
+
+test_that("the before/after table takes its cutoffs from the rule-on summary", {
+  f <- report_fixture()
+  ab <- vetting_above_table(f$vet, f$rank1_n, f$s2)
+  expect_equal(ab$tic_id, c(1, 2, 4, 5)[order(-f$vet$best_snr[c(1, 2, 4, 5)])])
+  expect_equal(ab$change[ab$tic_id == 5], "enters")
+  expect_equal(ab$change[ab$tic_id == 2], "leaves")
+  expect_equal(sort(ab$change), c("enters", "leaves", "stays", "stays"))
+  expect_equal(ab$n_events_data_rank1[ab$tic_id == 5], 2)
+  # the configured summary switched off has vetted cutoff = baseline cutoff;
+  # handing that one in is the roborev 14850 defect: no star enters
+  off <- f$s2
+  off$value[off$metric == "cutoff_vetted"] <- 50
+  expect_false("enters" %in% vetting_above_table(f$vet, f$rank1_n, off)$change)
+  # the rule-on summary is the one that finds the entering star
+  expect_true("enters" %in% vetting_above_table(f$vet, f$rank1_n, f$s2)$change)
+})
+
+test_that("control ranks with no measured events are NA, not 0 and FALSE", {
+  sig <- data.frame(tic_id = 9, rank = 1:3, period = c(11, 5, 10), snr = c(9, 20, 8))
+  ev <- data.frame(tic_id = 9, rank = 2L, n_in = c(5, 3, 0))
+  cs <- control_named_signals(sig, ev, tic = 9, n_rule = 2L)
+  expect_equal(cs$n_events_data, c(NA, 2L, NA))
+  expect_equal(cs$passes_rule, c(NA, TRUE, NA))
+  # a measured rank with zero events with data is a real 0 and a real FALSE
+  ev0 <- data.frame(tic_id = 9, rank = 2L, n_in = 0)
+  cs0 <- control_named_signals(sig, ev0, tic = 9, n_rule = 2L)
+  expect_equal(cs0$n_events_data[2], 0L)
+  expect_false(cs0$passes_rule[2])
 })

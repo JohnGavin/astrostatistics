@@ -39,7 +39,6 @@ message("PROGRESS: switched-off check and tables")
 vet1 <- vetting_star_table(stars, vsig, flip, 1L)
 s1 <- vetting_summary_table(vet1, threshold, 1L)
 base_cut <- s2$value[s2$metric == "cutoff_baseline"]
-vet_cut <- s2$value[s2$metric == "cutoff_vetted"]
 
 # the rule as configured (it may be 1): recompute at N = 2 so the prediction is
 # always judged at the proposed value, whatever config.R says after the decision
@@ -67,15 +66,7 @@ base$n_events_data_rank1 <- r1$n_events_data[match(base$tic_id, r1$tic_id)]
 wr(base[, c("tic_id", "best_snr", "period_d", "n_events_data_rank1")], "baseline")
 
 # before and after, star by star: everything above either cutoff
-inlist <- vet2$tic_id[(!is.na(vet2$best_snr) & vet2$best_snr > base_cut) |
-                        (!is.na(vet2$best_snr_vetted) & vet2$best_snr_vetted > vet_cut)]
-ab <- vet2[vet2$tic_id %in% inlist, c("tic_id", "best_snr", "best_snr_vetted")]
-ab$n_events_data_rank1 <- r1$n_events_data[match(ab$tic_id, r1$tic_id)]
-ab$above_baseline <- !is.na(ab$best_snr) & ab$best_snr > base_cut
-ab$above_vetted <- !is.na(ab$best_snr_vetted) & ab$best_snr_vetted > vet_cut
-ab$change <- ifelse(ab$above_baseline & ab$above_vetted, "stays",
-                    ifelse(ab$above_baseline, "leaves", "enters"))
-wr(ab[order(-ab$best_snr), ], "above")
+wr(vetting_above_table(vet2, r1, s_rule), "above")
 
 # the named stars' signals (ranks 1 to 3) and the control
 named_sig <- function(tic) {
@@ -84,9 +75,7 @@ named_sig <- function(tic) {
   s
 }
 named <- dplyr::bind_rows(lapply(c(SINGLE, STAYS), named_sig))
-cs <- count_events_with_data(rd("control_signals"), rd("control_events"))
-cs <- cs[cs$tic_id == CONTROL, c("tic_id", "rank", "period", "snr", "n_events_data")]
-cs$passes_rule <- cs$n_events_data >= RULE_N
+cs <- control_named_signals(rd("control_signals"), rd("control_events"), CONTROL, RULE_N)
 named <- dplyr::bind_rows(named, cs)
 named$what <- ifelse(named$tic_id == CONTROL, "positive control",
                      ifelse(named$tic_id %in% SINGLE, "single-event star (leaves, predicted)",
