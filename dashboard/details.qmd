@@ -24,17 +24,18 @@ dash = import(new URL("lib/dash.js", document.baseURI).href)
 facts = {
   const { el, keyValue, HF_REPO, HF_PAGE, VERSIONS, SOURCES, sector } = dash;
   const link = (href, text) => el("a", { href }, text ?? href);
+  const gl = (id, text) => el("a", { class: "gl", href: `glossary.html#term-${id}` }, text);
   const generator = document.querySelector('meta[name="generator"]');
   document.getElementById("facts").replaceChildren(
     el("h2", { class: "sr-only" }, "Sources and versions"),
     keyValue([
-      ["Mission data", "TESS (Transiting Exoplanet Survey Satellite), Quick-Look Pipeline (QLP) light curves from MAST (Mikulski Archive for Space Telescopes)"],
+      ["Mission data", el("span", {}, gl("tess", "TESS"), " (Transiting Exoplanet Survey Satellite), Quick-Look Pipeline (", gl("qlp", "QLP"), ") light curves from ", gl("mast", "MAST"), " (Mikulski Archive for Space Telescopes)")],
       ["Sector", String(sector)],
       ["Data DOI", link(`https://doi.org/${SOURCES.doi}`, SOURCES.doi)],
       ["QLP light curves", link(SOURCES.mast)],
       ["Target list", link(SOURCES.targetList)],
-      ["Hosted dataset", link(HF_PAGE, HF_REPO)],
-      ["duckdb-wasm", VERSIONS.duckdbWasm],
+      [gl("hugging-face", "Hosted dataset"), link(HF_PAGE, HF_REPO)],
+      [gl("duckdb", "duckdb-wasm"), VERSIONS.duckdbWasm],
       ["Observable Plot", VERSIONS.plot],
       ["Built with", generator ? generator.content : "Quarto"],
       ["Licence", "Public data from NASA's MAST; this derived prototype adds no restriction. Follow the citation request on the MAST page."],

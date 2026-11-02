@@ -1,0 +1,6 @@
+---
+title: "Glossary"
+title-block-style: none
+---
+
+{{< include _glossary.md >}}

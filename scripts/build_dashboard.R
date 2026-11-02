@@ -19,6 +19,11 @@ source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 dir <- "dashboard"
 
+# The glossary page body, popup data and standalone page are built from
+# glossary/terms.yml first (an invalid glossary stops the build here); the
+# standalone page is copied into the rendered site again after the render.
+invisible(build_glossary_files("."))
+
 render_seconds <- NA_real_
 if (!"--no-render" %in% args) {
   if (!nzchar(Sys.which("quarto"))) {
@@ -32,6 +37,7 @@ if (!"--no-render" %in% args) {
     message("INDETERMINATE: quarto render exited with status ", status)
     quit(status = 3)
   }
+  invisible(build_glossary_files(".")) # a full render empties _site; put the standalone page back
 }
 
 t1 <- Sys.time()

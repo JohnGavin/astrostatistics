@@ -14,8 +14,8 @@ title-block-style: none
   <details>
     <summary>About this page</summary>
     <div class="prose">
-      <p>A positive control is a case where the answer is believed known. The article's star went through the same download, cleaning and search as the random sample, but it is kept out of the sample, the noise cutoff and the calibration. The article's values were typed by hand into one file the pipeline reads; the verdict was computed by the pipeline from a rule written down before the run. The address may carry another control star as <code>?tic=</code>.</p>
-      <p class="callout">Finding the same period is not a confirmation of a planet. The first tab lists what this check does not cover.</p>
+      <p>A <a class="gl" href="glossary.html#term-positive-control">positive control</a> is a case where the answer is believed known. The article's star went through the same download, cleaning and search as the random sample, but it is kept out of the sample, the <a class="gl" href="glossary.html#term-noise-cutoff">noise cutoff</a> and the calibration. The article's values were typed by hand into one file the pipeline reads; the verdict was computed by the pipeline from a rule written down before the run. The address may carry another control star as <code>?tic=</code>.</p>
+      <p class="callout">Finding the same <a class="gl" href="glossary.html#term-period">period</a> is not a confirmation of a planet. The first tab lists what this check does not cover.</p>
     </div>
   </details>
   <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
