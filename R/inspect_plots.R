@@ -1,7 +1,16 @@
 # Base-graphics figures for the by-eye check (plans/0014-inspect-six.md). The
-# Nix R has no png or cairo device, so figures are drawn into a PDF and turned
-# into a PNG with pdftoppm (or sips). Each panel's title states the question it
-# answers; the legend sits below the panels.
+# Nix R has no png, cairo or X11 device, so figures are written straight to PNG
+# with ragg::agg_png (in the Nix shell). Each panel's title states the question
+# it answers; the legend sits below the panels.
+
+# Resolution of the figures (pixels per inch); 14 in wide gives 1400 px.
+INSPECT_PNG_DPI <- 100
+
+# Open a PNG device of `width` x `height` inches; the caller closes it.
+inspect_png_open <- function(file, width, height) {
+  ragg::agg_png(file, width = width, height = height, units = "in",
+                res = INSPECT_PNG_DPI)
+}
 
 # y limits from the data (robust), always including `extra`.
 inspect_ylim <- function(y, extra = NULL) {
@@ -68,7 +77,7 @@ inspect_plot_overview <- function(inp, prep, flagged, file) {
   ref <- stats::median(b$flux[!inwin])
   wbin <- max(D / 3, 10 / 1440)
 
-  grDevices::pdf(file, width = 14, height = 11)
+  inspect_png_open(file, width = 14, height = 11)
   on.exit(grDevices::dev.off(), add = TRUE)
   graphics::layout(matrix(c(1, 1, 2, 3, 4, 5), 3, byrow = TRUE),
                    heights = c(1.1, 1, 1))
@@ -196,7 +205,7 @@ inspect_plot_events <- function(inp, prep, flagged, file, max_panels = 24L) {
   ncol <- 4L
   nrow <- max(1L, ceiling(nrow(ev) / ncol))
 
-  grDevices::pdf(file, width = 14, height = max(5, 3 * nrow + 1.5))
+  inspect_png_open(file, width = 14, height = max(5, 3 * nrow + 1.5))
   on.exit(grDevices::dev.off(), add = TRUE)
   graphics::par(mfrow = c(nrow, ncol), oma = c(3, 0, 3, 0), mar = c(4.2, 4.2, 2.6, 0.6))
   head_txt <- sprintf(
@@ -245,34 +254,4 @@ inspect_plot_events <- function(inp, prep, flagged, file, max_panels = 24L) {
     pch = c(16, 16, 16, NA, NA, NA), lty = c(NA, NA, NA, 1, 3, 1)
   )
   invisible(file)
-}
-
-# Turn a one-page PDF into a PNG with pdftoppm (poppler) or, failing that,
-# sips. Returns the PNG path; aborts when neither tool exists or it fails.
-inspect_pdf_to_png <- function(pdf, png, dpi = 100) {
-  if (!file.exists(pdf)) {
-    cli::cli_abort(c("x" = "PDF not found: {.path {pdf}}.",
-                     "i" = "The figure function must write it before conversion."))
-  }
-  ppm <- Sys.which("pdftoppm")
-  sips <- Sys.which("sips")
-  if (nzchar(ppm)) {
-    status <- system2(ppm, c("-png", "-singlefile", "-r", dpi, shQuote(pdf),
-                             shQuote(sub("\\.png$", "", png))))
-  } else if (nzchar(sips)) {
-    status <- system2(sips, c("-s", "format", "png", shQuote(pdf), "--out",
-                              shQuote(png)), stdout = FALSE)
-  } else {
-    cli::cli_abort(c(
-      "x" = "No PDF-to-PNG converter found.",
-      "i" = "Install poppler (pdftoppm) or use macOS sips; the Nix R has no png device."
-    ))
-  }
-  if (!identical(as.integer(status), 0L) || !file.exists(png)) {
-    cli::cli_abort(c(
-      "x" = "PDF-to-PNG conversion failed for {.path {pdf}}.",
-      "i" = "Exit status {status}."
-    ))
-  }
-  png
 }
