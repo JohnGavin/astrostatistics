@@ -117,6 +117,41 @@ CONFIG <- list(
   prereg_file_key = "tic4206066_S110_prereg_final.zip",
   prereg_member = "tic4206066_S110_prereg_final/ephemeris_final.json",
 
+  # --- stellar radius and verdict for one star (plans/0016, ISSUES.md #17) ---
+  # The star the by-eye check (plans/inspect_six_verdicts.csv) left `inconclusive`
+  # because its TIC row has no radius; a test keeps this id equal to that row.
+  followup_tic_id = 713222452,
+  followup_rank = 1L, # the star's rank-1 signal (period 2.526 d)
+  # The only home of the catalogue query text. {id} and {table} are filled by
+  # R/followup.R after it checks they are digits / a plain table name.
+  gaia_tap_url = "https://gea.esac.esa.int/tap-server/tap/sync",
+  gaia_adql_dr3_id = paste(
+    "SELECT dr3_source_id, dr2_source_id, angular_distance, magnitude_difference",
+    "FROM gaiadr3.dr2_neighbourhood WHERE dr2_source_id = {id} ORDER BY angular_distance"
+  ),
+  # columns read from gaia_source (g) and astrophysical_parameters (ap); the part
+  # after the dot (or after AS) is the name used in R
+  gaia_param_columns = c(
+    "g.ruwe", "g.parallax", "g.parallax_error", "g.phot_g_mean_mag", "g.non_single_star",
+    "ap.source_id AS ap_source_id", "ap.teff_gspphot", "ap.logg_gspphot", "ap.distance_gspphot",
+    "ap.radius_gspphot", "ap.radius_gspphot_lower", "ap.radius_gspphot_upper",
+    "ap.radius_flame", "ap.radius_flame_lower", "ap.radius_flame_upper", "ap.mass_flame"
+  ),
+  gaia_adql_params = paste(
+    "SELECT g.source_id, {columns} FROM gaiadr3.gaia_source AS g",
+    "LEFT JOIN gaiadr3.astrophysical_parameters AS ap ON ap.source_id = g.source_id",
+    "WHERE g.source_id = {id}"
+  ),
+  gaia_adql_vari = "SELECT * FROM gaiadr3.{table} WHERE source_id = {id}",
+  gaia_vari_tables = c("vari_eclipsing_binary", "vari_classifier_result",
+                       "vari_rotation_modulation", "vari_planetary_transit"),
+  # ExoFOP (Exoplanet Follow-up Observing Program) TOI and CTOI (community TOI) tables
+  exofop_toi_url = "https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=csv",
+  exofop_ctoi_url = "https://exofop.ipac.caltech.edu/tess/download_ctoi.php?sort=ctoi&output=csv",
+  # The Gaia archive answers 503 when its queue is full; try again after a wait.
+  followup_tries = 8L,
+  followup_retry_wait_s = 15,
+
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
   run_log_csv = "plans/run_log.csv",
@@ -157,6 +192,10 @@ CONFIG_STAGES <- list(
               "download_tries", "download_timeout_s"),
   prereg = c("prereg_record_url", "prereg_file_key", "prereg_member",
              "download_tries", "download_timeout_s"),
+  followup = c("followup_tic_id", "followup_rank", "tic_api_url", "gaia_tap_url",
+               "gaia_adql_dr3_id", "gaia_param_columns", "gaia_adql_params", "gaia_adql_vari",
+               "gaia_vari_tables", "exofop_toi_url", "exofop_ctoi_url", "followup_tries",
+               "followup_retry_wait_s", "download_tries", "download_timeout_s"),
   output = "data_dir"
 )
 # Settings no target uses (controller size, labels, the run-log path).

@@ -115,17 +115,31 @@ control_verdict <- function(signals, search_status, claimed, tol, factors) {
                                nrow(signals)))
 }
 
-# Planet radius in Earth radii from a box depth and the stellar radius (solar
-# radii): Rp = R* sqrt(depth). Error: relative errors of R* and of depth / 2 in
-# quadrature. No dilution or limb-darkening correction. NA when an input is
-# missing or the depth is not positive.
-implied_radius <- function(depth, depth_err, rstar, rstar_err) {
+# Radius of the body that causes a box dip, in solar radii, and the relative
+# error: R_c = R* sqrt(depth); relative error from the relative errors of R*
+# and of depth / 2, in quadrature. No limb-darkening correction (a dilution
+# correction is the caller's: scale the depth first). NA when an input is
+# missing or the depth is not positive. The one home of this formula (the
+# control and the follow-up in R/followup.R both use it).
+radius_from_depth <- function(depth, depth_err, rstar, rstar_err) {
   if (!all(is.finite(c(depth, depth_err, rstar, rstar_err))) || depth <= 0 || rstar <= 0) {
+    return(list(radius_rsun = NA_real_, rel_err = NA_real_))
+  }
+  list(radius_rsun = rstar * sqrt(depth),
+       rel_err = sqrt((rstar_err / rstar)^2 + (0.5 * depth_err / depth)^2))
+}
+
+# Planet radius in Earth radii from a box depth and the stellar radius (solar
+# radii): Rp = R* sqrt(depth), error from radius_from_depth(). No dilution or
+# limb-darkening correction. NA when an input is missing or the depth is not
+# positive.
+implied_radius <- function(depth, depth_err, rstar, rstar_err) {
+  core <- radius_from_depth(depth, depth_err, rstar, rstar_err)
+  if (is.na(core$radius_rsun)) {
     return(list(radius_earth = NA_real_, radius_err = NA_real_))
   }
-  r <- rstar * sqrt(depth) * SOLAR_TO_EARTH_RADII
-  rel <- sqrt((rstar_err / rstar)^2 + (0.5 * depth_err / depth)^2)
-  list(radius_earth = r, radius_err = r * rel)
+  r <- core$radius_rsun * SOLAR_TO_EARTH_RADII
+  list(radius_earth = r, radius_err = r * core$rel_err)
 }
 
 # CONSISTENT when the claim is within n_sigma errors of the implied radius,
@@ -141,7 +155,7 @@ radius_verdict <- function(radius, err, claimed, n_sigma, reason = NA_character_
 }
 
 # ---- TIC catalogue (public MAST API) ------------------------------------------------------
-TIC_COLUMNS <- "ID,version,rad,e_rad,Teff,Tmag,contratio"
+TIC_COLUMNS <- "ID,version,GAIA,rad,e_rad,Teff,Tmag,contratio"
 
 tic_request_json <- function(tic_id) {
   as.character(jsonlite::toJSON(list(
@@ -153,10 +167,11 @@ tic_request_json <- function(tic_id) {
 
 tic_row <- function(tic_id, status, message = NA_character_, version = NA_character_,
                     rad = NA_real_, e_rad = NA_real_, teff = NA_real_, tmag = NA_real_,
-                    contratio = NA_real_) {
+                    contratio = NA_real_, gaia_dr2_id = NA_character_) {
   tibble::tibble(tic_id = tic_id, tic_status = status, tic_version = version,
                  tic_rad = rad, tic_e_rad = e_rad, tic_teff = teff, tic_tmag = tmag,
-                 tic_contratio = contratio, tic_message = message)
+                 tic_contratio = contratio, tic_message = message,
+                 tic_gaia_dr2_id = gaia_dr2_id)
 }
 
 # Parse the API reply. A reply that is not the expected JSON is reported in
@@ -178,7 +193,9 @@ parse_tic_response <- function(text, tic_id) {
   n <- function(v) if (is.null(v)) NA_real_ else as.numeric(v)
   tic_row(tic_id, "ok", version = if (is.null(r$version)) NA_character_ else as.character(r$version),
           rad = n(r$rad), e_rad = n(r$e_rad), teff = n(r$Teff), tmag = n(r$Tmag),
-          contratio = n(r$contratio))
+          contratio = n(r$contratio),
+          # 19 digits: kept as text, a number would lose the last digits
+          gaia_dr2_id = if (is.null(r$GAIA)) NA_character_ else as.character(r$GAIA))
 }
 
 # Ask the TIC catalogue for one star's radius. cfg: tic_api_url,
