@@ -368,3 +368,69 @@ a[title], th[title], button[title], td[title], .chip[title], .pill[title], svg[t
 .plot-host [aria-label="tip"] text { fill: var(--ink); }
 .plot-host [aria-label="x-axis label"] text, .plot-host [aria-label="y-axis label"] text { fill: var(--ink-2); }
 .plot-host [aria-label="text"] text, .plot-host text.s-label { fill: var(--ink-2); stroke: none; }
+
+/* ---- glossary: term links, hover popups, the term page ---- */
+a.gl { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
+a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
+.gl-pop {
+  position: absolute;
+  z-index: 30;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 24px));
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow);
+  padding: var(--sp-2) var(--sp-3);
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+}
+.gl-pop[hidden] { display: none; }
+.gl-pop p { margin: var(--sp-1) 0; }
+.gl-pop-aka { color: var(--ink-3); }
+.gl-pop a { color: var(--primary-ink); }
+.gl-pop-links, .gl-pop-more { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.gl-pop-more { padding-top: var(--sp-1); border-top: 1px solid var(--line-2); }
+
+.gl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0; font-size: var(--fs-small); color: var(--ink-2); }
+.gl-tools input[type="search"] {
+  font: inherit;
+  font-family: var(--font-mono);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  padding: 5px 10px;
+  min-width: min(16rem, 100%);
+}
+.tab-count { font-family: var(--font-mono); color: var(--ink-3); }
+.tab.is-empty { opacity: 0.6; }
+.gl-panel[hidden] { display: none; }
+.panel-title { font-family: var(--font-display); font-weight: 500; font-size: 1.25rem; margin: 0 0 var(--sp-2); }
+.term { padding: var(--sp-3) 0; border-top: 1px solid var(--line-2); scroll-margin-top: 5rem; }
+.term h3 { font-family: var(--font-display); font-weight: 500; font-size: 1.25rem; letter-spacing: 0.01em; margin: 0; }
+.term.is-target { border-left: 4px solid var(--accent); padding-left: var(--sp-3); background: var(--accent-soft); }
+.term .aka { color: var(--ink-3); font-size: var(--fs-small); margin: 0; }
+.term .short { font-weight: 600; max-width: var(--measure); margin: var(--sp-1) 0; }
+.term .body { max-width: var(--measure); }
+.term .body p { margin: var(--sp-2) 0; }
+.term .links, .term .see-also, .term .formula-link { font-size: var(--fs-small); color: var(--ink-2); margin: var(--sp-1) 0; }
+.permalink { font-family: var(--font-mono); font-size: 0.8em; color: var(--ink-3); text-decoration: none; }
+.permalink:hover { color: var(--accent-ink); }
+.formula-eq { overflow-x: auto; padding: var(--sp-2) var(--sp-3); background: var(--primary-soft); border-radius: var(--radius-s); margin: var(--sp-3) 0; }
+.formula-eq math { font-size: 1.15rem; margin: var(--sp-1) 0; }
+.example { border: 1px solid var(--line-2); border-radius: var(--radius-s); padding: var(--sp-3); margin: var(--sp-3) 0; }
+.example h4 { font-family: var(--font-display); font-weight: 500; font-size: 1.05rem; margin: 0 0 var(--sp-2); }
+.example ol.steps { margin: var(--sp-3) 0; padding-left: 1.4rem; font-family: var(--font-mono); font-size: var(--fs-small); }
+.example ol.steps li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
+.example .result { font-size: 1rem; margin: var(--sp-2) 0; }
+.example .check, .example .note { font-size: var(--fs-small); color: var(--ink-2); max-width: var(--measure); margin: var(--sp-1) 0; }
+.num { font-family: var(--font-mono); color: var(--ink); }

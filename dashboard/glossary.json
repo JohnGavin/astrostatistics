@@ -1,0 +1,973 @@
+{
+  "page": "glossary.html",
+  "terms": {
+    "mast": {
+      "term": "MAST",
+      "category": "Catalogues and archives",
+      "short": "NASA's archive for space-telescope data; every TESS light curve this project reads is downloaded from it.",
+      "aka": "Mikulski Archive for Space Telescopes",
+      "links": [
+        {
+          "label": "MAST home page",
+          "url": "https://archive.stsci.edu/"
+        },
+        {
+          "label": "Wikipedia: Mikulski Archive for Space Telescopes",
+          "url": "https://en.wikipedia.org/wiki/Mikulski_Archive_for_Space_Telescopes"
+        }
+      ]
+    },
+    "tic": {
+      "term": "TIC",
+      "category": "Catalogues and archives",
+      "short": "The catalogue of stars TESS can observe, with each star's position, brightness and, when known, size and temperature.",
+      "aka": "TESS Input Catalog",
+      "links": [
+        {
+          "label": "TESS Input Catalog release notes (STScI)",
+          "url": "https://outerspace.stsci.edu/display/TESS/TIC+v8+and+CTL+v8.xx+Data+Release+Notes"
+        },
+        {
+          "label": "Stassun et al. 2019, the TIC version 8 paper",
+          "url": "https://arxiv.org/abs/1905.10694"
+        }
+      ]
+    },
+    "tic-version": {
+      "term": "TIC 8.2",
+      "category": "Catalogues and archives",
+      "short": "A later revision of the eighth TIC; the MAST service the pipeline asks labels what it returns with a date stamp instead.",
+      "aka": "the TIC version 20190415 that the pipeline read",
+      "links": [
+        {
+          "label": "TESS Input Catalog release notes (STScI)",
+          "url": "https://outerspace.stsci.edu/display/TESS/TIC+v8+and+CTL+v8.xx+Data+Release+Notes"
+        }
+      ]
+    },
+    "gaia": {
+      "term": "Gaia",
+      "category": "Catalogues and archives",
+      "short": "A European Space Agency satellite that measures the positions, distances and brightness of well over a billion stars.",
+      "links": [
+        {
+          "label": "Gaia mission (ESA)",
+          "url": "https://www.cosmos.esa.int/web/gaia/"
+        },
+        {
+          "label": "Gaia Collaboration 2016, the mission paper",
+          "url": "https://arxiv.org/abs/1609.04153"
+        }
+      ]
+    },
+    "gaia-dr2": {
+      "term": "Gaia DR2",
+      "category": "Catalogues and archives",
+      "short": "Gaia's second catalogue release; the TIC stores each star's DR2 source number.",
+      "aka": "Gaia's second data release",
+      "links": [
+        {
+          "label": "Gaia Data Release 2 (ESA)",
+          "url": "https://www.cosmos.esa.int/web/gaia/dr2"
+        }
+      ]
+    },
+    "gaia-dr3": {
+      "term": "Gaia DR3",
+      "category": "Catalogues and archives",
+      "short": "Gaia's third catalogue release; the source of the parallax, RUWE, radius and variability tables used here.",
+      "aka": "Gaia's third data release",
+      "links": [
+        {
+          "label": "Gaia Data Release 3 (ESA)",
+          "url": "https://www.cosmos.esa.int/web/gaia/dr3"
+        },
+        {
+          "label": "Gaia Collaboration 2023, the DR3 summary paper",
+          "url": "https://arxiv.org/abs/2208.00211"
+        }
+      ]
+    },
+    "flame": {
+      "term": "FLAME",
+      "category": "Catalogues and archives",
+      "short": "A Gaia DR3 module that estimates a star's radius and mass from its brightness, distance and temperature.",
+      "aka": "Final Luminosity, Age and Mass Estimator",
+      "links": [
+        {
+          "label": "Gaia DR3 documentation: FLAME",
+          "url": "https://gea.esac.esa.int/archive/documentation/GDR3/Data_analysis/chap_cu8par/sec_cu8par_apsis/ssec_cu8par_apsis_flame.html"
+        }
+      ]
+    },
+    "gsp-phot": {
+      "term": "GSP-Phot",
+      "category": "Catalogues and archives",
+      "short": "A Gaia DR3 module that estimates temperature, gravity, distance and radius by fitting Gaia's own colour measurements.",
+      "aka": "Generalised Stellar Parametriser for Photometry",
+      "links": [
+        {
+          "label": "Gaia DR3 documentation: GSP-Phot",
+          "url": "https://gea.esac.esa.int/archive/documentation/GDR3/Data_analysis/chap_cu8par/sec_cu8par_apsis/ssec_cu8par_apsis_gspphot.html"
+        }
+      ]
+    },
+    "ruwe": {
+      "term": "RUWE",
+      "category": "Catalogues and archives",
+      "short": "A Gaia number that is near one when a single star explains the star's measured motion and larger when it does not.",
+      "aka": "Renormalised Unit Weight Error",
+      "links": [
+        {
+          "label": "Gaia documentation: RUWE",
+          "url": "https://gea.esac.esa.int/archive/documentation/GDR2/Gaia_archive/chap_datamodel/sec_dm_main_tables/ssec_dm_ruwe.html"
+        }
+      ]
+    },
+    "exofop": {
+      "term": "ExoFOP",
+      "category": "Catalogues and archives",
+      "short": "The NASA and Caltech web site where the TESS community shares candidate lists, notes and follow-up observations.",
+      "aka": "Exoplanet Follow-up Observing Program",
+      "links": [
+        {
+          "label": "ExoFOP-TESS",
+          "url": "https://exofop.ipac.caltech.edu/tess/"
+        }
+      ]
+    },
+    "toi": {
+      "term": "TOI",
+      "category": "Catalogues and archives",
+      "short": "A star where the TESS team found a signal worth following up with other telescopes.",
+      "aka": "TESS Object of Interest",
+      "links": [
+        {
+          "label": "TESS: TOI releases",
+          "url": "https://tess.mit.edu/toi-releases/"
+        },
+        {
+          "label": "Guerrero et al. 2021, the TOI catalogue",
+          "url": "https://arxiv.org/abs/2011.13951"
+        }
+      ]
+    },
+    "ctoi": {
+      "term": "CTOI",
+      "category": "Catalogues and archives",
+      "short": "A candidate proposed by someone outside the TESS team and listed on ExoFOP.",
+      "aka": "Community TESS Object of Interest",
+      "links": [
+        {
+          "label": "ExoFOP-TESS",
+          "url": "https://exofop.ipac.caltech.edu/tess/"
+        }
+      ]
+    },
+    "cds": {
+      "term": "CDS",
+      "category": "Catalogues and archives",
+      "short": "The Strasbourg data centre that runs SIMBAD and VizieR.",
+      "aka": "Centre de données astronomiques de Strasbourg",
+      "links": [
+        {
+          "label": "CDS home page",
+          "url": "https://cds.unistra.fr/"
+        }
+      ]
+    },
+    "vizier": {
+      "term": "VizieR",
+      "category": "Catalogues and archives",
+      "short": "A CDS service that serves thousands of published astronomical catalogue tables in one format.",
+      "links": [
+        {
+          "label": "VizieR",
+          "url": "https://vizier.cds.unistra.fr/"
+        }
+      ]
+    },
+    "simbad": {
+      "term": "SIMBAD",
+      "category": "Catalogues and archives",
+      "short": "A CDS database of astronomical objects with their names, types, measured spectral types and the papers that mention them.",
+      "links": [
+        {
+          "label": "SIMBAD",
+          "url": "https://simbad.cds.unistra.fr/simbad/"
+        }
+      ]
+    },
+    "tap-adql": {
+      "term": "TAP and ADQL",
+      "category": "Catalogues and archives",
+      "short": "A standard way to ask an archive a question: TAP is the web service, ADQL is the SQL-like language of the question.",
+      "aka": "Table Access Protocol and Astronomical Data Query Language",
+      "links": [
+        {
+          "label": "IVOA: Table Access Protocol",
+          "url": "https://www.ivoa.net/documents/TAP/"
+        },
+        {
+          "label": "IVOA: ADQL",
+          "url": "https://www.ivoa.net/documents/latest/ADQL.html"
+        }
+      ]
+    },
+    "zenodo": {
+      "term": "Zenodo",
+      "category": "Catalogues and archives",
+      "short": "An open repository, run by CERN, that gives uploaded files a permanent address and a dated record.",
+      "links": [
+        {
+          "label": "Zenodo",
+          "url": "https://zenodo.org/"
+        }
+      ]
+    },
+    "tess": {
+      "term": "TESS",
+      "category": "Mission and data",
+      "short": "NASA's satellite that watches stars for the small dips in light made by planets passing in front of them.",
+      "aka": "Transiting Exoplanet Survey Satellite",
+      "links": [
+        {
+          "label": "TESS mission (MIT)",
+          "url": "https://tess.mit.edu/"
+        },
+        {
+          "label": "Wikipedia: TESS",
+          "url": "https://en.wikipedia.org/wiki/Transiting_Exoplanet_Survey_Satellite"
+        }
+      ]
+    },
+    "sector": {
+      "term": "Sector",
+      "category": "Mission and data",
+      "short": "One stretch of TESS observing, about a month, of one strip of sky; sectors are numbered in order.",
+      "links": [
+        {
+          "label": "TESS observing schedule",
+          "url": "https://tess.mit.edu/observations/"
+        }
+      ]
+    },
+    "qlp": {
+      "term": "QLP",
+      "category": "Mission and data",
+      "short": "MIT software that makes light curves from TESS's whole-camera images for many more stars than the mission's own target list.",
+      "aka": "Quick-Look Pipeline",
+      "links": [
+        {
+          "label": "QLP at MAST",
+          "url": "https://archive.stsci.edu/hlsp/qlp"
+        }
+      ]
+    },
+    "light-curve": {
+      "term": "Light curve",
+      "category": "Mission and data",
+      "short": "A star's brightness measured over time.",
+      "links": [
+        {
+          "label": "Wikipedia: Light curve",
+          "url": "https://en.wikipedia.org/wiki/Light_curve"
+        }
+      ]
+    },
+    "cadence": {
+      "term": "Cadence",
+      "category": "Mission and data",
+      "short": "The time between successive measurements, and also one such measurement.",
+      "links": [
+        {
+          "label": "TESS data products (MAST)",
+          "url": "https://archive.stsci.edu/missions-and-data/tess"
+        }
+      ]
+    },
+    "flux": {
+      "term": "Flux",
+      "category": "Mission and data",
+      "short": "The amount of light received from the star per unit time.",
+      "links": [
+        {
+          "label": "Wikipedia: Flux",
+          "url": "https://en.wikipedia.org/wiki/Flux"
+        }
+      ]
+    },
+    "quality-flags": {
+      "term": "Quality flags",
+      "category": "Mission and data",
+      "short": "A whole number stored with every measurement; each binary digit marks one known problem such as jitter or scattered light.",
+      "links": [
+        {
+          "label": "TESS Archive Manual (STScI)",
+          "url": "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"
+        }
+      ]
+    },
+    "momentum-dump": {
+      "term": "Momentum dump",
+      "category": "Mission and data",
+      "short": "A short thruster firing that slows TESS's reaction wheels; pointing wobbles around it and the data show a small gap.",
+      "links": [
+        {
+          "label": "TESS data release notes (STScI)",
+          "url": "https://archive.stsci.edu/tess/tess_drn.html"
+        }
+      ]
+    },
+    "segment": {
+      "term": "Segment",
+      "category": "Mission and data",
+      "short": "A run of cadences with no gap longer than the segment limit; each segment is normalised by its own median.",
+      "links": [
+        {
+          "label": "TESS data release notes (STScI)",
+          "url": "https://archive.stsci.edu/tess/tess_drn.html"
+        }
+      ]
+    },
+    "segment-edge-trim": {
+      "term": "Segment edge trim",
+      "category": "Mission and data",
+      "short": "Removing the cadences nearest the start and end of each segment, where the light curve tends to ramp or jump.",
+      "links": [
+        {
+          "label": "TESS data release notes (STScI)",
+          "url": "https://archive.stsci.edu/tess/tess_drn.html"
+        }
+      ]
+    },
+    "events-with-data": {
+      "term": "Events with data",
+      "category": "Mission and data",
+      "short": "How many of a signal's predicted individual transits actually have measurements inside them.",
+      "links": [
+        {
+          "label": "Wikipedia: Transit method",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        }
+      ]
+    },
+    "transit": {
+      "term": "Transit (dip)",
+      "category": "Search method",
+      "short": "A short, repeating drop in a star's brightness when something passes in front of it.",
+      "links": [
+        {
+          "label": "Wikipedia: Methods of detecting exoplanets, transit photometry",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        },
+        {
+          "label": "Wikipedia: Transit (astronomy)",
+          "url": "https://en.wikipedia.org/wiki/Transit_(astronomy)"
+        }
+      ],
+      "formula": {
+        "id": "formula-radius-from-depth",
+        "term": "Companion size from depth"
+      }
+    },
+    "depth": {
+      "term": "Depth",
+      "category": "Search method",
+      "short": "How far the flux falls during a transit, as a fraction of normal.",
+      "links": [
+        {
+          "label": "Wikipedia: Transit (astronomy)",
+          "url": "https://en.wikipedia.org/wiki/Transit_(astronomy)"
+        }
+      ],
+      "formula": {
+        "id": "formula-radius-from-depth",
+        "term": "Companion size from depth"
+      }
+    },
+    "period": {
+      "term": "Period",
+      "category": "Search method",
+      "short": "The time, in days, between one transit and the next.",
+      "links": [
+        {
+          "label": "Wikipedia: Orbital period",
+          "url": "https://en.wikipedia.org/wiki/Orbital_period"
+        }
+      ]
+    },
+    "epoch-t0": {
+      "term": "Epoch (t0)",
+      "category": "Search method",
+      "short": "The time of one reference transit's centre, from which every other transit is counted.",
+      "links": [
+        {
+          "label": "TESS Archive Manual (STScI)",
+          "url": "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"
+        }
+      ]
+    },
+    "duration": {
+      "term": "Duration",
+      "category": "Search method",
+      "short": "How long one transit lasts, in days; here the width of the fitted box.",
+      "links": [
+        {
+          "label": "Wikipedia: Transit (astronomy)",
+          "url": "https://en.wikipedia.org/wiki/Transit_(astronomy)"
+        }
+      ]
+    },
+    "phase-fold": {
+      "term": "Phase fold",
+      "category": "Search method",
+      "short": "Wrapping the light curve around the period so every transit lands on top of the others.",
+      "links": [
+        {
+          "label": "astropy: folding a time series",
+          "url": "https://docs.astropy.org/en/stable/timeseries/index.html"
+        }
+      ]
+    },
+    "bls": {
+      "term": "BLS",
+      "category": "Search method",
+      "short": "The search method: fit a box-shaped dip at many trial periods and score how well each box explains the data.",
+      "aka": "Box Least Squares",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
+        },
+        {
+          "label": "Kovacs et al. 2002, the BLS paper",
+          "url": "https://arxiv.org/abs/astro-ph/0206099"
+        }
+      ]
+    },
+    "snr": {
+      "term": "SNR",
+      "category": "Search method",
+      "short": "How large the dip is compared with its uncertainty; for BLS, the depth divided by its error.",
+      "aka": "Signal-to-noise ratio",
+      "links": [
+        {
+          "label": "Wikipedia: Signal-to-noise ratio",
+          "url": "https://en.wikipedia.org/wiki/Signal-to-noise_ratio"
+        }
+      ],
+      "formula": {
+        "id": "formula-snr",
+        "term": "SNR of a BLS signal"
+      }
+    },
+    "peak-rank": {
+      "term": "Peak and rank",
+      "category": "Search method",
+      "short": "BLS scores every trial period; the peaks of that curve are candidate signals, ranked from the strongest.",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
+        }
+      ]
+    },
+    "harmonic-alias": {
+      "term": "Harmonic and alias (half and double period)",
+      "category": "Search method",
+      "short": "A period half or double the true one fits almost as well, so a search can report it instead.",
+      "links": [
+        {
+          "label": "Wikipedia: Aliasing",
+          "url": "https://en.wikipedia.org/wiki/Aliasing"
+        }
+      ]
+    },
+    "flipped-light-curve": {
+      "term": "Flipped light curve",
+      "category": "Search method",
+      "short": "The same light curve turned upside down, so any dip the search finds in it cannot be a transit.",
+      "links": [
+        {
+          "label": "Wikipedia: Scientific control",
+          "url": "https://en.wikipedia.org/wiki/Scientific_control"
+        }
+      ]
+    },
+    "noise-cutoff": {
+      "term": "Noise cutoff (flipped_q99)",
+      "category": "Statistics and checks",
+      "short": "The signal strength that only one in a hundred flipped light curves reach; its value here is 52.04.",
+      "links": [
+        {
+          "label": "Wikipedia: Quantile",
+          "url": "https://en.wikipedia.org/wiki/Quantile"
+        }
+      ],
+      "formula": {
+        "id": "formula-noise-cutoff",
+        "term": "Noise cutoff from the flipped distribution"
+      }
+    },
+    "percentile": {
+      "term": "Percentile",
+      "category": "Statistics and checks",
+      "short": "The value below which a stated share of the data fall.",
+      "links": [
+        {
+          "label": "Wikipedia: Percentile",
+          "url": "https://en.wikipedia.org/wiki/Percentile"
+        }
+      ],
+      "formula": {
+        "id": "formula-noise-cutoff",
+        "term": "Noise cutoff from the flipped distribution"
+      }
+    },
+    "injection-recovery": {
+      "term": "Injection-recovery",
+      "category": "Statistics and checks",
+      "short": "Plant a fake transit of known size in a real light curve and see whether the unchanged search finds it.",
+      "links": [
+        {
+          "label": "Wikipedia: Monte Carlo method",
+          "url": "https://en.wikipedia.org/wiki/Monte_Carlo_method"
+        }
+      ]
+    },
+    "positive-control": {
+      "term": "Positive control (TIC 4206066)",
+      "category": "Statistics and checks",
+      "short": "A case where the answer is believed known, used to check that the pipeline can find what it should.",
+      "links": [
+        {
+          "label": "Wikipedia: Scientific control",
+          "url": "https://en.wikipedia.org/wiki/Scientific_control"
+        }
+      ],
+      "formula": {
+        "id": "formula-radius-from-depth",
+        "term": "Companion size from depth"
+      }
+    },
+    "odd-even-test": {
+      "term": "Odd-even test",
+      "category": "Statistics and checks",
+      "short": "Compare the depth of odd-numbered transits with even-numbered ones; a planet makes them equal.",
+      "links": [
+        {
+          "label": "Wikipedia: Eclipsing binary",
+          "url": "https://en.wikipedia.org/wiki/Eclipsing_binary"
+        }
+      ]
+    },
+    "indeterminate": {
+      "term": "INDETERMINATE",
+      "category": "Statistics and checks",
+      "short": "A check that could not decide says so; it is never reported as a pass or a fail.",
+      "aka": "the third outcome of a check",
+      "links": [
+        {
+          "label": "Wikipedia: Three-valued logic",
+          "url": "https://en.wikipedia.org/wiki/Three-valued_logic"
+        }
+      ]
+    },
+    "pre-registration": {
+      "term": "Pre-registration",
+      "category": "Statistics and checks",
+      "short": "Writing down a test and how it will be judged before seeing the result, in a dated public record.",
+      "links": [
+        {
+          "label": "Wikipedia: Preregistration",
+          "url": "https://en.wikipedia.org/wiki/Preregistration_(science)"
+        }
+      ]
+    },
+    "parallax": {
+      "term": "Parallax",
+      "category": "Stellar and planet physics",
+      "short": "The tiny shift in a star's apparent position as the Earth goes round the Sun; the smaller the shift, the farther the star.",
+      "links": [
+        {
+          "label": "Wikipedia: Stellar parallax",
+          "url": "https://en.wikipedia.org/wiki/Stellar_parallax"
+        }
+      ],
+      "formula": {
+        "id": "formula-distance-from-parallax",
+        "term": "Distance from parallax"
+      }
+    },
+    "parsec": {
+      "term": "Parsec",
+      "category": "Stellar and planet physics",
+      "short": "A unit of distance: the distance at which a star shows a parallax of one arcsecond.",
+      "links": [
+        {
+          "label": "Wikipedia: Parsec",
+          "url": "https://en.wikipedia.org/wiki/Parsec"
+        }
+      ],
+      "formula": {
+        "id": "formula-distance-from-parallax",
+        "term": "Distance from parallax"
+      }
+    },
+    "apparent-magnitude": {
+      "term": "Apparent magnitude (G)",
+      "category": "Stellar and planet physics",
+      "short": "How bright a star looks from Earth, on a scale where smaller numbers are brighter.",
+      "links": [
+        {
+          "label": "Wikipedia: Apparent magnitude",
+          "url": "https://en.wikipedia.org/wiki/Apparent_magnitude"
+        }
+      ],
+      "formula": {
+        "id": "formula-absolute-magnitude",
+        "term": "Absolute magnitude from G and parallax"
+      }
+    },
+    "absolute-magnitude": {
+      "term": "Absolute magnitude (M_G)",
+      "category": "Stellar and planet physics",
+      "short": "The magnitude a star would have if it were ten parsecs away, so stars can be compared whatever their distance.",
+      "links": [
+        {
+          "label": "Wikipedia: Absolute magnitude",
+          "url": "https://en.wikipedia.org/wiki/Absolute_magnitude"
+        }
+      ],
+      "formula": {
+        "id": "formula-absolute-magnitude",
+        "term": "Absolute magnitude from G and parallax"
+      }
+    },
+    "luminosity": {
+      "term": "Luminosity (L_sun)",
+      "category": "Stellar and planet physics",
+      "short": "How much light a star puts out in total, in units of the Sun's output.",
+      "links": [
+        {
+          "label": "Wikipedia: Solar luminosity",
+          "url": "https://en.wikipedia.org/wiki/Solar_luminosity"
+        }
+      ],
+      "formula": {
+        "id": "formula-luminosity",
+        "term": "Luminosity from absolute magnitude"
+      }
+    },
+    "solar-radius": {
+      "term": "Solar radius (R_sun)",
+      "category": "Stellar and planet physics",
+      "short": "The Sun's radius, used as the unit for the size of other stars.",
+      "links": [
+        {
+          "label": "Wikipedia: Solar radius",
+          "url": "https://en.wikipedia.org/wiki/Solar_radius"
+        },
+        {
+          "label": "IAU 2015 Resolution B3 (Prsa et al.)",
+          "url": "https://arxiv.org/abs/1510.07674"
+        }
+      ],
+      "formula": {
+        "id": "formula-radius-from-depth",
+        "term": "Companion size from depth"
+      }
+    },
+    "jupiter-radius": {
+      "term": "Jupiter radius (R_Jup)",
+      "category": "Stellar and planet physics",
+      "short": "Jupiter's radius, about a tenth of the Sun's; the pipeline calls a companion planet-sized if it is under 2 of them.",
+      "links": [
+        {
+          "label": "Wikipedia: Jupiter radius",
+          "url": "https://en.wikipedia.org/wiki/Jupiter_radius"
+        }
+      ],
+      "formula": {
+        "id": "formula-radius-from-depth",
+        "term": "Companion size from depth"
+      }
+    },
+    "teff": {
+      "term": "Effective temperature (Teff)",
+      "category": "Stellar and planet physics",
+      "short": "The temperature of a black body that gives off the same light per unit of surface as the star.",
+      "links": [
+        {
+          "label": "Wikipedia: Effective temperature",
+          "url": "https://en.wikipedia.org/wiki/Effective_temperature"
+        }
+      ],
+      "formula": {
+        "id": "formula-stefan-boltzmann",
+        "term": "Temperature from luminosity and radius"
+      }
+    },
+    "spectral-type": {
+      "term": "Spectral type",
+      "category": "Stellar and planet physics",
+      "short": "A letter-and-number class from the star's spectrum, roughly its temperature: O, B, A, F, G, K, M from hot to cool.",
+      "links": [
+        {
+          "label": "Wikipedia: Stellar classification",
+          "url": "https://en.wikipedia.org/wiki/Stellar_classification"
+        }
+      ]
+    },
+    "variable-star": {
+      "term": "Variable star",
+      "category": "Stellar and planet physics",
+      "short": "A star whose brightness changes by itself, through pulsation, starspots, rotation or eclipses.",
+      "links": [
+        {
+          "label": "Wikipedia: Variable star",
+          "url": "https://en.wikipedia.org/wiki/Variable_star"
+        }
+      ]
+    },
+    "eclipsing-binary": {
+      "term": "Eclipsing binary",
+      "category": "Stellar and planet physics",
+      "short": "Two stars orbiting each other that pass in front of one another, making dips that can look like a transit.",
+      "aka": "EB",
+      "links": [
+        {
+          "label": "Wikipedia: Eclipsing binary",
+          "url": "https://en.wikipedia.org/wiki/Eclipsing_binary"
+        }
+      ]
+    },
+    "formula-radius-from-depth": {
+      "term": "Companion size from depth",
+      "category": "Formulas (worked examples)",
+      "short": "A dip of a given depth means the body is the square root of the depth times the star's radius.",
+      "links": [
+        {
+          "label": "Wikipedia: Transit (astronomy)",
+          "url": "https://en.wikipedia.org/wiki/Transit_(astronomy)"
+        }
+      ]
+    },
+    "formula-distance-from-parallax": {
+      "term": "Distance from parallax",
+      "category": "Formulas (worked examples)",
+      "short": "Distance in parsecs is a thousand divided by the parallax in milliarcseconds.",
+      "links": [
+        {
+          "label": "Wikipedia: Stellar parallax",
+          "url": "https://en.wikipedia.org/wiki/Stellar_parallax"
+        }
+      ]
+    },
+    "formula-absolute-magnitude": {
+      "term": "Absolute magnitude from G and parallax",
+      "category": "Formulas (worked examples)",
+      "short": "The magnitude the star would have at ten parsecs, from its G magnitude and its parallax.",
+      "links": [
+        {
+          "label": "Wikipedia: Absolute magnitude",
+          "url": "https://en.wikipedia.org/wiki/Absolute_magnitude"
+        }
+      ]
+    },
+    "formula-luminosity": {
+      "term": "Luminosity from absolute magnitude",
+      "category": "Formulas (worked examples)",
+      "short": "Luminosity as a multiple of the Sun's, from the difference in absolute magnitude between the star and the Sun.",
+      "links": [
+        {
+          "label": "Wikipedia: Absolute magnitude",
+          "url": "https://en.wikipedia.org/wiki/Absolute_magnitude"
+        }
+      ]
+    },
+    "formula-stefan-boltzmann": {
+      "term": "Temperature from luminosity and radius",
+      "category": "Formulas (worked examples)",
+      "short": "A star's light output is its surface area times a constant times the fourth power of its temperature; so size and brightness fix the temperature.",
+      "links": [
+        {
+          "label": "Wikipedia: Stefan-Boltzmann law",
+          "url": "https://en.wikipedia.org/wiki/Stefan%E2%80%93Boltzmann_law"
+        }
+      ]
+    },
+    "formula-snr": {
+      "term": "SNR of a BLS signal",
+      "category": "Formulas (worked examples)",
+      "short": "SNR is the box depth divided by the error on that depth.",
+      "links": [
+        {
+          "label": "astropy: Box Least Squares",
+          "url": "https://docs.astropy.org/en/stable/timeseries/bls.html"
+        }
+      ]
+    },
+    "formula-noise-cutoff": {
+      "term": "Noise cutoff from the flipped distribution",
+      "category": "Formulas (worked examples)",
+      "short": "The cutoff is the ninety-ninth percentile of the best flipped SNR over all searched stars.",
+      "links": [
+        {
+          "label": "Wikipedia: Quantile",
+          "url": "https://en.wikipedia.org/wiki/Quantile"
+        }
+      ]
+    },
+    "formula-constants": {
+      "term": "Constants and where each comes from",
+      "category": "Formulas (worked examples)",
+      "short": "The physical constants the formulas use, the pipeline's value of each beside astropy's.",
+      "links": [
+        {
+          "label": "astropy.constants",
+          "url": "https://docs.astropy.org/en/stable/constants/index.html"
+        },
+        {
+          "label": "IAU 2015 Resolution B3 (Prsa et al.)",
+          "url": "https://arxiv.org/abs/1510.07674"
+        }
+      ]
+    },
+    "example-planet-sized-dip": {
+      "term": "Worked example in words: TIC 713222452",
+      "category": "Formulas (worked examples)",
+      "short": "Why a planet-sized body is a hard fit for the dip of TIC 713222452, in one paragraph.",
+      "links": [
+        {
+          "label": "Wikipedia: Methods of detecting exoplanets, transit photometry",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        }
+      ]
+    },
+    "targets": {
+      "term": "targets",
+      "category": "Pipeline and tools",
+      "short": "An R package that builds a pipeline as a graph of named steps and reruns only the steps whose inputs changed.",
+      "links": [
+        {
+          "label": "targets (rOpenSci)",
+          "url": "https://docs.ropensci.org/targets/"
+        }
+      ]
+    },
+    "crew": {
+      "term": "crew",
+      "category": "Pipeline and tools",
+      "short": "An R package that runs a pool of background workers; targets uses it to run steps in parallel.",
+      "links": [
+        {
+          "label": "crew",
+          "url": "https://wlandau.github.io/crew/"
+        }
+      ]
+    },
+    "nix-rix": {
+      "term": "Nix and rix",
+      "category": "Pipeline and tools",
+      "short": "Nix builds a software environment from exact, pinned recipes; rix writes that recipe for R.",
+      "links": [
+        {
+          "label": "Nix",
+          "url": "https://nixos.org/"
+        },
+        {
+          "label": "rix (rOpenSci)",
+          "url": "https://docs.ropensci.org/rix/"
+        }
+      ]
+    },
+    "reticulate": {
+      "term": "reticulate",
+      "category": "Pipeline and tools",
+      "short": "An R package that lets R call Python.",
+      "links": [
+        {
+          "label": "reticulate",
+          "url": "https://rstudio.github.io/reticulate/"
+        }
+      ]
+    },
+    "astropy": {
+      "term": "astropy",
+      "category": "Pipeline and tools",
+      "short": "The Python library for astronomy; it supplies the BLS search and the physical constants.",
+      "links": [
+        {
+          "label": "astropy",
+          "url": "https://www.astropy.org/"
+        }
+      ]
+    },
+    "parquet": {
+      "term": "Parquet",
+      "category": "Pipeline and tools",
+      "short": "A compact column-by-column file format for tables that can be read in parts.",
+      "links": [
+        {
+          "label": "Apache Parquet",
+          "url": "https://parquet.apache.org/"
+        }
+      ]
+    },
+    "duckdb": {
+      "term": "DuckDB and duckdb-wasm",
+      "category": "Pipeline and tools",
+      "short": "DuckDB is a small database that queries files directly; duckdb-wasm is a version that runs inside a web browser.",
+      "links": [
+        {
+          "label": "DuckDB",
+          "url": "https://duckdb.org/"
+        },
+        {
+          "label": "duckdb-wasm",
+          "url": "https://github.com/duckdb/duckdb-wasm"
+        }
+      ]
+    },
+    "hugging-face": {
+      "term": "Hugging Face",
+      "category": "Pipeline and tools",
+      "short": "A hosting service for datasets and models; here it holds the pipeline's derived tables.",
+      "links": [
+        {
+          "label": "Hugging Face",
+          "url": "https://huggingface.co/"
+        },
+        {
+          "label": "Hugging Face dataset hub",
+          "url": "https://huggingface.co/docs/hub/datasets"
+        }
+      ]
+    },
+    "ojs": {
+      "term": "OJS",
+      "category": "Pipeline and tools",
+      "short": "The reactive JavaScript that Quarto supports; the dashboard pages use it to draw charts from the hosted tables.",
+      "aka": "Observable JavaScript",
+      "links": [
+        {
+          "label": "Quarto: Observable JS",
+          "url": "https://quarto.org/docs/interactive/ojs/"
+        }
+      ]
+    },
+    "ragg": {
+      "term": "ragg",
+      "category": "Pipeline and tools",
+      "short": "An R package that draws graphics straight to PNG files, with no outside converter.",
+      "links": [
+        {
+          "label": "ragg",
+          "url": "https://ragg.r-lib.org/"
+        }
+      ]
+    }
+  }
+}

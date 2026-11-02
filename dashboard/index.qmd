@@ -14,7 +14,7 @@ title-block-style: none
   <details>
     <summary>About this page</summary>
     <div class="prose">
-      <p>Every number on this page is read from the hosted tables when the page opens; none is typed. The table lists each sampled star with its strongest search signal. The second tab compares that signal with the strongest peak found in the same star's inverted light curve, where any dip is noise.</p>
+      <p>Every number on this page is read from the hosted tables when the page opens; none is typed. The table lists each sampled star with its strongest search signal. The second tab compares that signal with the strongest <a class="gl" href="glossary.html#term-peak-rank">peak</a> found in the same star's <a class="gl" href="glossary.html#term-flipped-light-curve">inverted light curve</a>, where any dip is noise.</p>
       <p class="callout">The signals are candidates from an automated search. They are not vetted and make no claim of a planet.</p>
     </div>
   </details>

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-02 (glossary with hover popups and worked formulas; ISSUES.md #19)
+
+Branch `glossary`. Run-log stage `glossary`.
+
+- `glossary/terms.yml`: one home for every term (id, short line, body, links,
+  see_also, formula); values the pipeline owns are `{{placeholders}}`.
+- Targets `glossary_examples` / `glossary_examples_file` (`R/glossary.R`):
+  each formula applied to `followup`, `controls`, `threshold` and the search
+  summary, constants from astropy; stops if a recomputed value differs from the
+  stored one. Committed copy `glossary/examples.json`.
+- `scripts/build_glossary.R` (`R/glossary_build.R`): builds the popup data, the
+  page body and `glossary/glossary_standalone.html` (one file, dark mode, phone
+  width); `scripts/build_dashboard.R` runs it. New Glossary page, nav pill,
+  `lib/glossary-popups.js` (hover and focus popups on every page),
+  `lib/glossary-page.js` (tabs, filter), first uses linked on the six pages.
+- `tests/testthat/test-glossary.R`: schema, links, typed numbers, examples,
+  stale outputs, standalone content; each check made to fail once.
+- Finding: `RJUP_IN_RSUN` is about 2% below astropy's value (see ISSUES.md #19).
+
 ## 2026-11-01 (PNG device inside the Nix shell; ISSUES.md #18)
 
 Branch `png-device`. Run-log stage `2-search`, run `png-device-1`.

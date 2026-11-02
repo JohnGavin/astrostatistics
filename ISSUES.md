@@ -28,6 +28,7 @@ issues stay in numeric order underneath it.
 | — | #16 — the noise cutoff may be set by smoothly varying stars on the flipped side — CLOSED 2026-11-02 | Search | — | Medium |
 | — | #17 — TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown — CLOSED 2026-11-02 | Search | — | Small |
 | — | #18 — plots need a PNG device inside the Nix shell — CLOSED 2026-11-02 | Tooling | — | Small |
+| — | #19 — glossary of technical terms with hover popups and worked formulas | Output | — | Medium |
 
 ## Groups by similarity, in priority order (2026-10-31)
 
@@ -630,3 +631,29 @@ Status (2026-11-01): done on branch `png-device`, not closed until merged.
 Status (2026-11-02): CLOSED. Merged to main with #16 and #17 (2,375 R tests
 pass, 0 skips; `tar_outdated()` 0). `ragg` is in `default.R`/`default.nix`; the
 inspect figures are written by `ragg::agg_png` with no outside tool.
+
+## 19. Glossary of technical terms with hover popups and worked formulas
+
+Opened 2026-11-02, owner request. Technical terms (MAST, TIC, Gaia DR3,
+ExoFOP, RUWE, BLS, noise cutoff and others) appear on the pages without an
+explanation, and the numbers in the follow-up arguments (a 2.5% dip, 1.27 solar
+radii, about 12,000 K) have no visible derivation.
+
+Done when: every term has one entry in `glossary/terms.yml`; a Glossary page
+shows them in category tabs; any link to a term shows a popup with its short
+line and links, by hover and by keyboard; each formula entry shows a worked
+example whose every number is computed by the pipeline (a target), not typed;
+one self-contained HTML page can be shared by link; a test fails when a link,
+field, number or output is wrong or stale.
+
+Status (2026-11-02): done on branch `glossary`, not closed until merged.
+`glossary/` (terms, examples, README, standalone page), `R/glossary.R`,
+`R/glossary_build.R`, targets `glossary_examples` and `glossary_examples_file`,
+`scripts/build_glossary.R`, `dashboard/glossary.qmd`, `lib/glossary-*.js`,
+`tests/testthat/test-glossary.R`. Finding: the pipeline's `RJUP_IN_RSUN` differs
+from astropy's equatorial Jupiter radius over solar radius by about 2%; with
+astropy's, the largest planet-sized star would be 1.30 solar radii, not 1.27.
+Left as is (it feeds plan 0016's stored numbers); shown in the constants entry.
+Open: CDS (SIMBAD, VizieR), tess.mit.edu and Zenodo links could not be
+confirmed from this machine; chart captions in `lib/charts.js` are not yet
+linked to the glossary.

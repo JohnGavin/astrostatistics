@@ -7,6 +7,7 @@ project:
     - lib/*.js
     - css/*.css
     - catalogue.csv
+    - glossary.json
 
 website:
   title: "Transit search"

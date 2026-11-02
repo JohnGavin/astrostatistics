@@ -342,5 +342,24 @@ list(
   tar_target(followup_queries_file,
              write_parquet_file(followup_queries, "followup_queries.parquet",
                                 cfg_output$data_dir),
-             format = "file")
+             format = "file"),
+
+  # 12. glossary worked examples (ISSUES.md #19): each formula of glossary/terms.yml
+  #     applied to the pipeline's own outputs (followup, controls, threshold, the
+  #     search summary) and to physical constants read from astropy. The target
+  #     stops if a recomputed value differs from the stored one. The committed
+  #     copy glossary/examples.json is what scripts/build_glossary.R and the
+  #     tests read. Nothing in the sample, calibration, control or follow-up
+  #     reads these targets.
+  tar_target(
+    glossary_examples,
+    build_glossary_examples(followup, controls, threshold, search_tables$summary,
+                            cfg_fetch, cfg_search, cfg_threshold, cfg_vet, cfg_control),
+    deployment = "main"
+  ),
+  tar_target(
+    glossary_examples_file,
+    write_glossary_examples(glossary_examples, GLOSSARY_EXAMPLES_PATH),
+    format = "file", deployment = "main"
+  )
 )

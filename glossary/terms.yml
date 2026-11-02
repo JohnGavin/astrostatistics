@@ -1,0 +1,890 @@
+# The one home of every glossary term (ISSUES.md #19). Edit this file, then run
+#   Rscript --vanilla scripts/build_glossary.R
+# to regenerate the page, the popup data and the standalone page. See README.md.
+#
+# Fields per term: id (kebab-case, the stable anchor "term-<id>"), term, aka
+# (optional), category (one of `categories`), short (one plain sentence, shown
+# in the hover popup), body (Markdown: paragraphs, **bold**, `code`, links; a
+# link to another term is [text](#term-<id>)), links (one to three https
+# addresses with labels: the owner's own site, a paper, or Wikipedia),
+# see_also (ids), formula (optional: the id of a formula entry).
+#
+# Values that the pipeline owns are never typed into the text. Write
+# {{name}} and the build inserts the value computed by the `glossary_examples`
+# target (glossary/examples.json, `values`). A number left in the text must be
+# matched by an entry of `number_allow`, each with its reason.
+
+categories:
+  - Catalogues and archives
+  - Mission and data
+  - Search method
+  - Statistics and checks
+  - Stellar and planet physics
+  - Formulas (worked examples)
+  - Pipeline and tools
+
+number_allow:
+  - pattern: '^8\.2$'
+    reason: "TIC 8.2 is the name of a catalogue release, not a measured or configured value."
+  - pattern: '^2457000$'
+    reason: "The offset that defines BTJD (TESS Barycentric Julian Date); fixed by the mission, not a pipeline value."
+
+terms:
+  # ---------------------------------------------------------------- Catalogues and archives
+  - id: mast
+    term: MAST
+    aka: Mikulski Archive for Space Telescopes
+    category: Catalogues and archives
+    short: "NASA's archive for space-telescope data; every TESS light curve this project reads is downloaded from it."
+    body: |
+      MAST is run by the Space Telescope Science Institute. It stores the products of TESS and many other missions and serves them through web pages and an API (a way for programs to ask for data).
+
+      The pipeline downloads the [QLP](#term-qlp) light curves from MAST and also asks it for each star's row in the [TIC](#term-tic).
+    links:
+      - {label: "MAST home page", url: "https://archive.stsci.edu/"}
+      - {label: "Wikipedia: Mikulski Archive for Space Telescopes", url: "https://en.wikipedia.org/wiki/Mikulski_Archive_for_Space_Telescopes"}
+    see_also: [tess, qlp, tic]
+
+  - id: tic
+    term: TIC
+    aka: TESS Input Catalog
+    category: Catalogues and archives
+    short: "The catalogue of stars TESS can observe, with each star's position, brightness and, when known, size and temperature."
+    body: |
+      Every TESS target has a TIC number, written "TIC" followed by a whole number. The catalogue is built from Gaia and other surveys and is served by [MAST](#term-mast).
+
+      The pipeline reads a star's TIC row for its radius, temperature and contamination ratio (how much light from neighbouring stars leaks into the star's own measurement). A row can exist and still hold no radius at all, which is what blocked the size estimate for TIC {{followup_tic}}.
+    links:
+      - {label: "TESS Input Catalog release notes (STScI)", url: "https://outerspace.stsci.edu/display/TESS/TIC+v8+and+CTL+v8.xx+Data+Release+Notes"}
+      - {label: "Stassun et al. 2019, the TIC version 8 paper", url: "https://arxiv.org/abs/1905.10694"}
+    see_also: [tic-version, gaia-dr2, mast]
+
+  - id: tic-version
+    term: TIC 8.2
+    aka: "the TIC version {{tic_version}} that the pipeline read"
+    category: Catalogues and archives
+    short: "A later revision of the eighth TIC; the MAST service the pipeline asks labels what it returns with a date stamp instead."
+    body: |
+      TIC 8.2 is a release name of the [TIC](#term-tic). The service the pipeline queries reports a version as a date stamp, {{tic_version}}, in year-month-day order, not as a release number.
+
+      The project has not confirmed which numbered release that date stamp corresponds to, so a value read by the pipeline and a value quoted from TIC 8.2 may differ. The pipeline records the version it was given next to every TIC value it uses.
+    links:
+      - {label: "TESS Input Catalog release notes (STScI)", url: "https://outerspace.stsci.edu/display/TESS/TIC+v8+and+CTL+v8.xx+Data+Release+Notes"}
+    see_also: [tic, mast]
+
+  - id: gaia
+    term: Gaia
+    category: Catalogues and archives
+    short: "A European Space Agency satellite that measures the positions, distances and brightness of well over a billion stars."
+    body: |
+      Gaia observes the whole sky repeatedly and measures each star's position, [parallax](#term-parallax) (which gives distance), motion and brightness. Its results are released as numbered catalogues, [Gaia DR2](#term-gaia-dr2) and [Gaia DR3](#term-gaia-dr3) among them.
+
+      The [TIC](#term-tic) is largely built from Gaia, which is why a TIC row carries a Gaia source number.
+    links:
+      - {label: "Gaia mission (ESA)", url: "https://www.cosmos.esa.int/web/gaia/"}
+      - {label: "Gaia Collaboration 2016, the mission paper", url: "https://arxiv.org/abs/1609.04153"}
+    see_also: [gaia-dr2, gaia-dr3, parallax]
+
+  - id: gaia-dr2
+    term: Gaia DR2
+    aka: Gaia's second data release
+    category: Catalogues and archives
+    short: "Gaia's second catalogue release; the TIC stores each star's DR2 source number."
+    body: |
+      The [TIC](#term-tic) was matched to Gaia DR2, so each TIC row holds a DR2 source number. The pipeline takes that number and asks Gaia's neighbourhood table for the matching [Gaia DR3](#term-gaia-dr3) number, keeping the count of candidate matches rather than hiding it.
+    links:
+      - {label: "Gaia Data Release 2 (ESA)", url: "https://www.cosmos.esa.int/web/gaia/dr2"}
+    see_also: [gaia, gaia-dr3, tic]
+
+  - id: gaia-dr3
+    term: Gaia DR3
+    aka: Gaia's third data release
+    category: Catalogues and archives
+    short: "Gaia's third catalogue release; the source of the parallax, RUWE, radius and variability tables used here."
+    body: |
+      DR3 adds, beside positions and parallaxes, estimated stellar parameters ([GSP-Phot](#term-gsp-phot) and [FLAME](#term-flame)), a table of eclipsing binaries, and a flag for stars that fit better as more than one. The pipeline queries it with [TAP and ADQL](#term-tap-adql).
+
+      A star can have a DR3 row and still have empty parameter columns. That is a catalogue with no value, which the pipeline keeps distinct from a query that failed.
+    links:
+      - {label: "Gaia Data Release 3 (ESA)", url: "https://www.cosmos.esa.int/web/gaia/dr3"}
+      - {label: "Gaia Collaboration 2023, the DR3 summary paper", url: "https://arxiv.org/abs/2208.00211"}
+    see_also: [gaia, ruwe, tap-adql, eclipsing-binary]
+
+  - id: flame
+    term: FLAME
+    aka: Final Luminosity, Age and Mass Estimator
+    category: Catalogues and archives
+    short: "A Gaia DR3 module that estimates a star's radius and mass from its brightness, distance and temperature."
+    body: |
+      FLAME needs a temperature and a distance for the star. A star with no usable temperature therefore ends up with an empty FLAME radius.
+
+      The pipeline takes the star radius from FLAME first, then from [GSP-Phot](#term-gsp-phot), then from the [TIC](#term-tic), and records which one it used.
+    links:
+      - {label: "Gaia DR3 documentation: FLAME", url: "https://gea.esac.esa.int/archive/documentation/GDR3/Data_analysis/chap_cu8par/sec_cu8par_apsis/ssec_cu8par_apsis_flame.html"}
+    see_also: [gsp-phot, gaia-dr3, solar-radius]
+
+  - id: gsp-phot
+    term: GSP-Phot
+    aka: Generalised Stellar Parametriser for Photometry
+    category: Catalogues and archives
+    short: "A Gaia DR3 module that estimates temperature, gravity, distance and radius by fitting Gaia's own colour measurements."
+    body: |
+      GSP-Phot fits models of stars to Gaia's brightness in three colour bands and to its spectra at low resolution. Its radius is the second choice after [FLAME](#term-flame).
+
+      Its columns can be empty even when the star is in [Gaia DR3](#term-gaia-dr3); the pipeline reports that as a missing value, not as a failed request.
+    links:
+      - {label: "Gaia DR3 documentation: GSP-Phot", url: "https://gea.esac.esa.int/archive/documentation/GDR3/Data_analysis/chap_cu8par/sec_cu8par_apsis/ssec_cu8par_apsis_gspphot.html"}
+    see_also: [flame, gaia-dr3, teff]
+
+  - id: ruwe
+    term: RUWE
+    aka: Renormalised Unit Weight Error
+    category: Catalogues and archives
+    short: "A Gaia number that is near one when a single star explains the star's measured motion and larger when it does not."
+    body: |
+      A high RUWE hints that the star is not a single point of light, for example because it has a close companion. The pipeline marks a value above {{ruwe_max}} as high. For TIC {{followup_tic}} the value is {{followup_ruwe}}.
+
+      It is a hint, not proof: it is reported next to the verdict and never changes it.
+    links:
+      - {label: "Gaia documentation: RUWE", url: "https://gea.esac.esa.int/archive/documentation/GDR2/Gaia_archive/chap_datamodel/sec_dm_main_tables/ssec_dm_ruwe.html"}
+    see_also: [gaia-dr3, eclipsing-binary]
+
+  - id: exofop
+    term: ExoFOP
+    aka: Exoplanet Follow-up Observing Program
+    category: Catalogues and archives
+    short: "The NASA and Caltech web site where the TESS community shares candidate lists, notes and follow-up observations."
+    body: |
+      ExoFOP hosts the [TOI](#term-toi) and [CTOI](#term-ctoi) tables. The pipeline downloads both tables and checks whether a star's TIC number is a row of either; a candidate that is already listed gets the verdict "known TOI" instead of a size.
+    links:
+      - {label: "ExoFOP-TESS", url: "https://exofop.ipac.caltech.edu/tess/"}
+    see_also: [toi, ctoi, tic]
+
+  - id: toi
+    term: TOI
+    aka: TESS Object of Interest
+    category: Catalogues and archives
+    short: "A star where the TESS team found a signal worth following up with other telescopes."
+    body: |
+      TOIs are numbered and carry a disposition (for example candidate, confirmed planet, or false positive). A TOI is a candidate list entry, not a confirmed planet.
+    links:
+      - {label: "TESS: TOI releases", url: "https://tess.mit.edu/toi-releases/"}
+      - {label: "Guerrero et al. 2021, the TOI catalogue", url: "https://arxiv.org/abs/2011.13951"}
+    see_also: [ctoi, exofop]
+
+  - id: ctoi
+    term: CTOI
+    aka: Community TESS Object of Interest
+    category: Catalogues and archives
+    short: "A candidate proposed by someone outside the TESS team and listed on ExoFOP."
+    body: |
+      CTOIs let the community nominate stars the official vetting did not list. They are listed on [ExoFOP](#term-exofop) next to the [TOI](#term-toi) table, with less vetting behind them.
+    links:
+      - {label: "ExoFOP-TESS", url: "https://exofop.ipac.caltech.edu/tess/"}
+    see_also: [toi, exofop]
+
+  - id: cds
+    term: CDS
+    aka: Centre de données astronomiques de Strasbourg
+    category: Catalogues and archives
+    short: "The Strasbourg data centre that runs SIMBAD and VizieR."
+    body: |
+      CDS keeps the cross-linked astronomical databases [SIMBAD](#term-simbad) (objects) and [VizieR](#term-vizier) (catalogue tables). When this project last tried to read them from the machine it works on, they did not answer, so values that only they hold were not read.
+    links:
+      - {label: "CDS home page", url: "https://cds.unistra.fr/"}
+    see_also: [simbad, vizier]
+
+  - id: vizier
+    term: VizieR
+    category: Catalogues and archives
+    short: "A CDS service that serves thousands of published astronomical catalogue tables in one format."
+    body: |
+      VizieR is where a table from a paper or a survey usually ends up, searchable by position or object. It is the place to look for a catalogued radius or temperature that the TIC and Gaia lack.
+    links:
+      - {label: "VizieR", url: "https://vizier.cds.unistra.fr/"}
+    see_also: [cds, simbad, tap-adql]
+
+  - id: simbad
+    term: SIMBAD
+    category: Catalogues and archives
+    short: "A CDS database of astronomical objects with their names, types, measured spectral types and the papers that mention them."
+    body: |
+      SIMBAD is the usual place to find a measured [spectral type](#term-spectral-type) and the object's alternative names. Not every star has an entry with a spectral type.
+    links:
+      - {label: "SIMBAD", url: "https://simbad.cds.unistra.fr/simbad/"}
+    see_also: [cds, vizier, spectral-type]
+
+  - id: tap-adql
+    term: TAP and ADQL
+    aka: Table Access Protocol and Astronomical Data Query Language
+    category: Catalogues and archives
+    short: "A standard way to ask an archive a question: TAP is the web service, ADQL is the SQL-like language of the question."
+    body: |
+      You send an ADQL query, for example "give me these columns for the row with this source number", and the service returns a table. The pipeline sends ADQL to Gaia's TAP service.
+
+      The text of each query lives in one place, config.R, and the values inserted into it are checked first (an id must be digits only), so a reply from a catalogue cannot change the query.
+    links:
+      - {label: "IVOA: Table Access Protocol", url: "https://www.ivoa.net/documents/TAP/"}
+      - {label: "IVOA: ADQL", url: "https://www.ivoa.net/documents/latest/ADQL.html"}
+    see_also: [gaia-dr3, vizier]
+
+  - id: zenodo
+    term: Zenodo
+    category: Catalogues and archives
+    short: "An open repository, run by CERN, that gives uploaded files a permanent address and a dated record."
+    body: |
+      The positive control's published prediction for a later sector is deposited on Zenodo as a [pre-registration](#term-pre-registration). The pipeline downloads that record, checks the file against the record's own checksum, and compares the claimed period with the one in it.
+    links:
+      - {label: "Zenodo", url: "https://zenodo.org/"}
+    see_also: [pre-registration, positive-control]
+
+  # ---------------------------------------------------------------- Mission and data
+  - id: tess
+    term: TESS
+    aka: Transiting Exoplanet Survey Satellite
+    category: Mission and data
+    short: "NASA's satellite that watches stars for the small dips in light made by planets passing in front of them."
+    body: |
+      Four cameras watch a wide strip of sky for about a month at a time (a [sector](#term-sector)) and record the brightness of many stars as a [light curve](#term-light-curve). The data are archived at [MAST](#term-mast).
+    links:
+      - {label: "TESS mission (MIT)", url: "https://tess.mit.edu/"}
+      - {label: "Wikipedia: TESS", url: "https://en.wikipedia.org/wiki/Transiting_Exoplanet_Survey_Satellite"}
+    see_also: [sector, qlp, mast]
+
+  - id: sector
+    term: Sector
+    category: Mission and data
+    short: "One stretch of TESS observing, about a month, of one strip of sky; sectors are numbered in order."
+    body: |
+      TESS looks at one strip for two of its orbits and then turns to the next. This project searches sector {{sector}} only, so it knows nothing about how a star behaves in any other sector.
+    links:
+      - {label: "TESS observing schedule", url: "https://tess.mit.edu/observations/"}
+    see_also: [tess, qlp]
+
+  - id: qlp
+    term: QLP
+    aka: Quick-Look Pipeline
+    category: Mission and data
+    short: "MIT software that makes light curves from TESS's whole-camera images for many more stars than the mission's own target list."
+    body: |
+      The light curves this project searches are QLP products hosted at [MAST](#term-mast). For each sector QLP also publishes a list of the stars it covers; the pipeline downloads that list and draws its seeded random sample from it.
+    links:
+      - {label: "QLP at MAST", url: "https://archive.stsci.edu/hlsp/qlp"}
+    see_also: [mast, light-curve, cadence]
+
+  - id: light-curve
+    term: Light curve
+    category: Mission and data
+    short: "A star's brightness measured over time."
+    body: |
+      Here it is the [flux](#term-flux) of one star at each [cadence](#term-cadence). A planet crossing the star shows up as a short dip that repeats; the search looks for exactly that, and the dashboard's Star page draws the light curve itself.
+    links:
+      - {label: "Wikipedia: Light curve", url: "https://en.wikipedia.org/wiki/Light_curve"}
+    see_also: [flux, cadence, transit]
+
+  - id: cadence
+    term: Cadence
+    category: Mission and data
+    short: "The time between successive measurements, and also one such measurement."
+    body: |
+      The QLP light curves have the cadence of TESS's whole-camera images. Before searching, the pipeline averages them into bins of {{bin_minutes}} minutes, which lowers the noise and makes the search faster.
+    links:
+      - {label: "TESS data products (MAST)", url: "https://archive.stsci.edu/missions-and-data/tess"}
+    see_also: [light-curve, flux, qlp]
+
+  - id: flux
+    term: Flux
+    category: Mission and data
+    short: "The amount of light received from the star per unit time."
+    body: |
+      The pipeline divides each [segment](#term-segment)'s flux by that segment's median, so normal brightness reads as one and a dip reads as a value just below one. How far below is the [depth](#term-depth).
+    links:
+      - {label: "Wikipedia: Flux", url: "https://en.wikipedia.org/wiki/Flux"}
+    see_also: [light-curve, segment, depth]
+
+  - id: quality-flags
+    term: Quality flags
+    category: Mission and data
+    short: "A whole number stored with every measurement; each binary digit marks one known problem such as jitter or scattered light."
+    body: |
+      TESS marks each [cadence](#term-cadence) with a number whose bits stand for causes such as a [momentum dump](#term-momentum-dump), scattered light or a cosmic-ray hit. The pipeline counts the cadences carrying each bit for each star and orbit; the mask it applies to the data is unchanged, so the counts describe the data and do not change what is searched.
+    links:
+      - {label: "TESS Archive Manual (STScI)", url: "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"}
+    see_also: [momentum-dump, cadence]
+
+  - id: momentum-dump
+    term: Momentum dump
+    category: Mission and data
+    short: "A short thruster firing that slows TESS's reaction wheels; pointing wobbles around it and the data show a small gap."
+    body: |
+      TESS holds steady with spinning reaction wheels, which slowly build up speed. A momentum dump fires thrusters to bring them back. In the light curves the dumps appear as short gaps of a fraction of a day. The [segment](#term-segment) gap limit ({{seg_gap_days}} days) is set above them so a dump does not split a segment.
+    links:
+      - {label: "TESS data release notes (STScI)", url: "https://archive.stsci.edu/tess/tess_drn.html"}
+    see_also: [segment, quality-flags]
+
+  - id: segment
+    term: Segment
+    category: Mission and data
+    short: "A run of cadences with no gap longer than the segment limit; each segment is normalised by its own median."
+    body: |
+      A gap longer than {{seg_gap_days}} days starts a new segment: these are the orbit and pointing changes, a few per star. Dividing each segment by its own median stops a slow brightness drift between segments from looking like a dip.
+
+      A segment with fewer than {{seg_min_points}} cadences is dropped because its median would be too noisy to set a level.
+    links:
+      - {label: "TESS data release notes (STScI)", url: "https://archive.stsci.edu/tess/tess_drn.html"}
+    see_also: [segment-edge-trim, momentum-dump, flux]
+
+  - id: segment-edge-trim
+    term: Segment edge trim
+    category: Mission and data
+    short: "Removing the cadences nearest the start and end of each segment, where the light curve tends to ramp or jump."
+    body: |
+      Cadences within {{seg_edge_trim_days}} days of a [segment](#term-segment)'s first or last cadence are dropped, in the real search, the [flipped](#term-flipped-light-curve) search and [injection-recovery](#term-injection-recovery) alike. A box search can mistake an edge ramp for a dip, so a single-event signal sitting on an edge is not trusted.
+
+      The width is a setting in config.R, chosen from the edge signals seen in an earlier run (`plans/0010-segment-edge-trim.md`).
+    links:
+      - {label: "TESS data release notes (STScI)", url: "https://archive.stsci.edu/tess/tess_drn.html"}
+    see_also: [segment, events-with-data]
+
+  - id: events-with-data
+    term: Events with data
+    category: Mission and data
+    short: "How many of a signal's predicted individual transits actually have measurements inside them."
+    body: |
+      An event is one predicted transit: the [period](#term-period) and [epoch](#term-epoch-t0) of a signal say when each should happen. It has data if at least one binned point lands inside the box. A signal resting on few events with data rests on little evidence.
+
+      The setting `min_events` (now {{min_events}}; one means no rule) sets how many a signal needs to count.
+    links:
+      - {label: "Wikipedia: Transit method", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"}
+    see_also: [transit, period, segment-edge-trim]
+
+  # ---------------------------------------------------------------- Search method
+  - id: transit
+    term: Transit (dip)
+    category: Search method
+    short: "A short, repeating drop in a star's brightness when something passes in front of it."
+    body: |
+      A planet blocks a small share of the star's light; a companion star blocks more. The search looks for box-shaped dips, and calls what it finds a signal, never a planet, because a dip alone does not say what made it.
+    links:
+      - {label: "Wikipedia: Methods of detecting exoplanets, transit photometry", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"}
+      - {label: "Wikipedia: Transit (astronomy)", url: "https://en.wikipedia.org/wiki/Transit_(astronomy)"}
+    see_also: [depth, period, duration, eclipsing-binary]
+    formula: formula-radius-from-depth
+
+  - id: depth
+    term: Depth
+    category: Search method
+    short: "How far the flux falls during a transit, as a fraction of normal."
+    body: |
+      A depth of a hundredth is a one percent dip. For a dark disc crossing a star, depth is the square of the ratio of the two radii, so the square root of the depth gives the size of the body relative to its star. For TIC {{followup_tic}} the depth is {{depth_pct}} percent.
+    links:
+      - {label: "Wikipedia: Transit (astronomy)", url: "https://en.wikipedia.org/wiki/Transit_(astronomy)"}
+    see_also: [transit, snr, solar-radius]
+    formula: formula-radius-from-depth
+
+  - id: period
+    term: Period
+    category: Search method
+    short: "The time, in days, between one transit and the next."
+    body: |
+      The search tries periods from {{bls_min_period}} to {{bls_max_period}} days. A period it reports may be the true one or an [alias](#term-harmonic-alias) of it.
+    links:
+      - {label: "Wikipedia: Orbital period", url: "https://en.wikipedia.org/wiki/Orbital_period"}
+    see_also: [epoch-t0, phase-fold, harmonic-alias, bls]
+
+  - id: epoch-t0
+    term: Epoch (t0)
+    category: Search method
+    short: "The time of one reference transit's centre, from which every other transit is counted."
+    body: |
+      Transit number n happens at t0 plus n times the [period](#term-period). Times in TESS data are BTJD: barycentric Julian date (a day count corrected to the Sun's centre) minus 2457000, which keeps the numbers small.
+    links:
+      - {label: "TESS Archive Manual (STScI)", url: "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"}
+    see_also: [period, phase-fold, events-with-data]
+
+  - id: duration
+    term: Duration
+    category: Search method
+    short: "How long one transit lasts, in days; here the width of the fitted box."
+    body: |
+      The [BLS](#term-bls) search tries a short list of box widths, so a measured duration is good to about one step of that list. A duration much longer than a circular orbit around the star allows is a warning sign.
+    links:
+      - {label: "Wikipedia: Transit (astronomy)", url: "https://en.wikipedia.org/wiki/Transit_(astronomy)"}
+    see_also: [bls, period, transit]
+
+  - id: phase-fold
+    term: Phase fold
+    category: Search method
+    short: "Wrapping the light curve around the period so every transit lands on top of the others."
+    body: |
+      Subtract the [epoch](#term-epoch-t0) from each time and take the remainder after dividing by the [period](#term-period). A real repeating dip builds a clear notch at phase zero in the folded plot; at a wrong period the points spread out and the notch disappears.
+    links:
+      - {label: "astropy: folding a time series", url: "https://docs.astropy.org/en/stable/timeseries/index.html"}
+    see_also: [period, epoch-t0, light-curve]
+
+  - id: bls
+    term: BLS
+    aka: Box Least Squares
+    category: Search method
+    short: "The search method: fit a box-shaped dip at many trial periods and score how well each box explains the data."
+    body: |
+      For each trial [period](#term-period), [epoch](#term-epoch-t0) and [duration](#term-duration), BLS fits a box and scores it. The pipeline runs astropy's implementation with the signal-to-noise objective, so the score is the [SNR](#term-snr) of the depth.
+    links:
+      - {label: "astropy: Box Least Squares", url: "https://docs.astropy.org/en/stable/timeseries/bls.html"}
+      - {label: "Kovacs et al. 2002, the BLS paper", url: "https://arxiv.org/abs/astro-ph/0206099"}
+    see_also: [snr, peak-rank, astropy]
+
+  - id: snr
+    term: SNR
+    aka: Signal-to-noise ratio
+    category: Search method
+    short: "How large the dip is compared with its uncertainty; for BLS, the depth divided by its error."
+    body: |
+      A big SNR means a dip that is large against the scatter of the data. It is not a probability and not a detection: what counts as big comes from the [noise cutoff](#term-noise-cutoff), which measures what noise alone produces.
+    links:
+      - {label: "Wikipedia: Signal-to-noise ratio", url: "https://en.wikipedia.org/wiki/Signal-to-noise_ratio"}
+    see_also: [bls, noise-cutoff, depth]
+    formula: formula-snr
+
+  - id: peak-rank
+    term: Peak and rank
+    category: Search method
+    short: "BLS scores every trial period; the peaks of that curve are candidate signals, ranked from the strongest."
+    body: |
+      The pipeline keeps the {{bls_top_n}} highest peaks per star. Rank one is the strongest. After taking a peak it masks the periods within {{peak_mask_pct}} percent of that period and of its simple multiples and fractions, so the next peak is a different signal and not an echo of the first.
+    links:
+      - {label: "astropy: Box Least Squares", url: "https://docs.astropy.org/en/stable/timeseries/bls.html"}
+    see_also: [bls, harmonic-alias, snr]
+
+  - id: harmonic-alias
+    term: Harmonic and alias (half and double period)
+    category: Search method
+    short: "A period half or double the true one fits almost as well, so a search can report it instead."
+    body: |
+      At half the true period, a box lands on every transit and on an empty slot between each pair; at double, it covers every second transit. The positive-control check therefore accepts the claimed period, half of it and double it.
+
+      The [odd-even test](#term-odd-even-test) helps tell a true period from a doubled one.
+    links:
+      - {label: "Wikipedia: Aliasing", url: "https://en.wikipedia.org/wiki/Aliasing"}
+    see_also: [period, peak-rank, odd-even-test, positive-control]
+
+  - id: flipped-light-curve
+    term: Flipped light curve
+    category: Search method
+    short: "The same light curve turned upside down, so any dip the search finds in it cannot be a transit."
+    body: |
+      The flux is inverted about its median, dips become bumps, and the unchanged search runs on the result. Real transits are one-sided, so the strongest peak found in a flipped curve measures what noise and instrument effects alone can produce.
+
+      Its best [SNR](#term-snr) across all stars sets the [noise cutoff](#term-noise-cutoff).
+    links:
+      - {label: "Wikipedia: Scientific control", url: "https://en.wikipedia.org/wiki/Scientific_control"}
+    see_also: [noise-cutoff, variable-star, snr]
+
+  # ---------------------------------------------------------------- Statistics and checks
+  - id: noise-cutoff
+    term: Noise cutoff (flipped_q99)
+    category: Statistics and checks
+    short: "The signal strength that only one in a hundred flipped light curves reach; its value here is {{cutoff}}."
+    body: |
+      It is the ninety-ninth [percentile](#term-percentile) of the best [SNR](#term-snr) over all the [flipped](#term-flipped-light-curve) light curves, taken from the pipeline's threshold table under the name flipped_q99. The current value is {{cutoff}}.
+
+      By construction about one star in a hundred would pass it by chance even with no planets anywhere. Passing is a reason to look closer, not a detection.
+    links:
+      - {label: "Wikipedia: Quantile", url: "https://en.wikipedia.org/wiki/Quantile"}
+    see_also: [percentile, flipped-light-curve, snr, injection-recovery]
+    formula: formula-noise-cutoff
+
+  - id: percentile
+    term: Percentile
+    category: Statistics and checks
+    short: "The value below which a stated share of the data fall."
+    body: |
+      The ninety-ninth percentile is the value that ninety-nine percent of the data lie below. The pipeline uses R's default method, which interpolates between neighbouring sorted values.
+    links:
+      - {label: "Wikipedia: Percentile", url: "https://en.wikipedia.org/wiki/Percentile"}
+    see_also: [noise-cutoff]
+    formula: formula-noise-cutoff
+
+  - id: injection-recovery
+    term: Injection-recovery
+    category: Statistics and checks
+    short: "Plant a fake transit of known size in a real light curve and see whether the unchanged search finds it."
+    body: |
+      The share of planted transits found, at each depth, shows how sensitive the search is; it is the other half of the [noise cutoff](#term-noise-cutoff), which says how often noise looks like a signal. A planted transit counts as recovered if the period found is within a small tolerance of the one planted.
+    links:
+      - {label: "Wikipedia: Monte Carlo method", url: "https://en.wikipedia.org/wiki/Monte_Carlo_method"}
+    see_also: [noise-cutoff, depth, positive-control]
+
+  - id: positive-control
+    term: "Positive control (TIC {{control_tic}})"
+    category: Statistics and checks
+    short: "A case where the answer is believed known, used to check that the pipeline can find what it should."
+    body: |
+      TIC {{control_tic}} is a star whose published signal the pipeline should recover. It goes through the same download, cleaning and search as the random sample but is kept out of the sample, the [noise cutoff](#term-noise-cutoff) and the calibration.
+
+      The article's values are typed by hand into one file, marked as such; the verdict is computed by the pipeline from a rule written down first. Finding the same period is not a confirmation of a planet.
+    links:
+      - {label: "Wikipedia: Scientific control", url: "https://en.wikipedia.org/wiki/Scientific_control"}
+    see_also: [pre-registration, harmonic-alias, indeterminate]
+    formula: formula-radius-from-depth
+
+  - id: odd-even-test
+    term: Odd-even test
+    category: Statistics and checks
+    short: "Compare the depth of odd-numbered transits with even-numbered ones; a planet makes them equal."
+    body: |
+      If the two sets differ by much, in units of their combined error, the true period may be double the one found: two eclipsing stars of different brightness give dips of alternating depth.
+    links:
+      - {label: "Wikipedia: Eclipsing binary", url: "https://en.wikipedia.org/wiki/Eclipsing_binary"}
+    see_also: [harmonic-alias, eclipsing-binary, transit]
+
+  - id: indeterminate
+    term: INDETERMINATE
+    aka: the third outcome of a check
+    category: Statistics and checks
+    short: "A check that could not decide says so; it is never reported as a pass or a fail."
+    body: |
+      Every check in the pipeline can end as PASS, FAIL or INDETERMINATE. A failed web request, a missing table or an empty catalogue column is INDETERMINATE with its reason, not a quiet pass and not a negative result.
+
+      For example the verdict for TIC {{followup_tic}} is indeterminate because the catalogues hold no stellar radius for it, which is different from a query that failed.
+    links:
+      - {label: "Wikipedia: Three-valued logic", url: "https://en.wikipedia.org/wiki/Three-valued_logic"}
+    see_also: [positive-control, pre-registration]
+
+  - id: pre-registration
+    term: Pre-registration
+    category: Statistics and checks
+    short: "Writing down a test and how it will be judged before seeing the result, in a dated public record."
+    body: |
+      Each experiment in this project commits its criteria and its prediction before any code or run that could show the answer. The positive control's author deposited a prediction for a later sector on [Zenodo](#term-zenodo), and the pipeline reads that record to cross-check the claimed period.
+    links:
+      - {label: "Wikipedia: Preregistration", url: "https://en.wikipedia.org/wiki/Preregistration_(science)"}
+    see_also: [zenodo, positive-control, indeterminate]
+
+  # ---------------------------------------------------------------- Stellar and planet physics
+  - id: parallax
+    term: Parallax
+    category: Stellar and planet physics
+    short: "The tiny shift in a star's apparent position as the Earth goes round the Sun; the smaller the shift, the farther the star."
+    body: |
+      Gaia measures it in milliarcseconds (thousandths of an arcsecond). A parallax in milliarcseconds divides a thousand to give the distance in [parsecs](#term-parsec). TIC {{followup_tic}} has a parallax of {{parallax_mas}} milliarcseconds, which puts it about {{distance_pc}} parsecs away.
+    links:
+      - {label: "Wikipedia: Stellar parallax", url: "https://en.wikipedia.org/wiki/Stellar_parallax"}
+    see_also: [parsec, absolute-magnitude, gaia-dr3]
+    formula: formula-distance-from-parallax
+
+  - id: parsec
+    term: Parsec
+    category: Stellar and planet physics
+    short: "A unit of distance: the distance at which a star shows a parallax of one arcsecond."
+    body: |
+      One parsec is a little over three light-years. The abbreviation is pc. Distances to the stars here are hundreds of parsecs.
+    links:
+      - {label: "Wikipedia: Parsec", url: "https://en.wikipedia.org/wiki/Parsec"}
+    see_also: [parallax, absolute-magnitude]
+    formula: formula-distance-from-parallax
+
+  - id: apparent-magnitude
+    term: Apparent magnitude (G)
+    category: Stellar and planet physics
+    short: "How bright a star looks from Earth, on a scale where smaller numbers are brighter."
+    body: |
+      Five magnitudes is a factor of one hundred in brightness. G is Gaia's broad band of visible light. TIC {{followup_tic}} has G of {{g_mag}}, bright enough to see with binoculars in a dark sky.
+    links:
+      - {label: "Wikipedia: Apparent magnitude", url: "https://en.wikipedia.org/wiki/Apparent_magnitude"}
+    see_also: [absolute-magnitude, luminosity]
+    formula: formula-absolute-magnitude
+
+  - id: absolute-magnitude
+    term: Absolute magnitude (M_G)
+    category: Stellar and planet physics
+    short: "The magnitude a star would have if it were ten parsecs away, so stars can be compared whatever their distance."
+    body: |
+      M_G is computed from the [apparent magnitude](#term-apparent-magnitude) and the [parallax](#term-parallax). The pipeline's value ignores dimming by dust, so the star is at least this bright. For TIC {{followup_tic}} it is {{mg}}.
+    links:
+      - {label: "Wikipedia: Absolute magnitude", url: "https://en.wikipedia.org/wiki/Absolute_magnitude"}
+    see_also: [apparent-magnitude, luminosity, parallax]
+    formula: formula-absolute-magnitude
+
+  - id: luminosity
+    term: Luminosity (L_sun)
+    category: Stellar and planet physics
+    short: "How much light a star puts out in total, in units of the Sun's output."
+    body: |
+      From the [absolute magnitude](#term-absolute-magnitude) the pipeline gets the star's light in Gaia's G band as a multiple of the Sun's. For TIC {{followup_tic}} that is at least {{lum_gband}} times the Sun's. It is a lower bound: it leaves out the bolometric correction (the part of the light that falls outside the band) and dust.
+    links:
+      - {label: "Wikipedia: Solar luminosity", url: "https://en.wikipedia.org/wiki/Solar_luminosity"}
+    see_also: [absolute-magnitude, teff, solar-radius]
+    formula: formula-luminosity
+
+  - id: solar-radius
+    term: Solar radius (R_sun)
+    category: Stellar and planet physics
+    short: "The Sun's radius, used as the unit for the size of other stars."
+    body: |
+      The International Astronomical Union fixed a nominal value so every catalogue converts the same way. A body's size follows from the [depth](#term-depth) and the star's radius in this unit.
+    links:
+      - {label: "Wikipedia: Solar radius", url: "https://en.wikipedia.org/wiki/Solar_radius"}
+      - {label: "IAU 2015 Resolution B3 (Prsa et al.)", url: "https://arxiv.org/abs/1510.07674"}
+    see_also: [jupiter-radius, depth, formula-constants]
+    formula: formula-radius-from-depth
+
+  - id: jupiter-radius
+    term: Jupiter radius (R_Jup)
+    category: Stellar and planet physics
+    short: "Jupiter's radius, about a tenth of the Sun's; the pipeline calls a companion planet-sized if it is under {{rjup_max}} of them."
+    body: |
+      Gas giants, brown dwarfs and the lowest-mass stars all have radii of about one Jupiter radius, so a size from a dip alone cannot tell them apart; only a mass can.
+
+      The constant the pipeline uses for Jupiter's radius in solar radii differs slightly from astropy's equatorial value; both are listed in the [constants](#term-formula-constants) entry.
+    links:
+      - {label: "Wikipedia: Jupiter radius", url: "https://en.wikipedia.org/wiki/Jupiter_radius"}
+    see_also: [solar-radius, depth, formula-constants]
+    formula: formula-radius-from-depth
+
+  - id: teff
+    term: Effective temperature (Teff)
+    category: Stellar and planet physics
+    short: "The temperature of a black body that gives off the same light per unit of surface as the star."
+    body: |
+      The [TIC](#term-tic) has no Teff for TIC {{followup_tic}}, and neither does [GSP-Phot](#term-gsp-phot). Without it, the star's size and brightness give only a bound: a star of the size a planet-sized dip needs, and as bright as this one, would need a Teff above about {{teff_bound}} kelvin.
+    links:
+      - {label: "Wikipedia: Effective temperature", url: "https://en.wikipedia.org/wiki/Effective_temperature"}
+    see_also: [spectral-type, luminosity, gsp-phot]
+    formula: formula-stefan-boltzmann
+
+  - id: spectral-type
+    term: Spectral type
+    category: Stellar and planet physics
+    short: "A letter-and-number class from the star's spectrum, roughly its temperature: O, B, A, F, G, K, M from hot to cool."
+    body: |
+      The Sun is a G-type star. A measured spectral type is the quickest way to a rough [Teff](#term-teff) and size. [SIMBAD](#term-simbad) lists measured types where they exist; for TIC {{followup_tic}} none was read, because the TIC and Gaia hold no temperature and SIMBAD did not answer when it was last tried.
+    links:
+      - {label: "Wikipedia: Stellar classification", url: "https://en.wikipedia.org/wiki/Stellar_classification"}
+    see_also: [teff, simbad, tic]
+
+  - id: variable-star
+    term: Variable star
+    category: Stellar and planet physics
+    short: "A star whose brightness changes by itself, through pulsation, starspots, rotation or eclipses."
+    body: |
+      Its light curve can hold a regular pattern that the search reads as a signal. Because such a pattern shows in the [flipped](#term-flipped-light-curve) curve too, a real and a flipped peak at the same period suggest a variable star; the variable-star flag tests that, and `plans/0015-variable-flag.md` records why it is not applied.
+    links:
+      - {label: "Wikipedia: Variable star", url: "https://en.wikipedia.org/wiki/Variable_star"}
+    see_also: [flipped-light-curve, eclipsing-binary, noise-cutoff]
+
+  - id: eclipsing-binary
+    term: Eclipsing binary
+    aka: EB
+    category: Stellar and planet physics
+    short: "Two stars orbiting each other that pass in front of one another, making dips that can look like a transit."
+    body: |
+      Eclipses of a star by a star are usually deeper than a planet's, and often show a second, shallower dip when the other star is hidden. Gaia DR3 has a table of eclipsing binaries and a flag for stars that fit better as more than one; the pipeline checks both. Being in either gives the verdict "known eclipsing binary".
+    links:
+      - {label: "Wikipedia: Eclipsing binary", url: "https://en.wikipedia.org/wiki/Eclipsing_binary"}
+    see_also: [odd-even-test, gaia-dr3, ruwe]
+
+  # ---------------------------------------------------------------- Formulas (worked examples)
+  - id: formula-radius-from-depth
+    term: Companion size from depth
+    category: Formulas (worked examples)
+    short: "A dip of a given depth means the body is the square root of the depth times the star's radius."
+    body: |
+      A dark disc of radius R_p crossing a star of radius R_star blocks the fraction (R_p / R_star) squared of its light, so the [depth](#term-depth) is that fraction. Rearranged, R_p is R_star times the square root of the depth. Turned round, a body no bigger than a chosen size needs a star no bigger than that size over the square root of the depth.
+
+      The formula ignores limb darkening (a star is dimmer at its edge) and assumes the whole star's light is the target's; the follow-up scales the depth up when the TIC gives a contamination ratio. The worked examples are computed by the pipeline from its own tables.
+    links:
+      - {label: "Wikipedia: Transit (astronomy)", url: "https://en.wikipedia.org/wiki/Transit_(astronomy)"}
+    see_also: [depth, solar-radius, jupiter-radius, positive-control]
+
+  - id: formula-distance-from-parallax
+    term: Distance from parallax
+    category: Formulas (worked examples)
+    short: "Distance in parsecs is a thousand divided by the parallax in milliarcseconds."
+    body: |
+      This is the definition of the [parsec](#term-parsec) restated for the units Gaia uses. It treats the parallax as exact and applies no zero-point correction; for a bright star with a small parallax error that is a good approximation.
+    links:
+      - {label: "Wikipedia: Stellar parallax", url: "https://en.wikipedia.org/wiki/Stellar_parallax"}
+    see_also: [parallax, parsec, absolute-magnitude]
+
+  - id: formula-absolute-magnitude
+    term: Absolute magnitude from G and parallax
+    category: Formulas (worked examples)
+    short: "The magnitude the star would have at ten parsecs, from its G magnitude and its parallax."
+    body: |
+      Magnitudes fall by five for every factor of one hundred in brightness, so moving a star from its distance to ten parsecs shifts its magnitude by five times the base-ten logarithm of the distance ratio. Written with the parallax in milliarcseconds, the constants combine into the minus ten. No allowance is made for dust.
+    links:
+      - {label: "Wikipedia: Absolute magnitude", url: "https://en.wikipedia.org/wiki/Absolute_magnitude"}
+    see_also: [apparent-magnitude, absolute-magnitude, formula-luminosity]
+
+  - id: formula-luminosity
+    term: Luminosity from absolute magnitude
+    category: Formulas (worked examples)
+    short: "Luminosity as a multiple of the Sun's, from the difference in absolute magnitude between the star and the Sun."
+    body: |
+      The Sun's absolute magnitude in Gaia's G band comes from a published calibration, rounded in the code. The result covers the G band only: with no bolometric correction it is a lower bound on the total luminosity.
+    links:
+      - {label: "Wikipedia: Absolute magnitude", url: "https://en.wikipedia.org/wiki/Absolute_magnitude"}
+    see_also: [luminosity, formula-absolute-magnitude, formula-stefan-boltzmann]
+
+  - id: formula-stefan-boltzmann
+    term: Temperature from luminosity and radius
+    category: Formulas (worked examples)
+    short: "A star's light output is its surface area times a constant times the fourth power of its temperature; so size and brightness fix the temperature."
+    body: |
+      A star's light output is its surface area times sigma times the fourth power of its temperature (sigma is the Stefan-Boltzmann constant). Written relative to the Sun, T equals the Sun's temperature times the fourth root of L over L_sun times R over R_sun to the power minus one half.
+
+      With the largest radius that keeps a companion planet-sized and the lower-bound luminosity, the result is a minimum temperature for the star, not a measurement of it.
+    links:
+      - {label: "Wikipedia: Stefan-Boltzmann law", url: "https://en.wikipedia.org/wiki/Stefan%E2%80%93Boltzmann_law"}
+    see_also: [teff, luminosity, formula-constants]
+
+  - id: formula-snr
+    term: SNR of a BLS signal
+    category: Formulas (worked examples)
+    short: "SNR is the box depth divided by the error on that depth."
+    body: |
+      This is what astropy's box least squares reports as the depth signal-to-noise. The pipeline stores it for every signal; the worked example recomputes it from the stored depth and depth error and checks it equals the stored value.
+    links:
+      - {label: "astropy: Box Least Squares", url: "https://docs.astropy.org/en/stable/timeseries/bls.html"}
+    see_also: [snr, bls, depth]
+
+  - id: formula-noise-cutoff
+    term: Noise cutoff from the flipped distribution
+    category: Formulas (worked examples)
+    short: "The cutoff is the ninety-ninth percentile of the best flipped SNR over all searched stars."
+    body: |
+      Sort the best SNR found in each star's [flipped](#term-flipped-light-curve) light curve and take the value ninety-nine percent of the way up, interpolating between neighbours. The worked example recomputes it from the search summary and checks it equals the threshold table's value.
+    links:
+      - {label: "Wikipedia: Quantile", url: "https://en.wikipedia.org/wiki/Quantile"}
+    see_also: [noise-cutoff, percentile, flipped-light-curve]
+
+  - id: formula-constants
+    term: Constants and where each comes from
+    category: Formulas (worked examples)
+    short: "The physical constants the formulas use, the pipeline's value of each beside astropy's."
+    body: |
+      The table lists each constant as the pipeline's code has it, the astropy.constants entry it was compared with (astropy cites the IAU and CODATA for them) and their relative difference. Where the two differ, the examples use the pipeline's constant, so that they reproduce the pipeline's stored numbers, and the difference is shown here.
+    links:
+      - {label: "astropy.constants", url: "https://docs.astropy.org/en/stable/constants/index.html"}
+      - {label: "IAU 2015 Resolution B3 (Prsa et al.)", url: "https://arxiv.org/abs/1510.07674"}
+    see_also: [solar-radius, jupiter-radius, astropy]
+
+  - id: example-planet-sized-dip
+    term: "Worked example in words: TIC {{followup_tic}}"
+    category: Formulas (worked examples)
+    short: "Why a planet-sized body is a hard fit for the dip of TIC {{followup_tic}}, in one paragraph."
+    body: |
+      A {{depth_pct}} percent [dip](#term-transit) from a planet-sized body (under {{rjup_max}} [Jupiter radii](#term-jupiter-radius)) needs a star under {{rstar_max}} [solar radii](#term-solar-radius), by [this formula](#term-formula-radius-from-depth). A star that small and this bright would have to be hotter than about {{teff_bound}} K, by [this formula](#term-formula-stefan-boltzmann).
+
+      The brightness comes from the star's [parallax](#term-parallax) and [G magnitude](#term-apparent-magnitude): about {{distance_pc}} parsecs away, [absolute magnitude](#term-absolute-magnitude) {{mg}}, at least {{lum_gband}} times the Sun's light in the G band ([formula](#term-formula-luminosity)).
+
+      This is a judgement from bounds, not a measurement: the catalogues hold no radius or temperature for the star, so the verdict stays [indeterminate](#term-indeterminate). A blended eclipsing system or an eccentric orbit would also explain the dip.
+    links:
+      - {label: "Wikipedia: Methods of detecting exoplanets, transit photometry", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"}
+    see_also: [formula-radius-from-depth, formula-stefan-boltzmann, formula-luminosity, formula-distance-from-parallax]
+
+  # ---------------------------------------------------------------- Pipeline and tools
+  - id: targets
+    term: targets
+    category: Pipeline and tools
+    short: "An R package that builds a pipeline as a graph of named steps and reruns only the steps whose inputs changed."
+    body: |
+      The whole search is a targets pipeline in `_targets.R`, so every table on the dashboard traces to a step with a recorded input. The worked examples on this page are a target too, computed from the other targets.
+    links:
+      - {label: "targets (rOpenSci)", url: "https://docs.ropensci.org/targets/"}
+    see_also: [crew, nix-rix, reticulate]
+
+  - id: crew
+    term: crew
+    category: Pipeline and tools
+    short: "An R package that runs a pool of background workers; targets uses it to run steps in parallel."
+    body: |
+      The fetch and search steps run as one branch per star on local workers, so a thousand stars do not queue behind one process.
+    links:
+      - {label: "crew", url: "https://wlandau.github.io/crew/"}
+    see_also: [targets]
+
+  - id: nix-rix
+    term: Nix and rix
+    category: Pipeline and tools
+    short: "Nix builds a software environment from exact, pinned recipes; rix writes that recipe for R."
+    body: |
+      With a pinned recipe, the same R and Python package versions run on any machine, which is what lets someone else rerun the pipeline and get the same numbers. It is also why a Python library such as [astropy](#term-astropy) comes with the R environment.
+    links:
+      - {label: "Nix", url: "https://nixos.org/"}
+      - {label: "rix (rOpenSci)", url: "https://docs.ropensci.org/rix/"}
+    see_also: [targets, astropy, reticulate]
+
+  - id: reticulate
+    term: reticulate
+    category: Pipeline and tools
+    short: "An R package that lets R call Python."
+    body: |
+      The pipeline is written in R, but the box least squares search and the physical constants come from [astropy](#term-astropy), a Python library; reticulate is the bridge.
+    links:
+      - {label: "reticulate", url: "https://rstudio.github.io/reticulate/"}
+    see_also: [astropy, bls]
+
+  - id: astropy
+    term: astropy
+    category: Pipeline and tools
+    short: "The Python library for astronomy; it supplies the BLS search and the physical constants."
+    body: |
+      The search uses astropy's BoxLeastSquares, and the worked examples read their constants from astropy.constants and cross-check the distance with astropy's parallax conversion.
+    links:
+      - {label: "astropy", url: "https://www.astropy.org/"}
+    see_also: [bls, reticulate, formula-constants]
+
+  - id: parquet
+    term: Parquet
+    category: Pipeline and tools
+    short: "A compact column-by-column file format for tables that can be read in parts."
+    body: |
+      Every derived table is written as a parquet file. Because columns are stored separately, a program can read just the few it needs, which is what lets the dashboard read a hosted table without downloading all of it.
+    links:
+      - {label: "Apache Parquet", url: "https://parquet.apache.org/"}
+    see_also: [duckdb, hugging-face]
+
+  - id: duckdb
+    term: DuckDB and duckdb-wasm
+    category: Pipeline and tools
+    short: "DuckDB is a small database that queries files directly; duckdb-wasm is a version that runs inside a web browser."
+    body: |
+      The dashboard uses duckdb-wasm to query the hosted [parquet](#term-parquet) tables from the reader's own browser, with no server of its own.
+    links:
+      - {label: "DuckDB", url: "https://duckdb.org/"}
+      - {label: "duckdb-wasm", url: "https://github.com/duckdb/duckdb-wasm"}
+    see_also: [parquet, hugging-face, ojs]
+
+  - id: hugging-face
+    term: Hugging Face
+    category: Pipeline and tools
+    short: "A hosting service for datasets and models; here it holds the pipeline's derived tables."
+    body: |
+      The dashboard reads the tables with byte-range requests, which fetch only the part of a [parquet](#term-parquet) file it needs. The raw TESS files are not stored there; they stay at [MAST](#term-mast).
+    links:
+      - {label: "Hugging Face", url: "https://huggingface.co/"}
+      - {label: "Hugging Face dataset hub", url: "https://huggingface.co/docs/hub/datasets"}
+    see_also: [parquet, duckdb, mast]
+
+  - id: ojs
+    term: OJS
+    aka: Observable JavaScript
+    category: Pipeline and tools
+    short: "The reactive JavaScript that Quarto supports; the dashboard pages use it to draw charts from the hosted tables."
+    body: |
+      A page mounts its charts with a few OJS cells, which load the dashboard's own scripts and the [duckdb-wasm](#term-duckdb) tables in the browser.
+    links:
+      - {label: "Quarto: Observable JS", url: "https://quarto.org/docs/interactive/ojs/"}
+    see_also: [duckdb]
+
+  - id: ragg
+    term: ragg
+    category: Pipeline and tools
+    short: "An R package that draws graphics straight to PNG files, with no outside converter."
+    body: |
+      The figures made for inspecting individual stars are drawn with ragg inside the Nix environment, so they can be regenerated from the committed code alone.
+    links:
+      - {label: "ragg", url: "https://ragg.r-lib.org/"}
+    see_also: [nix-rix, targets]
