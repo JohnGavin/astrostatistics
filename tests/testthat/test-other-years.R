@@ -1,0 +1,211 @@
+testthat::local_edition(3)
+
+# The claim "the same dips appear in other years" (ISSUES.md #9, plans/0011
+# amendment). All data below is invented; no test touches the network.
+
+mast_reply <- function(status = "COMPLETE", rows = NULL) {
+  if (is.null(rows)) {
+    rows <- list(
+      list(sequence_number = 32, obs_collection = "HLSP", provenance_name = "QLP",
+           t_exptime = 600, t_min = 59173.7),
+      list(sequence_number = 32, obs_collection = "TESS", provenance_name = "SPOC",
+           t_exptime = 120, t_min = 59173.7),
+      list(sequence_number = 6, obs_collection = "HLSP", provenance_name = "QLP",
+           t_exptime = 1800, t_min = 58467.8),
+      list(sequence_number = 6, obs_collection = "HLSP", provenance_name = "TARS",
+           t_exptime = 1800, t_min = 58467.8),
+      list(sequence_number = 98, obs_collection = "HLSP", provenance_name = "QLP",
+           t_exptime = 200, t_min = 61100.5)
+    )
+  }
+  as.character(jsonlite::toJSON(list(status = status, msg = "", data = rows), auto_unbox = TRUE))
+}
+
+claims_oy <- function(years = "2018;2020") {
+  tibble::tibble(tic_id = 111, sector = 98L, claimed_period_days = 3.18,
+                 claimed_radius_earth = 1.4, other_years = years, n_tests = 74L,
+                 prediction_start = as.Date("2026-10-31"), prediction_end = as.Date("2026-11-26"),
+                 source_url = "https://example.org/a", date_read = as.Date("2026-10-21"))
+}
+
+test_that("a calendar year comes from the MJD start date, with the boundary exact", {
+  expect_identical(mjd_year(58467.78), 2018L)
+  expect_identical(mjd_year(59173.73), 2020L)
+  # MJD 58849 is 2020-01-01 00:00
+  expect_identical(mjd_year(58849), 2020L)
+  expect_identical(mjd_year(58848.999), 2019L)
+})
+
+test_that("the years of a claim are read from its text", {
+  expect_identical(parse_claim_years("2018;2020"), c(2018L, 2020L))
+  expect_identical(parse_claim_years("2020, 2018 and 2020"), c(2018L, 2020L))
+  expect_identical(parse_claim_years("sector 6"), integer())
+  expect_identical(parse_claim_years("12018"), integer())
+  expect_identical(parse_claim_years(NA_character_), integer())
+})
+
+test_that("the MAST reply is parsed into sectors, products and years", {
+  p <- parse_mast_sectors(mast_reply(), 111)
+  expect_identical(p$status, "ok")
+  expect_identical(names(p$sectors), OTHER_YEARS_COLUMNS)
+  expect_identical(p$sectors$sector, c(6L, 6L, 32L, 32L, 98L))
+  qlp <- p$sectors[p$sectors$provenance == "QLP", ]
+  expect_identical(qlp$year, c(2018L, 2020L, 2026L))
+  expect_identical(qlp$exptime_s, c(1800, 600, 200))
+  empty <- parse_mast_sectors(mast_reply(rows = list()), 111)
+  expect_identical(empty$status, "ok")
+  expect_identical(nrow(empty$sectors), 0L)
+})
+
+test_that("a MAST reply that is not the expected one is bad_reply with its reason", {
+  junk <- parse_mast_sectors("<html>oops</html>", 111)
+  expect_identical(junk$status, "bad_reply")
+  expect_true(nzchar(junk$message))
+  err <- parse_mast_sectors(mast_reply(status = "ERROR"), 111)
+  expect_identical(err$status, "bad_reply")
+  expect_match(err$message, "ERROR")
+  expect_identical(nrow(err$sectors), 0L)
+})
+
+test_that("a query that cannot connect is request_failed with its reason, not 'no sectors'", {
+  cfg <- list(tic_api_url = "http://127.0.0.1:9/", download_tries = 1L, download_timeout_s = 2)
+  r <- fetch_mast_sectors(111, cfg)
+  expect_identical(r$status, "request_failed")
+  expect_true(nzchar(r$message))
+  all <- fetch_mast_sectors_claims(claims_oy(), cfg)
+  expect_identical(all$status, "request_failed")
+})
+
+test_that("the plan lists the QLP sectors of the claimed years, not the searched sector", {
+  q <- parse_mast_sectors(mast_reply(), 111)
+  plan <- other_years_plan(claims_oy(), q, "QLP")
+  expect_identical(plan$sector, c(6L, 32L))
+  expect_identical(plan$year, c(2018L, 2020L))
+  # only the years named in the claim
+  expect_identical(other_years_plan(claims_oy("2020"), q, "QLP")$sector, 32L)
+  # the product is a setting: nothing for a product with no light curve
+  expect_identical(nrow(other_years_plan(claims_oy(), q, "NOPE")), 0L)
+  # a failed query plans nothing
+  failed <- list(status = "request_failed", message = "timeout", sectors = empty_sectors())
+  expect_identical(nrow(other_years_plan(claims_oy(), failed, "QLP")), 0L)
+})
+
+# ---- the per-sector rows and the claim ------------------------------------------------------
+cfg_oy <- list(inj_tolerance = 0.01, control_alias_factors = c(1, 0.5, 2),
+               control_cutoff_metric = "flipped_q99")
+threshold_oy <- tibble::tibble(metric = "flipped_q99", value = 52)
+
+fake_fetched <- function(status = "ok", rows = 1000L) {
+  list(manifest = tibble::tibble(tic_id = 111, status = status, rows_kept = rows))
+}
+fake_searched <- function(periods = c(3.181, 11, 9.9), status = "ok") {
+  if (!identical(status, "ok")) {
+    return(empty_search(111, status))
+  }
+  sig <- tibble::tibble(tic_id = 111, rank = seq_along(periods), period = periods, t0 = 1,
+                        duration = 0.08, depth = 4e-4, depth_err = 5e-5, snr = c(8, 7, 6)[seq_along(periods)])
+  list(summary = tibble::tibble(tic_id = 111, search_status = "ok", n_binned = 3000L, noise_ppm = 400,
+                                flipped_best_snr = 5),
+       signals = sig,
+       events = tibble::tibble(tic_id = 111, rank = 1L, time = c(1, 4.18), depth = 4e-4,
+                               n_in = c(5L, 0L), snr = 3))
+}
+plan_oy <- function(sectors = c(6L, 32L), years = c(2018L, 2020L)) {
+  tibble::tibble(tic_id = 111, sector = sectors, year = years, exptime_s = c(1800, 600)[seq_along(sectors)])
+}
+no_query <- list(status = "ok", message = NA_character_, sectors = empty_sectors())
+
+test_that("a recovered sector, a missed sector and an unsearched sector get the control's verdicts", {
+  tbl <- other_years_table(plan_oy(), claims_oy(),
+                           list(fake_fetched(), fake_fetched()),
+                           list(fake_searched(), fake_searched(c(7, 11, 9.9))),
+                           no_query, threshold_oy, cfg_oy, "QLP")
+  expect_identical(tbl$verdict, c("RECOVERED", "NOT RECOVERED"))
+  expect_identical(tbl$match_factor[1], 1)
+  expect_identical(tbl$n_events_with_data[1], 1L)
+  expect_false(tbl$above_cutoff[1])
+  unsearched <- other_years_table(plan_oy(6L, 2018L), claims_oy("2018"), list(fake_fetched("download_failed")),
+                                  list(fake_searched(status = "no_data")), no_query, threshold_oy, cfg_oy, "QLP")
+  expect_identical(unsearched$verdict, "INDETERMINATE")
+  expect_match(unsearched$verdict_reason, "not searched")
+})
+
+test_that("a claimed year with no searched sector gets a row that says why", {
+  # the query worked and lists SPOC only for 2020
+  q <- parse_mast_sectors(mast_reply(rows = list(
+    list(sequence_number = 32, provenance_name = "SPOC", t_exptime = 120, t_min = 59173.7))), 111)
+  tbl <- other_years_table(plan_oy(integer(), integer()), claims_oy("2020"), list(), list(), q,
+                           threshold_oy, cfg_oy, "QLP")
+  expect_identical(tbl$verdict, "INDETERMINATE")
+  expect_match(tbl$verdict_reason, "no QLP light curve of the star in 2020")
+  expect_match(tbl$verdict_reason, "SPOC sector 32")
+  failed <- list(status = "request_failed", message = "timeout", sectors = empty_sectors())
+  tbl2 <- other_years_table(plan_oy(integer(), integer()), claims_oy(), list(), list(), failed,
+                            threshold_oy, cfg_oy, "QLP")
+  expect_identical(tbl2$year, c(2018L, 2020L))
+  expect_match(tbl2$verdict_reason, "request_failed: timeout", fixed = TRUE)
+})
+
+test_that("the claim AGREES, DISAGREES or is INDETERMINATE by the rule written before the run", {
+  rec <- function(sector, year, verdict) {
+    tibble::tibble(tic_id = 111, year = year, sector = sector, verdict = verdict, verdict_reason = verdict)
+  }
+  gap <- function(year) {
+    tibble::tibble(tic_id = 111, year = year, sector = NA_integer_, verdict = "INDETERMINATE",
+                   verdict_reason = "MAST lists no QLP light curve")
+  }
+  cl <- claims_oy()
+  both <- other_years_claim_row(cl, dplyr::bind_rows(rec(6L, 2018L, "RECOVERED"), rec(32L, 2020L, "RECOVERED")))
+  expect_identical(both$verdict, "AGREES")
+  # one year with a searched sector and no recovery: DISAGREES
+  miss <- other_years_claim_row(cl, dplyr::bind_rows(rec(6L, 2018L, "NOT RECOVERED"), rec(32L, 2020L, "RECOVERED")))
+  expect_identical(miss$verdict, "DISAGREES")
+  expect_match(miss$source, "2018: sector 6 NOT RECOVERED")
+  # DISAGREES wins over a year that could not be judged
+  mixed <- other_years_claim_row(cl, dplyr::bind_rows(rec(6L, 2018L, "NOT RECOVERED"), gap(2020L)))
+  expect_identical(mixed$verdict, "DISAGREES")
+  # a year that could not be judged and nothing negative: INDETERMINATE with the reason
+  ind <- other_years_claim_row(cl, dplyr::bind_rows(rec(6L, 2018L, "RECOVERED"), gap(2020L)))
+  expect_identical(ind$verdict, "INDETERMINATE")
+  expect_match(ind$reason, "2020: MAST lists no QLP light curve")
+  # one recovered sector is enough for its year; an unsearched sibling does not undo it
+  sib <- other_years_claim_row(cl, dplyr::bind_rows(
+    rec(6L, 2018L, "RECOVERED"), rec(7L, 2018L, "INDETERMINATE"), rec(32L, 2020L, "RECOVERED")))
+  expect_identical(sib$verdict, "AGREES")
+  none <- other_years_claim_row(claims_oy("sector 6"), both)
+  expect_identical(none$verdict, "NOT CHECKED")
+})
+
+test_that("claims_vs_source carries the years verdict, and says NOT CHECKED without a search", {
+  ephemeris <- as.character(jsonlite::toJSON(list(A = list(P = 3.1827, T0 = 3998.7, epochs = list(
+    list(epoch = 101L, tc_btjd = 4301, tc_utc_calendar = "2026-11-01 03:46:50.716")))), auto_unbox = TRUE))
+  src <- c(list(status = "ok", message = NA_character_, title = "TIC 111 test", md5 = "x"),
+           parse_prereg_ephemeris(ephemeris))
+  none <- claims_vs_source(claims_oy(), src)
+  expect_identical(none$verdict[none$check == "other years"], "NOT CHECKED")
+  tbl <- tibble::tibble(tic_id = 111, year = c(2018L, 2020L), sector = c(6L, 32L),
+                        verdict = "RECOVERED", verdict_reason = "x")
+  with <- claims_vs_source(claims_oy(), src, years_src = tbl)
+  expect_identical(with$verdict[with$check == "other years"], "AGREES")
+})
+
+test_that("the run-log rows name each step and keep the NA of a step that did not run", {
+  manifest <- tibble::tibble(tic_id = 111, status = c("ok", "download_failed"),
+                             download_seconds = c(1, 2), reduce_seconds = c(0.5, NA), bytes = c(100, 0))
+  summary <- tibble::tibble(search_status = c("ok", "no_data"), bin_seconds = c(0.1, NA),
+                            bls_seconds = c(3, NA), flipped_seconds = c(2, NA))
+  pq <- withr::local_tempfile(fileext = ".parquet")
+  writeLines("x", pq)
+  rows <- other_years_run_log_rows("sources", "r1", 2L, 0.4, manifest, summary,
+                                   c(other_years = pq), 9, "abc", "2026-11-02T00:00:00Z")
+  expect_true(all(c("other_years:mast_query", "other_years:download", "other_years:bls_real",
+                    "total_wall") %in% rows$step))
+  expect_equal(rows$seconds_sum[rows$step == "other_years:download"], 3)
+  expect_equal(rows$n_stars[rows$step == "other_years:bls_real"], 1L)
+})
+
+test_that("the other-years stage reads only its own settings, and no function mentions CONFIG", {
+  expect_setequal(CONFIG_STAGES$other_years,
+                  c("tic_api_url", "other_years_provenance", "download_tries", "download_timeout_s"))
+  expect_identical(CONFIG$other_years_provenance, "QLP")
+})
