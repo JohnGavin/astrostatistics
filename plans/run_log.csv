@@ -732,3 +732,6 @@
 "glossary","glossary-1","parquet:claims_check.parquet",1,8,0.016,0.016,,1915,"2026-11-02T10:48:22Z","900dbfa041a9"
 "glossary","glossary-1","targets_seconds_sum",1000,8,13918.676,13.918676,,,"2026-11-02T10:48:22Z","900dbfa041a9"
 "glossary","glossary-1","total_wall",1000,8,2.8,0.0028,,,"2026-11-02T10:48:22Z","900dbfa041a9"
+"dashboard","dashboard-20261102T231155","dashboard:render",,,5.75442004203796,,,,"2026-11-02T23:11:55Z","6ba269a3d632"
+"dashboard","dashboard-20261102T231155","dashboard:site",,,,,,1570965,"2026-11-02T23:11:55Z","6ba269a3d632"
+"dashboard","dashboard-20261102T231155","dashboard:checks",,,2.59565687179565,,,,"2026-11-02T23:11:55Z","6ba269a3d632"

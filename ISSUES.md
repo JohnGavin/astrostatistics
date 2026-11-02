@@ -28,7 +28,7 @@ issues stay in numeric order underneath it.
 | — | #16 — the noise cutoff may be set by smoothly varying stars on the flipped side — CLOSED 2026-11-02 | Search | — | Medium |
 | — | #17 — TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown — CLOSED 2026-11-02 | Search | — | Small |
 | — | #18 — plots need a PNG device inside the Nix shell — CLOSED 2026-11-02 | Tooling | — | Small |
-| — | #19 — glossary of technical terms with hover popups and worked formulas | Output | — | Medium |
+| — | #19 — glossary of technical terms with hover popups and worked formulas — CLOSED 2026-11-02 | Output | — | Medium |
 
 ## Groups by similarity, in priority order (2026-10-31)
 
@@ -657,3 +657,7 @@ Left as is (it feeds plan 0016's stored numbers); shown in the constants entry.
 Open: CDS (SIMBAD, VizieR), tess.mit.edu and Zenodo links could not be
 confirmed from this machine; chart captions in `lib/charts.js` are not yet
 linked to the glossary.
+
+Status (2026-11-02): CLOSED. Merged to main (2,971 R tests pass, 0 skips;
+`tar_outdated()` 0; `build_glossary.R --check` up to date; dashboard 8 pages,
+contrast audit 0 violations). The open items above move to later issues.
