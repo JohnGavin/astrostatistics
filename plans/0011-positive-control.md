@@ -280,3 +280,61 @@ such change against this control and against injection-recovery together.
   star, can make the same dip. Matching a period says nothing about that.
 - The posted prediction, which new TESS observations test in the window in
   the claims table.
+
+## Amendment (2026-11-02): the claim "other years" (ISSUES.md #9)
+
+Written and committed BEFORE any earlier sector was fetched or searched, so
+that the commit order shows the prediction came first.
+
+The article says the same dips appear in the star's 2018 and 2020 TESS data.
+The claims file keeps those years as text (`other_years`); the check below
+turns each year into the sectors that observed the star in it, found by a MAST
+query in committed code (observation start dates from MAST, not typed), and
+runs the pipeline's own functions on the product it already reads, the QLP
+light curve: `fetch_reduce_star()` with the fetch settings (only the sector
+changed), then `search_one()` with the search settings, then
+`control_verdict()` with the claimed period, the tolerance and the alias
+factors of the Sector 98 control. No setting is tuned for the older sectors.
+If a sector has no QLP light curve, the claim for its year is INDETERMINATE
+with that reason (SPOC would need a reader and is not added unless QLP is
+missing for every sector of a year).
+
+### Rule (fixed before the run)
+
+- A sector is **RECOVERED** by the same rule as the Sector 98 control: a
+  top-3 signal within `inj_tolerance` of the claimed period times 1, 0.5 or 2.
+- The claim `other_years` **AGREES** when every claimed year has at least one
+  searched sector and at least one of them is RECOVERED.
+- It **DISAGREES** when a claimed year has a searched sector and none of that
+  year's searched sectors is RECOVERED. This is a statement about our
+  pipeline on the QLP product, not proof that the article is wrong: the older
+  QLP light curves have a longer cadence, which lowers the signal-to-noise
+  ratio of a shallow dip.
+- It is **INDETERMINATE** (with the reason) when the MAST query or a fetch
+  fails, or a claimed year has no sector with a QLP light curve; and
+  **NOT CHECKED** if the claim text has no years.
+- Also reported per sector: period, SNR against the Sector 98 noise cutoff
+  (flipped_q99; a different cadence, so only indicative, not part of the
+  rule), depth, and the number of predicted events with data.
+
+### Prediction
+
+- Sector 32 (2020, QLP at 10 minutes): RECOVERED at the claimed period itself
+  (factor 1), within the top 3 and probably not rank 1, as in Sector 98. Its
+  SNR is below the noise cutoff, as for Sector 98 (the dip is shallow).
+- Sector 6 (2018, QLP at 30 minutes): I expect the weaker result of the two.
+  With a longer cadence the transit has about four points, and the noise per
+  point is not known to me. My expectation is RECOVERED with a lower SNR than
+  Sector 32; the outcome that would make this part of the claim DISAGREES is a
+  top-3 list with no period near the claimed one, which I judge about as
+  likely as not (no better than 50/50 either way).
+- Overall: `other_years` AGREES if Sector 6 is recovered, DISAGREES if not.
+  I expect Sector 32 to hold either way. Depth in both within a factor of two
+  of the Sector 98 depth.
+
+<!-- BEGIN table:other_years -->
+
+(filled after the run)
+
+<!-- END table:other_years -->
+
