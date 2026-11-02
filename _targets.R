@@ -38,6 +38,7 @@ list(
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
+  tar_target(cfg_followup, CFG_FOLLOWUP),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -253,6 +254,43 @@ list(
              format = "file"),
   tar_target(control_vetting_file,
              write_parquet_file(control_vetting_tbl, "control_vetting.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
+
+  # 10. stellar radius and verdict for one star (plans/0016, ISSUES.md #17):
+  #     TIC row, Gaia DR3 (id, parameters, variability tables) and the ExoFOP
+  #     TOI / CTOI tables, all read by code. A failed request is a status with
+  #     its reason (INDETERMINATE), never "not in the catalogue". Nothing in the
+  #     sample, calibration or control reads these targets.
+  tar_target(
+    followup_tic, fetch_tic_stellar(cfg_followup$followup_tic_id, cfg_followup)
+  ),
+  tar_target(
+    followup_signal,
+    pick_followup_signal(signals, events, cfg_followup$followup_tic_id,
+                         cfg_followup$followup_rank)
+  ),
+  tar_target(
+    followup_ids,
+    fetch_gaia_ids(followup_tic$tic_gaia_dr2_id, cfg_followup, followup_tic$tic_status)
+  ),
+  tar_target(followup_params, fetch_gaia_params(followup_ids$data, cfg_followup)),
+  tar_target(followup_vari, fetch_gaia_vari(followup_ids$data, cfg_followup)),
+  tar_target(
+    followup_exofop, fetch_exofop(cfg_followup$followup_tic_id, cfg_followup)
+  ),
+  tar_target(
+    followup_tables,
+    build_followup_tables(followup_signal, followup_tic, followup_ids, followup_params,
+                          followup_vari, followup_exofop, cfg_followup)
+  ),
+  tar_target(followup, followup_tables$result),
+  tar_target(followup_queries, followup_tables$queries),
+  tar_target(followup_file,
+             write_parquet_file(followup, "followup.parquet", cfg_output$data_dir),
+             format = "file"),
+  tar_target(followup_queries_file,
+             write_parquet_file(followup_queries, "followup_queries.parquet",
                                 cfg_output$data_dir),
              format = "file")
 )

@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026-11-01 (stellar radius and verdict for TIC 713222452; ISSUES.md #17)
+
+Branch `gaia-radius`. EXPLORATORY, one star. Run-log stage `2-search`, runs
+`gaia-radius-1` (first run: Gaia answered 503 for two variability queries after
+8 tries, so the verdict was `indeterminate` with that reason) and
+`gaia-radius-2` (the variability fetch rerun after `tar_invalidate`).
+
+- Plan `plans/0016-tic-713222452.md`: verdict criteria and a prediction
+  committed before any query ran by committed code. An amendment, marked as
+  made after the radius came back empty, adds bounds that need no radius.
+- `R/followup.R`, targets `followup_*` (`_targets.R`), settings and the only
+  copy of the query text in `config.R` (stage `followup`): TIC row (now also
+  the Gaia DR2 id, kept as text), Gaia DR3 id, parameters (radius, Teff, log g,
+  mass, RUWE, parallax) and four variability tables, ExoFOP TOI and CTOI. Each
+  request keeps its HTTP status; a failed request is a status with its reason,
+  never "no radius" or "not listed". Retries on HTTP 5xx and 429 (the Gaia queue
+  answered 503 often).
+- `R/control.R`: the radius formula is now one shared function,
+  `radius_from_depth()`; `implied_radius()` calls it. A test proves the
+  numbers are identical to the earlier function on a grid, and the rebuilt
+  `data/controls.parquet` is byte-identical to the one before (md5 equal).
+- Result: `indeterminate`. No stellar radius in the TIC (version 20190415) or
+  Gaia DR3 (row present, FLAME and GSP-Phot empty). Not an eclipsing binary in
+  Gaia, not in the TOI or CTOI tables; RUWE 1.63. `scripts/record_followup.R`
+  writes `plans/tic_713222452_{result,verdict,queries}.csv`;
+  `scripts/render_plan_0016.R` fills the plan from them.
+- Tests `tests/testthat/test-followup.R` (mocked HTTP; snapshot of the result
+  table; a failed fetch gives INDETERMINATE). Snapshot of the config updated for
+  the new stage.
+
 ## 2026-11-01 (by-eye check of the six stars that `min_events = 2` would add; ISSUES.md #15)
 
 Branch `inspect-six`. EXPLORATORY. Run-log stage `2-search`, run `inspect-six-1`.

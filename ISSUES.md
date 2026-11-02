@@ -575,6 +575,21 @@ code from a machine-readable catalogue (for example Gaia DR3), the implied
 companion radius is computed with its error, and the star gets a verdict, or
 the record states why none could be reached.
 
+Status (2026-11-01): done on branch `gaia-radius`, not closed until merged.
+Verdict `indeterminate`: no stellar radius exists in the catalogues read. The
+TIC row (version 20190415) has no radius or Teff; Gaia DR3 source
+3235897703053681024 has a row but empty FLAME and GSP-Phot radii. Not in the
+Gaia eclipsing-binary table or three other variability tables, not in the
+ExoFOP TOI or CTOI tables; RUWE 1.63 (above 1.4). Criteria were committed
+first in `plans/0016-tic-713222452.md`; code `R/followup.R`, targets
+`followup_*`, results `plans/tic_713222452_*.csv`. The radius formula is now
+shared with the control (`radius_from_depth()`); the control's table is
+byte-identical. Bounds that need no radius: a planet-sized companion needs the
+star under 1.27 solar radii, yet the star gives off at least 32.5 solar
+luminosities in the G band, which needs at least 12,200 K for that size.
+Open: a spectroscopic Teff or a radius from another catalogue (CDS services
+did not answer from here), then rerun `followup_*`.
+
 ## 18. Plots need a PNG device inside the Nix shell
 
 Opened 2026-11-01, from #15. The project's Nix R has no PNG device, so

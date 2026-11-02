@@ -1,0 +1,2 @@
+"verdict","reason"
+"indeterminate","no stellar radius: the catalogues were read and have none (the TIC row has no radius; Gaia DR3 source 3235897703053681024 has no FLAME or GSP-Phot radius (astrophysical-parameters row present))"

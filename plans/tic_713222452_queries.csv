@@ -1,0 +1,10 @@
+"purpose","url","http_status","status","n_rows","message"
+"TIC row","https://mast.stsci.edu/api/v0/invoke",200,"ok",1,
+"Gaia DR3 id","https://gea.esac.esa.int/tap-server/tap/sync",200,"ok",1,
+"Gaia DR3 parameters","https://gea.esac.esa.int/tap-server/tap/sync",200,"ok",1,
+"Gaia DR3 vari_eclipsing_binary","https://gea.esac.esa.int/tap-server/tap/sync",200,"not_found",0,"the reply has no rows"
+"Gaia DR3 vari_classifier_result","https://gea.esac.esa.int/tap-server/tap/sync",200,"not_found",0,"the reply has no rows"
+"Gaia DR3 vari_rotation_modulation","https://gea.esac.esa.int/tap-server/tap/sync",200,"not_found",0,"the reply has no rows"
+"Gaia DR3 vari_planetary_transit","https://gea.esac.esa.int/tap-server/tap/sync",200,"not_found",0,"the reply has no rows"
+"ExoFOP TOI table","https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=csv",200,"ok",8151,
+"ExoFOP CTOI table","https://exofop.ipac.caltech.edu/tess/download_ctoi.php?sort=ctoi&output=csv",200,"ok",2046,

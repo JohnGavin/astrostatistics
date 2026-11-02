@@ -16,9 +16,13 @@
       [31] "inj_period_range"      "threshold_probs"       "min_events"           
       [34] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
       [37] "control_radius_nsigma" "tic_api_url"           "prereg_record_url"    
-      [40] "prereg_file_key"       "prereg_member"         "data_dir"             
-      [43] "run_log_csv"           "hf_repo"               "hf_stage_dir"         
-      [46] "hf_row_group"          "hf_star_columns"      
+      [40] "prereg_file_key"       "prereg_member"         "followup_tic_id"      
+      [43] "followup_rank"         "gaia_tap_url"          "gaia_adql_dr3_id"     
+      [46] "gaia_param_columns"    "gaia_adql_params"      "gaia_adql_vari"       
+      [49] "gaia_vari_tables"      "exofop_toi_url"        "exofop_ctoi_url"      
+      [52] "followup_tries"        "followup_retry_wait_s" "data_dir"             
+      [55] "run_log_csv"           "hf_repo"               "hf_stage_dir"         
+      [58] "hf_row_group"          "hf_star_columns"      
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -76,6 +80,13 @@
       [1] "prereg_record_url"  "prereg_file_key"    "prereg_member"     
       [4] "download_tries"     "download_timeout_s"
       
+      $followup
+       [1] "followup_tic_id"       "followup_rank"         "tic_api_url"          
+       [4] "gaia_tap_url"          "gaia_adql_dr3_id"      "gaia_param_columns"   
+       [7] "gaia_adql_params"      "gaia_adql_vari"        "gaia_vari_tables"     
+      [10] "exofop_toi_url"        "exofop_ctoi_url"       "followup_tries"       
+      [13] "followup_retry_wait_s" "download_tries"        "download_timeout_s"   
+      
       $output
       [1] "data_dir"
       
@@ -93,6 +104,9 @@
       
       $cfg_fetch
       [1] "CFG_FETCH"
+      
+      $cfg_followup
+      [1] "CFG_FOLLOWUP"
       
       $cfg_inject_design
       [1] "CFG_INJECT_DESIGN"
