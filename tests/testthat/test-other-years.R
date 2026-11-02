@@ -209,3 +209,92 @@ test_that("the other-years stage reads only its own settings, and no function me
                   c("tic_api_url", "other_years_provenance", "download_tries", "download_timeout_s"))
   expect_identical(CONFIG$other_years_provenance, "QLP")
 })
+
+# ---- the older QLP column names ---------------------------------------------------------------
+# A small FITS file with the layout of a QLP light curve, written by astropy
+# (invented numbers): the flux pair is DET_FLUX / DET_FLUX_ERR (sector-98 files)
+# or KSPSAP_FLUX / KSPSAP_FLUX_ERR (older sectors).
+write_qlp_fixture <- function(path, pair) {
+  skip_if_not(reticulate::py_module_available("astropy"), "astropy is not available here")
+  fits <- reticulate::import("astropy.io.fits", convert = FALSE)
+  np <- reticulate::import("numpy", convert = FALSE)
+  n <- 6L
+  col <- function(name, x, fmt, dtype) fits$Column(name = name, format = fmt, array = np$array(x, dtype = dtype))
+  cols <- list(
+    col("TIME", seq(1, by = 0.1, length.out = n), "D", "float64"),
+    col("CADENCENO", 1:n, "J", "int32"),
+    col(pair[1], c(1.001, 0.999, 1, 1.002, 1, 1), "D", "float64"),
+    col(pair[2], rep(0.0005, n), "D", "float64"),
+    col("QUALITY", c(0L, 0L, 8L, 0L, 0L, 0L), "J", "int32"),
+    col("ORBITID", c(1L, 1L, 1L, 1L, 2L, 2L), "J", "int32")
+  )
+  primary <- fits$PrimaryHDU()
+  for (k in list(list("TESSMAG", 9.7), list("RADIUS", 0.65), list("TEFF", 4010.0),
+                 list("CAMERA", 1L), list("CCD", 2L))) {
+    primary$header$set(k[[1]], k[[2]])
+  }
+  tbl <- fits$BinTableHDU$from_columns(cols)
+  fits$HDUList(list(primary, tbl))$writeto(path, overwrite = TRUE)
+  invisible(path)
+}
+
+test_that("read_qlp_fits_any reads either flux pair, and agrees with read_qlp_fits on the first", {
+  det <- write_qlp_fixture(withr::local_tempfile(fileext = ".fits"), c("DET_FLUX", "DET_FLUX_ERR"))
+  old <- write_qlp_fixture(withr::local_tempfile(fileext = ".fits"), c("KSPSAP_FLUX", "KSPSAP_FLUX_ERR"))
+  a <- read_qlp_fits_any(det, 1)
+  expect_identical(a$flux_column, "DET_FLUX")
+  expect_equal(a$data, read_qlp_fits(det, 1)$data)
+  expect_equal(a$stellar, read_qlp_fits(det, 1)$stellar)
+  b <- read_qlp_fits_any(old, 1)
+  expect_identical(b$flux_column, "KSPSAP_FLUX")
+  expect_equal(b$data$flux, a$data$flux)
+  expect_equal(b$data$flux_err, rep(0.0005, 6))
+  expect_equal(b$stellar$radius, 0.65)
+  # the original reader still refuses the older layout: the reason the new one exists
+  expect_error(read_qlp_fits(old, 1), "lacks column")
+  neither <- write_qlp_fixture(withr::local_tempfile(fileext = ".fits"), c("SAP_FLUX", "SAP_FLUX_ERR"))
+  expect_error(read_qlp_fits_any(neither, 1), "lacks the expected columns")
+})
+
+test_that("fetch_reduce_sector gives fetch_reduce_star's result, plus the sector and the flux column", {
+  det <- write_qlp_fixture(withr::local_tempfile(fileext = ".fits"), c("DET_FLUX", "DET_FLUX_ERR"))
+  old <- write_qlp_fixture(withr::local_tempfile(fileext = ".fits"), c("KSPSAP_FLUX", "KSPSAP_FLUX_ERR"))
+  asked <- character()
+  serve <- function(path) {
+    function(url, dest, ...) {
+      asked <<- c(asked, url)
+      file.copy(path, dest, overwrite = TRUE)
+      list(ok = TRUE, bytes = file.size(dest), message = NA_character_)
+    }
+  }
+  cfg <- list(sector = 98L, mast_base = "https://example.org/", download_tries = 1L,
+              download_timeout_s = 1, orbit_gap_days = 1)
+  local_override("download_with_retry", serve(det))
+  s <- fetch_reduce_sector(111, 98L, cfg)
+  r <- fetch_reduce_star(111, cfg)
+  expect_equal(s$cadences, r$cadences)
+  expect_equal(s$quality_bits, r$quality_bits)
+  expect_equal(s$quality_cadences, r$quality_cadences)
+  expect_identical(s$manifest$flux_column, "DET_FLUX")
+  expect_identical(s$manifest$sector, 98L)
+  expect_equal(nrow(s$cadences), 5L) # the cadence with QUALITY 8 is dropped
+  # an older sector: the settings' sector is replaced by the asked one, in the address
+  local_override("download_with_retry", serve(old))
+  o <- fetch_reduce_sector(111, 6L, cfg)
+  expect_identical(o$manifest$status, "ok")
+  expect_identical(o$manifest$flux_column, "KSPSAP_FLUX")
+  expect_match(tail(asked, 1), "s0006", fixed = TRUE)
+  # failures keep the sector and say why
+  local_override("download_with_retry", function(url, dest, ...) list(ok = FALSE, bytes = 0, message = "HTTP 404"))
+  f <- fetch_reduce_sector(111, 6L, cfg)
+  expect_identical(f$manifest$status, "download_failed")
+  expect_identical(f$manifest$sector, 6L)
+  expect_identical(f$manifest$message, "HTTP 404")
+  local_override("download_with_retry", function(url, dest, ...) {
+    writeLines("not a fits file", dest)
+    list(ok = TRUE, bytes = file.size(dest), message = NA_character_)
+  })
+  p <- fetch_reduce_sector(111, 6L, cfg)
+  expect_identical(p$manifest$status, "parse_failed")
+  expect_null(p$cadences)
+})

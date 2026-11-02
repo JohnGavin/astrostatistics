@@ -131,12 +131,99 @@ other_years_plan <- function(claims, query, provenance) {
   dplyr::bind_rows(c(list(empty), out))
 }
 
-# One sector of one star through the pipeline's fetch: the fetch settings with
-# only the sector replaced. The manifest gains the sector.
-fetch_reduce_sector <- function(tic_id, sector, cfg) {
-  r <- fetch_reduce_star(tic_id, utils::modifyList(cfg, list(sector = as.integer(sector))))
-  r$manifest$sector <- as.integer(sector)
-  r
+# ---- older QLP files ----------------------------------------------------------------------
+# QLP names its detrended flux DET_FLUX (error DET_FLUX_ERR) in the sector-98
+# files and KSPSAP_FLUX (error KSPSAP_FLUX_ERR) in older sectors (6 and 32 were
+# read: both columns are normalised to a median of 1 and are far less noisy
+# than SAP_FLUX). read_qlp_fits() in R/fetch.R knows only the first pair, and it
+# is not edited here because every fetch target depends on it: changing it
+# would mark the 1,000-star sample outdated. read_qlp_fits_any() is the same
+# reader with the flux columns picked from the pair present; when the sample is
+# next rebuilt for another reason, read_qlp_fits() should become a call to it.
+QLP_FLUX_COLUMNS <- list(c("DET_FLUX", "DET_FLUX_ERR"), c("KSPSAP_FLUX", "KSPSAP_FLUX_ERR"))
+
+read_qlp_fits_any <- function(path, orbit_gap_days) {
+  z <- FITSio::readFITS(path, hdu = 1)
+  pair <- Find(function(p) all(p %in% z$colNames), QLP_FLUX_COLUMNS)
+  need <- c("TIME", "CADENCENO", "QUALITY")
+  absent <- setdiff(need, z$colNames)
+  if (is.null(pair) || length(absent) > 0) {
+    cli::cli_abort(c("x" = "FITS table lacks the expected columns.",
+                     "i" = "Needs {need} and one of the flux pairs {.val {vapply(QLP_FLUX_COLUMNS, paste, character(1), collapse = ' + ')}}."))
+  }
+  col <- function(nm) as.numeric(z$col[[match(nm, z$colNames)]])
+  has_orbit <- "ORBITID" %in% z$colNames
+  data <- tibble::tibble(
+    time = col("TIME"),
+    cadenceno = col("CADENCENO"),
+    flux = col(pair[1]),
+    flux_err = col(pair[2]),
+    quality = col("QUALITY"),
+    orbit = if (has_orbit) as.integer(col("ORBITID")) else NA_integer_
+  )
+  if (!has_orbit) {
+    data$orbit <- derive_orbit(data$time, orbit_gap_days)
+  }
+  con <- file(path, "rb")
+  on.exit(close(con), add = TRUE)
+  cards <- parse_fits_cards(FITSio::readFITSheader(con))
+  list(data = data, stellar = header_stellar(cards),
+       orbit_source = if (has_orbit) "ORBITID" else "time_gap", flux_column = pair[1])
+}
+
+# One sector of one star through the pipeline's fetch steps (download with
+# retries, reduce to QUALITY == 0 and finite rows): the fetch settings with
+# only the sector replaced. It is fetch_reduce_star() of R/fetch.R with
+# read_qlp_fits_any() as the reader (see above); the manifest gains the sector
+# and the flux column used. Returns the same list as fetch_reduce_star().
+fetch_reduce_sector <- function(tic_id, sector, cfg, tmp_dir = tempdir()) {
+  sector <- as.integer(sector)
+  t0 <- proc.time()[["elapsed"]]
+  elapsed <- function() proc.time()[["elapsed"]] - t0
+  dest <- tempfile(pattern = sprintf("tic%.0f_s%d_", tic_id, sector), tmpdir = tmp_dir, fileext = ".fits")
+  on.exit(unlink(dest), add = TRUE)
+  tag <- function(res, flux_column = NA_character_) {
+    res$manifest$sector <- sector
+    res$manifest$flux_column <- flux_column
+    res
+  }
+  dl <- download_with_retry(tic_to_url(tic_id, sector, cfg$mast_base), dest,
+                            cfg$download_tries, cfg$download_timeout_s)
+  dl_seconds <- elapsed()
+  if (!dl$ok) {
+    return(tag(list(
+      manifest = manifest_row(tic_id, "download_failed", seconds = dl_seconds,
+                              download_seconds = dl_seconds, message = dl$message),
+      cadences = NULL, quality_bits = NULL, quality_cadences = NULL
+    )))
+  }
+  parsed <- tryCatch(read_qlp_fits_any(dest, cfg$orbit_gap_days), error = function(e) e)
+  if (inherits(parsed, "error")) {
+    return(tag(list(
+      manifest = manifest_row(tic_id, "parse_failed", bytes = dl$bytes, seconds = elapsed(),
+                              download_seconds = dl_seconds, reduce_seconds = elapsed() - dl_seconds,
+                              message = conditionMessage(parsed)),
+      cadences = NULL, quality_bits = NULL, quality_cadences = NULL
+    )))
+  }
+  d <- parsed$data
+  bits <- quality_accounting(tic_id, d$quality, d$orbit, d$time, d$flux, d$flux_err, parsed$orbit_source)
+  flags <- tibble::tibble(
+    tic_id = rep(tic_id, nrow(d)), cadenceno = as.integer(d$cadenceno),
+    orbit = d$orbit, time = d$time, quality = d$quality,
+    finite = rows_finite(d$time, d$flux, d$flux_err)
+  )
+  kept <- reduce_cadences(d)
+  kept <- data.frame(tic_id = rep(tic_id, nrow(kept)), time = kept$time,
+                     flux = kept$flux, flux_err = kept$flux_err,
+                     quality = as.integer(kept$quality))
+  total <- elapsed()
+  tag(list(
+    manifest = manifest_row(tic_id, "ok", bytes = dl$bytes, rows_total = nrow(d),
+                            rows_kept = nrow(kept), seconds = total, download_seconds = dl_seconds,
+                            reduce_seconds = total - dl_seconds, stellar = parsed$stellar),
+    cadences = tibble::as_tibble(kept), quality_bits = bits, quality_cadences = flags
+  ), parsed$flux_column)
 }
 
 # One row per searched (or not searched) sector: the control's verdict rule on
