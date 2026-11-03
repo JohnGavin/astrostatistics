@@ -22,6 +22,13 @@
 #       checked is INDETERMINATE (3) on APPLY=1. ASTRO_HF_API overrides the Hub API base
 #       (tests).
 #
+#   ASTRO_HF_APPEND=1 ...   # (needs ASTRO_HF_PREFIX) accept a prefix that ALREADY exists, for the
+#       batches of a sharded upload (plans/0020-shard-stream.md). Never overwrites: every folder the
+#       commit writes into is listed on the Hub first and ANY path to be written that is already
+#       there refuses the upload (1); a listing that cannot be read is INDETERMINATE (3) on APPLY=1.
+#   ASTRO_HF_EXCLUDE_MANIFEST=1 ...   # (needs ASTRO_HF_PREFIX) keep MANIFEST.csv out of the commit
+#       (a batch's manifest serves the local checks only; the final upload hosts the real one).
+#
 # The local checks run first and need no network: a tampered or private
 # staging directory is reported as a failure (1) even when credentials are also
 # bad, because that answer does not depend on them.
@@ -47,6 +54,13 @@ if [ -n "$PREFIX" ]; then
       echo "upload_hf.sh: ASTRO_HF_PREFIX must be a relative folder path of letters, digits, . _ - and /" >&2
       exit 2 ;;
   esac
+fi
+
+APPEND="${ASTRO_HF_APPEND:-}"
+EXCLUDE_MANIFEST="${ASTRO_HF_EXCLUDE_MANIFEST:-}"
+if [ -z "$PREFIX" ] && { [ "$APPEND" = "1" ] || [ "$EXCLUDE_MANIFEST" = "1" ]; }; then
+  echo "upload_hf.sh: ASTRO_HF_APPEND and ASTRO_HF_EXCLUDE_MANIFEST need ASTRO_HF_PREFIX" >&2
+  exit 2
 fi
 
 fail() { echo "upload_hf.sh: $*" >&2; exit 1; }
@@ -120,6 +134,18 @@ if [ -n "$PREFIX" ]; then
   DEST="$PREFIX"
 fi
 CMD=(hf upload "$REPO" "$DIR" "$DEST" --repo-type dataset --commit-message "$MSG")
+if [ "$EXCLUDE_MANIFEST" = "1" ]; then
+  CMD+=(--exclude MANIFEST.csv)
+fi
+
+# The staged files that would be written (MANIFEST.csv left out when excluded).
+staged_rel() {
+  find "$DIR" -type f | sort | while IFS= read -r p; do
+    rel="${p#"$DIR"/}"
+    if [ "$EXCLUDE_MANIFEST" = "1" ] && [ "$rel" = "MANIFEST.csv" ]; then continue; fi
+    printf '%s\n' "$rel"
+  done
+}
 
 # With a prefix: list every path the commit would write (each is under the prefix
 # by construction: hf upload puts the directory's files below the path given),
@@ -132,12 +158,55 @@ if [ -n "$PREFIX" ]; then
   CODE="$(curl -s -o /dev/null -m 60 -w '%{http_code}' "$API/$REPO/tree/main/$PREFIX" 2>/dev/null)"
   case "$CODE" in
     404) REMOTE="prefix is new (HTTP 404)" ;;
-    200) fail "the prefix $PREFIX already exists in $REPO (HTTP 200); not uploading over it" ;;
+    200) if [ "$APPEND" = "1" ]; then
+           REMOTE="prefix exists (append mode: no existing path may be written)"
+         else
+           fail "the prefix $PREFIX already exists in $REPO (HTTP 200); not uploading over it"
+         fi ;;
     *) REMOTE="could not tell (HTTP ${CODE:-none})"
        if [ "${APPLY:-}" = "1" ]; then
          indeterminate "could not tell whether $PREFIX exists in $REPO (HTTP ${CODE:-none}); not uploading"
        fi ;;
   esac
+fi
+
+# Append mode: never overwrite. List each folder the commit writes into and refuse when
+# any path to be written is already on the Hub.
+if [ "$APPEND" = "1" ]; then
+  DIRS="$(staged_rel | awk '{ n = split($0, a, "/"); if (n == 1) { print "." } else { s = a[1]; for (i = 2; i < n; i++) s = s "/" a[i]; print s } }' | sort -u)"
+  while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    if [ "$d" = "." ]; then SUB="$PREFIX"; else SUB="$PREFIX/$d"; fi
+    OUT="$(curl -s -m 60 -w '\n%{http_code}' "$API/$REPO/tree/main/$SUB" 2>/dev/null)"
+    LCODE="$(printf '%s\n' "$OUT" | tail -n 1)"
+    LBODY="$(printf '%s\n' "$OUT" | sed '$d')"
+    case "$LCODE" in
+      404) continue ;;
+      200) ;;
+      *) if [ "${APPLY:-}" = "1" ]; then
+           indeterminate "could not list $SUB in $REPO (HTTP ${LCODE:-none}); not uploading"
+         fi
+         REMOTE="$REMOTE; could not list $SUB (HTTP ${LCODE:-none})"
+         continue ;;
+    esac
+    EXISTING="$(printf '%s' "$LBODY" | grep -o '"path": *"[^"]*"' | sed 's/^"path": *"//; s/"$//')"
+    if [ "$(printf '%s\n' "$EXISTING" | grep -c .)" -ge 1000 ]; then
+      indeterminate "the listing of $SUB has 1000 or more entries; cannot check them all"
+    fi
+    while IFS= read -r rel; do
+      case "$rel" in
+        */*) [ "${rel%/*}" = "$d" ] || continue ;;
+        *) [ "$d" = "." ] || continue ;;
+      esac
+      if printf '%s\n' "$EXISTING" | grep -qxF -- "$PREFIX/$rel"; then
+        fail "append mode: $PREFIX/$rel already exists in $REPO; not overwriting"
+      fi
+    done <<EOF2
+$(staged_rel)
+EOF2
+  done <<EOF3
+$DIRS
+EOF3
 fi
 
 if [ "${APPLY:-}" != "1" ]; then
@@ -147,12 +216,12 @@ if [ "${APPLY:-}" != "1" ]; then
   if [ -n "$PREFIX" ]; then
     echo "remote check: $REMOTE"
     N=0
-    while IFS= read -r p; do
-      rel="${p#"$DIR"/}"
+    while IFS= read -r rel; do
+      [ -n "$rel" ] || continue
       echo "would write: $PREFIX/$rel"
       N=$((N + 1))
     done <<EOF
-$(find "$DIR" -type f | sort)
+$(staged_rel)
 EOF
     echo "$N paths, all under $PREFIX/"
   fi

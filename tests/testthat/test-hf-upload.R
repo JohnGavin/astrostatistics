@@ -23,6 +23,10 @@ fake_hf <- function() {
   writeLines(c(
     "#!/usr/bin/env bash",
     "for a in \"$@\"; do case \"$a\" in http*) echo \"$a\" >> \"$FAKE_HF_LOG.curl\";; esac; done",
+    # a folder LISTING call (append mode; asked with -w '\n%{http_code}') gets the body in
+    # FAKE_CURL_BODY, a newline and the code; the prefix check gets the code alone
+    "listing=0; for a in \"$@\"; do case \"$a\" in *'%{http_code}'*) case \"$a\" in '\\n'*) listing=1;; esac;; esac; done",
+    "if [ \"$listing\" = 1 ]; then printf '%s\\n%s' \"${FAKE_CURL_BODY:-[]}\" \"${FAKE_LIST_CODE:-${FAKE_CURL_CODE:-404}}\"; exit 0; fi",
     "printf '%s' \"${FAKE_CURL_CODE:-404}\""
   ), file.path(bin, "curl"))
   Sys.chmod(file.path(bin, "curl"), "755")
@@ -244,4 +248,88 @@ test_that("the string scan reads parquet bytes too (an uncompressed column)", {
   r <- run_upload(stage, fake)
   expect_identical(r$status, 1L)
   expect_match(r$stderr, "extra.parquet contains a forbidden string")
+})
+
+# ---- append mode for sharded batches (ASTRO_HF_APPEND, ASTRO_HF_EXCLUDE_MANIFEST; plans/0020) ----
+
+# A nested batch folder: by_star/shard-00001.bin, cadences/shard-00001.parquet and a MANIFEST.csv
+new_batch <- function() {
+  root <- withr::local_tempdir(.local_envir = parent.frame())
+  files <- c("by_star/shard-00001.bin", "cadences/shard-00001.parquet")
+  for (f in files) {
+    dir.create(file.path(root, dirname(f)), showWarnings = FALSE, recursive = TRUE)
+    writeBin(as.raw(1:50), file.path(root, f))
+  }
+  writeLines(c("file,sha256", paste0(files, ",", vapply(files, function(f) file_sha256(file.path(root, f)), ""))),
+             file.path(root, "MANIFEST.csv"))
+  root
+}
+
+test_that("append and exclude-manifest need a prefix (usage error 2)", {
+  fake <- fake_hf()
+  b <- new_batch()
+  expect_identical(run_upload(b, fake, env = c(ASTRO_HF_APPEND = "1"))$status, 2L)
+  expect_identical(run_upload(b, fake, env = c(ASTRO_HF_EXCLUDE_MANIFEST = "1"))$status, 2L)
+  expect_false(any(grepl("^upload", calls(fake))))
+})
+
+test_that("without append an existing prefix is still refused", {
+  fake <- fake_hf()
+  b <- new_batch()
+  r <- run_upload(b, fake, env = c(APPLY = "1", ASTRO_HF_PREFIX = "ccd/x", FAKE_CURL_CODE = "200"))
+  expect_identical(r$status, 1L)
+  expect_match(r$stderr, "already exists")
+})
+
+test_that("append: an existing prefix is accepted, the commit leaves the manifest out, only new paths are written", {
+  fake <- fake_hf()
+  b <- new_batch()
+  env <- c(APPLY = "1", ASTRO_HF_PREFIX = "ccd/x", ASTRO_HF_APPEND = "1",
+           ASTRO_HF_EXCLUDE_MANIFEST = "1", FAKE_CURL_CODE = "200",
+           FAKE_CURL_BODY = "[{\"type\":\"file\",\"path\":\"ccd/x/cadences/shard-00000.parquet\",\"size\":5}]")
+  r <- run_upload(c(b, "batch"), fake, env = env)
+  expect_identical(r$status, 0L)
+  up <- grep("^upload", calls(fake), value = TRUE)
+  expect_length(up, 1L)
+  expect_match(up, " ccd/x --repo-type dataset --commit-message batch --exclude MANIFEST.csv$")
+  # the dry run lists the data files only
+  d <- run_upload(b, fake, env = env[names(env) != "APPLY"])
+  expect_identical(d$status, 0L)
+  written <- sub("^would write: ", "", grep("^would write: ", strsplit(d$stdout, "\n")[[1]], value = TRUE))
+  expect_setequal(written, c("ccd/x/by_star/shard-00001.bin", "ccd/x/cadences/shard-00001.parquet"))
+  expect_match(d$stdout, "2 paths, all under ccd/x/")
+  expect_match(d$stdout, "remote check: prefix exists \\(append mode")
+})
+
+test_that("append: a path that is already on the Hub refuses the whole upload (1), before any upload", {
+  fake <- fake_hf()
+  b <- new_batch()
+  env <- c(APPLY = "1", ASTRO_HF_PREFIX = "ccd/x", ASTRO_HF_APPEND = "1", FAKE_CURL_CODE = "200",
+           FAKE_CURL_BODY = "[{\"type\":\"file\",\"path\":\"ccd/x/by_star/shard-00001.bin\",\"size\":50}]")
+  r <- run_upload(b, fake, env = env)
+  expect_identical(r$status, 1L)
+  expect_match(r$stderr, "ccd/x/by_star/shard-00001.bin already exists")
+  expect_false(any(grepl("^upload", calls(fake))))
+  # the same name in ANOTHER folder is not a clash
+  env2 <- env
+  env2[["FAKE_CURL_BODY"]] <- "[{\"type\":\"file\",\"path\":\"ccd/x/cadences/shard-00001.bin\",\"size\":50}]"
+  expect_identical(run_upload(b, fake, env = env2)$status, 0L)
+})
+
+test_that("append: a listing that cannot be read is INDETERMINATE (3) on APPLY=1", {
+  fake <- fake_hf()
+  b <- new_batch()
+  r <- run_upload(b, fake, env = c(APPLY = "1", ASTRO_HF_PREFIX = "ccd/x", ASTRO_HF_APPEND = "1",
+                                   FAKE_CURL_CODE = "200", FAKE_LIST_CODE = "503"))
+  expect_identical(r$status, 3L)
+  expect_match(r$stderr, "could not list")
+  expect_false(any(grepl("^upload", calls(fake))))
+})
+
+test_that("append: a new folder (404 on the listing) is fine", {
+  fake <- fake_hf()
+  b <- new_batch()
+  r <- run_upload(b, fake, env = c(APPLY = "1", ASTRO_HF_PREFIX = "ccd/x", ASTRO_HF_APPEND = "1",
+                                   FAKE_CURL_CODE = "200", FAKE_LIST_CODE = "404"))
+  expect_identical(r$status, 0L)
 })

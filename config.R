@@ -286,9 +286,52 @@ CONFIG_STAGES_CCD <- list(
   output = "data_dir"
 )
 
+# ---- the full detector in shards (plans/0020-shard-stream.md, ISSUES.md #7) --------
+# _targets_ccd_full.R: ALL stars of the chosen detector (the rule of CONFIG_CCD,
+# without the sample), cut into shards of `shard_size` consecutive tic_ids; one shard
+# is one targets branch. Run with
+#   Rscript --vanilla scripts/run_pipeline.R --project=ccd_full
+# and, beside it, scripts/upload_shards.R --project=ccd_full.
+CONFIG_CCD_FULL <- utils::modifyList(CONFIG_CCD, list(
+  stage = "ccd-full",
+  data_dir = "data/ccd_full", # shard work/stage/state folders, crew and metrics logs; gitignored
+  hf_stage_dir = "data/ccd_full/final",
+  shard_size = 250L, # stars per shard (plans/0020: a shard is about 25 MB hosted)
+  max_shards = NA_integer_, # NA = every shard; a smoke run keeps the first few
+  # NEW folder of the prototype repo; nothing outside it is ever written
+  hf_prefix = "ccd/s0098-cam1-ccd3-full",
+  upload_batch = 8L, # shards per Hugging Face commit
+  upload_poll_seconds = 90,
+  # the disk guard projects the growth of a run from the mean bytes of the branches
+  # of these targets times the branches still to build; n_stars is read by it as
+  # the planned number of branches (254 shards), not a number of stars
+  n_stars = 254L,
+  disk_per_star_parents = "shard_result"
+))
+CONFIG_STAGES_CCD_FULL <- list(
+  list_file = CONFIG_STAGES$list_file,
+  ccd_sample = c("ccd_training_file", "ccd_k"),
+  fetch = CONFIG_STAGES$fetch,
+  shard = c("shard_size", "max_shards", "hf_row_group", "hf_star_columns", "data_dir"),
+  output = "data_dir"
+)
+# The smoke run: 2 shards of 50 stars, its own folders, store and prefix (never uploaded
+# for real: the uploader runs it with --dry-run).
+CONFIG_CCD_SMOKE <- utils::modifyList(CONFIG_CCD_FULL, list(
+  stage = "ccd-full-smoke",
+  data_dir = "data/ccd_full_smoke",
+  hf_stage_dir = "data/ccd_full_smoke/final",
+  shard_size = 50L, max_shards = 2L, n_stars = 2L,
+  hf_prefix = "ccd/s0098-cam1-ccd3-full-smoke"
+))
+
 # The pipeline projects scripts/run_pipeline.R can run: targets script, store and
-# the name of the config object each reads.
+# the name of the config object each reads. The two sharded projects share one
+# targets script, which picks its config from the project name in ASTRO_PROJECT.
 PIPELINE_PROJECTS <- list(
   main = list(script = "_targets.R", store = "_targets", config = "CONFIG"),
-  ccd = list(script = "_targets_ccd.R", store = "_targets_ccd", config = "CONFIG_CCD")
+  ccd = list(script = "_targets_ccd.R", store = "_targets_ccd", config = "CONFIG_CCD"),
+  ccd_full = list(script = "_targets_ccd_full.R", store = "_targets_ccd_full", config = "CONFIG_CCD_FULL"),
+  ccd_full_smoke = list(script = "_targets_ccd_full.R", store = "_targets_ccd_full_smoke",
+                        config = "CONFIG_CCD_SMOKE")
 )
