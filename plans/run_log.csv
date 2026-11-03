@@ -845,3 +845,8 @@
 "period-grid","grid-1","flipped:ofir",100,8,29.7090000000001,0.297090000000001,,,"2026-11-03T12:28:52Z","17c3219579c6"
 "period-grid","grid-1","total_wall",,8,400.637,,,,"2026-11-03T12:28:52Z","17c3219579c6"
 "grid-loss","grid-loss-1","diagnose",19,1,84.926,4.46978947368421,,,"2026-11-03T16:28:19Z","f77f3a19c2bd"
+"harmonic-tie","harmonic-tie-1","rows:autoperiod+ofir+V1+V1a",300,6,324.992,1.08330666666667,,,"2026-11-03T16:40:21Z","823d13f076a4"
+"harmonic-tie","harmonic-tie-1","total_wall",,6,427.941,,,,"2026-11-03T16:40:21Z","823d13f076a4"
+"null-fap","null-fap-1","draws:sector6 N1+N2",1000,6,210.66,0.21066,,,"2026-11-03T16:48:12Z","823d13f076a4"
+"null-fap","null-fap-1","draws:sector32 N1",300,6,65.632,0.218773333333333,,,"2026-11-03T16:48:12Z","823d13f076a4"
+"null-fap","null-fap-1","total_wall",,6,280.469,,,,"2026-11-03T16:48:12Z","823d13f076a4"

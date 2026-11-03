@@ -619,3 +619,45 @@ of N1; the Sector 32 control at or below 0.01.
   counts that must give each of its three verdicts (k = 0 of 1,000; k = 100 of 1,000;
   k = 50 of 1,000), and the shuffle is checked to keep the multiset of flux values and
   the time stamps and to break the order (a test with an impossible ordering must fail).
+
+### Result of the second amendment (`scripts/null_fap_sector6.R`, run `null-fap-1`, 280 s on 6 workers)
+
+Numbers in `plans/null_fap_*.csv` (draws, estimates, verdict). The stored spectra
+reproduce the fold's observed powers exactly (Sector 6 5.8549, Sector 32 6.5671), so
+the reproduction condition holds. Blocks: 48 points of 0.0208 d (Sector 6, 30-minute
+cadence), 144 points of 0.0069 d (Sector 32, 10-minute cadence), both 1 day.
+
+| null | draws | exceed the observed power (5.855) | false-alarm probability (95 % interval) | add-one | verdict at 0.05 | null median / 95th / max |
+|---|---|---|---|---|---|---|
+| Sector 6, N1 flipped + block-shuffled (primary) | 1,000 | 5 | 0.005 (0.0016 to 0.0116) | 0.0060 | DISTINGUISHABLE | 4.40 / 5.27 / 6.40 |
+| Sector 6, N2 block-shuffled, not flipped | 1,000 | 400 | 0.400 (0.369 to 0.431) | 0.4006 | NOT DISTINGUISHABLE | 5.68 / 7.15 / 9.03 |
+| Sector 32, N1 (control, observed 6.567) | 300 | 0 | 0.000 (0 to 0.0122) | 0.0033 | DISTINGUISHABLE | 4.08 / 4.73 / 5.58 |
+
+**Overall verdict by the rule: INDETERMINATE.** The control passes and the spectrum
+reproduces, but N1 (DISTINGUISHABLE) and N2 (NOT DISTINGUISHABLE) disagree, which the
+rule says makes the overall verdict INDETERMINATE. The false-alarm probability of the
+Sector 6 dip at the claimed period is therefore somewhere between 0.5 % (the flipped
+null, 5 of 1,000) and 40 % (the un-flipped null, 400 of 1,000); this check does not say
+which is the right null.
+
+Prediction against observation: N1 about 0.10 (0.03 to 0.25): observed 0.005, MISSED
+(20 times lower than guessed). N2 within a factor of two of N1: observed 80 times N1,
+MISSED. Sector 32 control at or below 0.01: observed 0.000 (upper bound 0.012; add-one
+0.0033), HELD. The prediction did not anticipate that the nulls would differ.
+
+What the disagreement means, and what it does not (stated before looking further):
+
+- The two nulls differ by one thing, the flip. The flipped light curve has no real dips
+  left (they become bumps); the un-flipped one keeps every real dip of the star: the
+  11.12 d signal's two events (about 1,100 ppm, BLS power 10.5), systematics, and the
+  few real 3.18 d events, only moved to random places. N2's null power is higher by
+  about 1.3 in the median (5.68 against 4.40) and its tail is far longer (maximum 9.03
+  against 6.40).
+- So N1 asks "how often does noise of the kind that can go up and down by the same
+  amount look like this", and N2 "how often does THIS star's own dips, rearranged,
+  look like this". If Sector 6 noise is skewed toward dips, N1 understates the
+  false-alarm rate; if N2's dips are mostly real structure shuffled into a periodic
+  pattern by chance, N2 overstates it. The rule cannot decide, and nothing in this
+  run does. Not tested here: a null with the strong real dips masked first (planned
+  as a post hoc check below), a null from a different star's Sector 6 curve, a
+  false-alarm rate at ANY period.
