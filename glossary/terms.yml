@@ -14,6 +14,11 @@
 # target (glossary/examples.json, `values`). A number left in the text must be
 # matched by an entry of `number_allow`, each with its reason.
 
+# The one home of the page name: the glossary page titles, the header brand and
+# the share page all read it (R/glossary_build.R). A test fails if it is typed
+# anywhere else in the sources.
+title: "TESS Transit Search Glossary"
+
 categories:
   - Catalogues and archives
   - Mission and data
@@ -680,7 +685,7 @@ terms:
     category: Stellar and planet physics
     short: "A star whose brightness changes by itself, through pulsation, starspots, rotation or eclipses."
     body: |
-      Its light curve can hold a regular pattern that the search reads as a signal. Because such a pattern shows in the [flipped](#term-flipped-light-curve) curve too, a real and a flipped peak at the same period suggest a variable star; the variable-star flag tests that, and `plans/0015-variable-flag.md` records why it is not applied.
+      Its light curve can hold a regular pattern that the search reads as a signal. Because such a pattern shows in the [flipped](#term-flipped-light-curve) curve too, a real and a flipped peak at the same period suggest a variable star; the variable-star flag tests that, and the plan for it (in the plans folder) records why it is not applied.
     links:
       - {label: "Wikipedia: Variable star", url: "https://en.wikipedia.org/wiki/Variable_star"}
     see_also: [flipped-light-curve, eclipsing-binary, noise-cutoff]

@@ -227,7 +227,7 @@ test_that("a changed term makes the outputs stale (the staleness check can fail)
   tmp <- withr::local_tempdir()
   for (p in c(GLOSSARY_TERMS_PATH, GLOSSARY_EXAMPLES_PATH, "dashboard/css/dashboard.css",
               "dashboard/lib/glossary-popups.js", "dashboard/lib/glossary-page.js",
-              GLOSSARY_JSON_PATH, GLOSSARY_PAGE_PATH, GLOSSARY_STANDALONE_PATH)) {
+              GLOSSARY_JSON_PATH, GLOSSARY_PAGE_PATH, GLOSSARY_STANDALONE_PATH, GLOSSARY_SHARE_PATH)) {
     dir.create(file.path(tmp, dirname(p)), recursive = TRUE, showWarnings = FALSE)
     file.copy(file.path(gl_root, p), file.path(tmp, p))
   }
@@ -236,7 +236,7 @@ test_that("a changed term makes the outputs stale (the staleness check can fail)
   i <- grep("short: \"NASA's archive", txt, fixed = TRUE)
   txt[i] <- sub("NASA's archive", "A changed archive", txt[i], fixed = TRUE)
   writeLines(txt, file.path(tmp, GLOSSARY_TERMS_PATH))
-  expect_setequal(glossary_stale(tmp), c(GLOSSARY_JSON_PATH, GLOSSARY_PAGE_PATH, GLOSSARY_STANDALONE_PATH))
+  expect_setequal(glossary_stale(tmp), c(GLOSSARY_JSON_PATH, GLOSSARY_PAGE_PATH, GLOSSARY_STANDALONE_PATH, GLOSSARY_SHARE_PATH))
   # a missing output is stale too
   unlink(file.path(tmp, GLOSSARY_JSON_PATH))
   expect_true(GLOSSARY_JSON_PATH %in% glossary_stale(tmp))
@@ -259,7 +259,8 @@ test_that("the popup data has every term with a short line and links", {
 
 test_that("the standalone page is self-contained, has every anchor, the title, dark mode and the worked-example numbers", {
   html <- paste(readLines(file.path(gl_root, GLOSSARY_STANDALONE_PATH), warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-  expect_match(html, "<title>Project Glossary</title>", fixed = TRUE)
+  expect_match(html, paste0("<title>", gl_h(gl$title), "</title>"), fixed = TRUE)
+  expect_match(html, paste0("<span class=\"brand\">", gl_h(gl$title), "</span>"), fixed = TRUE)
   for (id in gl_ids) expect_true(grepl(paste0("id=\"term-", id, "\""), html, fixed = TRUE), info = id)
   # no external script, stylesheet or image
   expect_false(grepl("<script[^>]*\\bsrc=", html, perl = TRUE))

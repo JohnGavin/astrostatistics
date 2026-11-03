@@ -154,7 +154,7 @@ test_that("every page is linked from the nav and rendered; a missing link or pag
   expect_length(find_unlinked_pages(readLines(file.path(dash_dir, "_nav.html")), DASHBOARD_PAGES), 0)
   # check_dashboard reports a page the rendered site lacks
   d <- withr::local_tempdir()
-  file.copy(list.files(dash_dir, full.names = TRUE, pattern = "\\.(qmd|html|csv)$"), d)
+  file.copy(list.files(dash_dir, full.names = TRUE, pattern = "\\.(qmd|html|csv|json)$"), d)
   dir.create(file.path(d, "lib")); dir.create(file.path(d, "css")); dir.create(file.path(d, "_site"))
   file.copy(list.files(file.path(dash_dir, "lib"), full.names = TRUE), file.path(d, "lib"))
   file.copy(file.path(dash_dir, "css", "dashboard.css"), file.path(d, "css"))

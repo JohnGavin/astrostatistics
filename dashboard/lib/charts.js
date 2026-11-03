@@ -9,7 +9,7 @@
 // interpolated with ${...}; none is typed (R/dashboard_checks.R enforces it).
 
 import {
-  el, fmt, getPlot, loadTable, prefetch, markReady, readStar, sectorTimeRange, loadCatalogue,
+  el, gl, fmt, getPlot, loadTable, prefetch, markReady, readStar, sectorTimeRange, loadCatalogue,
   tabset, dataTable, chips, rangeSlider, singleSlider, showWhile, errorBox, loading, sector,
 } from "./dash.js";
 import {
@@ -124,7 +124,10 @@ async function renderStarsTable() {
   const nSearched = st.filter((r) => r.search_status === "ok").length;
   return {
     figure: dataTable(cols, rows, { sortKey: "best_snr", sortDir: "desc", filter: true, label: "stars" }),
-    caption: `One row per sampled star (n = ${fmt.int(st.length)}; ${fmt.int(nSearched)} searched). Method: a box least squares (BLS) search for repeating dips, top peaks per star; the cutoff is the ${CUT.pct}th percentile of the strongest peak in each inverted light curve. Caveat: the signals are unvetted search peaks, not planet detections. Click a TIC id to open the star.`,
+    caption: el("span", {}, `One row per sampled star (n = ${fmt.int(st.length)}; ${fmt.int(nSearched)} searched). Method: a `, gl("bls", "box least squares (BLS)"),
+      ` search for repeating dips, top peaks per star; the `, gl("noise-cutoff", "cutoff"), ` is the ${CUT.pct}th `, gl("percentile", "percentile"),
+      ` of the strongest peak in each `, gl("flipped-light-curve", "inverted light curve"),
+      `. Caveat: the signals are unvetted search peaks, not planet detections. Click a `, gl("tic", "TIC"), ` id to open the star.`),
     table: null,
   };
 }
@@ -153,7 +156,9 @@ async function renderSnrDots() {
   });
   return {
     figure: el("div", {}, legend([["circle", "s-accent", `above the ${CUT.pct}% cutoff`], ["circle", "s-primary", "below it"]]), figure),
-    caption: el("span", {}, `n = ${fmt.int(ok.length)} searched stars. Each dot is one star: its strongest peak in the real light curve (up) against its strongest peak after inverting the light curve (right), where any dip is noise. Dashed lines are percentiles of the flipped peaks; the diagonal is equal strength. `,
+    caption: el("span", {}, `n = ${fmt.int(ok.length)} searched stars. Each dot is one star: its strongest peak in the real `, gl("light-curve", "light curve"),
+      ` (up) against its strongest peak after `, gl("flipped-light-curve", "inverting the light curve"), ` (right), where any dip is noise. Dashed lines are `,
+      gl("percentile", "percentiles"), ` of the flipped peaks; the diagonal is equal strength. `,
       el("strong", {}, `${fmt.int(above.length)} stars sit above the ${CUT.pct}% line`), `, about ${fmt.int(Math.round(ok.length * (1 - CUT.pct / 100)))} are expected by chance. Click a dot to open the star.`),
     table: { columns: [
       { key: "tic_id", label: "TIC", num: true, fmt: fmt.id },
@@ -183,9 +188,10 @@ async function renderLightCurve(ctx) {
       marks: [Plot.dot(pts, { x: "x", y: "y", r: 1.3, fillOpacity: 0.6, ...cls("s-primary") }),
         Plot.tip(pts, Plot.pointer({ x: "x", y: "y" }))],
     }));
-    cap.replaceChildren(`n = ${fmt.int(r.x.length)} cadences in the chosen days (${fmt.int(lc.time.length)} in the sector; one cadence is ${fmt.int(lc.cadenceSeconds)} s). ` +
+    cap.replaceChildren(`n = ${fmt.int(r.x.length)} `, gl("cadence", "cadences"), ` in the chosen days (${fmt.int(lc.time.length)} in the sector; one cadence is ${fmt.int(lc.cadenceSeconds)} s). ` +
       (th.binned ? `More than ${fmt.int(MAX_POINTS)} cadences are shown as ${fmt.int(th.x.length)} bin means. ` : "All cadences are drawn. ") +
-      `Method: detrended flux (DET_FLUX, the pipeline's own correction) divided by the star's median; cadences with a quality flag are already removed. Caveat: slow trends the pipeline did not remove can look like dips.`);
+      `Method: detrended `, gl("flux", "flux"), ` (DET_FLUX, the pipeline's own correction) divided by the star's median; cadences with a `, gl("quality-flags", "quality flag"),
+      ` are already removed. Caveat: slow trends the pipeline did not remove can look like dips.`);
   }
   slider.onChange(() => requestAnimationFrame(draw));
   draw();
@@ -239,9 +245,12 @@ async function renderStarFold(ctx, rank) {
   const evenD = parityDepth(lc.time, lc.flux, sig.period, sig.t0, sig.duration, 0);
   return {
     figure: f.figure,
-    caption: el("span", {}, `Signal ${sig.rank}: period ${sig.period.toFixed(4)} d (${(sig.period * 24).toFixed(2)} h), mid-transit ${sig.t0.toFixed(3)} d, box duration ${(sig.duration * 24).toFixed(1)} h, SNR ${sig.snr.toFixed(1)}. n = ${fmt.int(f.n)} cadences within ${(halfWindow(sig) * 24).toFixed(1)} h of mid-transit. `,
-      `Method: the light curve is folded in this browser at the BLS (box least squares) period; lines are bin means. Depth measured here: odd ${fmt.int(ppm(oddD))} ppm, even ${fmt.int(ppm(evenD))} ppm. `,
-      `Caveat: a dip that is deeper on odd than on even epochs suggests an eclipsing binary, not a planet. `, el("a", { href: `signal.html?tic=${ctx.tic}&rank=${sig.rank}` }, "Open this signal")),
+    caption: el("span", {}, `Signal ${sig.rank}: `, gl("period", "period"), ` ${sig.period.toFixed(4)} d (${(sig.period * 24).toFixed(2)} h), `, gl("epoch-t0", "mid-transit"),
+      ` ${sig.t0.toFixed(3)} d, box `, gl("duration", "duration"), ` ${(sig.duration * 24).toFixed(1)} h, `, gl("snr", "SNR"), ` ${sig.snr.toFixed(1)}. n = ${fmt.int(f.n)} `,
+      gl("cadence", "cadences"), ` within ${(halfWindow(sig) * 24).toFixed(1)} h of mid-transit. `,
+      `Method: the light curve is `, gl("phase-fold", "folded"), ` in this browser at the `, gl("bls", "BLS (box least squares)"), ` period; lines are bin means. `,
+      gl("depth", "Depth"), ` measured here: `, gl("odd-even-test", "odd"), ` ${fmt.int(ppm(oddD))} ppm, even ${fmt.int(ppm(evenD))} ppm. `,
+      `Caveat: a dip that is deeper on odd than on even epochs suggests an `, gl("eclipsing-binary", "eclipsing binary"), `, not a planet. `, el("a", { href: `signal.html?tic=${ctx.tic}&rank=${sig.rank}` }, "Open this signal")),
     table: foldTable(f.rows),
   };
 }
@@ -259,7 +268,8 @@ async function renderStarSignals(ctx) {
   ];
   return {
     figure: sigs.length ? dataTable(cols, sigs, { sortKey: "rank" }) : el("p", {}, "The search found no signals for this star."),
-    caption: `n = ${fmt.int(sigs.length)} signals for this star: the top peaks of the BLS search, after masking each chosen period and its simple harmonics. They are unvetted.`,
+    caption: el("span", {}, `n = ${fmt.int(sigs.length)} signals for this star: the top peaks of the `, gl("bls", "BLS"), ` search, after masking each chosen `, gl("period", "period"),
+      ` and its simple `, gl("harmonic-alias", "harmonics"), `. They are unvetted.`),
     table: null,
   };
 }
@@ -316,7 +326,8 @@ async function renderOddEven(ctx) {
   const z = sig.odd_even_sigma;
   return {
     figure: el("div", {}, legend([["circle", "s-primary", "odd epochs (line: mean depth)"], ["triangle", "s-secondary", "even epochs (line: mean depth)"]]), figure),
-    caption: `n = ${fmt.int(ev.length)} single transits (${fmt.int(odd.length)} odd, ${fmt.int(even.length)} even). Mean depth: odd ${fmt.int(ppm(sig.depth_odd))} ppm, even ${fmt.int(ppm(sig.depth_even))} ppm; difference ${Number.isFinite(z) ? z.toFixed(2) + " standard errors" : "not available (one parity has no transit)"}. Method: each event is one transit window of this signal. Caveat: with few events per parity the difference is noisy.`,
+    caption: el("span", {}, `n = ${fmt.int(ev.length)} single `, gl("transit", "transits"), ` (${fmt.int(odd.length)} `, gl("odd-even-test", "odd"), `, ${fmt.int(even.length)} even). Mean `,
+      gl("depth", "depth"), `: odd ${fmt.int(ppm(sig.depth_odd))} ppm, even ${fmt.int(ppm(sig.depth_even))} ppm; difference ${Number.isFinite(z) ? z.toFixed(2) + " standard errors" : "not available (one parity has no transit)"}. Method: each event is one transit window of this signal. Caveat: with few events per parity the difference is noisy.`),
     table: { columns: [{ key: "epoch", label: "Epoch", num: true, fmt: fmt.int }, { key: "parity", label: "Parity" }, { key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) }], rows: ev, sortKey: "epoch", maxRows: TABLE_ROWS },
   };
 }
@@ -349,8 +360,10 @@ async function renderSignalSnr(ctx) {
   const { figure, nFlipped } = snrStrip(Plot, st, th, sig.snr, above);
   return {
     figure: el("div", {}, legend([["circle", "s-muted", "strongest peak in each flipped curve"], ["circle", above ? "s-accent" : "s-primary", "this signal"]]), figure),
-    caption: el("span", {}, `This signal: SNR ${sig.snr.toFixed(1)}. Grey: the strongest peak found in each of ${fmt.int(nFlipped)} inverted light curves, so any peak there is noise. Lines mark percentiles of those peaks. `,
-      el("strong", {}, above ? `Above the ${CUT.pct}% line.` : `Not above the ${CUT.pct}% line.`), ` Caveat: the cutoff compares only each star's strongest peak, so a lower-ranked signal of the same star is judged more leniently.`),
+    caption: el("span", {}, `This signal: `, gl("snr", "SNR"), ` ${sig.snr.toFixed(1)}. Grey: the strongest peak found in each of ${fmt.int(nFlipped)} `, gl("flipped-light-curve", "inverted light curves"),
+      `, so any peak there is noise. Lines mark `, gl("percentile", "percentiles"), ` of those peaks. `,
+      el("strong", {}, above ? `Above the ${CUT.pct}% line.` : `Not above the ${CUT.pct}% line.`), ` Caveat: the `, gl("noise-cutoff", "cutoff"),
+      ` compares only each star's strongest peak, so a lower-ranked signal of the same star is judged more leniently.`),
     table: { columns: [{ key: "metric", label: "Metric" }, { key: "value", label: "Value", num: true, fmt: fmt.fixed(2) }],
       rows: [{ metric: "this signal SNR", value: sig.snr }, ...Object.entries(th).filter(([k]) => k.startsWith("flipped_")).map(([metric, value]) => ({ metric, value }))] },
   };
@@ -375,7 +388,8 @@ async function renderSignalEvents(ctx) {
   const ev = await eventsOf(ctx, sig);
   return {
     figure: eventsFigure(Plot, ev),
-    caption: `n = ${fmt.int(ev.length)} single transits at period ${sig.period.toFixed(4)} d. Method: each event is the flux inside one predicted transit window. Caveat: an event with few points in transit has a noisy SNR.`,
+    caption: el("span", {}, `n = ${fmt.int(ev.length)} single `, gl("transit", "transits"), ` at `, gl("period", "period"), ` ${sig.period.toFixed(4)} d. Method: each event is the flux inside one predicted transit window. Caveat: an event with few points in transit has a noisy `,
+      gl("snr", "SNR"), `.`),
     table: { columns: [{ key: "time", label: "Time d", num: true, fmt: fmt.plain(3) }, { key: "epoch", label: "Epoch", num: true, fmt: fmt.int }, { key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "n_in", label: "Points in transit", num: true, fmt: fmt.int }, { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) }], rows: ev, sortKey: "time", maxRows: TABLE_ROWS },
     openTable: true,
   };
@@ -438,7 +452,9 @@ async function renderControlVerdict() {
     el("ul", {}, controlLimits(row).map((t) => el("li", {}, t))));
   return {
     figure: el("div", {}, dataTable(cols, rows, {}), limits),
-    caption: el("span", {}, `TIC ${fmt.id(row.tic_id)}, sector ${row.sector}, not in the random sample. Method: the star's light curve went through the same download, quality mask, normalisation, edge trim and BLS (box least squares) search as the sample; a top signal counts when its period is within ${row.period_tolerance * 100}% of the claimed period or of its half or double. The article's values were read on ${row.date_read} from `,
+    caption: el("span", {}, gl("tic", "TIC"), ` ${fmt.id(row.tic_id)}, `, gl("sector", "sector"), ` ${row.sector}, not in the random sample. Method: the star's light curve went through the same download, quality mask, normalisation, `,
+      gl("segment-edge-trim", "edge trim"), ` and `, gl("bls", "BLS (box least squares)"), ` search as the sample; a top signal counts when its `, gl("period", "period"),
+      ` is within ${row.period_tolerance * 100}% of the claimed period or of its half or double. The article's values were read on ${row.date_read} from `,
       el("a", { href: row.source_url }, "the article"), `. Caveat: matching a period is not vetting the signal; the radius uses the TIC stellar radius with no correction for light from neighbours.`),
     table: { columns: [
       { key: "rank", label: "Rank", num: true, fmt: fmt.int },
@@ -458,7 +474,10 @@ async function renderControlFold() {
   const f = foldedFigure(Plot, lc, sig, halfWindow(sig));
   return {
     figure: f.figure,
-    caption: `Signal ${sig.rank}: period ${sig.period.toFixed(4)} d, mid-transit ${sig.t0.toFixed(3)} d, box duration ${(sig.duration * 24).toFixed(1)} h, SNR ${sig.snr.toFixed(1)}. n = ${fmt.int(f.n)} cadences within ${(halfWindow(sig) * 24).toFixed(1)} h of mid-transit, from ${fmt.int(lc.time.length)}. Method: the light curve the search used (each segment divided by its own median, segment edges trimmed) folded in this browser at the pipeline's period; lines are bin means of odd and even transits. Caveat: a period twice or half the true one folds to a similar shape.`,
+    caption: el("span", {}, `Signal ${sig.rank}: `, gl("period", "period"), ` ${sig.period.toFixed(4)} d, `, gl("epoch-t0", "mid-transit"), ` ${sig.t0.toFixed(3)} d, box duration ${(sig.duration * 24).toFixed(1)} h, `,
+      gl("snr", "SNR"), ` ${sig.snr.toFixed(1)}. n = ${fmt.int(f.n)} `, gl("cadence", "cadences"), ` within ${(halfWindow(sig) * 24).toFixed(1)} h of mid-transit, from ${fmt.int(lc.time.length)}. Method: the light curve the search used (each `,
+      gl("segment", "segment"), ` divided by its own median, segment edges `, gl("segment-edge-trim", "trimmed"), `) `, gl("phase-fold", "folded"),
+      ` in this browser at the pipeline's period; lines are bin means of `, gl("odd-even-test", "odd and even transits"), `. Caveat: a period twice or half the true one folds to a similar shape.`),
     table: foldTable(f.rows),
   };
 }
@@ -470,7 +489,9 @@ async function renderControlEvents() {
   const gaps = all.filter((e) => e.tic_id === row.tic_id && !(e.n_in > 0)).length;
   return {
     figure: el("div", {}, legend([["circle", "s-primary", "single transit"], ["triangle", "s-accent", "nearer a segment edge than one transit duration"]]), eventsFigure(Plot, ev)),
-    caption: `n = ${fmt.int(ev.length)} single transits with data at period ${row.period.toFixed(4)} d; ${fmt.int(gaps)} more fall in gaps between segments. The nearest to a segment edge is ${f1(row.min_edge_distance_days * 24)} h from it. Method: each event is the flux inside one predicted transit window of the binned light curve. Caveat: one transit has a low SNR on its own; the signal is the sum of them.`,
+    caption: el("span", {}, `n = ${fmt.int(ev.length)} single `, gl("transit", "transits"), ` `, gl("events-with-data", "with data"), ` at `, gl("period", "period"),
+      ` ${row.period.toFixed(4)} d; ${fmt.int(gaps)} more fall in gaps between `, gl("segment", "segments"), `. The nearest to a segment edge is ${f1(row.min_edge_distance_days * 24)} h from it. Method: each event is the flux inside one predicted transit window of the binned light curve. Caveat: one transit has a low `,
+      gl("snr", "SNR"), ` on its own; the signal is the sum of them.`),
     table: { columns: [{ key: "time", label: "Time d", num: true, fmt: fmt.plain(3) }, { key: "epoch", label: "Epoch", num: true, fmt: fmt.int }, { key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "n_in", label: "Points in transit", num: true, fmt: fmt.int }, { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) }, { key: "edge_distance_days", label: "Edge distance d", num: true, fmt: fmt.fixed(2) }], rows: ev, sortKey: "time", maxRows: TABLE_ROWS },
     openTable: true,
   };
@@ -481,7 +502,9 @@ async function renderControlSnr() {
   const { figure, nFlipped } = snrStrip(Plot, st, th, row.snr, row.above_cutoff);
   return {
     figure: el("div", {}, legend([["circle", "s-muted", "strongest peak in each flipped curve of the sample"], ["circle", row.above_cutoff ? "s-accent" : "s-primary", "the control star's signal"]]), figure),
-    caption: el("span", {}, `The control star's signal: SNR ${f1(row.snr)}. Grey: the strongest peak in each of ${fmt.int(nFlipped)} inverted light curves of the random sample, so any peak there is noise; lines mark percentiles of those peaks. The cutoff (${row.cutoff_metric}) is ${f1(row.cutoff_snr)}. `,
+    caption: el("span", {}, `The `, gl("positive-control", "control"), ` star's signal: `, gl("snr", "SNR"), ` ${f1(row.snr)}. Grey: the strongest peak in each of ${fmt.int(nFlipped)} `,
+      gl("flipped-light-curve", "inverted light curves"), ` of the random sample, so any peak there is noise; lines mark `, gl("percentile", "percentiles"), ` of those peaks. The `,
+      gl("noise-cutoff", "cutoff"), ` (${row.cutoff_metric}) is ${f1(row.cutoff_snr)}. `,
       el("strong", {}, row.above_cutoff ? "Above the cutoff." : "Below the cutoff: a blind run of the sector would not flag this star."),
       ` The star's own inverted light curve peaks at SNR ${f1(row.flipped_best_snr)}. Caveat: the control is not part of the sample, so it does not move these percentiles.`),
     table: { columns: [{ key: "metric", label: "Metric" }, { key: "value", label: "Value", num: true, fmt: fmt.fixed(2) }],
@@ -509,7 +532,8 @@ async function renderRecovery() {
   });
   return {
     figure,
-    caption: `n = ${fmt.int(inj.length)} trials, ${fmt.int(inj.length / Math.max(1, depths.length))} per depth. Method: a box-shaped transit of the stated depth is added to a real light curve and the search is run again; recovered means the best period is within the stated tolerance of the injected one. Dots are the recovered fraction with a ${WILSON_PCT}% Wilson interval. Caveat: one injected period range and one duration, so this is a sensitivity sketch, not a full completeness map.`,
+    caption: el("span", {}, `n = ${fmt.int(inj.length)} trials, ${fmt.int(inj.length / Math.max(1, depths.length))} per `, gl("depth", "depth"), `. Method: a box-shaped `, gl("transit", "transit"),
+      ` of the stated depth is added to a real light curve and the search is run again (`, gl("injection-recovery", "injection-recovery"), `); recovered means the best period is within the stated tolerance of the injected one. Dots are the recovered fraction with a ${WILSON_PCT}% Wilson interval. Caveat: one injected period range and one duration, so this is a sensitivity sketch, not a full completeness map.`),
     table: { columns: [{ key: "depth_ppm", label: "Depth ppm", num: true, fmt: fmt.int }, { key: "n", label: "Trials", num: true, fmt: fmt.int }, { key: "recovered", label: "Recovered", num: true, fmt: fmt.int }, { key: "fraction", label: "Fraction", num: true, fmt: fmt.fixed(2) }, { key: "lo", label: "Low", num: true, fmt: fmt.fixed(2) }, { key: "hi", label: "High", num: true, fmt: fmt.fixed(2) }], rows },
   };
 }
@@ -536,7 +560,9 @@ async function renderNoise() {
   });
   return {
     figure: el("div", {}, legend([["circle", "s-secondary", "flipped light curves (noise)"], ["circle", "s-primary", "real light curves"]]), figure),
-    caption: `n = ${fmt.int(ok.length)} searched stars, log-spaced bins. The search is run on each star's real light curve and again on the inverted one; the second set shows how strong a peak noise alone produces. The dashed line is the ${CUT.pct}th percentile of the flipped peaks. Caveat: this noise floor is for this sector and these search settings only.`,
+    caption: el("span", {}, `n = ${fmt.int(ok.length)} searched stars, log-spaced bins. The search is run on each star's real `, gl("light-curve", "light curve"), ` and again on the `,
+      gl("flipped-light-curve", "inverted one"), `; the second set shows how strong a peak noise alone produces. The dashed line is the ${CUT.pct}th `, gl("percentile", "percentile"),
+      ` of the flipped peaks. Caveat: this noise floor is for this `, gl("sector", "sector"), ` and these search settings only.`),
     table: { columns: [{ key: "set", label: "Set" }, { key: "x", label: "SNR", num: true, fmt: fmt.fixed(1) }, { key: "n", label: "Stars", num: true, fmt: fmt.int }], rows: [...a, ...b] },
   };
 }

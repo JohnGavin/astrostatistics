@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-02 (shareable glossary page is a build output; ISSUES.md #21)
+
+Branch `glossary-share`. Not merged.
+
+- `scripts/build_glossary.R` now also writes `glossary/glossary_share.html`: the
+  standalone page from the same renderer (`glossary_standalone_text(share = TRUE)`)
+  without the document wrapper tags, the `details.html` footer link or the
+  `<link rel=icon>`, plus a side gutter (`max(16px, env(safe-area-inset-*))`) on
+  `.wrap` and `.topnav-inner` in both pages. The page name is `title:` in
+  `glossary/terms.yml` (one home): window title, header brand and share title.
+  `--check` covers the share page (stale or missing), a wrapper tag or dashboard-only
+  link in it, and a typed copy of the name in any source.
+- Chart captions in `dashboard/lib/charts.js` link glossary terms through
+  `gl(id, text)` (new in `lib/dash.js`; same popup mechanism as the page text).
+  `check_dashboard()` now fails the dashboard build on a glossary link (prose
+  `glossary.html#term-<id>` or `gl("<id>")`) to an id not in `glossary.json`.
+- `scripts/check_glossary_links.R` (`R/glossary_links.R`): requests each of the
+  71 reference addresses (HEAD, then a ranged GET), classes each reachable, broken
+  or could not tell with the reason, writes `plans/glossary_links_<date>.csv`;
+  exit 0 / 1 (any broken) / 3 (none broken, some could not tell). First run
+  2026-11-02: 65 reachable, 0 broken, 6 could not tell (SIMBAD, VizieR and the CDS
+  home page time out; three tess.mit.edu addresses fail certificate verification
+  under the Nix curl while the system curl gets HTTP 200). No link was replaced.
+- `tests/testthat/test-glossary-share.R`; `test-dashboard-checks.R` copies
+  `glossary.json` into its scratch dashboard.
+
 ## 2026-11-03 (session end)
 
 ### Completed
