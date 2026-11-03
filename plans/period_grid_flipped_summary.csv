@@ -1,0 +1,8 @@
+"quantity","value"
+"stars",100
+"median flipped SNR, autoperiod",4.41953040272409
+"median flipped SNR, ofir",4.2178146482396
+"ratio of medians (ofir / autoperiod)",0.954358102308754
+"90th percentile, autoperiod",7.23953928312137
+"90th percentile, ofir",7.08769898050051
+"ratio of 90th percentiles",0.979026247847723
