@@ -119,6 +119,36 @@ test_that("BLS with the Ofir grid still recovers an injected 3.18-day transit", 
   expect_gt(res$snr[1], 10)
 })
 
+test_that("the decision rule ADOPTs only when every rule passes, and can fail each one", {
+  auto <- c(39L, 84L, 92L)
+  ok <- function(...) {
+    a <- list(rec_auto = auto, rec_ofir = c(39L, 83L, 91L), rec_coarse = c(10L, 40L, 60L),
+              auto_rank = 2L, ofir_rank = 2L, time_ratio = 20, harness_ok = TRUE)
+    a[names(list(...))] <- list(...)
+    do.call(period_grid_decision, a)
+  }
+  expect_identical(ok()$outcome, "ADOPT")
+  expect_identical(ok()$rules$state, rep("PASS", 5))
+  # R1: 4 fewer in total, or 3 fewer at one depth
+  expect_identical(ok(rec_ofir = c(38L, 82L, 91L))$outcome, "DO NOT ADOPT")
+  expect_identical(ok(rec_ofir = c(39L, 81L, 92L))$rules$state[2], "FAIL")
+  expect_identical(ok(rec_ofir = c(39L, 83L, 92L))$outcome, "ADOPT") # 1 fewer: fine
+  # R2: control lost, or ranked lower
+  expect_identical(ok(ofir_rank = NA_integer_)$rules$state[3], "FAIL")
+  expect_identical(ok(ofir_rank = 3L)$outcome, "DO NOT ADOPT")
+  expect_identical(ok(ofir_rank = 1L)$outcome, "ADOPT")
+  # R3: too little speed gain (4.9 fails, 5 passes)
+  expect_identical(ok(time_ratio = 4.9)$rules$state[4], "FAIL")
+  expect_identical(ok(time_ratio = 5)$outcome, "ADOPT")
+  # R0 and R4 make the whole thing INDETERMINATE, not a pass and not a fail
+  expect_identical(ok(harness_ok = FALSE)$outcome, "INDETERMINATE")
+  expect_identical(ok(rec_coarse = c(39L, 84L, 92L))$outcome, "INDETERMINATE")
+  # a missing input is INDETERMINATE for its own rule
+  expect_identical(ok(time_ratio = NA_real_)$outcome, "INDETERMINATE")
+  expect_identical(ok(rec_ofir = c(39L, NA, 92L))$rules$state[2], "INDETERMINATE")
+  expect_identical(ok(auto_rank = NA_integer_)$rules$state[3], "INDETERMINATE")
+})
+
 test_that("the recovery check can fail: a far too coarse Ofir grid loses the signal", {
   skip_if_not(reticulate::py_module_available("astropy"), "astropy is not available here")
   lc <- synthetic_lc(depth = 2e-3)

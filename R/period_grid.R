@@ -86,3 +86,45 @@ search_periods <- function(bls, time, cfg) {
     "i" = "Got {.val {grid}}."
   ))
 }
+
+# ---- the decision rule of plans/0018-period-grid.md, as code -----------------------
+# Thresholds are the plan's words: 3 of 300 and 2 of 100 fewer recoveries at most,
+# a time ratio of at least 5. Each rule is PASS, FAIL or INDETERMINATE (an input is
+# missing), never a default.
+PERIOD_GRID_RULE <- list(max_loss_total = 3L, max_loss_depth = 2L, min_time_ratio = 5)
+
+# `rec_*`: recovered counts per depth level (same length, same order); `*_rank`:
+# matched rank of the control (NA = not recovered or not run); `time_ratio`: median
+# of autoperiod / ofir seconds over the stars; `harness_ok`: the autoperiod rerun
+# reproduced the stored flags and control rank (TRUE / FALSE / NA).
+period_grid_decision <- function(rec_auto, rec_ofir, rec_coarse, auto_rank, ofir_rank,
+                                 time_ratio, harness_ok, rule = PERIOD_GRID_RULE) {
+  state <- function(ok) if (is.na(ok)) "INDETERMINATE" else if (ok) "PASS" else "FAIL"
+  non_inferior <- function(rec) {
+    if (anyNA(rec) || anyNA(rec_auto) || length(rec) != length(rec_auto)) {
+      return(NA)
+    }
+    sum(rec) >= sum(rec_auto) - rule$max_loss_total &&
+      all(rec >= rec_auto - rule$max_loss_depth)
+  }
+  r1 <- non_inferior(rec_ofir)
+  coarse_ok <- non_inferior(rec_coarse)
+  r2 <- if (is.na(auto_rank)) NA else !is.na(ofir_rank) && ofir_rank <= auto_rank
+  r3 <- if (is.na(time_ratio)) NA else time_ratio >= rule$min_time_ratio
+  rules <- tibble::tibble(
+    rule = c("R0 harness", "R1 injection", "R2 control", "R3 speed", "R4 rule can fail"),
+    state = c(state(harness_ok), state(r1), state(r2), state(r3),
+              state(if (is.na(coarse_ok)) NA else !coarse_ok))
+  )
+  st <- stats::setNames(rules$state, substr(rules$rule, 1, 2))
+  outcome <- if (st[["R0"]] != "PASS" || st[["R4"]] != "PASS") {
+    "INDETERMINATE"
+  } else if (any(st[c("R1", "R2", "R3")] == "INDETERMINATE")) {
+    "INDETERMINATE"
+  } else if (all(st[c("R1", "R2", "R3")] == "PASS")) {
+    "ADOPT"
+  } else {
+    "DO NOT ADOPT"
+  }
+  list(rules = rules, outcome = outcome)
+}
