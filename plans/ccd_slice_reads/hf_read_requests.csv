@@ -1,0 +1,5 @@
+"run","variant","file","n_requests","n_head","n_footer","n_data","bytes","request_s"
+"ccd-5k-1","baseline","one_star",7,1,1,5,999157,2.346
+"ccd-5k-1","baseline","ccd_summary",4,1,1,2,37062,1.301
+"ccd-5k-1","baseline","prune_vs_scan",243,1,1,241,76659601,96.86
+"ccd-5k-1","pruned","prune_vs_scan",6,1,1,4,913449,2.048

@@ -1,0 +1,7 @@
+"file","bytes","rows","row_groups","footer_bytes"
+"cadences_10min.parquet",80345839,8721175,89,40264
+"cadences_30min.parquet",28962377,3036110,31,14139
+"cadences.parquet",204254564,23657692,241,108565
+"manifest.parquet",139366,5000,1,1389
+"quality_bits.parquet",270180,187291,2,1634
+"stars.parquet",189764,5000,1,1315
