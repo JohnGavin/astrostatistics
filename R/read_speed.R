@@ -133,3 +133,95 @@ read_speed_verdict <- function(summary, baseline, target_s, min_reps = READ_SPEE
                             ifelse(summary$median_s < target_s, "PASS", "FAIL"))
   summary
 }
+
+# ---- keeping every run's evidence (ISSUES.md #23) ------------------------------
+# The three CSVs of scripts/measure_read_speed.R used to be overwritten by each
+# run, so a second star's run replaced the first star's evidence. They are now
+# appended to, one `run` label per run (first column), and a label already
+# present is refused, as append_run_log() does for the run log.
+
+READ_SPEED_CSV_FILES <- c(runs = "hf_read_speed_runs.csv", summary = "hf_read_speed.csv",
+                          requests = "hf_read_requests.csv")
+
+# The run label of a CSV written before the `run` column existed, derived from
+# the run log: the one label of stage HF_READ_LOG_STAGE whose rows
+# `read:<variant>:<file>` hold exactly the medians of `summary_csv`. NA when no
+# label, or more than one, matches (then the history cannot be labelled).
+read_speed_legacy_run <- function(summary_csv, run_log) {
+  s <- utils::read.csv(summary_csv, stringsAsFactors = FALSE)
+  want <- stats::setNames(s$median_s, paste0("read:", s$variant, ":", s$file))
+  log <- run_log[run_log$stage == HF_READ_LOG_STAGE, , drop = FALSE]
+  hit <- vapply(unique(log$run), function(r) {
+    x <- log[log$run == r, , drop = FALSE]
+    got <- stats::setNames(x$seconds_sum, x$step)
+    setequal(names(got), names(want)) && isTRUE(all.equal(got[names(want)], want, tolerance = 1e-9))
+  }, logical(1))
+  if (sum(hit) == 1L) unique(log$run)[hit] else NA_character_
+}
+
+# Read one of the CSVs for appending: NULL when absent, else a data frame with a
+# `run` column. A file without one needs `legacy_run`, its label; without it the
+# rows cannot be told apart from the new run's, so this is an error.
+read_speed_old_csv <- function(path, legacy_run) {
+  if (!file.exists(path)) return(NULL)
+  old <- utils::read.csv(path, stringsAsFactors = FALSE)
+  if ("run" %in% names(old)) old$run <- as.character(old$run)
+  if (!"run" %in% names(old)) {
+    if (length(legacy_run) != 1L || is.na(legacy_run)) {
+      cli::cli_abort(c("x" = "{.file {basename(path)}} has no {.field run} column and no label for its rows was given.",
+                       "i" = "Pass {.arg legacy_run} (see read_speed_legacy_run()); rows are never dropped."))
+    }
+    old <- cbind(run = legacy_run, old, stringsAsFactors = FALSE)
+  }
+  old
+}
+
+# Append one run's three tables to the CSVs in `dir`. Every file is checked
+# before any is written, so a refused label leaves all three unchanged.
+# `legacy_run` labels the rows of a file that predates the `run` column.
+append_read_speed <- function(runs, summary, requests, run, dir, legacy_run = NA_character_) {
+  if (length(run) != 1L || is.na(run) || !nzchar(run)) {
+    cli::cli_abort(c("x" = "{.arg run} must be one non-empty label."))
+  }
+  new <- list(runs = runs, summary = summary, requests = requests)
+  paths <- file.path(dir, READ_SPEED_CSV_FILES)
+  names(paths) <- names(new)
+  old <- lapply(paths, read_speed_old_csv, legacy_run = legacy_run)
+  for (k in names(new)) {
+    if (!is.null(old[[k]]) && run %in% old[[k]]$run) {
+      cli::cli_abort(c("x" = "{.file {basename(paths[[k]])}} already holds rows for run {.val {run}}.",
+                       "i" = "Rows are appended, never overwritten; use a new run label."))
+    }
+    if (!is.null(old[[k]]) && !setequal(setdiff(names(old[[k]]), "run"), names(new[[k]]))) {
+      cli::cli_abort(c("x" = "{.file {basename(paths[[k]])}} has other columns than the new rows."))
+    }
+  }
+  out <- lapply(names(new), function(k) {
+    x <- cbind(run = run, as.data.frame(new[[k]]), stringsAsFactors = FALSE)
+    if (is.null(old[[k]])) x else rbind(old[[k]][, names(x), drop = FALSE], x)
+  })
+  names(out) <- names(new)
+  dir.create(dir, showWarnings = FALSE, recursive = TRUE)
+  for (k in names(new)) utils::write.csv(out[[k]], paths[[k]], row.names = FALSE)
+  invisible(out)
+}
+
+# Stop BEFORE measuring when `run` is already taken in a CSV or in the run log
+# (a measurement is minutes of network time; a refusal at the end wastes it).
+assert_read_speed_run_free <- function(run, dir, run_log_csv, legacy_run = NA_character_) {
+  for (p in file.path(dir, READ_SPEED_CSV_FILES)) {
+    old <- read_speed_old_csv(p, legacy_run)
+    if (!is.null(old) && run %in% old$run) {
+      cli::cli_abort(c("x" = "{.file {basename(p)}} already holds rows for run {.val {run}}.",
+                       "i" = "Use a new run label."))
+    }
+  }
+  if (file.exists(run_log_csv)) {
+    log <- utils::read.csv(run_log_csv, stringsAsFactors = FALSE, colClasses = c(run = "character"))
+    if (any(log$stage == HF_READ_LOG_STAGE & log$run == run)) {
+      cli::cli_abort(c("x" = "The run log already holds rows for {HF_READ_LOG_STAGE} / {run}.",
+                       "i" = "Use a new run label."))
+    }
+  }
+  invisible(TRUE)
+}

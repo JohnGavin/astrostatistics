@@ -41,6 +41,24 @@ reps <- CONFIG$read_speed_reps
 if (reps < READ_SPEED_MIN_REPS) {
   cli::cli_abort(c("x" = "CONFIG$read_speed_reps is {reps}; a median needs at least {READ_SPEED_MIN_REPS}."))
 }
+
+# The three plans/hf_read_*.csv files are appended to, one `run` label per run
+# (ISSUES.md #23). Files written before the `run` column existed get the label
+# of the run log's matching run; no match is an error, never a guess. A label
+# already used is refused here, before any network time is spent.
+legacy_run <- NA_character_
+if (!identical(Sys.getenv("ASTRO_MEASURE_NOLOG"), "1")) {
+  old_summary <- file.path("plans", READ_SPEED_CSV_FILES[["summary"]])
+  if (file.exists(old_summary) && !"run" %in% names(utils::read.csv(old_summary, nrows = 1))) {
+    legacy_run <- read_speed_legacy_run(old_summary, utils::read.csv(CONFIG$run_log_csv, stringsAsFactors = FALSE,
+                                                                    colClasses = c(run = "character")))
+    if (is.na(legacy_run)) {
+      cli::cli_abort(c("x" = "{.file {old_summary}} has no {.field run} column and the run log has no single matching run."))
+    }
+    cat("PROGRESS: the existing CSVs are the rows of run", legacy_run, "\n")
+  }
+  assert_read_speed_run_free(run, "plans", CONFIG$run_log_csv, legacy_run)
+}
 repo <- CONFIG$hf_repo
 hf_base <- paste0("hf://datasets/", repo)
 files <- c(full = "cadences.parquet", min10 = "cadences_10min.parquet")
@@ -207,9 +225,7 @@ print(transform(summ, median_s = round(median_s, 3), min_s = round(min_s, 3),
                 max_s = round(max_s, 3), speedup = round(speedup, 2)), row.names = FALSE)
 
 if (!identical(Sys.getenv("ASTRO_MEASURE_NOLOG"), "1")) {
-  utils::write.csv(runs, file.path("plans", "hf_read_speed_runs.csv"), row.names = FALSE)
-  utils::write.csv(summ, file.path("plans", "hf_read_speed.csv"), row.names = FALSE)
-  utils::write.csv(profile, file.path("plans", "hf_read_requests.csv"), row.names = FALSE)
+  append_read_speed(runs, summ, profile, run, "plans", legacy_run)
   sha <- system2("git", c("rev-parse", "--short=12", "HEAD"), stdout = TRUE, stderr = FALSE)
   if (!is.null(attr(sha, "status"))) sha <- NA_character_
   now <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")

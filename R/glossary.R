@@ -177,7 +177,7 @@ build_glossary_examples <- function(followup, controls, threshold, search_summar
       gl_input("σ(R★)", "error on the star radius", ctl$tic_e_rad, "R☉",
                "controls$tic_e_rad (TIC row)", 4L),
       gl_input("R☉ / R⊕", "solar radius in Earth radii", SOLAR_TO_EARTH_RADII, "",
-               "SOLAR_TO_EARTH_RADII in R/control.R (IAU 2015 nominal values; same as astropy R_sun / R_earth)", 5L)
+               "SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M in R/followup.R (IAU 2015 nominal values; same as astropy R_sun / R_earth)", 5L)
     ),
     steps = c(
       sprintf("√depth = √%s = %s", gl_fmt(ctl$depth), gl_fmt(sqrt(ctl$depth))),
@@ -381,7 +381,7 @@ build_glossary_examples <- function(followup, controls, threshold, search_summar
     crow("Solar radius", rs_pipeline, "m", "R_SUN_M in R/followup.R", "R_sun", sun_r$value, sun_r$unit, sun_r$reference),
     crow("Jupiter radius over solar radius", rj_pipeline, "", "RJUP_IN_RSUN = R_JUP_M / R_SUN_M in R/followup.R",
          "R_jup / R_sun", rj_astropy, "", paste(jup_r$reference, "(equatorial radius)")),
-    crow("Solar radius over Earth radius", re_pipeline, "", "SOLAR_TO_EARTH_RADII in R/control.R",
+    crow("Solar radius over Earth radius", re_pipeline, "", "SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M in R/followup.R",
          "R_sun / R_earth", re_astropy, "", earth_r$reference),
     crow("Effective temperature of the Sun", TEFF_SUN_K, "K", "TEFF_SUN_K in R/followup.R",
          "(L_sun / (4 pi R_sun^2 sigma_sb))^(1/4)", ts_astropy, "K",

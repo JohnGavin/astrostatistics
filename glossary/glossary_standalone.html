@@ -1074,7 +1074,7 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <tr><td>σ(depth)</td><td>error on that depth</td><td class="num">4.782e-05</td><td>fraction</td><td>controls$depth_err</td></tr>
 <tr><td>R★</td><td>star radius</td><td class="num">0.6481</td><td>R☉</td><td>controls$tic_rad (TIC row)</td></tr>
 <tr><td>σ(R★)</td><td>error on the star radius</td><td class="num">0.06459</td><td>R☉</td><td>controls$tic_e_rad (TIC row)</td></tr>
-<tr><td>R☉ / R⊕</td><td>solar radius in Earth radii</td><td class="num">109.08</td><td></td><td>SOLAR_TO_EARTH_RADII in R/control.R (IAU 2015 nominal values; same as astropy R_sun / R_earth)</td></tr>
+<tr><td>R☉ / R⊕</td><td>solar radius in Earth radii</td><td class="num">109.08</td><td></td><td>SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M in R/followup.R (IAU 2015 nominal values; same as astropy R_sun / R_earth)</td></tr>
 </tbody></table></div>
 <ol class="steps">
 <li>√depth = √0.0003822 = 0.01955</li>
@@ -1259,7 +1259,7 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th class="num">Pipeline value</th><th>Pipeline source</th><th>astropy entry</th><th class="num">astropy value</th><th class="num">Difference</th><th>astropy reference</th></tr></thead><tbody>
 <tr><td>Solar radius</td><td class="num">6.957e+08 m</td><td>R_SUN_M in R/followup.R</td><td>R_sun</td><td class="num">6.957e+08 m</td><td class="num">0 %</td><td>IAU 2015 Resolution B 3</td></tr>
 <tr><td>Jupiter radius over solar radius</td><td class="num">0.10276 </td><td>RJUP_IN_RSUN = R_JUP_M / R_SUN_M in R/followup.R</td><td>R_jup / R_sun</td><td class="num">0.10276 </td><td class="num">0 %</td><td>IAU 2015 Resolution B 3 (equatorial radius)</td></tr>
-<tr><td>Solar radius over Earth radius</td><td class="num">109.08 </td><td>SOLAR_TO_EARTH_RADII in R/control.R</td><td>R_sun / R_earth</td><td class="num">109.08 </td><td class="num">0 %</td><td>IAU 2015 Resolution B 3</td></tr>
+<tr><td>Solar radius over Earth radius</td><td class="num">109.08 </td><td>SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M in R/followup.R</td><td>R_sun / R_earth</td><td class="num">109.08 </td><td class="num">0 %</td><td>IAU 2015 Resolution B 3</td></tr>
 <tr><td>Effective temperature of the Sun</td><td class="num">5772 K</td><td>TEFF_SUN_K in R/followup.R</td><td>(L_sun / (4 pi R_sun^2 sigma_sb))^(1/4)</td><td class="num">5772 K</td><td class="num">-5.9e-05 %</td><td>IAU 2015 Resolution B 3 and CODATA 2018</td></tr>
 </tbody></table></div>
 </section>

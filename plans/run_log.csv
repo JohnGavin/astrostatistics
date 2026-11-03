@@ -830,3 +830,7 @@
 "dashboard","dashboard-20261103T092859","dashboard:render",,,4.88431692123413,,,,"2026-11-03T09:28:59Z","dd9c831a5f75"
 "dashboard","dashboard-20261103T092859","dashboard:site",,,,,,1575330,"2026-11-03T09:28:59Z","dd9c831a5f75"
 "dashboard","dashboard-20261103T092859","dashboard:checks",,,2.44393301010132,,,,"2026-11-03T09:28:59Z","dd9c831a5f75"
+"fold-sector6","fold-sector6-1","bls_spectrum:Sector 6 (2018)",1,1,1.806,1.806,,,"2026-11-03T12:28:10Z","e9d222139ed1"
+"fold-sector6","fold-sector6-1","bls_spectrum:Sector 32 (2020)",1,1,0.899,0.899,,,"2026-11-03T12:28:10Z","e9d222139ed1"
+"fold-sector6","fold-sector6-1","write:fold_sector6.csv",1,1,0,0,,1533,"2026-11-03T12:28:10Z","e9d222139ed1"
+"fold-sector6","fold-sector6-1","write:fold_sector6.png",1,1,0,0,,221436,"2026-11-03T12:28:10Z","e9d222139ed1"
