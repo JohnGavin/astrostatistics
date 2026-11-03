@@ -482,3 +482,58 @@ from noise". Because the epoch is free, a pure-noise light curve also gives a
 small positive depth; the percentile of the claimed-period power among the grid
 powers is the guard against reading that as a signal. Nothing is tuned after
 the fold: if the result matches no row, it is reported as such.
+
+### Result (written after the fold; `scripts/fold_sector6.R`, run `fold-sector6-1`)
+
+Numbers are in `plans/fold_sector6.csv`, the figure in `plans/fold_sector6.png`.
+Both stored spectra reproduce the stored top three periods exactly, and the
+Sector 32 fold gives 369.3 ppm against the 369.3 ppm of the search, so the
+sanity check passed.
+
+| | Sector 6 (2018) | Sector 32 (2020) |
+|---|---|---|
+| period of the best trial within 1% of the claim (d) | 3.162 | 3.183 |
+| BLS box duration (h) | 0.72 | 1.22 |
+| depth (ppm) | 547 +/- 94 | 369 +/- 56 |
+| SNR (BLS; the fold's own robust estimate) | 5.9 (5.9) | 6.6 (6.6) |
+| events with data / predicted | 4 / 6 | 7 / 8 |
+| BLS power at the period | 5.86 | 6.57 |
+| power of the third peak | 7.97 | 5.72 |
+| power at the period over the third peak | 0.73 | 1.15 |
+| share of the grid with lower power | 0.912 | 1.000 |
+| top three periods (d) | 11.12, 9.09, 5.69 | 3.183, 13.29, 19.52 |
+
+By the fixed rules the Sector 6 outcome is **H3** (SNR over 5, power below the
+third peak); my stated probability for it was 10%, for H1 (the row I thought
+most likely) 50%. The depth (547 ppm, 1.5 times the 2020 depth) is inside the
+factor-two band, and the SNR is 5.9, above the 5 that separated H1 from H3.
+
+What it says, and what it does not:
+
+- At the claimed period a dip of the right size is there: in-transit depth
+  547 +/- 94 ppm, about the 2020 depth (369 ppm) within 2 sigma of the 2020
+  error, in 4 of the 6 events that fall inside the sector. It is not in the top
+  three because its power (5.86) is under the third peak (7.97, at 5.69 d) and
+  well under the first (about 10.5, at 11.12 d, two events): the search ranks
+  by power, and a short, high-power, few-event signal out-ranks a weaker
+  signal that repeats. This is what H3 predicted: the rank rule, not an absent
+  dip.
+- It is not strong evidence of the signal. The power at the claimed period is
+  above 91.2% of the grid, only just over the 90% bar; BLS power in this grid
+  rises with period (see the figure), so the percentile against the whole grid
+  understates it at 3 d, but a free epoch also gives a positive depth in pure
+  noise, and an SNR of 5.9 is lower than the top three peaks' 8 to 10.5. The
+  box is also narrower than in 2020 (0.72 h, the shortest on the grid, against
+  1.22 h), which a 30-minute cadence cannot resolve, and the best period is
+  3.162 d, 0.6% below the claim and 0.7% below the 2020 period: the epoch and
+  period are fitted in 2018 (they are not carried over), so a 1% window finds
+  the best of several trial periods, and the second planned fold (at the
+  period recovered in 2020) falls in the same window and gives the same row.
+- Not tested: whether a 3.18 d dip of a fixed epoch carried from 2020 lines up
+  (the period is too uncertain to carry it), whether the PDCSAP light curve of
+  the article shows it more clearly, and how often a noise-only 30-minute
+  light curve reaches a power percentile of 0.91 at a chosen period (a
+  false-alarm rate by injection into this sector was not run).
+
+The 2018 claims_check row (INDETERMINATE by the rule, DISAGREES by the variant)
+is unchanged: this check does not alter a verdict decided before it.
