@@ -157,7 +157,8 @@ test_that("the two-pass grid keeps what a hand-made P / 2P tie needs: both fine 
 })
 
 test_that("the config default keeps today's behaviour and the settings reach the search stages", {
-  expect_identical(CONFIG$bls_period_grid, "autoperiod")
+  # adopted 2026-11-03: the fresh-set confirmation passed the plan's rule (amendment 2)
+  expect_identical(CONFIG$bls_period_grid, "twopass")
   keys <- c("bls_period_grid", "bls_grid_oversample", "bls_grid_density")
   expect_true(all(keys %in% CONFIG_STAGES$search))
   expect_true(all(keys %in% CONFIG_STAGES$calibrate))
@@ -173,7 +174,9 @@ test_that("the default grid is exactly astropy's autoperiod call it replaced", {
   old <- bls$autoperiod(CONFIG$bls_durations, minimum_period = CONFIG$bls_min_period,
                         maximum_period = CONFIG$bls_max_period,
                         frequency_factor = CONFIG$bls_frequency_factor)
-  expect_identical(search_periods(bls, lc$time, CONFIG), old)
+  cfg <- CONFIG
+  cfg$bls_period_grid <- "autoperiod"
+  expect_identical(search_periods(bls, lc$time, cfg), old)
 })
 
 test_that("BLS with the Ofir grid still recovers an injected 3.18-day transit", {

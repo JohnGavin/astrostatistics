@@ -52,9 +52,11 @@ CONFIG <- list(
   # astropy's equal steps in frequency (today's behaviour); "ofir" = steps sized
   # by the transit duration of a star of bls_grid_density (solar mean densities)
   # over the star's baseline, bls_grid_oversample grid steps per duration shift.
-  # The two settings after the first are used by "ofir" only. The default stays
-  # "autoperiod" (the plan's results section holds the recommendation).
-  bls_period_grid = "autoperiod",
+  # The two settings after the first are used by "ofir" (and as pass 1 of "twopass").
+  # "twopass" = the Ofir grid, then the autoperiod periods within 5 % of the best peak,
+  # half and twice it. Default since the fresh-set confirmation passed the plan's
+  # original rule (plans/0018 amendment 2, run twopass-1); "autoperiod" is the old default.
+  bls_period_grid = "twopass",
   bls_grid_oversample = 3,
   bls_grid_density = 1,
   bls_objective = "snr",

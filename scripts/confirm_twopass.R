@@ -61,8 +61,8 @@ stored_ctl <- as.data.frame(nanoparquet::read_parquet(file.path(data_root, "data
 stored_cal_pq <- as.data.frame(nanoparquet::read_parquet(file.path(data_root, "data", "calibration.parquet")))
 
 base_cfg <- stage_cfg(CONFIG, CONFIG_STAGES$calibrate)
-stopifnot(identical(base_cfg$bls_period_grid, "autoperiod"), # the default has not changed
-          identical(base_cfg$bls_grid_oversample, 3), identical(base_cfg$bls_grid_density, 1),
+# (the default was "autoperiod" when this ran; every arm sets its own grid)
+stopifnot(identical(base_cfg$bls_grid_oversample, 3), identical(base_cfg$bls_grid_density, 1),
           identical(base_cfg$bls_top_n, 3L))
 arm_cfg <- function(grid, os = base_cfg$bls_grid_oversample) {
   cfg <- base_cfg

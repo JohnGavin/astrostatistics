@@ -56,7 +56,7 @@ ARMS <- list(
   ofir_coarse = arm_cfg("ofir", 0.02)
 )
 stopifnot(identical(ARMS$ofir$bls_grid_density, 1))
-stopifnot(identical(base_cfg$bls_period_grid, "autoperiod")) # the default really is today's
+# (when this ran, 2026-11-03, the default was "autoperiod"; every arm sets its own grid)
 
 # ---- inputs: the finished run, read only ------------------------------------------
 design <- as.data.frame(targets::tar_read(inj_design, store = store))
