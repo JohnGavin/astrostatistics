@@ -28,6 +28,38 @@ Branch `sources`. Run-log stage `sources` (and `2-search`, run `sources-a`).
   `scripts/record_other_years.R`, `plans/control_other_years.csv`,
   `plans/other_years_sectors.csv`.
 
+## 2026-11-03 (merges of `sources` and `read-speed`)
+
+Both merged to main and rebuilt there: `tar_make()` (27 targets rerun),
+3,168 R tests pass with 0 skips, `tar_outdated()` 0, `build_glossary.R
+--check` up to date, dashboard 8 pages with 0 contrast violations. The
+`config-deps` snapshot gains `read_one_star_target_s` and `read_speed_reps`.
+#14 and #20 closed; #9 stays open (2018 result, `n_tests`). `glossary-share`
+is not merged: the private-data scanner now flags a plan file name in the
+generated share page (its term list changed after the branch was committed).
+
+## 2026-11-02 (one-star read from Hugging Face in R: 3.0 s to 0.4 to 0.8 s; ISSUES.md #14, #7 note)
+
+Branch `read-speed`. Run-log stages `1c-hf-verify` (run `read-speed-premise`) and
+`1c-hf-read` (run `read-speed-1`). Plan: `plans/0017-read-speed.md`. Nothing uploaded.
+
+- Premise re-measured with the existing `verify_hf.R`: one star 3.1 s (full) and 3.1 s (10-min).
+- `scripts/measure_read_speed.R` (committed, tested helpers in `R/read_speed.R`): 7 rounds,
+  every variant once per round in seeded random order, baseline re-measured every round; each
+  variant must return the baseline's rows. Eleven variants: projection, pinned-revision URL,
+  metadata cache, prefetch, `httplib` and `curl` clients, curl plus projection, and the R reader
+  of the per-star file. Medians: baseline 3.02 s; projection 2.68 s; curl client 2.44 s; curl plus
+  projection 2.10 s; others no effect; per-star file 0.76 s with the index read, 0.42 s without.
+- `read_hf_star()` / `read_hf_star_index()`: one star by one Range request into
+  `cadences_by_star.bin` (the dashboard's method), 10-minute bins made in R with `bin_cadences()`.
+  `verify_hf.R` times it next to the old query steps (`hf_read:one_star_blob`,
+  `hf_read:one_star_10min_blob`).
+- Config: `read_one_star_target_s` (2) and `read_speed_reps` (7); a test keeps the browser
+  page's `ONE_STAR_LIMIT_MS` equal to the target.
+- Tests: `test-read-speed.R` (fixtures, no network); `test-hf-verify.R` extended. Falsified: the
+  206 status check disabled turned `test-read-speed.R` red; restored.
+- Projection for one CCD (~39,000 stars) in `plans/0017-read-speed.md`; added to ISSUES.md #7.
+
 ## 2026-11-02 (glossary with hover popups and worked formulas; ISSUES.md #19)
 
 Branch `glossary`. Run-log stage `glossary`.

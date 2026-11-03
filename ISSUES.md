@@ -18,18 +18,18 @@ issues stay in numeric order underneath it.
 | 2a | #7 — storage prototype: does parquet + duckdb on Hugging Face scale? | Data | #2 | Medium |
 | — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
 | — | #8 — store whole-number IDs as integers, not DOUBLE — CLOSED 2026-10-31 | Data | — | Small |
-| — | #9 — positive-control claims are typed by hand (no machine-readable source) — radius and other years checked on branch `sources`, `n_tests` open; not closed until merged | Data | — | Small |
+| — | #9 — positive-control claims are typed by hand (no machine-readable source) — radius and other years checked (merged 2026-11-03); open on the 2018 result and `n_tests` | Data | — | Small |
 | — | #10 — any `config.R` edit marks fetch and reduce outdated — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #11 — staging and verify log under one stage name; verify exits FAIL after a PASS — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #12 — code check reports an error at `R/hf_stage.R` (`star_blob_types`) — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #13 — negative distance to a segment edge for two stars — CLOSED 2026-11-01 | Search | — | Small |
-| — | #14 — one-star read from Hugging Face takes about 3.6 s, over the 2 s target | Output | — | Medium |
+| — | #14 — one-star read from Hugging Face takes about 3.6 s, over the 2 s target — CLOSED 2026-11-03 | Output | — | Medium |
 | — | #15 — single-event and edge signals above the cutoff (TIC 139670098, 358108279) — CLOSED 2026-11-01 | Search | — | Medium |
 | — | #16 — the noise cutoff may be set by smoothly varying stars on the flipped side — CLOSED 2026-11-02 | Search | — | Medium |
 | — | #17 — TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown — CLOSED 2026-11-02 | Search | — | Small |
 | — | #18 — plots need a PNG device inside the Nix shell — CLOSED 2026-11-02 | Tooling | — | Small |
 | — | #19 — glossary of technical terms with hover popups and worked formulas — CLOSED 2026-11-02 | Output | — | Medium |
-| — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source — done on branch `sources`, not closed until merged | Data | — | Small |
+| — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source — CLOSED 2026-11-03 | Data | — | Small |
 | — | #21 — the shared glossary page is a hand-edited copy, not a build output | Output | — | Small |
 
 ## Groups by similarity, in priority order (2026-11-02)
@@ -336,6 +336,15 @@ Binning means averaging consecutive 200 s points in software after
 download; the exposure is unchanged. It is safe while bins stay well under
 the transit duration (hours); 30-min bins start to blur ingress and egress.
 
+**Status note 2026-11-02 (branch `read-speed`): projection for one CCD (~39,000 stars), not a
+measurement.** Method: bytes per sampled star from the 1,000-star prototype times 39,000;
+parquet footer scaled with the row-group count; read times from the measured ones plus the extra
+bytes at 0.03 to 0.14 s per MB. Full cadence 3.97 GB, 10-minute bins 1.48 GB, 30-minute bins
+0.53 GB, per-star file 3.16 GB, stars table with index 2.55 MB. One star: DuckDB query about
+3.1 to 3.8 s (grows with the footer); per-star file about 0.9 to 1.1 s for the first star
+including the index, 0.42 s after. Details in [plans/0017-read-speed.md](plans/0017-read-speed.md).
+Hosting limits and an upload of the slice are still not checked or measured.
+
 **Then.** When we move to our own dataset or problem, filter to a scale
 the measured limits allow (magnitude cut, star type, sky region, binned
 cadence) and record the filter in the charter (#1).
@@ -476,6 +485,10 @@ more claims now have a check, and one is left open on purpose.
   why it is not in the top three; make `read_qlp_fits()` call
   `read_qlp_fits_any()` at the next rebuild of the sample.
 
+Status (2026-11-03): merged to main; kept open. On main 3,168 R tests pass with
+0 skips and `tar_outdated()` is 0. Open on the 2018 result (INDETERMINATE by
+the rule, DISAGREES in the post hoc variant) and on `n_tests` (NOT CHECKED).
+
 ---
 
 ## 10. Any `config.R` edit marks fetch and reduce outdated
@@ -561,6 +574,20 @@ reads; the browser page timings are recorded separately in `plans/run_log.csv`.
 
 Done when: a measured one-star read is under 2 s, or the target is revised
 with a reason.
+
+**Status 2026-11-02: done on branch `read-speed`, not closed until merged.**
+Plan and numbers: [plans/0017-read-speed.md](plans/0017-read-speed.md). The R read of one
+star through a DuckDB query stays at 3.0 s (7 sequential requests, about 0.5 s each); the best
+setting found (curl client plus 3 columns) is 2.10 s. Reading the hosted per-star file with one
+Range request (`read_hf_star()`) takes a median of 0.42 s (index in memory) and 0.76 s (index
+read inside the timer) over 7 cold-ish reads, 10-minute rows included (binned in R). Target kept
+at 2 s. No layout change and no upload are needed.
+
+Status (2026-11-03): CLOSED. Merged to main (3,168 R tests pass, 0 skips;
+`tar_outdated()` 0; dashboard 8 pages, contrast audit 0 violations). A second
+star (TIC 713222452, run `read-speed-star2` in `plans/run_log.csv`) read in a
+median of 0.40 s with the index in memory and 0.77 s with it read inside the
+timer. The one-CCD projection is in #7.
 
 ## 15. Single-event and edge signals above the cutoff
 
@@ -755,6 +782,10 @@ and their files); values read from the targets store before and after:
   5.17 (713222452 has no radius). No E4 flag and no verdict changed.
 Plan 0016's typed copies of the old figures were replaced by pointers to the
 rebuilt result table; plans 0014 and 0016 tables re-rendered.
+
+Status (2026-11-03): CLOSED. Merged to main; rebuilt there, `followup` reads
+1.301774 solar radii and 12081.92 K; 3,168 R tests pass with 0 skips and
+`tar_outdated()` is 0.
 
 ## 21. The shared glossary page is a hand-edited copy, not a build output
 

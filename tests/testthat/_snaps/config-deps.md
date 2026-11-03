@@ -36,7 +36,8 @@
       [61] "followup_retry_wait_s"       "data_dir"                   
       [63] "run_log_csv"                 "hf_repo"                    
       [65] "hf_stage_dir"                "hf_row_group"               
-      [67] "hf_star_columns"            
+      [67] "hf_star_columns"             "read_one_star_target_s"     
+      [69] "read_speed_reps"            
 
 # stage_cfg returns only the stage's settings and rejects a typo
 

@@ -65,7 +65,9 @@ if (res$status == "INDETERMINATE") {
   quit(status = 3)
 }
 
-tm <- hf_capture(function() time_hosted_reads(base))
+tm <- hf_capture(function() {
+  time_hosted_reads(base, blob = STAR_BLOB_NAME %in% manifest$file, bin_minutes = CONFIG$bin_minutes)
+})
 if (!is.null(tm$error)) {
   message("INDETERMINATE: timing reads failed: ", tm$error)
   quit(status = 3)
@@ -76,13 +78,13 @@ if (!identical(Sys.getenv("ASTRO_VERIFY_NOLOG"), "1")) {
   sha <- system2("git", c("rev-parse", "--short=12", "HEAD"), stdout = TRUE, stderr = FALSE)
   if (!is.null(attr(sha, "status"))) sha <- NA_character_
   now <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-  pq <- manifest[grepl("\\.parquet$", manifest$file), ]
   bytes_of <- c("hf_read:stars" = "stars.parquet", "hf_read:one_star_full" = "cadences.parquet",
-                "hf_read:one_star_10min" = "cadences_10min.parquet")
+                "hf_read:one_star_10min" = "cadences_10min.parquet",
+                "hf_read:one_star_blob" = STAR_BLOB_NAME, "hf_read:one_star_10min_blob" = STAR_BLOB_NAME)
   t <- tm$value
   rows <- dplyr::bind_rows(lapply(seq_len(nrow(t)), function(i) {
     run_log_row(HF_VERIFY_LOG_STAGE, run, t$step[i], t$n[i], NA_integer_, t$seconds[i],
-                bytes_in = pq$bytes[pq$file == bytes_of[[t$step[i]]]],
+                bytes_in = manifest$bytes[manifest$file == bytes_of[[t$step[i]]]],
                 timestamp_utc = now, git_sha = sha)
   }))
   logged <- hf_capture(function() {

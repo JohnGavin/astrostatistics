@@ -9,6 +9,8 @@
 # usually run with the same run label. (Rows logged earlier under "1c-hf" stay.)
 HF_STAGE_LOG_STAGE <- "1c-hf-stage"
 HF_VERIFY_LOG_STAGE <- "1c-hf-verify"
+# scripts/measure_read_speed.R (one row per variant and file, the median read)
+HF_READ_LOG_STAGE <- "1c-hf-read"
 
 RUN_LOG_COLUMNS <- c(
   "stage", "run", "step", "n_stars", "n_workers", "seconds_sum",
