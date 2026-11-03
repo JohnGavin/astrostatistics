@@ -207,6 +207,19 @@ Projection on this one laptop (12 cores): 628,730 stars × 10.35 s / 12
 - Cheap first pass (coarse BLS on everything), expensive pass (fine grid,
   transit model fit) only on the top few percent.
 
+**Status 2026-11-03: period-grid lever measured on branch `period-grid`, not
+merged.** Plan [plans/0018-period-grid.md](plans/0018-period-grid.md): prediction
+and decision rule committed before any run, results in `plans/period_grid_*.csv`.
+An Ofir (2014) grid (re-implemented from the paper, `R/period_grid.R`) uses 21 to
+30 times fewer trial periods on real binned stars and cuts BLS time by a median
+of about 16 (range 11 to 20). It recovers 206 of 300 injections against 215 with
+`autoperiod`; the rule allowed 3 fewer, so the decision is **do not adopt**. The
+positive control is recovered at rank 2 with both grids. `bls_period_grid =
+"autoperiod"` stays the default; the new settings rerun the search targets once
+with identical results. Not yet known: why 7 to 11 injections drop with every Ofir
+setting, and whether recovery at a fixed false-alarm rate (not a fixed SNR)
+differs.
+
 ---
 
 ## 4. Stack: T over Nix, R first, compiled kernel for the search
@@ -503,6 +516,19 @@ more claims now have a check, and one is left open on purpose.
 Status (2026-11-03): merged to main; kept open. On main 3,168 R tests pass with
 0 skips and `tar_outdated()` is 0. Open on the 2018 result (INDETERMINATE by
 the rule, DISAGREES in the post hoc variant) and on `n_tests` (NOT CHECKED).
+
+Status (2026-11-03, later): Sector 6 folded at the claimed period on branch
+`typed-constants`, not merged. Expectation and outcome rules were committed in
+plan 0011 before the fold (`R/fold_sector.R`, `scripts/fold_sector6.R`,
+`plans/fold_sector6.csv`; figure regenerated into gitignored `data/inspect/`).
+At the best trial within 1% of the claim (3.162 d) Sector 6 shows a 547 +/- 94
+ppm dip, SNR 5.9, 4 of 6 predicted events with data, against 369 +/- 56 ppm
+in Sector 32. Its BLS power (5.86) is below the third peak (7.97) but above
+91.2% of the grid. Outcome by the rules: H3 (a dip of the 2020 size is there,
+but short high-power peaks with few events outrank it), so the 2018 signal is
+outranked, not shown to be absent. Not run: a noise-only false-alarm rate at
+that period. Still to do: make `read_qlp_fits()` call `read_qlp_fits_any()` at
+the next rebuild of the sample; `n_tests` stays NOT CHECKED.
 
 ---
 
@@ -843,3 +869,14 @@ star's evidence, which had to be restored from git.
 Done when: each run appends rows keyed by its run label, a repeated label is
 refused (as `append_run_log()` does), the existing rows are unchanged, and a test
 fails on the old overwrite.
+
+Status (2026-11-03): #22 and #23 done on branch `typed-constants`, not closed
+until merged. #22: `R_EARTH_M` (IAU 2015 B3 nominal equatorial, 6.3781e6 m)
+beside `R_SUN_M` in `R/followup.R`; `SOLAR_TO_EARTH_RADII` is `R_SUN_M /
+R_EARTH_M`, bit-identical to the old typed value, so no stored value changes.
+`test-constants.R` checks it against astropy and scans the sources for the typed
+parts (seen red on a planted literal). #23: `append_read_speed()` in
+`R/read_speed.R` appends rows with a leading `run` column and refuses a repeated
+label; the committed CSVs are unchanged and their rows are labelled
+`read-speed-1` (derived from `plans/run_log.csv`) at the next append; the test
+goes red if the append is replaced with an overwrite.

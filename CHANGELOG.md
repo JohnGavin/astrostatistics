@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-03 (regrouped issues; three branches ready, none merged)
+
+- ISSUES: opened #22 (typed solar/Earth radius ratio) and #23 (read-speed
+  evidence overwritten); regrouped the open issues (group 1: #22, #23, #21, #9;
+  group 2: #3, #4).
+- `glossary-share` (#21): main merged in; the glossary entry that named plan
+  0015 by its file path is reworded, which is what the private-data scan
+  flagged (the old wording still fails the scan, the regenerated pages pass).
+  2 test failures are from that worktree's out-of-date targets store (old
+  Jupiter-radius values); the files they check are identical to main.
+- `typed-constants`: #22 (`SOLAR_TO_EARTH_RADII` from cited `R_SUN_M /
+  R_EARTH_M`, value unchanged), #23 (`append_read_speed()`), #9 Sector 6 fold
+  (outcome H3: a 2020-sized dip is present but outranked).
+- `period-grid` (#3): Ofir grid about 16 times faster, but 206 against 215 of
+  300 injections recovered; not adopted by the pre-written rule.
+- Failed approach: two shorter rewordings of that glossary entry each failed a
+  check (one the builder's typed-number check, one the private-data scan);
+  the entry now refers to "the plan for it (in the plans folder)".
+
 ## 2026-11-03 (session end)
 
 ### Completed
