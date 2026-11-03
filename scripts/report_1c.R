@@ -3,6 +3,7 @@
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
 if (length(this_file) == 1L) setwd(dirname(dirname(normalizePath(this_file))))
 options(width = 200, digits = 6)
+source("R/calibrate.R") # injection_counts()
 rd <- targets::tar_read
 th <- rd(threshold); thc <- rd(threshold_camera); cs <- rd(camera_summary_tbl)
 st <- rd(stars); cal <- rd(calibration); man <- rd(manifest)
@@ -20,6 +21,8 @@ utils::write.csv(cs, "plans/camera_summary_1c.csv", row.names = FALSE)
 inj <- cal[cal$kind == "injection_recovery", ]
 cat("== injection recovery by depth\n")
 print(aggregate(recovered ~ inj_depth, inj, function(x) c(n = length(x), yes = sum(x), frac = mean(x))))
+cat("== injection outcomes by depth (recovered_alias = period ambiguous, not recovered)\n")
+print(as.data.frame(injection_counts(cal)), row.names = FALSE)
 inj$tessmag <- st$tessmag[match(inj$tic_id, st$tic_id)]
 ok <- st[st$search_status %in% "ok", ]
 br <- stats::quantile(ok$tessmag, c(0, 1/3, 2/3, 1), na.rm = TRUE)

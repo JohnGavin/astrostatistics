@@ -130,3 +130,93 @@ test_that("assert_prefix passes for a prefix and fails otherwise", {
   expect_error(assert_prefix(c(5, 6), c(5, 6, 7)))
   expect_snapshot(error = TRUE, assert_prefix(c(5, 6, 7, 8), c(6, 5)))
 })
+
+# ---- recovered_alias (owner decision 2026-11-03, plans/0018 amendment 2) -------------
+
+test_that("an alias at half or twice the injected period is not recovered", {
+  f <- CONFIG$inj_alias_factors
+  tol <- CONFIG$inj_tolerance
+  expect_identical(f, c(0.5, 2))
+  # by hand: injected 5 d; 10.0 d is 2x, 2.5 d is 1/2x, 5.0 d is the injection itself
+  expect_false(recovered(10, 5, tol))
+  expect_true(recovered_alias(10, 5, tol, f))
+  expect_false(recovered(2.5, 5, tol))
+  expect_true(recovered_alias(2.5, 5, tol, f))
+  expect_true(recovered(5.02, 5, tol))
+  expect_false(recovered_alias(5.02, 5, tol, f)) # recovered rows are never aliases
+  # inside and outside the 1 % tolerance of 2 x (relative to the aliased period)
+  expect_true(recovered_alias(10.09, 5, tol, f))
+  expect_false(recovered_alias(10.11, 5, tol, f))
+  expect_true(recovered_alias(2.476, 5, tol, f))
+  expect_false(recovered_alias(2.474, 5, tol, f))
+  # 3x, 1/3x and unrelated periods are neither recovered nor aliases
+  expect_false(recovered_alias(15, 5, tol, f))
+  expect_false(recovered_alias(5 / 3, 5, tol, f))
+  expect_false(recovered_alias(7.1, 5, tol, f))
+  # no period found
+  expect_false(recovered_alias(NA_real_, 5, tol, f))
+  expect_false(recovered_alias(Inf, 5, tol, f))
+})
+
+test_that("recovered and recovered_alias are never both TRUE, over a grid of found periods", {
+  f <- CONFIG$inj_alias_factors
+  found <- seq(0.4, 12, by = 0.0137)
+  rec <- vapply(found, recovered, logical(1), inj_period = 5, tol = 0.01)
+  ali <- vapply(found, recovered_alias, logical(1), inj_period = 5, tol = 0.01, factors = f)
+  expect_false(any(rec & ali))
+  expect_gt(sum(ali), 0L) # the grid does reach the aliases
+  expect_gt(sum(rec), 0L)
+})
+
+test_that("injection_outcome and injection_counts keep aliases out of the recovered count", {
+  expect_identical(injection_outcome(c(TRUE, FALSE, FALSE, NA), c(FALSE, TRUE, FALSE, NA)),
+                   c("recovered", "recovered_alias", "missed", NA))
+  expect_error(injection_outcome(TRUE, TRUE), "both")
+  expect_error(injection_outcome(c(TRUE, FALSE), TRUE), "same length")
+  cal <- tibble::tibble(
+    kind = c(rep("injection_recovery", 6), "flipped", "positive_control"),
+    inj_depth = c(0.001, 0.001, 0.001, 0.01, 0.01, 0.01, NA, 0.002),
+    recovered = c(TRUE, FALSE, FALSE, TRUE, TRUE, FALSE, NA, TRUE),
+    recovered_alias = c(FALSE, TRUE, FALSE, FALSE, FALSE, TRUE, NA, FALSE)
+  )
+  n <- injection_counts(cal)
+  expect_identical(n$depth, c(0.001, 0.01, NA))
+  expect_identical(n$n, c(3L, 3L, 6L))
+  expect_identical(n$recovered, c(1L, 2L, 3L)) # exactly sum(recovered): no alias in it
+  expect_identical(n$recovered_alias, c(1L, 1L, 2L))
+  expect_identical(n$missed, c(1L, 0L, 1L))
+  expect_identical(n$recovered + n$recovered_alias + n$missed, n$n)
+  # a table stored before the column existed: the alias counts are unknown, not zero
+  old <- injection_counts(cal[, setdiff(names(cal), "recovered_alias")])
+  expect_identical(old$recovered, n$recovered)
+  expect_true(all(is.na(old$recovered_alias)))
+  expect_true(all(is.na(old$missed)))
+})
+
+test_that("inject_and_search reports the alias and leaves the recovered flag as it was", {
+  cad <- data.frame(tic_id = 7, time = 3988.5 + (seq_len(2880) - 1) * (10 / 1440),
+                    flux = withr::with_seed(2, 1 + stats::rnorm(2880, 0, 1e-3)), flux_err = 1e-3)
+  cfg <- stage_cfg(CONFIG, CONFIG_STAGES$calibrate)
+  cfg$seg_min_points <- 100L
+  expect_true("inj_alias_factors" %in% names(cfg))
+  pretend <- function(period) {
+    local_override("bls_search", function(time, flux, err, cfg, top_n) {
+      tibble::tibble(rank = 1L, period = period, snr = 9)
+    }, frame = parent.frame())
+  }
+  run <- function(period) {
+    pretend(period)
+    inject_and_search(cad, 3, 0.01, cfg, "injection_recovery")
+  }
+  a <- run(6) # twice the injected 3 d
+  expect_false(a$recovered)
+  expect_true(a$recovered_alias)
+  b <- run(3.01)
+  expect_true(b$recovered)
+  expect_false(b$recovered_alias)
+  d <- run(4.4)
+  expect_false(d$recovered)
+  expect_false(d$recovered_alias)
+  expect_identical(names(a), c("kind", "tic_id", "inj_period", "inj_depth", "best_period",
+                               "best_snr", "recovered", "recovered_alias", "seconds"))
+})

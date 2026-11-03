@@ -6,6 +6,57 @@ recovered <- function(found_period, inj_period, tol) {
   is.finite(found_period) && abs(found_period - inj_period) / inj_period < tol
 }
 
+# A found period at a simple multiple of the injected one (`factors`, config
+# inj_alias_factors: 1/2 and 2) but not at the injected period itself. Owner
+# decision 2026-11-03 (plans/0018 amendment 2): such an injection is NOT
+# recovered, even when the data cannot tell the periods apart; it is reported as
+# its own category, "recovered_alias" (period ambiguous), and never added to the
+# recovered count. The tolerance is the injection test's own, relative to the
+# aliased period (the same form as recovered()).
+recovered_alias <- function(found_period, inj_period, tol, factors) {
+  if (!is.finite(found_period) || recovered(found_period, inj_period, tol)) {
+    return(FALSE)
+  }
+  target <- factors * inj_period
+  any(abs(found_period - target) / target < tol)
+}
+
+# The outcome of each injection row: "recovered", "recovered_alias" or "missed"
+# (NA where the flag is NA: a flipped row has no injection). Exclusive by
+# construction: an alias row is never also recovered.
+injection_outcome <- function(recovered, alias) {
+  if (length(recovered) != length(alias)) {
+    cli::cli_abort(c("x" = "{.arg recovered} and {.arg alias} must have the same length."))
+  }
+  if (any(!is.na(recovered) & !is.na(alias) & recovered & alias)) {
+    cli::cli_abort(c("x" = "A row cannot be both recovered and a recovered alias."))
+  }
+  out <- ifelse(recovered, "recovered", ifelse(alias, "recovered_alias", "missed"))
+  out[is.na(recovered) | is.na(alias)] <- NA_character_
+  out
+}
+
+# Counts per injected depth (and in all, depth NA) of the three outcomes of the
+# injection_recovery rows of a calibration table. `recovered` is the strict
+# count the decision rules use; `recovered_alias` is reported beside it, never
+# added to it. A table without the recovered_alias column (stored before
+# 2026-11-03) gives NA for that count: it could not be decided.
+injection_counts <- function(calibration) {
+  inj <- calibration[calibration$kind == "injection_recovery", , drop = FALSE]
+  depths <- sort(unique(inj$inj_depth))
+  has_alias <- "recovered_alias" %in% names(inj)
+  one <- function(d) {
+    sel <- if (is.na(d)) rep(TRUE, nrow(inj)) else inj$inj_depth == d
+    rec <- sum(inj$recovered[sel])
+    tibble::tibble(
+      depth = d, n = sum(sel), recovered = rec,
+      recovered_alias = if (has_alias) sum(inj$recovered_alias[sel]) else NA_integer_,
+      missed = if (has_alias) sum(sel) - rec - sum(inj$recovered_alias[sel]) else NA_integer_
+    )
+  }
+  dplyr::bind_rows(lapply(c(depths, NA_real_), one))
+}
+
 # Pick the control star: lowest binned noise among searched stars.
 pick_control_star <- function(summary) {
   ok <- summary[summary$search_status == "ok", , drop = FALSE]
@@ -40,6 +91,8 @@ inject_and_search <- function(cadences, period, depth, cfg, kind) {
     inj_period = period, inj_depth = depth,
     best_period = res$value$period[1], best_snr = res$value$snr[1],
     recovered = recovered(res$value$period[1], period, cfg$inj_tolerance),
+    recovered_alias = recovered_alias(res$value$period[1], period, cfg$inj_tolerance,
+                                      cfg$inj_alias_factors),
     seconds = res$seconds
   )
 }
@@ -108,7 +161,7 @@ calibration_table <- function(summary, cadences, injections, cfg) {
     inj_period = NA_real_, inj_depth = NA_real_,
     best_period = flipped$flipped_best_period,
     best_snr = flipped$flipped_best_snr,
-    recovered = NA, seconds = flipped$flipped_seconds
+    recovered = NA, recovered_alias = NA, seconds = flipped$flipped_seconds
   )
   dplyr::bind_rows(pos, neg, flipped, injections)
 }

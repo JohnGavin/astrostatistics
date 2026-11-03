@@ -195,6 +195,7 @@ HF_COLUMN_MEANINGS <- list(
     best_period = "period of the strongest peak the search then found, in days",
     best_snr = "SNR of that peak",
     recovered = "TRUE when the found period matched the injected one within tolerance (empty for flipped rows)",
+    recovered_alias = "TRUE when the found period matched half or twice the injected one instead (period ambiguous; not counted as recovered; empty for flipped rows)",
     seconds = "seconds the search took"
   ),
   threshold = c(

@@ -1,5 +1,7 @@
 # Print the measured summary of one archived run (read-only).
 # Usage: Rscript --vanilla scripts/report_run.R <archive dir> <period ceiling d>
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+source(file.path(dirname(dirname(normalizePath(this_file))), "R", "calibrate.R")) # injection_counts()
 args <- commandArgs(trailingOnly = TRUE)
 dir <- args[1]
 ceiling_d <- as.numeric(args[2])
@@ -37,6 +39,9 @@ cat("== injection recovery by depth\n")
 inj <- cal[cal$kind == "injection_recovery", ]
 print(aggregate(recovered ~ inj_depth, data = inj,
                 FUN = function(x) c(n = length(x), yes = sum(x))))
+# aliases (period at half or twice the injected one) are never counted as recovered
+cat("== injection outcomes by depth (recovered_alias = period ambiguous, not recovered)\n")
+print(as.data.frame(injection_counts(cal)), row.names = FALSE)
 cat("controls\n"); print(cal[cal$kind %in% c("positive_control", "negative_control"),
                             c("kind", "tic_id", "inj_period", "inj_depth",
                               "best_period", "best_snr", "recovered")])

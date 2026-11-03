@@ -81,7 +81,12 @@ recovery_by_depth <- function(calibration) {
     inj_depth = depths,
     n = vapply(depths, function(d) sum(inj$inj_depth == d), integer(1)),
     n_recovered = vapply(depths, function(d)
-      sum(inj$recovered[inj$inj_depth == d]), integer(1))
+      sum(inj$recovered[inj$inj_depth == d]), integer(1)),
+    # reported beside the strict count, never added to it; NA for a table stored
+    # before the column existed (could not be decided)
+    n_recovered_alias = vapply(depths, function(d) {
+      if ("recovered_alias" %in% names(inj)) sum(inj$recovered_alias[inj$inj_depth == d]) else NA_integer_
+    }, integer(1))
   ) |>
     dplyr::mutate(rate = n_recovered / n)
 }

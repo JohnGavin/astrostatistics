@@ -69,6 +69,11 @@ CONFIG <- list(
   inj_duration = 0.08, # days, on the BLS duration grid
   inj_depth_sigma = 2, # injected depth = this many times the binned point scatter
   inj_tolerance = 0.01, # recovered if |P_found - P_inj| / P_inj < this
+  # A found period at one of these multiples of the injected one (same tolerance)
+  # is NOT recovered: it is counted as "recovered_alias" (period ambiguous), a
+  # separate category, never added to the recovered count (owner decision
+  # 2026-11-03, plans/0018 amendment 2).
+  inj_alias_factors = c(0.5, 2),
 
   # --- calibration: stage 1b injection-recovery on random searched stars ---
   inj_seed = 2098L,
@@ -227,7 +232,7 @@ CONFIG_STAGES <- list(
   search = SEARCH_KEYS,
   inject_design = c("inj_seed", "inj_n_stars", "inj_depths", "inj_period_range"),
   calibrate = c(SEARCH_KEYS, "inj_period", "inj_duration", "inj_depth_sigma",
-                "inj_tolerance", "inj_seed", "inj_n_stars", "inj_depths",
+                "inj_tolerance", "inj_alias_factors", "inj_seed", "inj_n_stars", "inj_depths",
                 "inj_period_range"),
   threshold = "threshold_probs",
   vet = c("min_events", "variable_flag", "variable_flag_tol"),
