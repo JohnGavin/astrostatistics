@@ -341,6 +341,45 @@ test_that("globals defined in _targets.R reach the workers, as under a plain tar
   expect_equal(metrics_table(dir, "runs")$n_built, 2L)
 })
 
+test_that("another targets project runs under the same guard: its own script and store, the main ones untouched", {
+  skip_if_not_installed("crew")
+  # the default script is broken on purpose: a run that used it would fail
+  dir <- local_scratch_project("stop('the main script must not be used')")
+  alt <- local_scratch_project(paste(
+    "list(tar_target(a, 1:3), tar_target(b, a * 2, pattern = map(a)))", sep = "\n"
+  ))
+  file.copy(file.path(alt, "_targets.R"), file.path(dir, "_targets_alt.R"))
+  res <- quiet_run(dir, scratch_cfg(), "alt-run", git_sha = "abc",
+                   script = "_targets_alt.R", store = "_targets_alt")
+  expect_equal(res$exit_code, 0L)
+  runs <- metrics_table(dir, "runs")
+  expect_equal(runs$exit_status, "ok")
+  expect_equal(runs$stage, "alt-run")
+  expect_equal(runs$n_built, 4L) # a, b_1..b_3 (the pattern parent is not counted)
+  expect_true(dir.exists(file.path(dir, "_targets_alt", "objects")))
+  expect_false(dir.exists(file.path(dir, "_targets")))
+  # a script that is not there is refused before anything starts
+  expect_error(quiet_run(dir, scratch_cfg(), "alt-run-2", script = "_nope.R", store = "_nope"),
+               "no targets script")
+  expect_equal(nrow(metrics_table(dir, "runs")), 1L)
+})
+
+test_that("scripts/run_pipeline.R reads --project and refuses an unknown one with usage (2)", {
+  rs <- file.path(project_root, "scripts", "run_pipeline.R")
+  r <- processx::run("Rscript", c("--vanilla", rs, "--project=nope"), error_on_status = FALSE)
+  expect_identical(r$status, 2L)
+  expect_match(r$stderr, "usage: run_pipeline.R \\[stage\\] \\[--project=main\\|ccd\\]")
+  r2 <- processx::run("Rscript", c("--vanilla", rs, "--bogus"), error_on_status = FALSE)
+  expect_identical(r2$status, 2L)
+  r3 <- processx::run("Rscript", c("--vanilla", rs, "a", "b"), error_on_status = FALSE)
+  expect_identical(r3$status, 2L)
+  # both registered projects point at files that exist and at distinct stores
+  for (p in PIPELINE_PROJECTS) {
+    expect_true(file.exists(file.path(project_root, p$script)))
+    expect_true(exists(p$config, envir = globalenv()))
+  }
+})
+
 test_that("a pipeline that cannot start is a failed run, not an ok one with no rows", {
   skip_if_not_installed("crew")
   dir <- local_scratch_project("stop('script is broken')")

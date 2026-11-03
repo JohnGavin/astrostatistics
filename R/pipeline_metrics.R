@@ -338,7 +338,7 @@ metrics_append_run <- function(con, runs, targets, workers, disk) {
 
 # Read the last run's records out of the store (after tar_make has finished).
 # Run from the project directory (tar_manifest needs the script).
-read_run_records <- function(store = "_targets", crew_dir, since) {
+read_run_records <- function(store = "_targets", crew_dir, since, script = "_targets.R") {
   meta <- targets::tar_meta(
     fields = c("time", "seconds", "bytes", "warnings", "error", "parent", "type"),
     store = store
@@ -352,7 +352,7 @@ read_run_records <- function(store = "_targets", crew_dir, since) {
     tibble::tibble(name = character(), progress = character())
   }
   dep <- try(
-    targets::tar_manifest(fields = c("name", "deployment"),
+    targets::tar_manifest(fields = c("name", "deployment"), script = script,
                           callr_function = callr::r),
     silent = TRUE
   )

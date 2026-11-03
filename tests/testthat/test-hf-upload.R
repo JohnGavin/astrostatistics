@@ -18,6 +18,14 @@ fake_hf <- function() {
     "exit 0"
   ), file.path(bin, "hf"))
   Sys.chmod(file.path(bin, "hf"), "755")
+  # a fake `curl` for the prefix check: prints the HTTP status in FAKE_CURL_CODE
+  # (default 404 = the folder is new) and records the URL it was asked
+  writeLines(c(
+    "#!/usr/bin/env bash",
+    "for a in \"$@\"; do case \"$a\" in http*) echo \"$a\" >> \"$FAKE_HF_LOG.curl\";; esac; done",
+    "printf '%s' \"${FAKE_CURL_CODE:-404}\""
+  ), file.path(bin, "curl"))
+  Sys.chmod(file.path(bin, "curl"), "755")
   list(bin = bin, log = log)
 }
 
@@ -149,6 +157,81 @@ test_that("a staged file holding a path, user name or email is refused even with
     expect_false(grepl(planted, paste(r$stdout, r$stderr), fixed = TRUE)) # the string is not echoed
   }
   expect_false(any(grepl("^upload", calls(fake))))
+})
+
+# ---- uploading into a NEW folder (ASTRO_HF_PREFIX, plans/0019-ccd-slice.md) -------
+
+test_that("a prefix: the dry run lists every path under it, asks the Hub, and uploads nothing", {
+  fake <- fake_hf()
+  stage <- new_stage()
+  r <- run_upload(stage, fake, env = c(ASTRO_HF_PREFIX = "ccd/s0098-cam1-ccd3-5k"))
+  expect_identical(r$status, 0L)
+  expect_match(r$stdout, "DRY RUN")
+  expect_match(r$stdout, " ccd/s0098-cam1-ccd3-5k --repo-type dataset")
+  expect_match(r$stdout, "remote check: prefix is new")
+  written <- sub("^would write: ", "", grep("^would write: ", strsplit(r$stdout, "\n")[[1]], value = TRUE))
+  staged <- list.files(stage, recursive = TRUE)
+  expect_setequal(written, paste0("ccd/s0098-cam1-ccd3-5k/", staged))
+  expect_true(all(startsWith(written, "ccd/s0098-cam1-ccd3-5k/")))
+  expect_match(r$stdout, sprintf("%d paths, all under ccd/s0098-cam1-ccd3-5k/", length(staged)))
+  expect_false(any(grepl("^upload", calls(fake))))
+  # the Hub was asked about THIS folder of THIS repo
+  asked <- readLines(paste0(fake$log, ".curl"))
+  expect_identical(asked, "https://huggingface.co/api/datasets/JohnGavin/tess-qlp-s0098-prototype/tree/main/ccd/s0098-cam1-ccd3-5k")
+})
+
+test_that("APPLY=1 with a prefix uploads once, to that folder, when it is new", {
+  fake <- fake_hf()
+  stage <- new_stage()
+  r <- run_upload(c(stage, "slice"), fake, env = c(APPLY = "1", ASTRO_HF_PREFIX = "ccd/x-5k"))
+  expect_identical(r$status, 0L)
+  up <- grep("^upload", calls(fake), value = TRUE)
+  expect_length(up, 1L)
+  expect_match(up, " ccd/x-5k --repo-type dataset --commit-message slice$")
+})
+
+test_that("a prefix that already exists on the Hub is refused (1), before any upload", {
+  fake <- fake_hf()
+  stage <- new_stage()
+  for (apply in c("1", "0")) {
+    r <- run_upload(stage, fake, env = c(APPLY = apply, ASTRO_HF_PREFIX = "ccd/x-5k", FAKE_CURL_CODE = "200"))
+    expect_identical(r$status, 1L)
+    expect_match(r$stderr, "already exists")
+  }
+  expect_false(any(grepl("^upload", calls(fake))))
+})
+
+test_that("a prefix that cannot be checked is INDETERMINATE (3) on APPLY=1 and a note on a dry run", {
+  fake <- fake_hf()
+  stage <- new_stage()
+  r <- run_upload(stage, fake, env = c(APPLY = "1", ASTRO_HF_PREFIX = "ccd/x-5k", FAKE_CURL_CODE = "000"))
+  expect_identical(r$status, 3L)
+  expect_match(r$stderr, "INDETERMINATE")
+  expect_false(any(grepl("^upload", calls(fake))))
+  d <- run_upload(stage, fake, env = c(ASTRO_HF_PREFIX = "ccd/x-5k", FAKE_CURL_CODE = "503"))
+  expect_identical(d$status, 0L)
+  expect_match(d$stdout, "remote check: could not tell \\(HTTP 503\\)")
+})
+
+test_that("an unsafe prefix is a usage error (2): absolute, parent, empty part, odd characters", {
+  fake <- fake_hf()
+  stage <- new_stage()
+  for (bad in c("/ccd/x", "ccd/", "../x", "ccd/../x", "ccd//x", ".", "..", "a b", "ccd/x;rm", "ccd/./x")) {
+    r <- run_upload(stage, fake, env = c(ASTRO_HF_PREFIX = bad))
+    expect_identical(r$status, 2L, info = bad)
+  }
+  # the same safe prefix passes
+  expect_identical(run_upload(stage, fake, env = c(ASTRO_HF_PREFIX = "ccd/ok_1.2-x"))$status, 0L)
+  expect_false(any(grepl("^upload", calls(fake))))
+})
+
+test_that("without a prefix nothing changes: the upload goes to the repo root and the Hub is not asked", {
+  fake <- fake_hf()
+  stage <- new_stage()
+  r <- run_upload(stage, fake)
+  expect_match(r$stdout, " \\. --repo-type dataset")
+  expect_false(grepl("would write", r$stdout))
+  expect_false(file.exists(paste0(fake$log, ".curl")))
 })
 
 test_that("the string scan reads parquet bytes too (an uncompressed column)", {

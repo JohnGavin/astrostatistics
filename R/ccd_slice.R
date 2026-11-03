@@ -9,6 +9,27 @@
 
 CCD_TRAINING_COLUMNS <- c("tic_id", "ra", "dec", "camera", "ccd")
 
+# The labelled stars from the committed CSV (format = "file" target input). The
+# TIC id is read as text and then as a number, so a 10-digit id keeps every digit.
+read_ccd_training <- function(path) {
+  x <- utils::read.csv(path, colClasses = c(tic_id = "character"))
+  x$tic_id <- as.numeric(x$tic_id)
+  assert_ccd_training(x)
+  x[, CCD_TRAINING_COLUMNS]
+}
+
+# Fails (cli_abort) unless the slice's tables agree: a manifest row for every
+# sampled star, and a stars row for every manifest row.
+check_slice_integrity <- function(sampled_ids, manifest, stars) {
+  if (!setequal(manifest$tic_id, sampled_ids) || anyDuplicated(manifest$tic_id) > 0L) {
+    cli::cli_abort("The manifest does not hold each sampled star exactly once.")
+  }
+  if (!setequal(stars$tic_id, sampled_ids) || anyDuplicated(stars$tic_id) > 0L) {
+    cli::cli_abort("The stars table does not hold each sampled star exactly once.")
+  }
+  TRUE
+}
+
 # "camera-ccd", the label of one detector (e.g. "2-3")
 ccd_label <- function(camera, ccd) {
   ifelse(is.na(camera) | is.na(ccd), NA_character_,

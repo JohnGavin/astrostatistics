@@ -485,8 +485,14 @@ read_hf_manifest <- function(path) {
 
 # Dataset card. Every number comes from `info` (parquet_info results, named by
 # file stem) and `stars`; nothing is typed by hand.
+# `small_tables`, `extra_bins` and `slice_note` serve a slice with no search
+# (plans/0019): the tables staged besides the cadences, further bin widths in
+# minutes (files cadences_<m>min.parquet, columns as cadences_10min), and a
+# paragraph that replaces the prototype's opening one. Defaults = the prototype.
 build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
-                               row_group, dropped, blob = NULL) {
+                               row_group, dropped, blob = NULL,
+                               small_tables = HF_SMALL_TABLES,
+                               extra_bins = integer(), slice_note = NULL) {
   n <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
   meaning <- c(
     stars = "one row per sampled star: TIC id, TESS magnitude, radius, temperature, camera, CCD, position, search status, noise level, best signal-to-noise ratio (SNR), number of signals",
@@ -504,11 +510,18 @@ build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
     cadences_10min = sprintf("the same light curves averaged into %s-minute bins (n_points = cadences averaged), same ordering",
                              bin_minutes)
   )
-  stems <- c(HF_SMALL_TABLES, "cadences", "cadences_10min")
+  extra_stems <- if (length(extra_bins) > 0) sprintf("cadences_%dmin", as.integer(extra_bins)) else character()
+  for (j in seq_along(extra_stems)) {
+    meaning[[extra_stems[j]]] <- sprintf(
+      "the same light curves averaged into %d-minute bins, columns as `cadences_10min.parquet`", as.integer(extra_bins[j]))
+  }
+  stems <- c(small_tables, "cadences", "cadences_10min", extra_stems)
   table_rows <- vapply(stems, function(s) {
     i <- info[[s]]
     sprintf("| `%s.parquet` | %s | %s | %s |", s, n(i$rows), n(i$row_groups), meaning[[s]])
   }, character(1))
+  # the schema tables list the files that have a column-meaning list
+  info_schema <- info[setdiff(names(info), extra_stems)]
   searched <- sum(stars$search_status %in% "ok")
   no_rows <- sum(stars$search_status %in% "no_good_rows")
   mid_tic <- sort(stars$tic_id)[ceiling(nrow(stars) / 2)]
@@ -531,37 +544,52 @@ build_dataset_card <- function(info, stars, repo, sector, bin_minutes,
     "",
     sprintf("# TESS QLP Sector %s prototype", sector),
     "",
-    sprintf(paste0("**This is a prototype.** It is a random sample of %s stars from TESS ",
-                   "(Transiting Exoplanet Survey Satellite) Sector %s, taken from the Quick-Look ",
-                   "Pipeline (QLP) full-frame-image light curves, run through a transit search to test ",
-                   "how a whole sector's results can be hosted and read. It makes no claim of planet ",
-                   "detections: the search peaks (`signals`) are candidates from an automated search ",
-                   "and are not vetted. The `threshold` and `calibration` tables show how noisy that ",
-                   "search is."), n(nrow(stars)), sector),
+    if (is.null(slice_note)) {
+      sprintf(paste0("**This is a prototype.** It is a random sample of %s stars from TESS ",
+                     "(Transiting Exoplanet Survey Satellite) Sector %s, taken from the Quick-Look ",
+                     "Pipeline (QLP) full-frame-image light curves, run through a transit search to test ",
+                     "how a whole sector's results can be hosted and read. It makes no claim of planet ",
+                     "detections: the search peaks (`signals`) are candidates from an automated search ",
+                     "and are not vetted. The `threshold` and `calibration` tables show how noisy that ",
+                     "search is."), n(nrow(stars)), sector)
+    } else {
+      slice_note
+    },
     "",
     "## What is in it",
     "",
-    sprintf(paste0("Only cadences with `QUALITY == 0` and finite time, flux and flux error are kept. ",
-                   "%s of the %s stars were searched; %s had no usable rows and appear in `stars` and ",
-                   "`manifest` only. Flux is the detrended `DET_FLUX` column, not normalised. ",
-                   "Row groups are %s rows, zstd-compressed, so a reader can fetch one star's rows ",
-                   "without the whole file."),
-            n(searched), n(nrow(stars)), n(no_rows), n(row_group)),
+    if (is.null(slice_note)) {
+      sprintf(paste0("Only cadences with `QUALITY == 0` and finite time, flux and flux error are kept. ",
+                     "%s of the %s stars were searched; %s had no usable rows and appear in `stars` and ",
+                     "`manifest` only. Flux is the detrended `DET_FLUX` column, not normalised. ",
+                     "Row groups are %s rows, zstd-compressed, so a reader can fetch one star's rows ",
+                     "without the whole file."),
+              n(searched), n(nrow(stars)), n(no_rows), n(row_group))
+    } else {
+      sprintf(paste0("Only cadences with `QUALITY == 0` and finite time, flux and flux error are kept. ",
+                     "%s of the %s stars have such rows; %s had none and appear in `stars` and ",
+                     "`manifest` only. Flux is the detrended flux column of the QLP file, not normalised. ",
+                     "Row groups are %s rows, zstd-compressed, so a reader can fetch one star's rows ",
+                     "without the whole file."),
+              n(nrow(stars) - no_rows), n(nrow(stars)), n(no_rows), n(row_group))
+    },
     "",
     "| File | Rows | Row groups | Meaning |",
     "|---|---|---|---|",
     table_rows,
     "",
-    paste0("The `controls`, `control_signals`, `control_events` and `control_cadences` tables are a ",
-           "positive control: stars with a signal published elsewhere, searched with the same ",
-           "settings as the sample but kept out of it, out of the noise threshold and out of the ",
-           "calibration. The published values in `controls` were typed by hand from the source ",
-           "named in `source_url`; a match of period is not a vetting of the signal."),
-    "",
+    if (all(HF_CONTROL_TABLES %in% small_tables)) {
+      c(paste0("The `controls`, `control_signals`, `control_events` and `control_cadences` tables are a ",
+               "positive control: stars with a signal published elsewhere, searched with the same ",
+               "settings as the sample but kept out of it, out of the noise threshold and out of the ",
+               "calibration. The published values in `controls` were typed by hand from the source ",
+               "named in `source_url`; a match of period is not a vetting of the signal."),
+        "")
+    },
     drop_line,
     "`MANIFEST.csv` lists each file with its bytes, rows, row groups, SHA-256 and the sum of each numeric column (`col_sums`).",
     "",
-    schema_card_lines(info, stars, blob),
+    schema_card_lines(info_schema, stars, blob),
     "## Read one star",
     "",
     "```sql",
@@ -615,13 +643,28 @@ blob_card_lines <- function(blob) {
 # Build the whole staging directory from the pipeline's parquet in `input_dir`.
 # `repo` and `sector` only feed the dataset card. Returns the manifest, the
 # dropped columns, the elapsed seconds and the input bytes.
+#
+# For a slice with no search (plans/0019): `small_tables` names the tables staged
+# besides the cadences (default HF_SMALL_TABLES), `extra_bin_minutes` further bin
+# widths (files cadences_<m>min.parquet), and `slice_note` is the card's opening
+# paragraph. The defaults stage exactly what the prototype staged.
 stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
-                     row_group = 98304L, star_columns = STAR_BLOB_COLUMNS) {
+                     row_group = 98304L, star_columns = STAR_BLOB_COLUMNS,
+                     small_tables = HF_SMALL_TABLES, extra_bin_minutes = integer(),
+                     slice_note = NULL) {
   t0 <- proc.time()[["elapsed"]]
   dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-  stems <- c(HF_SMALL_TABLES, "cadences", "cadences_10min")
+  extra_stems <- if (length(extra_bin_minutes) > 0) {
+    sprintf("cadences_%dmin", as.integer(extra_bin_minutes))
+  } else {
+    character()
+  }
+  if (!"stars" %in% small_tables) {
+    cli::cli_abort("{.arg small_tables} must include {.val stars}: it carries the per-star index.")
+  }
+  stems <- c(small_tables, "cadences", "cadences_10min", extra_stems)
   # Check inputs before clearing the old stage, so a bad input_dir leaves it intact.
-  need <- file.path(input_dir, paste0(c(HF_SMALL_TABLES, "cadences"), ".parquet"))
+  need <- file.path(input_dir, paste0(c(small_tables, "cadences"), ".parquet"))
   if (!all(file.exists(need))) {
     cli::cli_abort(c("x" = "Missing input parquet in {.path {input_dir}}.",
                      "i" = "Missing: {basename(need[!file.exists(need)])}"))
@@ -647,7 +690,7 @@ stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
                seconds = proc.time()[["elapsed"]] - t_blob)
 
   dropped <- character()
-  for (t in HF_SMALL_TABLES) {
+  for (t in small_tables) {
     d <- drop_private_columns(as.data.frame(
       nanoparquet::read_parquet(file.path(input_dir, paste0(t, ".parquet")))))
     dropped <- c(dropped, if (length(d$dropped) > 0) paste0(t, ".", d$dropped))
@@ -660,9 +703,14 @@ stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
                         "tic_id, time", row_group, types = WHOLE_NUMBER_TYPES)
   cad <- as.data.frame(nanoparquet::read_parquet(cad_in))
   b <- bin_cadences(cad, bin_minutes)
-  rm(cad)
   write_parquet_ordered(b, file.path(out_dir, "cadences_10min.parquet"),
                         "tic_id, time", row_group, types = WHOLE_NUMBER_TYPES)
+  for (j in seq_along(extra_stems)) {
+    bx <- bin_cadences(cad, extra_bin_minutes[j])
+    write_parquet_ordered(bx, file.path(out_dir, paste0(extra_stems[j], ".parquet")),
+                          "tic_id, time", row_group, types = WHOLE_NUMBER_TYPES)
+  }
+  rm(cad)
 
   hits <- do.call(rbind, lapply(paste0(stems, ".parquet"), function(f) {
     h <- scan_parquet_private(file.path(out_dir, f))
@@ -680,7 +728,8 @@ stage_hf <- function(input_dir, out_dir, repo, sector, bin_minutes = 10,
   stars <- as.data.frame(nanoparquet::read_parquet(file.path(input_dir, "stars.parquet")))
   card <- file.path(out_dir, "README.md")
   writeLines(build_dataset_card(info, stars, repo, sector, bin_minutes, row_group,
-                                dropped, blob), card)
+                                dropped, blob, small_tables = small_tables,
+                                extra_bins = extra_bin_minutes, slice_note = slice_note), card)
   assert_clean_text_file(card)
 
   manifest <- build_hf_manifest(out_dir)

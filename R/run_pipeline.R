@@ -13,16 +13,22 @@ RUN_PIPELINE_CFG_KEYS <- c(
   "disk_per_star_parents", "n_stars", "n_workers"
 )
 
+# `script` and `store` name the targets project (the default is the main one;
+# PIPELINE_PROJECTS in config.R lists the others). Both are paths relative to
+# `project_dir`.
 run_pipeline_with_metrics <- function(project_dir, cfg, stage,
                                       git_sha = NA_character_,
-                                      free_fn = free_disk_bytes, grace_s = 60) {
+                                      free_fn = free_disk_bytes, grace_s = 60,
+                                      script = "_targets.R", store = "_targets") {
   miss <- setdiff(RUN_PIPELINE_CFG_KEYS, names(cfg))
   if (length(miss) > 0L) {
     cli::cli_abort("cfg lacks setting{?s} {.field {miss}}")
   }
   project_dir <- normalizePath(project_dir, mustWork = TRUE)
+  if (!file.exists(file.path(project_dir, script))) {
+    cli::cli_abort("no targets script {.file {script}} in {.path {project_dir}}")
+  }
   withr::local_dir(project_dir)
-  store <- "_targets"
   started <- Sys.time()
   run_id <- metrics_run_id(started, git_sha)
   crew_dir <- file.path(cfg$data_dir, "metrics", "crew")
@@ -86,7 +92,8 @@ run_pipeline_with_metrics <- function(project_dir, cfg, stage,
   dir.create(file.path(cfg$data_dir, "metrics"), showWarnings = FALSE, recursive = TRUE)
   log_file <- file.path(cfg$data_dir, "metrics", paste0("tar_make_", run_id, ".log"))
   w <- watch_tar_make(
-    project_dir, store = store, hard_floor_bytes = cfg$disk_hard_floor_gib * GIB,
+    project_dir, script = script, store = store,
+    hard_floor_bytes = cfg$disk_hard_floor_gib * GIB,
     poll_s = cfg$disk_poll_seconds, free_fn = free_fn, grace_s = grace_s,
     log_file = file.path(project_dir, log_file)
   )
@@ -94,7 +101,7 @@ run_pipeline_with_metrics <- function(project_dir, cfg, stage,
 
   # 3. collect and record
   rec <- tryCatch({
-    r <- read_run_records(store, crew_dir, since = started - 1)
+    r <- read_run_records(store, crew_dir, since = started - 1, script = script)
     trows <- build_target_rows(run_id, r$meta, r$progress, r$deployment, r$crew,
                                since = started)
     wrows <- build_worker_rows(run_id, r$crew, trows)
