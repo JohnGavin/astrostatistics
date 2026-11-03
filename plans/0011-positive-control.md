@@ -485,7 +485,7 @@ the fold: if the result matches no row, it is reported as such.
 
 ### Result (written after the fold; `scripts/fold_sector6.R`, run `fold-sector6-1`)
 
-Numbers are in `plans/fold_sector6.csv`, the figure in `plans/fold_sector6.png`.
+Numbers are in `plans/fold_sector6.csv`, the figure in `data/inspect/fold_sector6.png` (gitignored, like the other inspect figures; `scripts/fold_sector6.R` regenerates it).
 Both stored spectra reproduce the stored top three periods exactly, and the
 Sector 32 fold gives 369.3 ppm against the 369.3 ppm of the search, so the
 sanity check passed.

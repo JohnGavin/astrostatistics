@@ -5,7 +5,7 @@
 # at the claimed period (and Sector 6 also at the period recovered in
 # Sector 32), and writes:
 #   plans/fold_sector6.csv  one row per (sector, period folded at)
-#   plans/fold_sector6.png  fold and BLS spectrum of each sector at the claim
+#   data/inspect/fold_sector6.png  fold and BLS spectrum of each sector at the claim (gitignored; regenerate with this script)
 #   plans/run_log.csv       stage fold-sector6, one row per step
 # The periods are read (controls/article_claims.csv via read_control_claims(),
 # the Sector 32 search), never typed. The expectation and the rules that turn the
@@ -123,7 +123,8 @@ cat(sprintf("reference depth (the search, %s): %.1f ppm; sanity %s; outcome for 
             sec_label[last], ref_depth_ppm, if (sane) "OK" else "FAILED", sec_label[1], out$outcome[1]))
 
 csv <- file.path("plans", "fold_sector6.csv")
-png <- file.path("plans", "fold_sector6.png")
+png <- file.path("data", "inspect", "fold_sector6.png")
+dir.create(dirname(png), recursive = TRUE, showWarnings = FALSE)
 utils::write.csv(out, csv, row.names = FALSE)
 plot_fold_sector(fold_claim, png)
 rl <- dplyr::bind_rows(lapply(steps, function(s) {
