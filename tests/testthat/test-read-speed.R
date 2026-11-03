@@ -145,6 +145,109 @@ test_that("a missing baseline, a bad target or a failed read is an error, not an
   expect_error(read_speed_summary(make_runs()[0, ]), "must have rows")
 })
 
+# ---- keeping every run's evidence (ISSUES.md #23) -----------------------------------
+make_speed_run <- function(shift = 0) {
+  runs <- make_runs()
+  runs$seconds <- runs$seconds + shift
+  summ <- read_speed_verdict(read_speed_summary(runs), "baseline", target_s = 2)
+  req <- data.frame(variant = c("baseline", "fast"), file = "full", n_requests = c(7L, 5L))
+  list(runs = runs, summ = summ, req = req)
+}
+
+test_that("a second run is appended: the first run's rows are still there, in every file", {
+  dir <- withr::local_tempdir()
+  a <- make_speed_run(0)
+  b <- make_speed_run(1)
+  append_read_speed(a$runs, a$summ, a$req, "star-1", dir)
+  append_read_speed(b$runs, b$summ, b$req, "star-2", dir)
+  for (f in READ_SPEED_CSV_FILES) {
+    x <- utils::read.csv(file.path(dir, f), stringsAsFactors = FALSE)
+    expect_identical(names(x)[1], "run")
+    expect_identical(unique(x$run), c("star-1", "star-2"), info = f)
+  }
+  x <- utils::read.csv(file.path(dir, READ_SPEED_CSV_FILES[["runs"]]))
+  expect_equal(x$seconds[x$run == "star-1"], a$runs$seconds)
+  expect_equal(x$seconds[x$run == "star-2"], b$runs$seconds)
+  s <- utils::read.csv(file.path(dir, READ_SPEED_CSV_FILES[["summary"]]))
+  expect_equal(s$median_s[s$run == "star-1"], a$summ$median_s)
+})
+
+test_that("a repeated run label is refused and nothing is written", {
+  dir <- withr::local_tempdir()
+  a <- make_speed_run(0)
+  append_read_speed(a$runs, a$summ, a$req, "star-1", dir)
+  before <- lapply(file.path(dir, READ_SPEED_CSV_FILES), readLines)
+  expect_error(append_read_speed(a$runs, a$summ, a$req, "star-1", dir), "already holds rows for run")
+  expect_identical(lapply(file.path(dir, READ_SPEED_CSV_FILES), readLines), before)
+  expect_error(append_read_speed(a$runs, a$summ, a$req, NA_character_, dir), "non-empty label")
+})
+
+test_that("a label taken in only one file refuses the whole append (no half-written run)", {
+  dir <- withr::local_tempdir()
+  a <- make_speed_run(0)
+  append_read_speed(a$runs, a$summ, a$req, "star-1", dir)
+  req_path <- file.path(dir, READ_SPEED_CSV_FILES[["requests"]])
+  unlink(req_path) # the requests file lacks star-1, the other two hold it
+  b <- make_speed_run(1)
+  # star-1 is in two files: refused, and the requests file is not created
+  expect_error(append_read_speed(b$runs, b$summ, b$req, "star-1", dir), "already holds")
+  expect_false(file.exists(req_path))
+})
+
+test_that("a file without a run column needs a label for its rows, which are kept", {
+  dir <- withr::local_tempdir()
+  a <- make_speed_run(0)
+  # the three files as the script wrote them before the run column existed
+  utils::write.csv(a$runs, file.path(dir, READ_SPEED_CSV_FILES[["runs"]]), row.names = FALSE)
+  utils::write.csv(a$summ, file.path(dir, READ_SPEED_CSV_FILES[["summary"]]), row.names = FALSE)
+  utils::write.csv(a$req, file.path(dir, READ_SPEED_CSV_FILES[["requests"]]), row.names = FALSE)
+  b <- make_speed_run(1)
+  expect_error(append_read_speed(b$runs, b$summ, b$req, "star-2", dir), "no label")
+  append_read_speed(b$runs, b$summ, b$req, "star-2", dir, legacy_run = "star-1")
+  x <- utils::read.csv(file.path(dir, READ_SPEED_CSV_FILES[["runs"]]), stringsAsFactors = FALSE)
+  expect_identical(unique(x$run), c("star-1", "star-2"))
+  expect_equal(x$seconds[x$run == "star-1"], a$runs$seconds)
+  # the label of the old rows is itself refused as a new label
+  expect_error(append_read_speed(b$runs, b$summ, b$req, "star-1", dir, legacy_run = "star-1"), "already holds")
+})
+
+test_that("the legacy label is the one run-log run whose medians equal the file's, else NA", {
+  dir <- withr::local_tempdir()
+  a <- make_speed_run(0)
+  b <- make_speed_run(1)
+  csv <- file.path(dir, "s.csv")
+  utils::write.csv(a$summ, csv, row.names = FALSE)
+  log_for <- function(run, summ, stage = HF_READ_LOG_STAGE) {
+    data.frame(stage = stage, run = run, step = paste0("read:", summ$variant, ":", summ$file),
+               seconds_sum = summ$median_s, stringsAsFactors = FALSE)
+  }
+  log <- rbind(log_for("star-1", a$summ), log_for("star-2", b$summ))
+  expect_identical(read_speed_legacy_run(csv, log), "star-1")
+  expect_true(is.na(read_speed_legacy_run(csv, log_for("star-2", b$summ)))) # no matching run
+  expect_true(is.na(read_speed_legacy_run(csv, rbind(log, log_for("star-3", a$summ))))) # two match
+  expect_true(is.na(read_speed_legacy_run(csv, log_for("star-1", a$summ, stage = "other"))))
+})
+
+test_that("the committed read-speed CSVs match exactly one run of the run log", {
+  summ <- file.path(project_root, "plans", "hf_read_speed.csv")
+  skip_if_not(file.exists(summ))
+  skip_if("run" %in% names(utils::read.csv(summ, nrows = 1)), "already labelled")
+  log <- utils::read.csv(file.path(project_root, "plans", "run_log.csv"), stringsAsFactors = FALSE,
+                         colClasses = c(run = "character"))
+  expect_identical(read_speed_legacy_run(summ, log), "read-speed-1")
+})
+
+test_that("a run label used in a CSV or in the run log is refused before measuring", {
+  dir <- withr::local_tempdir()
+  a <- make_speed_run(0)
+  append_read_speed(a$runs, a$summ, a$req, "star-1", dir)
+  log_csv <- file.path(dir, "run_log.csv")
+  expect_true(assert_read_speed_run_free("star-2", dir, log_csv))
+  expect_error(assert_read_speed_run_free("star-1", dir, log_csv), "already holds rows")
+  utils::write.csv(data.frame(stage = HF_READ_LOG_STAGE, run = "star-3"), log_csv, row.names = FALSE)
+  expect_error(assert_read_speed_run_free("star-3", dir, log_csv), "run log already holds")
+})
+
 # ---- settings -------------------------------------------------------------------
 test_that("the 2 s target has one home: the page's millisecond limit equals CONFIG", {
   page <- readLines(file.path(project_root, "browser", "read_timing.html"), warn = FALSE)
