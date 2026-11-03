@@ -39,6 +39,10 @@
       [67] "hf_repo"                     "hf_stage_dir"               
       [69] "hf_row_group"                "hf_star_columns"            
       [71] "read_one_star_target_s"      "read_speed_reps"            
+      [73] "metrics_db"                  "metrics_csv"                
+      [75] "metrics_seconds"             "disk_min_free_gib"          
+      [77] "disk_hard_floor_gib"         "disk_poll_seconds"          
+      [79] "disk_per_star_parents"      
 
 # stage_cfg returns only the stage's settings and rejects a typo
 

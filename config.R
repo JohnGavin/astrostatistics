@@ -189,7 +189,22 @@ CONFIG <- list(
   # one star's cadences must be read in under this many seconds (ISSUES #5, #14);
   # browser/read_timing.html repeats it in ms, a test keeps them equal
   read_one_star_target_s = 2,
-  read_speed_reps = 7L # timed reads per variant in scripts/measure_read_speed.R (at least 5)
+  read_speed_reps = 7L, # timed reads per variant in scripts/measure_read_speed.R (at least 5)
+
+  # --- pipeline metrics and disk guard (scripts/run_pipeline.R, R/disk_guard.R,
+  #     R/pipeline_metrics.R, R/run_pipeline.R) ---
+  metrics_db = "data/metrics.duckdb", # gitignored; tables runs, targets, workers, disk
+  metrics_csv = "plans/pipeline_metrics.csv", # committed per-run, per-target-family summary
+  metrics_seconds = 5, # seconds between crew worker memory/CPU samples
+  # Refuse to start unless free space minus the run's projected growth stays at
+  # or above this (GiB). 40 is the machine-wide floor of disk_headroom_check.sh.
+  disk_min_free_gib = 40,
+  # During the run: stop tar_make cleanly if free space falls below this (GiB).
+  disk_hard_floor_gib = 15,
+  disk_poll_seconds = 30, # seconds between free-space samples during a run
+  # per-star dynamic parents; their mean branch bytes x missing branches is the
+  # run's projected growth
+  disk_per_star_parents = c("fetched", "searched", "flipped_searched")
 )
 
 # Which CONFIG settings each pipeline stage uses. _targets.R turns each entry
@@ -234,4 +249,7 @@ CONFIG_STAGES <- list(
 # Settings no target uses (controller size, labels, the run-log path).
 CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
                            "hf_stage_dir", "hf_row_group", "hf_star_columns",
-                           "read_one_star_target_s", "read_speed_reps")
+                           "read_one_star_target_s", "read_speed_reps",
+                           "metrics_db", "metrics_csv", "metrics_seconds",
+                           "disk_min_free_gib", "disk_hard_floor_gib",
+                           "disk_poll_seconds", "disk_per_star_parents")
