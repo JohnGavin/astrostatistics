@@ -537,3 +537,190 @@ What it says, and what it does not:
 
 The 2018 claims_check row (INDETERMINATE by the rule, DISAGREES by the variant)
 is unchanged: this check does not alter a verdict decided before it.
+
+## Amendment (2026-11-03, second): noise-only false-alarm rate of the Sector 6 dip (ISSUES.md #9 follow-up)
+
+Written and committed before any null light curve was searched. The open item of the fold
+amendment: the Sector 6 (2018) dip at the claimed period has BLS power 5.855 (from
+`plans/fold_sector6.csv`), above 91.2 % of the period grid but below the third peak, and
+nobody has measured how often a light curve with NO transit at that period reaches that
+power within 1 % of the claimed period.
+
+### Question
+
+For the Sector 6 light curve of the control star, prepared and binned as the fold did
+(`scale_search_cfg()`, the stored search settings): what fraction of noise-only versions
+reach a BLS power at least as high as the observed one at some trial period within 1 %
+of the claimed period (the `inj_tolerance` window of `spectrum_at()`, the same statistic
+as the fold's `power`)? The claimed period is the article's and fixed in advance
+(`controls/article_claims.csv`), so there is no look-elsewhere correction here: one
+period, one window. (A false-alarm rate for ANY period in the grid would be a different,
+larger number; it is not measured.)
+
+### Nulls (the pipeline's flipped light curve, made repeatable by block shuffling)
+
+The pipeline's null is the flipped light curve (`2 - flux`, `search_one()`'s
+`flipped_best_snr`): a dip becomes a bump, so a real transit cannot contribute to the
+dip search. A flipped light curve is ONE deterministic realisation per star, so on its
+own it gives one draw, not a rate. Each null below therefore permutes the flux in blocks
+and keeps the time stamps and errors, which destroys any periodic structure while
+keeping the noise within a block (red noise on time scales under the block length,
+step changes, the cadence and gap pattern):
+
+- **N1 (primary), flipped and block-shuffled.** `2 - flux`, then the flux values moved
+  in blocks of 1 day (full blocks permuted among the full-block positions; the partial
+  block at the end stays), by a seeded random permutation, one per draw. The pipeline's
+  own null (flip) plus the shuffle. Why primary: the planted dip cannot enter the dip
+  search at all.
+- **N2 (sensitivity), block-shuffled, not flipped.** The same permutation of the
+  un-flipped flux. Real asymmetric noise (flares go up, systematics dip down) is kept in
+  its true direction. The few real dips (4 events with data) are scattered at random
+  times instead of removed, so N2 can only raise the false-alarm rate slightly; it is
+  an upper-ish check on N1 and is not the primary.
+- **Positive control of the method, Sector 32 (2020), N1 only.** The same procedure on
+  the Sector 32 light curve, where the dip is strong (power 6.567, above 99.997 % of
+  the grid): its false-alarm rate must come out below the decision level. If it does
+  not, the null is too severe to tell a real signal from noise: INDETERMINATE.
+
+### Settings (fixed now; in `R/null_fap.R` as one constant)
+
+Block length 1 day (in points, from the median time step of the binned curve);
+draws 1,000 per null for Sector 6 (N1 and N2) and 300 for the Sector 32 control; seed
+2098 (the project's `inj_seed`, a different stream per draw from `seed + draw`);
+workers 6; compute bound: each spectrum is about 1 to 2 s, so under 15 minutes in all.
+Statistic per draw: the maximum BLS power over trial periods within `inj_tolerance` of
+the claimed period, on the pipeline's grid (autoperiod, the default), durations and
+objective, as `bls_spectrum()`/`spectrum_at()`.
+
+### Prediction (committed before the draws)
+
+The power at the claimed period sits at the 91st percentile of the whole grid, and BLS
+power on this grid rises with period, so a window at 3.2 d is in the lower half of the
+grid. My expectation: N1 false-alarm probability about 0.10 (plausible range 0.03 to
+0.25), i.e. the dip is NOT distinguishable from noise at 5 %; N2 within a factor of two
+of N1; the Sector 32 control at or below 0.01.
+
+### Estimate and decision rule (fixed now)
+
+- False-alarm probability `p = k / n`, `k` = draws with statistic >= the observed power,
+  `n` = draws, with a two-sided 95 % Clopper-Pearson interval, and `(k + 1) / (n + 1)`
+  (the add-one estimate, never reported as exactly 0) beside it.
+- Verdict per null at level 0.05: **DISTINGUISHABLE from noise** if the upper bound of
+  the interval is below 0.05; **NOT DISTINGUISHABLE** if the lower bound is at or above
+  0.05; **INDETERMINATE** if the interval contains 0.05.
+- Overall verdict = the N1 verdict, valid only if (i) the Sector 32 control (N1) is
+  DISTINGUISHABLE, (ii) the stored Sector 6 spectrum reproduces the fold's observed
+  power (5.855) to 1e-9 on the run's own spectrum, and (iii) N2 gives the same verdict
+  as N1. Otherwise the overall verdict is INDETERMINATE and the reason is stated.
+- This does not change the claims_check verdict decided earlier (INDETERMINATE by the
+  rule, DISAGREES by the variant): it says how strongly the 2018 dip stands out of
+  noise, nothing more.
+- Falsification before the numbers are read: the decision function is run on made-up
+  counts that must give each of its three verdicts (k = 0 of 1,000; k = 100 of 1,000;
+  k = 50 of 1,000), and the shuffle is checked to keep the multiset of flux values and
+  the time stamps and to break the order (a test with an impossible ordering must fail).
+
+### Result of the second amendment (`scripts/null_fap_sector6.R`, run `null-fap-1`, 280 s on 6 workers)
+
+Numbers in `plans/null_fap_*.csv` (draws, estimates, verdict). The stored spectra
+reproduce the fold's observed powers exactly (Sector 6 5.8549, Sector 32 6.5671), so
+the reproduction condition holds. Blocks: 48 points of 0.0208 d (Sector 6, 30-minute
+cadence), 144 points of 0.0069 d (Sector 32, 10-minute cadence), both 1 day.
+
+| null | draws | exceed the observed power (5.855) | false-alarm probability (95 % interval) | add-one | verdict at 0.05 | null median / 95th / max |
+|---|---|---|---|---|---|---|
+| Sector 6, N1 flipped + block-shuffled (primary) | 1,000 | 5 | 0.005 (0.0016 to 0.0116) | 0.0060 | DISTINGUISHABLE | 4.40 / 5.27 / 6.40 |
+| Sector 6, N2 block-shuffled, not flipped | 1,000 | 400 | 0.400 (0.369 to 0.431) | 0.4006 | NOT DISTINGUISHABLE | 5.68 / 7.15 / 9.03 |
+| Sector 32, N1 (control, observed 6.567) | 300 | 0 | 0.000 (0 to 0.0122) | 0.0033 | DISTINGUISHABLE | 4.08 / 4.73 / 5.58 |
+
+**Overall verdict by the rule: INDETERMINATE.** The control passes and the spectrum
+reproduces, but N1 (DISTINGUISHABLE) and N2 (NOT DISTINGUISHABLE) disagree, which the
+rule says makes the overall verdict INDETERMINATE. The false-alarm probability of the
+Sector 6 dip at the claimed period is therefore somewhere between 0.5 % (the flipped
+null, 5 of 1,000) and 40 % (the un-flipped null, 400 of 1,000); this check does not say
+which is the right null.
+
+Prediction against observation: N1 about 0.10 (0.03 to 0.25): observed 0.005, MISSED
+(20 times lower than guessed). N2 within a factor of two of N1: observed 80 times N1,
+MISSED. Sector 32 control at or below 0.01: observed 0.000 (upper bound 0.012; add-one
+0.0033), HELD. The prediction did not anticipate that the nulls would differ.
+
+What the disagreement means, and what it does not (stated before looking further):
+
+- The two nulls differ by one thing, the flip. The flipped light curve has no real dips
+  left (they become bumps); the un-flipped one keeps every real dip of the star: the
+  11.12 d signal's two events (about 1,100 ppm, BLS power 10.5), systematics, and the
+  few real 3.18 d events, only moved to random places. N2's null power is higher by
+  about 1.3 in the median (5.68 against 4.40) and its tail is far longer (maximum 9.03
+  against 6.40).
+- So N1 asks "how often does noise of the kind that can go up and down by the same
+  amount look like this", and N2 "how often does THIS star's own dips, rearranged,
+  look like this". If Sector 6 noise is skewed toward dips, N1 understates the
+  false-alarm rate; if N2's dips are mostly real structure shuffled into a periodic
+  pattern by chance, N2 overstates it. The rule cannot decide, and nothing in this
+  run does. Not tested here: a null with the strong real dips masked first (planned
+  as a post hoc check below), a null from a different star's Sector 6 curve, a
+  false-alarm rate at ANY period.
+
+### Post hoc check (NOT pre-registered; designed after N1 and N2 were seen, written before it is run)
+
+Question: is the N1 / N2 gap the real dips? **N3** = N2 with the transits of the search's
+three reported peaks masked first: every binned point within one BLS box duration of a
+predicted transit time of each of the three stored Sector 6 peaks (11.12, 9.09 and
+5.69 d, with the epoch and duration of the peak) gets the median flux, then the same
+1-day block shuffle as N2 (same seeds, 1,000 draws). Also the dip against bump asymmetry
+of the Sector 6 binned flux before any shuffle: the number of points below and above
+the median by more than three robust standard deviations (`robust_sd()`).
+
+Prediction: N3 falls between N1 and N2; I put 50 % on N3 being NOT DISTINGUISHABLE at the
+same rule (lower bound at or above 0.05). The asymmetry count shows more points far
+below than far above the median. Reading: if N3 is NOT DISTINGUISHABLE, the dip is
+unremarkable once the star's strong real dips are not allowed to build periodic
+patterns, and N1's low rate comes from the flip; if N3 is DISTINGUISHABLE, N2's rate is
+about those three real signals. None of this changes the verdict by the rule above
+(INDETERMINATE); it only says which null the disagreement comes from.
+
+### Post hoc result (`scripts/null_fap_masked.R`, runs `null-fap-masked-1` to `-3`; 761 binned points in Sector 6)
+
+Numbers: `plans/null_fap_masked.csv`, `plans/null_fap_masked_draws.csv`, `plans/null_fap_tails.csv`. (The
+script was run three times with the same seeds, so the draws are identical; the first two
+runs lacked the like-with-like row below, and their run-log rows stay, so the run log has
+three `null-fap-masked-*` entries for one measurement.)
+
+- The three peaks' transits cover 12 of 761 points. Masking them changes the observed power at the
+  claimed period from **5.855 to 4.832**: those same points were helping the 2018 dip at the
+  claim, which the comparison below has to take into account.
+- N3 against the UNMASKED observed power (5.855): 0 of 1,000 reach it (interval 0 to
+  0.0037; null median 4.12, 95th percentile 4.82, maximum 5.55). Prediction (between N1
+  and N2): MISSED, it is lower than N1. But this compares a masked null with an
+  unmasked observation and is NOT the like-with-like estimate.
+- Like with like (observed power taken on the same masked data, 4.832, against the 1,000
+  N3 draws): **48 of 1,000 reach it, false-alarm probability 0.048 (95 % interval 0.036 to
+  0.063), add-one 0.049: INDETERMINATE at 0.05** (the interval holds 0.05). Prediction "I put 50 %
+  on NOT DISTINGUISHABLE": it is not, it straddles. So the 2018 dip at the claim is at about the 95th percentile of its own noise once the
+  three strong real dips are not allowed to line up by chance (48 of 1,000), a rate the 5 %
+  bar cannot separate from (the interval 0.036 to 0.063 holds 0.05).
+- Tails of the binned flux, three robust standard deviations from the median: 6 points below,
+  4 above (masked: 2 and 4). Hardly asymmetric; the "more far below than far above" prediction
+  holds only in the weak sense 6 against 4 and is not evidence of skew.
+
+What the numbers allow us to say about the Sector 6 dip at the claimed period (all
+Sector 6 QLP, one star, 1-day block shuffles, power within 1 % of 3.18 d on the pipeline's grid):
+
+| null | false-alarm probability | verdict at 0.05 |
+|---|---|---|
+| N1 flipped, block-shuffled (primary, pre-registered) | 0.005 (0.0016 to 0.0116) | DISTINGUISHABLE |
+| N2 un-flipped, block-shuffled (pre-registered) | 0.400 (0.369 to 0.431) | NOT DISTINGUISHABLE |
+| N3 N2 with the 3 peaks' transits masked, observed on the same masked data (post hoc) | 0.048 (0.036 to 0.063) | INDETERMINATE |
+| Sector 32 control, N1 | 0.000 (0 to 0.0122) | DISTINGUISHABLE |
+
+**Verdict by the pre-registered rule: INDETERMINATE** (N1 and N2 disagree). The post hoc nulls
+say where the gap comes from: N2's high rate is the 12 points of the three strong real
+dips, shuffled into random places; with them held fixed, the false-alarm probability is
+about 0.05, not 0.005 and not 0.4. The most careful reading is: the 2018 dip is at the
+edge of what noise gives, about 1 time in 20 (0.036 to 0.063), consistent with the earlier
+reading "present, not strong evidence" and not with "a clear detection" or "nothing". The 0.005 of the
+primary null depends on the flip (which also removes the dips) and should not be quoted alone.
+
+Not done: a null built from other stars' Sector 6 light curves; a rate at ANY period in the
+grid (look-elsewhere); any change to the claims_check verdict (decided before this).

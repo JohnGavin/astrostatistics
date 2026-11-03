@@ -1,0 +1,8 @@
+"quantity","rows"
+"lost at os 3",14
+"lost at os 1, 3 and 10",1
+"lost at os 3 and 10",5
+"lost at os 3 and 1",6
+"lost at os 3 only",4
+"lost at os 10 not at os 3",10
+"gained at os 3 and 10 and 1",1

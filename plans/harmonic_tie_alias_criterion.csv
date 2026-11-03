@@ -1,0 +1,9 @@
+"arm","depth","recovered","strict"
+"autoperiod",0.001,41,39
+"autoperiod",0.003,88,84
+"autoperiod",0.01,94,92
+"autoperiod",,223,215
+"ofir",0.001,41,37
+"ofir",0.003,88,80
+"ofir",0.01,94,89
+"ofir",,223,206

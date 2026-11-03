@@ -1,0 +1,4 @@
+"check","state"
+"autoperiod rerun flags equal the stored flags",TRUE
+"ofir rerun flags equal the stored flags",TRUE
+"best periods equal (1e-9), both grids",TRUE
