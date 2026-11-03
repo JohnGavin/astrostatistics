@@ -16,6 +16,11 @@
 #   bash scripts/upload_hf.sh <staging-dir> [commit-message]
 #   APPLY=1 bash scripts/upload_hf.sh <staging-dir> [commit-message]   # real upload
 #   ASTRO_HF_REPO=owner/name ...    # default JohnGavin/tess-qlp-s0098-prototype
+#   ASTRO_HF_PREFIX=ccd/s0098-cam1-ccd3-5k ...   # upload into that NEW folder of the
+#       repo, not the root. The dry run lists every path ("would write: <prefix>/<file>");
+#       a prefix that already exists on the Hub is refused (1), and one that cannot be
+#       checked is INDETERMINATE (3) on APPLY=1. ASTRO_HF_API overrides the Hub API base
+#       (tests).
 #
 # The local checks run first and need no network: a tampered or private
 # staging directory is reported as a failure (1) even when credentials are also
@@ -32,6 +37,17 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ -z "${1:-}" ]; then
 fi
 DIR="${1%/}"
 MSG="${2:-Add dataset files ($(date -u +%Y-%m-%d))}"
+# ASTRO_HF_PREFIX=<folder/in/repo>: upload into that NEW folder instead of the
+# repo root (plans/0019-ccd-slice.md). Letters, digits, . _ - and / between
+# parts; no empty part, no "." or ".." part, no leading or trailing slash.
+PREFIX="${ASTRO_HF_PREFIX:-}"
+if [ -n "$PREFIX" ]; then
+  case "$PREFIX" in
+    /* | */ | *//* | . | .. | ./* | ../* | */./* | */../* | */. | */.. | *[!A-Za-z0-9._/-]*)
+      echo "upload_hf.sh: ASTRO_HF_PREFIX must be a relative folder path of letters, digits, . _ - and /" >&2
+      exit 2 ;;
+  esac
+fi
 
 fail() { echo "upload_hf.sh: $*" >&2; exit 1; }
 indeterminate() { echo "upload_hf.sh: INDETERMINATE: $*" >&2; exit 3; }
@@ -99,12 +115,47 @@ command -v hf >/dev/null 2>&1 \
 hf auth whoami >/dev/null 2>&1 \
   || indeterminate "hf auth whoami failed: credentials absent or invalid (hf auth login, or set a valid HF_TOKEN)"
 
-CMD=(hf upload "$REPO" "$DIR" . --repo-type dataset --commit-message "$MSG")
+DEST="."
+if [ -n "$PREFIX" ]; then
+  DEST="$PREFIX"
+fi
+CMD=(hf upload "$REPO" "$DIR" "$DEST" --repo-type dataset --commit-message "$MSG")
+
+# With a prefix: list every path the commit would write (each is under the prefix
+# by construction: hf upload puts the directory's files below the path given),
+# and ask the Hub whether the prefix already exists. An existing prefix is
+# refused (never overwrite); a status that is neither 200 nor 404 is
+# INDETERMINATE on APPLY (it could not be decided), and only a note on a dry run.
+REMOTE="not asked (no prefix)"
+if [ -n "$PREFIX" ]; then
+  API="${ASTRO_HF_API:-https://huggingface.co/api/datasets}"
+  CODE="$(curl -s -o /dev/null -m 60 -w '%{http_code}' "$API/$REPO/tree/main/$PREFIX" 2>/dev/null)"
+  case "$CODE" in
+    404) REMOTE="prefix is new (HTTP 404)" ;;
+    200) fail "the prefix $PREFIX already exists in $REPO (HTTP 200); not uploading over it" ;;
+    *) REMOTE="could not tell (HTTP ${CODE:-none})"
+       if [ "${APPLY:-}" = "1" ]; then
+         indeterminate "could not tell whether $PREFIX exists in $REPO (HTTP ${CODE:-none}); not uploading"
+       fi ;;
+  esac
+fi
 
 if [ "${APPLY:-}" != "1" ]; then
   printf 'DRY RUN (set APPLY=1 to upload):'
   printf ' %q' "${CMD[@]}"
   printf '\n'
+  if [ -n "$PREFIX" ]; then
+    echo "remote check: $REMOTE"
+    N=0
+    while IFS= read -r p; do
+      rel="${p#"$DIR"/}"
+      echo "would write: $PREFIX/$rel"
+      N=$((N + 1))
+    done <<EOF
+$(find "$DIR" -type f | sort)
+EOF
+    echo "$N paths, all under $PREFIX/"
+  fi
   exit 0
 fi
 

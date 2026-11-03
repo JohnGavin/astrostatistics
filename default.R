@@ -5,7 +5,10 @@ rix(
   r_pkgs = c(
     "targets", "crew", "FITSio", "nanoparquet", "duckdb",
     "reticulate", "dplyr", "tibble", "curl", "testthat", "withr", "cli",
-    "ragg"
+    "ragg",
+    # pipeline metrics (R/pipeline_metrics.R): crew worker memory/CPU, the
+    # background space watcher, the metrics DuckDB
+    "autometric", "callr", "DBI"
   ),
   system_pkgs = c("pandoc", "quarto"),
   py_conf = list(

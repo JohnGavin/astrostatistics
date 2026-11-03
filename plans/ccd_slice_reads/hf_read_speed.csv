@@ -1,0 +1,7 @@
+"run","variant","file","n","median_s","min_s","max_s","speedup","verdict"
+"ccd-5k-1","baseline","one_star",7,2.357,2.321,2.41300000000001,1,"FAIL"
+"ccd-5k-1","blob_index_cached","one_star",7,0.281999999999996,0.242000000000004,0.347000000000001,8.3581560283689,"PASS"
+"ccd-5k-1","blob_with_index","one_star",7,0.600999999999999,0.520999999999997,0.652999999999992,3.92179700499169,"PASS"
+"ccd-5k-1","pruned","prune_vs_scan",7,1.319,1.306,1.391,6.72706595905988,"PASS"
+"ccd-5k-1","baseline","ccd_summary",7,1.265,1.21599999999999,1.286,1,"PASS"
+"ccd-5k-1","baseline","prune_vs_scan",7,8.873,8.786,9.147,1,"FAIL"

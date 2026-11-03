@@ -18,6 +18,13 @@ tar_option_set(
     # the "finished normally" line, which is how the crashes were seen.
     options_local = crew::crew_options_local(
       log_directory = file.path(CONFIG$data_dir, "crewlogs")
+    ),
+    # Per-worker memory and CPU, with the name of the target each worker was
+    # running, every metrics_seconds (R/pipeline_metrics.R reads them after
+    # the run). A controller option: no target's command or dependency changes.
+    options_metrics = crew::crew_options_metrics(
+      path = file.path(CONFIG$data_dir, "metrics", "crew"),
+      seconds_interval = CONFIG$metrics_seconds
     )
   )
 )

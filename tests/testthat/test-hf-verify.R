@@ -319,6 +319,11 @@ test_that("transport helpers: the hf:// address, redirect headers and a local ra
   expect_identical(hf_object_url("hf://datasets/o/n", "a.bin"),
                    "https://huggingface.co/datasets/o/n/resolve/main/a.bin")
   expect_identical(hf_object_url("/tmp/x/", "a.bin"), "/tmp/x/a.bin")
+  # a folder of the repo: the revision goes after the repo id, before the folder
+  expect_identical(hf_object_url("hf://datasets/o/n/ccd/s1-5k", "a.bin"),
+                   "https://huggingface.co/datasets/o/n/resolve/main/ccd/s1-5k/a.bin")
+  expect_identical(hf_object_url("hf://datasets/o/n/ccd/s1-5k/", "a.bin"),
+                   "https://huggingface.co/datasets/o/n/resolve/main/ccd/s1-5k/a.bin")
   raw <- charToRaw(paste0("HTTP/2 302 \r\nlocation: https://cdn.example.test/x\r\ncontent-length: 0\r\n\r\n",
                           "HTTP/2 206 \r\nContent-Length: 97657\r\ncontent-range: bytes 0-97656/80988209\r\n\r\n"))
   h <- hf_final_headers(raw)

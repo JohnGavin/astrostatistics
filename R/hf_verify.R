@@ -83,7 +83,13 @@ compare_hosted_text <- function(base, file, local_path) {
 # The location of `file` under `base`.
 hf_object_url <- function(base, file) {
   if (grepl("^hf://datasets/", base)) {
-    base <- sub("^hf://datasets/(.*)$", "https://huggingface.co/datasets/\\1/resolve/main", base)
+    # hf://datasets/<owner>/<name>[/<folder>]: the revision goes after the repo id,
+    # before any folder (plans/0019: a slice lives in a folder of the repo)
+    base <- sub("/+$", "", base)
+    folder <- sub("^hf://datasets/[^/]+/[^/]+/?", "", base)
+    repo <- sub("^hf://datasets/([^/]+/[^/]+).*$", "\\1", base)
+    base <- paste0("https://huggingface.co/datasets/", repo, "/resolve/main",
+                   if (nzchar(folder)) paste0("/", folder))
   }
   paste0(sub("/+$", "", base), "/", file)
 }
