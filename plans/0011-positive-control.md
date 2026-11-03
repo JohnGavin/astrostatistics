@@ -430,3 +430,55 @@ with data. Why the 3.18 d signal is absent from the QLP top three was not
 investigated (the next step would be folding the Sector 6 light curve at the
 claimed period); the variant was not tuned further, to keep to the rule.
 
+
+## Amendment (2026-11-03): fold Sector 6 at the claimed period (ISSUES.md #9 follow-up)
+
+Written before any Sector 6 light curve was folded. Question: the 3.18 d signal
+was RECOVERED in Sector 32 (2020, rank 1) and NOT RECOVERED in Sector 6 (2018,
+post hoc variant: top three periods 11.12, 9.09 and 5.69 d). Why is the claimed
+period not in the Sector 6 top three? The check below does not repeat the
+search; it measures the Sector 6 light curve AT the claimed period.
+
+### Method (fixed now)
+
+- Light curve: the Sector 6 and Sector 32 light curves of the control star as
+  the pipeline fetched them (targets `other_fetched`, read-only from the main
+  store), prepared and binned as the variant did (segment minimum scaled to the
+  sector's cadence, `scale_search_cfg()`), with the search settings otherwise
+  unchanged.
+- Periods: the claimed period from `controls/article_claims.csv`, and the
+  period of the rank-1 signal of Sector 32 (`other_searched_scaled`). Neither
+  is typed in code.
+- Epoch: not carried over from another year (the period is known to about
+  0.003 d, which is 0.7 d over the 230 cycles between 2018 and 2020, many times
+  the 0.08 d transit). It is the box-least-squares best epoch and duration AT
+  that one period, so a free epoch is searched for in every fold (Sector 32
+  included, so the two are treated alike).
+- Measures per fold: depth and its error, SNR (the BLS depth over its error),
+  the number of transit events with data, and the BLS power at the claimed
+  period over the whole search grid of the pipeline (maximum within 1% of the
+  period) against the three peaks of that spectrum chosen by `pick_peaks()`:
+  the power ratio to the third peak, and the percentile of the claimed-period
+  power among all grid powers.
+- Sanity check of the method: the Sector 32 fold must give a depth near the
+  369 ppm of the search (within 20%), or the fold method is wrong and the
+  Sector 6 numbers are not read.
+
+### Prediction (before any fold)
+
+My belief: the signal is probably present in Sector 6 but too weak to rank,
+because the Sector 6 light curve is noisier per hour and has fewer transits
+with data than Sector 32 (7 of 8 events there).
+
+| outcome | probability | observed pattern | what it would mean |
+|---|---|---|---|
+| H1 weak but present | 50% | fold depth 185 to 740 ppm (within a factor of two of the 369 ppm of 2020), SNR between 2 and 5, claimed-period power below the third peak, above the 90th percentile of the grid | the same dip is there; the search missed it because of noise, not because it is absent. The 2018 DISAGREES is about the rank rule, not the star |
+| H2 absent | 30% | fold depth under 185 ppm, or SNR under 2, or the claimed-period power below the 90th percentile | no dip at the claimed period in this product: the QLP Sector 6 light curve does not show it (a product difference, the article used PDCSAP) or it is not there |
+| H3 stronger than thought | 10% | SNR over 5, yet the power is below the third peak | the top three are high-power few-event signals (the 11.12 d signal has two events and 1,100 ppm) that out-rank a real 3.18 d dip; the rank rule is the cause |
+| H4 other | 10% | depth over 740 ppm or a duration far from the 2020 one | a different feature at the same period; read case by case |
+
+A fold SNR above 3 counts as "a dip is visible", below 2 as "not distinguishable
+from noise". Because the epoch is free, a pure-noise light curve also gives a
+small positive depth; the percentile of the claimed-period power among the grid
+powers is the guard against reading that as a signal. Nothing is tuned after
+the fold: if the result matches no row, it is reported as such.
