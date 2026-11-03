@@ -521,3 +521,129 @@ variant on one injection set; it is not adopted and no default changed.
   cannot tell P from 2P (it changes what R1 measures; that is the owner's decision).
 - V1 has not been run through the vetting or the full pipeline; the false-alarm side of a
   lower null (Amendment text above, "What this shows") is still unmeasured.
+
+## Amendment 2 (2026-11-03): confirmation of the two-pass grid on fresh injections (PRE-REGISTERED, written and committed before any run of it)
+
+### Owner decision (2026-11-03) that changes what "recovered" is reported as
+
+An injection recovered at twice (or half) its period does NOT count as recovered, even where
+the data cannot tell the periods apart (Amendment 1b). It is reported as a separate category,
+`recovered_alias` ("period ambiguous"), in every injection and calibration report, and is
+never added to the recovered count. Code: `recovered_alias()` in `R/calibrate.R` (found
+period within `inj_tolerance` of 0.5 or 2 times the injected one, relative to that aliased
+period, and not itself recovered; factors are `CONFIG$inj_alias_factors`), `injection_counts()`
+(recovered / recovered_alias / missed per depth), a `recovered_alias` column in the
+calibration table (empty for flipped rows). The strict `recovered` flag is computed exactly as
+before. The post hoc "alias criterion" row of Amendment 1b (223 against 223) is therefore not
+a result the rule may use.
+
+### Why a confirmation
+
+V1 (Amendment 1b) recovered 214 of 300, R1 asks for at least 212, at a median 5.8 times less
+BLS time (R3 asks for at least 5). Its window (5 %), its periods (p, p/2, 2p) and its use of the
+Ofir grid at os = 3 were chosen AFTER the diagnosis of those same 300 rows. Passing on the rows
+it was designed on says little about rows it was not designed on. The decision to adopt it as
+the default is taken only on a fresh draw, by the ORIGINAL rule of this plan.
+
+### The variant, fixed here (`bls_period_grid = "twopass"`, `R/period_grid.R`)
+
+- Pass 1: the Ofir grid with `bls_grid_oversample = 3` and `bls_grid_density = 1` (the headline
+  settings of this plan), BLS on it, same durations and objective.
+- The one highest peak of pass 1 (the argmax of the finite power: the search's rank 1) is p.
+  No other pass-1 peak opens a window (top-k = 1).
+- Pass 2: every trial period of the autoperiod grid (same durations, `bls_min_period`,
+  `bls_max_period`, `bls_frequency_factor`) within +-5 % (relative, `TWOPASS_WINDOW`) of p, of p/2
+  and of 2p is added to the Ofir grid. Windows are not clipped to the period range beyond the
+  autoperiod grid's own range.
+- BLS runs on the sorted union; the peaks (rank 1 to `bls_top_n`) are picked from that one
+  spectrum with the usual harmonic masking. For rank 1 this is exactly V1 of Amendment 1b
+  (a test checks that the two return the same period and SNR).
+- The window is a constant, not a setting. The default stays `"autoperiod"` until the rule passes.
+
+### The fresh injection set, fixed here
+
+- Same function as the original (`injection_design()`), same settings (`inj_n_stars` = 100
+  random searched stars, `inj_depths` = 0.001, 0.003, 0.01, `inj_period_range` = 1 to 10 d
+  uniform, box of `inj_duration` 0.08 d, `inj_tolerance` 0.01), same pool (the 821 searched
+  stars of the main store's `search_tables$summary`), so 300 rows. Only the seed differs:
+  `inj_seed = 6098` (the original is 2098; the sample seed 1098 and the 1c-slice seed 5098 are
+  not reused). Chosen now, one draw, not tried against alternatives.
+- No star is excluded for having been injected before: the rule is "random searched stars". The
+  overlap of stars with the original 100 is reported. The injected periods and the star-by-
+  depth pairs are new.
+- The same 300-row table feeds every arm. Light curves are the main store's `cadences`, read only.
+
+### Arms
+
+`autoperiod` (the reference, rerun), `twopass` (the variant), and for context only `ofir` (os 3)
+and `ofir_coarse` (os = 0.02, the rule's can-it-fail arm, plain Ofir as in R4 above). Injection
+runs use `bls_top_n = 1` as in the original test; all four arms are run on all 300 rows.
+
+### Decision rule: the ORIGINAL R0 to R4, unchanged, strict criterion (twopass in the place of ofir)
+
+- R0 harness: with the code of this branch, the autoperiod arm reproduces the stored
+  `recovered` flag of 300 of 300 rows of the ORIGINAL design (stored `calibration`) and the
+  best periods to 1e-9, `injection_design()` with the original seed reproduces the stored
+  `inj_design`, and the autoperiod control has the stored matched rank (2). Else INDETERMINATE.
+- R1 injection: strict `recovered(twopass) >= recovered(autoperiod) - 3` over the 300 fresh rows
+  AND at each of the three depths `>= recovered(autoperiod) - 2` (of 100). `recovered_alias`
+  rows count as not recovered, in both arms.
+- R2 control: TIC 4206066 through `prepare_binned` and `bls_search(top_n = 3)`: verdict
+  RECOVERED and matched rank <= the autoperiod rerun's rank.
+- R3 speed: median over six curves of (autoperiod seconds / twopass seconds) is at least 5. The
+  six: the first five distinct `tic_id` of the FRESH design in its order, and the control TIC
+  4206066. `bls_search(top_n = bls_top_n)` (3) for both arms, serial, 3 repetitions per curve in
+  which the arm order alternates (autoperiod first in repetition 1 and 3, twopass first in 2), so
+  machine load from other jobs falls on both; per-curve median of the 3, then the median ratio
+  over the six. Another agent runs a long fetch on this machine during the run; the load is
+  reported (and is not a reason to repeat the measurement).
+- R4 the rule can fail: the plain Ofir arm at os = 0.02 violates R1 on the fresh set. If not:
+  INDETERMINATE.
+- Outcome ADOPT only if R0 to R4 all hold. A failed rule is stated with its number.
+
+### Secondary (reported; they do not enter the rule)
+
+1. `recovered_alias` counts per arm and depth, and the rows that change category between
+   autoperiod and twopass.
+2. Null: the flipped (inverted light curve, `2 - flux`) best SNR for the first 300 stars with
+   `search_status == "ok"` in the stored order of the main store's `search_tables$summary` (a
+   subset declared now, not chosen from results), rank 1, `bls_top_n = 1`, both grids rerun: the
+   99th percentile (type 7) of the 300 SNRs and its ratio twopass / autoperiod, the paired median
+   ratio, and the harness check that the autoperiod rerun equals the stored `flipped_best_snr`.
+3. Median SNR ratio of twopass / autoperiod on rows recovered by both; trial periods per curve;
+   total BLS seconds of the 300 injections (load-contaminated, ratio only).
+
+### Predictions (before any run)
+
+| # | Quantity | Predicted |
+|---|---|---|
+| Q1 | R0 harness | PASS: 300 of 300 flags, control rank 2 |
+| Q2 | autoperiod strict recovered on the fresh set | 200 to 230 of 300 (the original: 215) |
+| Q3 | twopass minus autoperiod, strict | -6 to +1. Reasoning: V1 was fitted to rows it also lost 3 and gained 2 on; a fresh draw will not repeat the fit, so the gap should be a little wider than the 1 seen. P(R1 PASS) about 45 % |
+| Q4 | `recovered_alias` | autoperiod 0 to 4 of 300 (a tie broke towards 2P), twopass 0 to 6 |
+| Q5 | control | RECOVERED at matched rank 2 for both |
+| Q6 | R3, median time ratio | 4.5 to 7 (V1 measured 5.8, per star 3.0 to 6.7); P(R3 PASS) about 65 % |
+| Q7 | null 99th percentile ratio twopass / autoperiod | 0.95 to 1.00 (the Ofir grid lowered the median by 4.6 %; twopass searches 2 times as many periods as Ofir alone) |
+| Q8 | R4 coarse arm | violates R1 (more than 10 fewer than autoperiod) |
+| Q9 | P(ADOPT overall) | about 30 % (R1 and R3 each a coin-flip-ish, mostly correlated through the window) |
+
+### What happens on each outcome (pre-registered)
+
+- ADOPT: `CONFIG$bls_period_grid` becomes `"twopass"` in ITS OWN commit, after the results
+  commit, and only then. The commit message lists what the next `tar_make()` reruns: every
+  target downstream of `cfg_search` (search, flipped search, search tables, signals, events,
+  stars, controls, vetting, variable flags, other-years and their files) and of
+  `cfg_calibrate` (injection results, calibration, threshold). Nothing is rerun here.
+- DO NOT ADOPT or INDETERMINATE: no default change; autoperiod stays. The variant stays
+  selectable. A failed R1 is reported with its counts, and not retried with another window or
+  seed (that would be a second look at the same question, not a confirmation).
+- Whatever the outcome, merging this branch invalidates the search targets once (the code of
+  `search_periods()` and `inject_and_search()` changed) even with the default unchanged, and
+  the calibration table gains the `recovered_alias` column.
+
+### Limits stated in advance
+
+One draw of 300 rows; the 100 stars may overlap with the original 100; the three depths and the
+1 to 10 d range are the original's; the window and the harmonics of the variant were chosen
+after the diagnosis of the original rows; one machine, with another job running; the null is
+measured on a declared subset of 300 stars, not the 821.
