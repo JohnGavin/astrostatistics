@@ -47,7 +47,16 @@ CONFIG <- list(
   bls_durations = c(0.03, 0.05, 0.08, 0.12, 0.2),
   bls_min_period = 0.5, # days
   bls_max_period = 28, # days (the one value that differs between 1b runs; run 1 used 20)
-  bls_frequency_factor = 1.0,
+  bls_frequency_factor = 1.0, # used by the "autoperiod" grid only
+  # Trial periods (R/period_grid.R, plans/0018-period-grid.md). "autoperiod" =
+  # astropy's equal steps in frequency (today's behaviour); "ofir" = steps sized
+  # by the transit duration of a star of bls_grid_density (solar mean densities)
+  # over the star's baseline, bls_grid_oversample grid steps per duration shift.
+  # The two settings after the first are used by "ofir" only. The default stays
+  # "autoperiod" (the plan's results section holds the recommendation).
+  bls_period_grid = "autoperiod",
+  bls_grid_oversample = 3,
+  bls_grid_density = 1,
   bls_objective = "snr",
   bls_top_n = 3L,
   peak_mask_frac = 0.02, # mask +-2% around a chosen period and its simple harmonics
@@ -191,7 +200,8 @@ CONFIG <- list(
 SEARCH_KEYS <- c(
   "bin_minutes", "seg_gap_days", "seg_min_points", "seg_edge_trim_days",
   "min_binned_points", "bls_durations", "bls_min_period",
-  "bls_max_period", "bls_frequency_factor", "bls_objective", "bls_top_n",
+  "bls_max_period", "bls_frequency_factor", "bls_period_grid",
+  "bls_grid_oversample", "bls_grid_density", "bls_objective", "bls_top_n",
   "peak_mask_frac"
 )
 CONFIG_STAGES <- list(
