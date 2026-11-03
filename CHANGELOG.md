@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-03 (evening: metrics, disk guard, one-CCD slice, follow-ups)
+
+- Merged `followups` (#3 grid-loss diagnosis, #9 Sector 6 noise-only test),
+  `pipeline-metrics` (per-target and per-run metrics in `data/metrics.duckdb`,
+  `plans/pipeline_metrics.csv`; disk guard in `scripts/run_pipeline.R`) and
+  `ccd-slice` (#7: 5,000 stars of camera 1 CCD 3, hosted under
+  `ccd/s0098-cam1-ccd3-5k/`). `default.R`/`default.nix` gain `autometric`,
+  `callr`, `DBI`.
+- Main rebuilt through the wrapper: 302 built, `tar_outdated()` empty.
+- Owner decision: an injection found at 2x or 0.5x its period is reported as
+  `recovered_alias` and not counted as recovered.
+- Machine-wide disk mitigation proposed in JohnGavin/llm#1616.
+- Failed approach (ccd-slice): one in-memory `stacked` table for all stars
+  (5.1 GB at 5,000 stars) cannot scale to a CCD; replaced by shards.
+
 ## 2026-11-03 (regrouped issues; three branches ready, none merged)
 
 - ISSUES: opened #22 (typed solar/Earth radius ratio) and #23 (read-speed

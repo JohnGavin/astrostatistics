@@ -905,3 +905,27 @@ merged to main (`2f0d353`; glossary share page rebuilt in `a1dcdb1`). On main:
 is empty, `flipped_q99` is still 52.0, `build_glossary.R --check` up to date,
 and the full R test suite has 0 failures and 0 skips. For #21, the two
 stale-store failures seen in the branch's worktree do not occur on main.
+
+Status (2026-11-03, later; #3, #7, #9): merged to main `c0eac67` (branches
+`followups`, `pipeline-metrics`, `ccd-slice`). Main rebuilt through
+`scripts/run_pipeline.R` (302 built, 3,118 skipped, 211 s, disk guard ok,
+first row in `data/metrics.duckdb`); `tar_outdated()` empty; `flipped_q99`
+52.0.
+- #3: of 14 injections lost with the Ofir grid, 12 are harmonic picks (2x the
+  injected period, every second transit in a data gap). Owner decision: a
+  recovery at 2x or 0.5x the period does not count; it is reported as
+  `recovered_alias`. A two-pass grid passed the original rule post hoc (214 of
+  300, 5.8x faster) and is being confirmed on fresh injections (branch
+  `two-pass-grid`, pre-registered in plan 0018).
+- #9: Sector 6 noise-only test INDETERMINATE by the pre-written rule (flipped
+  and shuffled null 0.005, shuffled-only null 0.400); post hoc like-with-like
+  null 0.048, about the 95th percentile. See plan 0011.
+- #7: 5,000 stars of camera 1 CCD 3 fetched, staged and uploaded to
+  `ccd/s0098-cam1-ccd3-5k/` on Hugging Face (commit 3967644). Format and reads
+  scale (one star 0.28 to 0.60 s from the per-star file); the pipeline does not
+  (full CCD of 63,412 stars needs 31 GiB disk and ~65 GB memory). Plan 0019.
+  Shard-streaming build and full-CCD run in progress (branch `shard-stream`).
+- New: `scripts/run_pipeline.R` records per-target seconds, bytes, status and
+  sampled worker memory, per-run totals and free disk, and refuses or stops a
+  run before the disk floor (40 GiB start, 15 GiB hard). Machine-wide
+  mitigation filed as JohnGavin/llm#1616.
