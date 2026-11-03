@@ -30,9 +30,9 @@ issues stay in numeric order underneath it.
 | — | #18 — plots need a PNG device inside the Nix shell — CLOSED 2026-11-02 | Tooling | — | Small |
 | — | #19 — glossary of technical terms with hover popups and worked formulas — CLOSED 2026-11-02 | Output | — | Medium |
 | — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source — CLOSED 2026-11-03 | Data | — | Small |
-| — | #21 — the shared glossary page is a hand-edited copy, not a build output | Output | — | Small |
-| — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants | Data | — | Small |
-| — | #23 — `measure_read_speed.R` overwrites its evidence files | Tooling | — | Small |
+| — | #21 — the shared glossary page is a hand-edited copy, not a build output — CLOSED 2026-11-03 | Output | — | Small |
+| — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants — CLOSED 2026-11-03 | Data | — | Small |
+| — | #23 — `measure_read_speed.R` overwrites its evidence files — CLOSED 2026-11-03 | Tooling | — | Small |
 
 ## Groups by similarity, in priority order (2026-11-03)
 
@@ -898,3 +898,10 @@ parts (seen red on a planted literal). #23: `append_read_speed()` in
 label; the committed CSVs are unchanged and their rows are labelled
 `read-speed-1` (derived from `plans/run_log.csv`) at the next append; the test
 goes red if the append is replaced with an overwrite.
+
+Status (2026-11-03, after the merges): #21, #22 and #23 CLOSED. All branches
+merged to main (`2f0d353`; glossary share page rebuilt in `a1dcdb1`). On main:
+`tar_make()` rebuilt 2,323 targets (the new search settings), `tar_outdated()`
+is empty, `flipped_q99` is still 52.0, `build_glossary.R --check` up to date,
+and the full R test suite has 0 failures and 0 skips. For #21, the two
+stale-store failures seen in the branch's worktree do not occur on main.
