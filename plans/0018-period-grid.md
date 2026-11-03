@@ -372,3 +372,28 @@ All code in `R/grid_loss.R` (tested), driven by `scripts/diagnose_grid_loss.R`; 
   by hand to be C3 (a best period at 2 times the injection) and C4 (same peak, higher
   noise peak elsewhere) and must name them; it must also say C6 for a row of which
   nothing holds.
+
+### Amendment 1 result (pre-registered part; `scripts/diagnose_grid_loss.R`, run `grid-loss-1`)
+
+Tables: `plans/grid_loss_*.csv` (rows, causes, context, harness, counts, overlap, peaks).
+Harness: the rerun on both grids reproduces the stored flag and the best period (1e-9)
+of every one of the 19 rows run (14 lost, 5 gained).
+
+- Gross against net at os 3: 14 rows lost, 5 gained, net 9. At os 1: 19 lost, 8 gained
+  (net 11). At os 10: 15 lost, 8 gained (net 7). So "7 to 11 lost" is net of 5 to 8 gained rows.
+- The lost rows are mostly NOT the same rows from one oversampling to the next: 14 lost at
+  os 3, of which 6 are also lost at os 1, 5 at os 10 and 1 at all three; 10 rows lost at
+  os 10 were not lost at os 3. Rows that flip in and out as the grid is refined point at
+  near-ties between peaks, not at a fixed blind spot.
+- Cause by the rule (two thirds of the lost rows): **C3, harmonic picked**: 12 of 14
+  (86 %) have the Ofir best period at 2.00 times the injected period (1 % tolerance);
+  the other two are one C2 (row 139, SNR at the injected period 16.5 % lower, a 4-sigma
+  signal) and one C4 (row 227). C1 0, C5 0, C6 0. C1 was predicted not to hold, C5 not to
+  hold, C2 not to be the main cause: all three as predicted.
+- In the 12 C3 rows the Ofir grid does contain the injected-period peak (median SNR 0.953 of
+  autoperiod's; at most 5 % lower for most), but the 2P peak ranks above it. All 12 injected
+  periods lie between 7.2 and 9.8 d on a baseline of 50 d, i.e. 5 to 7 transits, with the
+  2P peak at 14.5 to 17 d.
+- Not a range cut-off (C1: 1 of 14 rows within 10 % of an edge of 1 to 10 d, 0.20 expected
+  by chance), not short baselines (C5: lost rows' median baseline 50.0 d; the 10th
+  percentile of the rows recovered by both 49.7 d).

@@ -15,13 +15,11 @@ FOLD_LOG_STAGE <- "fold-sector6"
 
 # The whole BLS spectrum on the pipeline's grid: one row per trial period with
 # the power, the best epoch and duration at that period, and the depth, its
-# error and SNR there. Same grid, durations and objective as bls_search().
+# error and SNR there. Same grid, durations and objective as bls_search() (the grid of cfg$bls_period_grid).
 bls_spectrum <- function(time, flux, err, cfg) {
   ap <- reticulate::import("astropy.timeseries", convert = TRUE)
   bls <- ap$BoxLeastSquares(time, flux, dy = err)
-  periods <- bls$autoperiod(cfg$bls_durations, minimum_period = cfg$bls_min_period,
-                            maximum_period = cfg$bls_max_period,
-                            frequency_factor = cfg$bls_frequency_factor)
+  periods <- search_periods(bls, time, cfg) # the pipeline's grid (R/period_grid.R)
   res <- bls$power(periods, cfg$bls_durations, objective = cfg$bls_objective, method = "fast")
   tibble::tibble(
     period = as.numeric(periods), power = as.numeric(res$power),
