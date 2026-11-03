@@ -14,6 +14,11 @@
 # target (glossary/examples.json, `values`). A number left in the text must be
 # matched by an entry of `number_allow`, each with its reason.
 
+# The one home of the page name: the glossary page titles, the header brand and
+# the share page all read it (R/glossary_build.R). A test fails if it is typed
+# anywhere else in the sources.
+title: "TESS Transit Search Glossary"
+
 categories:
   - Catalogues and archives
   - Mission and data

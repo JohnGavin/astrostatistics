@@ -712,3 +712,10 @@ document wrapper tags, the side margin, the project's name in the title and
 header), `--check` covers it, a test fails when it is stale; first uses of
 glossary terms in chart captions are linked; a committed link check reports
 each reference link as reachable, broken or could not tell (with its reason).
+
+Status 2026-11-02: done on branch `glossary-share`, not closed until merged.
+`glossary/glossary_share.html` is built (title key in `terms.yml`), captions use
+`gl()`, `scripts/check_glossary_links.R` ran once: 71 addresses, 65 reachable,
+0 broken, 6 could not tell (SIMBAD, VizieR, CDS home: timeout; three tess.mit.edu
+addresses: certificate chain not accepted by the Nix curl, HTTP 200 with the system
+curl). Zenodo: reachable. Open: re-run from another network for the CDS sites.

@@ -58,6 +58,13 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// A link to a glossary term, in the form the popup script (glossary-popups.js)
+// picks up. The id must be a term id in glossary/terms.yml: check_dashboard()
+// fails the build on an unknown one.
+export function gl(id, text) {
+  return el("a", { class: "gl", href: `glossary.html#term-${id}` }, text);
+}
+
 export const fmt = {
   int: (x) => (x === null || x === undefined || Number.isNaN(x) ? "" : Number(x).toLocaleString("en-GB", { maximumFractionDigits: 0 })),
   fixed: (d) => (x) => (x === null || x === undefined || !Number.isFinite(x) ? "" : Number(x).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d })),
