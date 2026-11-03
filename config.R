@@ -161,7 +161,11 @@ CONFIG <- list(
   hf_stage_dir = "data/hf_stage", # gitignored staging directory
   hf_row_group = 98304L, # 48 x 2,048-row DuckDB vectors, as in scripts/storage_1c.R
   # columns in each star's own file inside cadences_by_star.bin (R/star_blob.R)
-  hf_star_columns = c("time", "flux", "flux_err")
+  hf_star_columns = c("time", "flux", "flux_err"),
+  # one star's cadences must be read in under this many seconds (ISSUES #5, #14);
+  # browser/read_timing.html repeats it in ms, a test keeps them equal
+  read_one_star_target_s = 2,
+  read_speed_reps = 7L # timed reads per variant in scripts/measure_read_speed.R (at least 5)
 )
 
 # Which CONFIG settings each pipeline stage uses. _targets.R turns each entry
@@ -200,4 +204,5 @@ CONFIG_STAGES <- list(
 )
 # Settings no target uses (controller size, labels, the run-log path).
 CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
-                           "hf_stage_dir", "hf_row_group", "hf_star_columns")
+                           "hf_stage_dir", "hf_row_group", "hf_star_columns",
+                           "read_one_star_target_s", "read_speed_reps")

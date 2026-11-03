@@ -290,7 +290,12 @@ time_query <- function(sql) {
 # Timed reads the dashboard will make: all of `stars`, then one star's
 # cadences (median-position star), full and 10-minute. One cold run each
 # (fresh connection); no repeat, so the numbers include connection set-up.
-time_hosted_reads <- function(base) {
+# The first three steps are DuckDB queries on the cadence parquet files (7
+# sequential requests, ISSUES #14). With `blob` TRUE two more steps read the same
+# star with the R reader of the per-star file (R/read_speed.R): the index GET plus
+# ONE Range request and decoding (the second step also bins to `bin_minutes`).
+# Each includes its own index read, so it is a session's first star.
+time_hosted_reads <- function(base, blob = FALSE, bin_minutes = 10) {
   src <- function(f) sprintf("read_parquet(%s)", sql_quote(paste0(base, "/", f)))
   stars <- time_query(sprintf("SELECT * FROM %s", src("stars.parquet")))
   con <- DBI::dbConnect(duckdb::duckdb())
@@ -301,10 +306,24 @@ time_hosted_reads <- function(base) {
   one <- function(f) time_query(sprintf("SELECT * FROM %s WHERE tic_id = %.0f", src(f), star))
   full <- one("cadences.parquet")
   bin <- one("cadences_10min.parquet")
-  data.frame(
+  out <- data.frame(
     step = c("hf_read:stars", "hf_read:one_star_full", "hf_read:one_star_10min"),
     n = c(stars$rows, full$rows, bin$rows),
     seconds = c(stars$seconds, full$seconds, bin$seconds),
     tic_id = c(NA_real_, star, star)
   )
+  if (!blob) return(out)
+  timed_star <- function(minutes) {
+    t0 <- proc.time()[["elapsed"]]
+    d <- read_hf_star(base, star, bin_minutes = minutes)
+    list(seconds = proc.time()[["elapsed"]] - t0, rows = nrow(d))
+  }
+  bf <- timed_star(NULL)
+  bb <- timed_star(bin_minutes)
+  rbind(out, data.frame(
+    step = c("hf_read:one_star_blob", "hf_read:one_star_10min_blob"),
+    n = c(bf$rows, bb$rows),
+    seconds = c(bf$seconds, bb$seconds),
+    tic_id = c(star, star)
+  ))
 }

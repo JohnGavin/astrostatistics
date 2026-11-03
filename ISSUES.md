@@ -336,6 +336,15 @@ Binning means averaging consecutive 200 s points in software after
 download; the exposure is unchanged. It is safe while bins stay well under
 the transit duration (hours); 30-min bins start to blur ingress and egress.
 
+**Status note 2026-11-02 (branch `read-speed`): projection for one CCD (~39,000 stars), not a
+measurement.** Method: bytes per sampled star from the 1,000-star prototype times 39,000;
+parquet footer scaled with the row-group count; read times from the measured ones plus the extra
+bytes at 0.03 to 0.14 s per MB. Full cadence 3.97 GB, 10-minute bins 1.48 GB, 30-minute bins
+0.53 GB, per-star file 3.16 GB, stars table with index 2.55 MB. One star: DuckDB query about
+3.1 to 3.8 s (grows with the footer); per-star file about 0.9 to 1.1 s for the first star
+including the index, 0.42 s after. Details in [plans/0017-read-speed.md](plans/0017-read-speed.md).
+Hosting limits and an upload of the slice are still not checked or measured.
+
 **Then.** When we move to our own dataset or problem, filter to a scale
 the measured limits allow (magnitude cut, star type, sky region, binned
 cadence) and record the filter in the charter (#1).
@@ -530,6 +539,14 @@ reads; the browser page timings are recorded separately in `plans/run_log.csv`.
 
 Done when: a measured one-star read is under 2 s, or the target is revised
 with a reason.
+
+**Status 2026-11-02: done on branch `read-speed`, not closed until merged.**
+Plan and numbers: [plans/0017-read-speed.md](plans/0017-read-speed.md). The R read of one
+star through a DuckDB query stays at 3.0 s (7 sequential requests, about 0.5 s each); the best
+setting found (curl client plus 3 columns) is 2.10 s. Reading the hosted per-star file with one
+Range request (`read_hf_star()`) takes a median of 0.42 s (index in memory) and 0.76 s (index
+read inside the timer) over 7 cold-ish reads, 10-minute rows included (binned in R). Target kept
+at 2 s. No layout change and no upload are needed.
 
 ## 15. Single-event and edge signals above the cutoff
 
