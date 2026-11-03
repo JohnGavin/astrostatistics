@@ -1,0 +1,11 @@
+"item","predicted","observed","held"
+"P1 synthetic autoperiod grid size","205,000 to 215,000","216,429",FALSE
+"P2 synthetic ofir grid size","6,200 to 6,500","6,368",TRUE
+"P3 size ratio, real stars","15 to 35 for each real star","21.5 to 29.7",TRUE
+"P4 time ratio vs size ratio; median over six","0.4 to 1.0 times the size ratio for each star; median 8 to 30","per-star 0.52 to 0.57; median 16.3",TRUE
+"P5 injection total within 3 of autoperiod","within 3 of the autoperiod count","206 against 215",FALSE
+"P6 median SNR ratio","0.90 to 1.00","0.978",TRUE
+"P7 control","RECOVERED at matched rank 2","RECOVERED at matched rank 2",TRUE
+"P8 flipped median ratio","0.90 to 1.00","0.954",TRUE
+"P9 harness","300 of 300 identical, rank 2","300 of 300 flags identical; rank 2",TRUE
+"P10 coarse grid","more than 10 fewer than autoperiod","17 against 215",TRUE

@@ -1,5 +1,6 @@
 # Box least squares search via astropy (through reticulate), the tested
-# oracle. The grid matches bench/bls_bench.py.
+# oracle. The trial periods come from R/period_grid.R; the default grid
+# ("autoperiod") matches bench/bls_bench.py.
 
 # Indices of the top_n highest peaks, masking +-mask_frac around each chosen
 # period and around its simple harmonics (x2, x1/2, x3, x1/3) so the next peak
@@ -25,16 +26,11 @@ pick_peaks <- function(periods, power, top_n, mask_frac) {
 # peak_mask_frac settings.
 bls_search <- function(time, flux, err, cfg, top_n = cfg$bls_top_n) {
   durations <- cfg$bls_durations
-  min_period <- cfg$bls_min_period
-  max_period <- cfg$bls_max_period
-  frequency_factor <- cfg$bls_frequency_factor
   objective <- cfg$bls_objective
   mask_frac <- cfg$peak_mask_frac
   ap <- reticulate::import("astropy.timeseries", convert = TRUE)
   bls <- ap$BoxLeastSquares(time, flux, dy = err)
-  periods <- bls$autoperiod(durations, minimum_period = min_period,
-                            maximum_period = max_period,
-                            frequency_factor = frequency_factor)
+  periods <- search_periods(bls, time, cfg) # R/period_grid.R
   res <- bls$power(periods, durations, objective = objective, method = "fast")
   periods <- as.numeric(periods)
   power <- as.numeric(res$power)

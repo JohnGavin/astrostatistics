@@ -1,0 +1,6 @@
+"check","state"
+"design rows align with the stored calibration rows",TRUE
+"recovered flags identical (300 rows)",TRUE
+"best periods equal (1e-9)",TRUE
+"best SNRs equal (1e-9)",TRUE
+"control matched rank equals the stored one",TRUE
