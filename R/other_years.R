@@ -367,7 +367,8 @@ other_years_claim_row <- function(cl, tbl, check = "other years") {
 
 # Run-log rows of the other-years stage (names as control_run_log_rows()).
 other_years_run_log_rows <- function(stage, run, n_workers, query_seconds, manifest, summary,
-                                     parquet, wall_seconds, git_sha, timestamp_utc) {
+                                     parquet, wall_seconds, git_sha, timestamp_utc,
+                                     summary_scaled = NULL) {
   mk <- function(step, n, secs, bin = NA_real_, bout = NA_real_) {
     run_log_row(stage, run, step, n, n_workers, secs, bin, bout, timestamp_utc, git_sha)
   }
@@ -382,6 +383,14 @@ other_years_run_log_rows <- function(stage, run, n_workers, query_seconds, manif
     mk("other_years:bls_real", nrow(ok), ssum(ok$bls_seconds)),
     mk("other_years:bls_flipped", nrow(ok), ssum(ok$flipped_seconds))
   )
+  if (!is.null(summary_scaled)) {
+    oks <- summary_scaled[summary_scaled$search_status == "ok", , drop = FALSE]
+    rows <- c(rows, list(
+      mk("other_years_scaled:bin", nrow(oks), ssum(oks$bin_seconds)),
+      mk("other_years_scaled:bls_real", nrow(oks), ssum(oks$bls_seconds)),
+      mk("other_years_scaled:bls_flipped", nrow(oks), ssum(oks$flipped_seconds))
+    ))
+  }
   for (i in seq_along(parquet)) {
     rows[[length(rows) + 1L]] <- mk(paste0("parquet:", basename(parquet[[i]])), 1L, NA_real_, bout = sizes[[i]])
   }

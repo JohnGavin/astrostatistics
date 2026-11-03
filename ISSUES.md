@@ -18,7 +18,7 @@ issues stay in numeric order underneath it.
 | 2a | #7 — storage prototype: does parquet + duckdb on Hugging Face scale? | Data | #2 | Medium |
 | — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
 | — | #8 — store whole-number IDs as integers, not DOUBLE — CLOSED 2026-10-31 | Data | — | Small |
-| — | #9 — positive-control claims are typed by hand (no machine-readable source) | Data | — | Small |
+| — | #9 — positive-control claims are typed by hand (no machine-readable source) — radius and other years checked on branch `sources`, `n_tests` open; not closed until merged | Data | — | Small |
 | — | #10 — any `config.R` edit marks fetch and reduce outdated — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #11 — staging and verify log under one stage name; verify exits FAIL after a PASS — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #12 — code check reports an error at `R/hf_stage.R` (`star_blob_types`) — CLOSED 2026-11-01 | Tooling | — | Small |
@@ -444,6 +444,37 @@ failed fetch is INDETERMINATE with its reason) and the `claims_check` target
 compares it with `controls/article_claims.csv`; `plans/claims_check.csv` shows
 period and window AGREES. Radius, `n_tests` and `other_years` are listed as NOT
 CHECKED; the claims file stays hand-typed (its `# MANUAL: no source` line stays).
+
+Status (2026-11-02): done on branch `sources`, not closed until merged. The
+claims file stays hand-typed (the `# MANUAL: no source` line stays), but two
+more claims now have a check, and one is left open on purpose.
+- Radius: `fetch_prereg_radius()` (`R/prereg.R`) reads the record's file list
+  and sizes first (the ZIP that holds `r03_derived.json` is 6,960,497 bytes,
+  well under the 300 MB limit in `config.R`), downloads only that ZIP, checks
+  its md5 against the record's, extracts the one JSON into an empty directory
+  under `data/` (deleted afterwards; nothing from the ZIP is run) and reads
+  the entry the README names as the headline radius. Source: 1.3854 +/- 0.0801
+  Earth radii; claim 1.4. AGREES (difference 0.0146, limit 0.05, half the
+  claim's last digit). A failed fetch or a ZIP over the limit is INDETERMINATE
+  with its reason. Tests use a small fixture written for them.
+- Other years: plan 0011's amendment, rule and prediction committed before any
+  earlier sector was fetched. MAST (`R/other_years.R`) lists QLP light curves
+  for Sector 6 (2018) and Sector 32 (2020); the pipeline's own fetch and search
+  run on them. Older QLP files name the flux `KSPSAP_FLUX`, not `DET_FLUX`: a
+  reader for both (`read_qlp_fits_any()`) was added without editing
+  `read_qlp_fits()`, which would have marked the 1,000-star sample outdated.
+  Result by the rule: 2020 RECOVERED (rank 1, 3.183 d, SNR 6.6, 369 ppm);
+  2018 not searched (`seg_min_points` counts cadences, so a 30-minute sector
+  loses every segment), so the claim is INDETERMINATE with that reason. Post
+  hoc variant (segment minimum scaled to the cadence, its own row, prediction
+  committed before it was run): Sector 6 NOT RECOVERED (top periods 11.12,
+  9.09, 5.69 d), so the variant row is DISAGREES for 2018. Not a verdict on the
+  article (different light-curve product, one short sector); see the plan.
+- `n_tests` stays NOT CHECKED: no machine-readable source was found, and it is
+  not transcribed from the PDF.
+- To do (not done): fold the Sector 6 light curve at the claimed period to see
+  why it is not in the top three; make `read_qlp_fits()` call
+  `read_qlp_fits_any()` at the next rebuild of the sample.
 
 ---
 

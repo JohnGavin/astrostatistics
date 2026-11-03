@@ -1,0 +1,5 @@
+"variant","year","sector","exptime_s","fetch_status","search_status","verdict","reported_rank","period","snr","cutoff_snr","depth_ppm","n_events_with_data","n_events_predicted","verdict_reason"
+"rule (settings unchanged)",2018,6,1800,"ok","too_few_points","INDETERMINATE",,,,52.0384330213942,,0,0,"the star was not searched (search status too_few_points)"
+"rule (settings unchanged)",2020,32,600,"ok","ok","RECOVERED",1,3.18348810403136,6.56714780584606,52.0384330213942,369.253141263048,7,8,"top signal 1 is at the claimed period"
+"post hoc variant (segment minimum scaled to cadence)",2018,6,1800,"ok","ok","NOT RECOVERED",1,11.1178801326825,10.5341301085308,52.0384330213942,1100.42459026977,2,2,"no top signal (of 3) is within the tolerance of the claimed period or its aliases"
+"post hoc variant (segment minimum scaled to cadence)",2020,32,600,"ok","ok","RECOVERED",1,3.18348810403136,6.56714780584606,52.0384330213942,369.253141263048,7,8,"top signal 1 is at the claimed period"

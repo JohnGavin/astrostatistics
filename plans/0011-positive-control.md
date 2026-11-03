@@ -274,7 +274,8 @@ such change against this control and against injection-recovery together.
 ## What this check does not cover
 
 - Other sectors: the article says the same dips appear in earlier years
-  (claims table); only Sector 98 is searched here.
+  (claims table). Sector 98 is the control; the earlier sectors are searched
+  in the amendment at the end of this plan (QLP product only).
 - The article's own tests, mostly attempts to disprove the signal.
 - Astrophysical vetting: an eclipsing binary, or light from a neighbouring
   star, can make the same dip. Matching a period says nothing about that.
@@ -378,7 +379,54 @@ data give about 9; Sector 32 gave 6.6 with 7 events.
 
 <!-- BEGIN table:other_years -->
 
-(filled after the run)
+| variant | year | sector | exptime_s | fetch_status | search_status | verdict | reported_rank | period | snr | cutoff_snr | depth_ppm | n_events_with_data | n_events_predicted | verdict_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| rule (settings unchanged) | 2018 | 6 | 1800 | ok | too_few_points | INDETERMINATE |  |  |  | 52.04 |  | 0 | 0 | the star was not searched (search status too_few_points) |
+| rule (settings unchanged) | 2020 | 32 | 600 | ok | ok | RECOVERED | 1 | 3.183 | 6.567 | 52.04 | 369.3 | 7 | 8 | top signal 1 is at the claimed period |
+| post hoc variant (segment minimum scaled to cadence) | 2018 | 6 | 1800 | ok | ok | NOT RECOVERED | 1 | 11.120 | 10.530 | 52.04 | 1100.0 | 2 | 2 | no top signal (of 3) is within the tolerance of the claimed period or its aliases |
+| post hoc variant (segment minimum scaled to cadence) | 2020 | 32 | 600 | ok | ok | RECOVERED | 1 | 3.183 | 6.567 | 52.04 | 369.3 | 7 | 8 | top signal 1 is at the claimed period |
 
 <!-- END table:other_years -->
+
+### Result (written after the runs)
+
+- MAST lists the control star in three sectors with a QLP light curve
+  (`plans/other_years_sectors.csv`): Sector 6 (2018, 1800 s), Sector 32 (2020,
+  600 s) and Sector 98 (200 s). Sector 32 also has a SPOC 2-minute light
+  curve; QLP was kept, as the pipeline reads it.
+- **Rule** (settings unchanged): 2020 (Sector 32) RECOVERED at the claimed
+  period, as the rank-1 signal, period within 0.11% of the claim, depth about
+  the same as in Sector 98. 2018 (Sector 6) not searched (`too_few_points`).
+  The claim `other years` is therefore INDETERMINATE, with that reason, in
+  `claims_check`.
+- **Post hoc variant** (segment minimum in days): Sector 32 unchanged;
+  Sector 6 searched and NOT RECOVERED: its top three periods are 11.12 d
+  (SNR 10.5, two events), 9.09 d and 5.69 d, none near the claimed period or
+  its half or double. The variant row is DISAGREES for 2018. (The 11.12 d
+  period is close to the 11.13 d of the article's second signal, which this
+  check does not examine.)
+- The SNR of every signal is far below the Sector 98 noise cutoff (52.04), as
+  expected; that cutoff belongs to a different cadence and is shown only for
+  orientation.
+
+Did the predictions hold
+
+| item | predicted | observed | held |
+|---|---|---|---|
+| Sector 32 recovered, factor 1, in the top 3 | yes | yes, rank 1 | TRUE |
+| Sector 32 rank | probably not 1 | 1 | FALSE |
+| Sector 32 SNR against the cutoff | below | 6.6 against 52 | TRUE |
+| Sector 32 depth against Sector 98 | within a factor of two | about 369 ppm against about 382 ppm | TRUE |
+| Sector 6, rule | RECOVERED (the rule was written assuming it could be searched) | not searched | not testable |
+| Sector 6, variant | RECOVERED, about 65% | NOT RECOVERED | FALSE |
+
+What it says: our pipeline recovers the 3.18 d signal in 2020 and does not
+recover it in 2018, where it first could not search the sector at all and then,
+with a segment minimum scaled to the cadence, found other periods. That is a
+statement about this pipeline on the QLP product, not a verdict on the
+article: the article's Sector 6 analysis uses a PDCSAP light curve (its
+README), not the QLP detrended flux, and one 30-minute sector has few transits
+with data. Why the 3.18 d signal is absent from the QLP top three was not
+investigated (the next step would be folding the Sector 6 light curve at the
+claimed period); the variant was not tuned further, to keep to the rule.
 

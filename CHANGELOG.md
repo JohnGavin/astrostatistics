@@ -13,6 +13,20 @@ Branch `sources`. Run-log stage `sources` (and `2-search`, run `sources-a`).
   0016 tables, `plans/inspect_six_checks.csv`; no E4 flag or verdict changed.
   Glossary: new term `equatorial-radius`; the constants note no longer
   describes a discrepancy.
+- #9: `fetch_prereg_radius()` (`R/prereg.R`) reads the article's radius from the
+  Zenodo supporting-data record (size checked first, md5 checked, one JSON
+  member read as data): 1.3854 +/- 0.0801 against the claimed 1.4, AGREES.
+  `claims_check` gains the radius and the other-years rows.
+- #9: `R/other_years.R`, targets `other_sectors`, `other_plan`, `other_fetched`,
+  `other_searched`, `other_years_tbl` (and the post hoc `*_scaled` ones): a MAST
+  query finds the QLP sectors of the claimed years (6 and 32), the pipeline's
+  own fetch and search run on them, `control_verdict()` judges them. Older QLP
+  files name the flux `KSPSAP_FLUX`: `read_qlp_fits_any()`, with
+  `read_qlp_fits()` left as it was. Sector 32 RECOVERED; Sector 6 not searched
+  by the rule (`seg_min_points` counts cadences), NOT RECOVERED in the post hoc
+  variant. Plan 0011's amendment has the rule and prediction (committed first).
+  `scripts/record_other_years.R`, `plans/control_other_years.csv`,
+  `plans/other_years_sectors.csv`.
 
 ## 2026-11-02 (glossary with hover popups and worked formulas; ISSUES.md #19)
 

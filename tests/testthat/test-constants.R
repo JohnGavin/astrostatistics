@@ -12,7 +12,9 @@ typed_sources <- function(root) {
   files <- c(files, file.path(root, "config.R"))
   files <- files[file.exists(files)]
   rel <- substring(files, nchar(root) + 2L)
-  files[!(rel %in% generated)]
+  # the rendered site and its figure folders are build output (gitignored)
+  rendered <- startsWith(rel, "dashboard/_site/") | grepl("^dashboard/[^/]*_files/", rel)
+  files[!(rel %in% generated) & !rendered]
 }
 
 # Lines holding the old typed ratio (mean-radius value) or a typed copy of the
