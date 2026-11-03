@@ -397,3 +397,50 @@ of every one of the 19 rows run (14 lost, 5 gained).
 - Not a range cut-off (C1: 1 of 14 rows within 10 % of an edge of 1 to 10 d, 0.20 expected
   by chance), not short baselines (C5: lost rows' median baseline 50.0 d; the 10th
   percentile of the rows recovered by both 49.7 d).
+
+## Amendment 1b (2026-11-03): POST HOC, why does the 2P harmonic win on the Ofir grid? Written before any of this was run
+
+This part is NOT pre-registered in the sense of Amendment 1: it was designed after the
+verdict C3 and the lost-row list were seen. What was known when this was written: the
+Amendment 1 result above (12 of 14 lost rows have the Ofir best period at 2 times the
+injection; SNR at the injected period 0.953 of autoperiod's in the median over the 14 lost
+rows; the lost set changes with `os`). It states its question, prediction and rule before
+the run; it changes no default.
+
+### Hypothesis H-tie
+
+On autoperiod the injected-period peak (P) and its 2P harmonic are close in SNR for these
+rows, so a few percent lost at P on a coarser grid flips the rank-1 pick to 2P. Then the
+Ofir grid is not blind to the signal: the pipeline's rank-1 rule cannot tell P from 2P
+within a few percent, and the grid only decides the coin flip.
+
+Measure, on ALL 300 injection rows and both grids (autoperiod, Ofir os 3): `s1` = best SNR
+within 1 % of the injected period, `s2` = best SNR within 1 % of twice the injected period,
+`r = s2 / s1`.
+
+- T1: at least two thirds of the C3 lost rows have `r_auto >= 0.9`.
+- T2: among the rows autoperiod recovers with `r_auto < 0.8`, NONE is lost on the Ofir grid
+  (this can fail: a lost row with a low `r_auto` falsifies the near-tie reading).
+- T3 (reported, not in the verdict): median `s1_ofir / s1_auto` against median
+  `s2_ofir / s2_auto` on the lost rows.
+- H-tie is SUPPORTED if T1 and T2 hold; NOT SUPPORTED if either fails.
+
+### Post hoc variant V1 (the fix test; no config default changes)
+
+"Two-pass, harmonic-aware": pass 1 is the Ofir grid (os 3); take its best period p; pass 2
+adds every autoperiod-grid trial period within +-5 % of p, p/2 and 2p to the Ofir grid and
+runs BLS on the union; the best peak of the union is the answer. V1a is the same with the
+window around p only (the control: if V1a recovers as much as V1, the harmonic windows are
+not what matters). Both on all 300 rows.
+
+- V1 "satisfies the original R1" if it recovers at least 212 of 300 AND at least 90, 82 and
+  37 at depths 0.01, 0.003 and 0.001 (the rule's thresholds: 215 - 3, 92 - 2, 84 - 2, 39 - 2).
+- Cost: the BLS time of V1 against the Ofir grid alone on the six stars of the plan, one
+  serial run each (a count of trial periods is also given); R3 would need at least 5 times
+  less than autoperiod's time (the stored autoperiod medians of `period_grid_speed.csv`).
+  A V1 that satisfies R1 but not R3 is reported as such.
+- Prediction: T1 and T2 hold (probability 60 %); V1 recovers 213 to 217 of 300, V1a 207 to
+  211 (V1a may not help). If V1 does not satisfy R1, the near-tie reading is incomplete.
+- Falsification: V1 and V1a run on a hand-made light curve whose best Ofir peak is at 2P
+  with the P peak on the autoperiod grid only (test), and the near-tie ratio function is
+  tested with hand numbers; V1a must fail where V1 succeeds.
