@@ -3,27 +3,41 @@
     Code
       names(CONFIG)
     Output
-       [1] "stage"                 "sector"                "target_list_url"      
-       [4] "n_stars"               "seed"                  "prev_stage_n"         
-       [7] "n_workers"             "mast_base"             "download_tries"       
-      [10] "download_timeout_s"    "min_binned_points"     "bin_minutes"          
-      [13] "seg_gap_days"          "seg_min_points"        "seg_edge_trim_days"   
-      [16] "bls_durations"         "bls_min_period"        "bls_max_period"       
-      [19] "bls_frequency_factor"  "bls_objective"         "bls_top_n"            
-      [22] "peak_mask_frac"        "orbit_gap_days"        "inj_period"           
-      [25] "inj_duration"          "inj_depth_sigma"       "inj_tolerance"        
-      [28] "inj_seed"              "inj_n_stars"           "inj_depths"           
-      [31] "inj_period_range"      "threshold_probs"       "min_events"           
-      [34] "variable_flag"         "variable_flag_tol"     "control_claims_file"  
-      [37] "control_alias_factors" "control_cutoff_metric" "control_radius_nsigma"
-      [40] "tic_api_url"           "prereg_record_url"     "prereg_file_key"      
-      [43] "prereg_member"         "followup_tic_id"       "followup_rank"        
-      [46] "gaia_tap_url"          "gaia_adql_dr3_id"      "gaia_param_columns"   
-      [49] "gaia_adql_params"      "gaia_adql_vari"        "gaia_vari_tables"     
-      [52] "exofop_toi_url"        "exofop_ctoi_url"       "followup_tries"       
-      [55] "followup_retry_wait_s" "data_dir"              "run_log_csv"          
-      [58] "hf_repo"               "hf_stage_dir"          "hf_row_group"         
-      [61] "hf_star_columns"      
+       [1] "stage"                       "sector"                     
+       [3] "target_list_url"             "n_stars"                    
+       [5] "seed"                        "prev_stage_n"               
+       [7] "n_workers"                   "mast_base"                  
+       [9] "download_tries"              "download_timeout_s"         
+      [11] "min_binned_points"           "bin_minutes"                
+      [13] "seg_gap_days"                "seg_min_points"             
+      [15] "seg_edge_trim_days"          "bls_durations"              
+      [17] "bls_min_period"              "bls_max_period"             
+      [19] "bls_frequency_factor"        "bls_objective"              
+      [21] "bls_top_n"                   "peak_mask_frac"             
+      [23] "orbit_gap_days"              "inj_period"                 
+      [25] "inj_duration"                "inj_depth_sigma"            
+      [27] "inj_tolerance"               "inj_seed"                   
+      [29] "inj_n_stars"                 "inj_depths"                 
+      [31] "inj_period_range"            "threshold_probs"            
+      [33] "min_events"                  "variable_flag"              
+      [35] "variable_flag_tol"           "control_claims_file"        
+      [37] "control_alias_factors"       "control_cutoff_metric"      
+      [39] "control_radius_nsigma"       "tic_api_url"                
+      [41] "prereg_record_url"           "prereg_file_key"            
+      [43] "prereg_member"               "prereg_radius_record_url"   
+      [45] "prereg_radius_zip_key"       "prereg_radius_member"       
+      [47] "prereg_radius_json_key"      "prereg_radius_max_zip_bytes"
+      [49] "other_years_provenance"      "followup_tic_id"            
+      [51] "followup_rank"               "gaia_tap_url"               
+      [53] "gaia_adql_dr3_id"            "gaia_param_columns"         
+      [55] "gaia_adql_params"            "gaia_adql_vari"             
+      [57] "gaia_vari_tables"            "exofop_toi_url"             
+      [59] "exofop_ctoi_url"             "followup_tries"             
+      [61] "followup_retry_wait_s"       "data_dir"                   
+      [63] "run_log_csv"                 "hf_repo"                    
+      [65] "hf_stage_dir"                "hf_row_group"               
+      [67] "hf_star_columns"             "read_one_star_target_s"     
+      [69] "read_speed_reps"            
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -81,6 +95,16 @@
       [1] "prereg_record_url"  "prereg_file_key"    "prereg_member"     
       [4] "download_tries"     "download_timeout_s"
       
+      $prereg_radius
+      [1] "prereg_radius_record_url"    "prereg_radius_zip_key"      
+      [3] "prereg_radius_member"        "prereg_radius_json_key"     
+      [5] "prereg_radius_max_zip_bytes" "data_dir"                   
+      [7] "download_tries"              "download_timeout_s"         
+      
+      $other_years
+      [1] "tic_api_url"            "other_years_provenance" "download_tries"        
+      [4] "download_timeout_s"    
+      
       $followup
        [1] "followup_tic_id"       "followup_rank"         "tic_api_url"          
        [4] "gaia_tap_url"          "gaia_adql_dr3_id"      "gaia_param_columns"   
@@ -115,11 +139,17 @@
       $cfg_list_file
       [1] "CFG_LIST_FILE"
       
+      $cfg_other_years
+      [1] "CFG_OTHER_YEARS"
+      
       $cfg_output
       [1] "CFG_OUTPUT"
       
       $cfg_prereg
       [1] "CFG_PREREG"
+      
+      $cfg_prereg_radius
+      [1] "CFG_PREREG_RADIUS"
       
       $cfg_sample
       [1] "CFG_SAMPLE"

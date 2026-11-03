@@ -48,7 +48,7 @@
       40            E2_secondary       FALSE
       41             shape_ratio        1.02
       42              E3_v_shape       FALSE
-      43     implied_radius_rjup       0.445
+      43     implied_radius_rjup       0.435
       44            E4_too_large       FALSE
       45          events_chisq_p        0.65
       46     top_event_snr_share      0.0967

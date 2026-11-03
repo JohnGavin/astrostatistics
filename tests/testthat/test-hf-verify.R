@@ -111,6 +111,17 @@ test_that("time_hosted_reads reads stars and one star's cadences", {
   expect_snapshot(names(t)) # schema drift
 })
 
+test_that("time_hosted_reads with blob = TRUE adds the per-star reads, with the same rows", {
+  s <- staged()
+  t <- time_hosted_reads(s$out, blob = TRUE, bin_minutes = 10)
+  expect_identical(t$step, c("hf_read:stars", "hf_read:one_star_full", "hf_read:one_star_10min",
+                             "hf_read:one_star_blob", "hf_read:one_star_10min_blob"))
+  expect_equal(t$n[4], t$n[2]) # the same star, the same rows as the parquet query
+  expect_equal(t$n[5], t$n[3]) # binned client-side: as many bins as the hosted 10-minute file
+  expect_true(all(t$seconds >= 0))
+  expect_identical(t$tic_id[4:5], t$tic_id[2:3])
+})
+
 run_verify <- function(args, env = character(), wd = project_root) {
   processx::run(file.path(R.home("bin"), "Rscript"),
                 c("--vanilla", file.path(project_root, "scripts", "verify_hf.R"), args),
@@ -227,7 +238,10 @@ test_that("a run-log write failure after a PASS exits 3, never the FAIL code 1",
   expect_identical(again$status, 3L)
   expect_match(again$stdout, "STATUS: PASS")
   expect_match(again$stderr, "INDETERMINATE: .*run log")
-  expect_identical(sum(read_scratch_log(root)$run == "dup"), 3L) # first run's rows only
+  # first run's rows only: stars, two parquet queries, two per-star reads
+  expect_identical(sum(read_scratch_log(root)$run == "dup"), 5L)
+  expect_true(all(c("hf_read:one_star_blob", "hf_read:one_star_10min_blob") %in%
+                    read_scratch_log(root)$step))
 })
 
 # ---- cadences_by_star.bin ----------------------------------------------------

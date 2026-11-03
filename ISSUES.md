@@ -18,18 +18,18 @@ issues stay in numeric order underneath it.
 | 2a | #7 — storage prototype: does parquet + duckdb on Hugging Face scale? | Data | #2 | Medium |
 | — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
 | — | #8 — store whole-number IDs as integers, not DOUBLE — CLOSED 2026-10-31 | Data | — | Small |
-| — | #9 — positive-control claims are typed by hand (no machine-readable source) | Data | — | Small |
+| — | #9 — positive-control claims are typed by hand (no machine-readable source) — radius and other years checked (merged 2026-11-03); open on the 2018 result and `n_tests` | Data | — | Small |
 | — | #10 — any `config.R` edit marks fetch and reduce outdated — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #11 — staging and verify log under one stage name; verify exits FAIL after a PASS — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #12 — code check reports an error at `R/hf_stage.R` (`star_blob_types`) — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #13 — negative distance to a segment edge for two stars — CLOSED 2026-11-01 | Search | — | Small |
-| — | #14 — one-star read from Hugging Face takes about 3.6 s, over the 2 s target | Output | — | Medium |
+| — | #14 — one-star read from Hugging Face takes about 3.6 s, over the 2 s target — CLOSED 2026-11-03 | Output | — | Medium |
 | — | #15 — single-event and edge signals above the cutoff (TIC 139670098, 358108279) — CLOSED 2026-11-01 | Search | — | Medium |
 | — | #16 — the noise cutoff may be set by smoothly varying stars on the flipped side — CLOSED 2026-11-02 | Search | — | Medium |
 | — | #17 — TIC 713222452: a real-looking 2.5% dip below the cutoff, star radius unknown — CLOSED 2026-11-02 | Search | — | Small |
 | — | #18 — plots need a PNG device inside the Nix shell — CLOSED 2026-11-02 | Tooling | — | Small |
 | — | #19 — glossary of technical terms with hover popups and worked formulas — CLOSED 2026-11-02 | Output | — | Medium |
-| — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source | Data | — | Small |
+| — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source — CLOSED 2026-11-03 | Data | — | Small |
 | — | #21 — the shared glossary page is a hand-edited copy, not a build output | Output | — | Small |
 
 ## Groups by similarity, in priority order (2026-11-02)
@@ -336,6 +336,15 @@ Binning means averaging consecutive 200 s points in software after
 download; the exposure is unchanged. It is safe while bins stay well under
 the transit duration (hours); 30-min bins start to blur ingress and egress.
 
+**Status note 2026-11-02 (branch `read-speed`): projection for one CCD (~39,000 stars), not a
+measurement.** Method: bytes per sampled star from the 1,000-star prototype times 39,000;
+parquet footer scaled with the row-group count; read times from the measured ones plus the extra
+bytes at 0.03 to 0.14 s per MB. Full cadence 3.97 GB, 10-minute bins 1.48 GB, 30-minute bins
+0.53 GB, per-star file 3.16 GB, stars table with index 2.55 MB. One star: DuckDB query about
+3.1 to 3.8 s (grows with the footer); per-star file about 0.9 to 1.1 s for the first star
+including the index, 0.42 s after. Details in [plans/0017-read-speed.md](plans/0017-read-speed.md).
+Hosting limits and an upload of the slice are still not checked or measured.
+
 **Then.** When we move to our own dataset or problem, filter to a scale
 the measured limits allow (magnitude cut, star type, sky region, binned
 cadence) and record the filter in the charter (#1).
@@ -445,6 +454,41 @@ compares it with `controls/article_claims.csv`; `plans/claims_check.csv` shows
 period and window AGREES. Radius, `n_tests` and `other_years` are listed as NOT
 CHECKED; the claims file stays hand-typed (its `# MANUAL: no source` line stays).
 
+Status (2026-11-02): done on branch `sources`, not closed until merged. The
+claims file stays hand-typed (the `# MANUAL: no source` line stays), but two
+more claims now have a check, and one is left open on purpose.
+- Radius: `fetch_prereg_radius()` (`R/prereg.R`) reads the record's file list
+  and sizes first (the ZIP that holds `r03_derived.json` is 6,960,497 bytes,
+  well under the 300 MB limit in `config.R`), downloads only that ZIP, checks
+  its md5 against the record's, extracts the one JSON into an empty directory
+  under `data/` (deleted afterwards; nothing from the ZIP is run) and reads
+  the entry the README names as the headline radius. Source: 1.3854 +/- 0.0801
+  Earth radii; claim 1.4. AGREES (difference 0.0146, limit 0.05, half the
+  claim's last digit). A failed fetch or a ZIP over the limit is INDETERMINATE
+  with its reason. Tests use a small fixture written for them.
+- Other years: plan 0011's amendment, rule and prediction committed before any
+  earlier sector was fetched. MAST (`R/other_years.R`) lists QLP light curves
+  for Sector 6 (2018) and Sector 32 (2020); the pipeline's own fetch and search
+  run on them. Older QLP files name the flux `KSPSAP_FLUX`, not `DET_FLUX`: a
+  reader for both (`read_qlp_fits_any()`) was added without editing
+  `read_qlp_fits()`, which would have marked the 1,000-star sample outdated.
+  Result by the rule: 2020 RECOVERED (rank 1, 3.183 d, SNR 6.6, 369 ppm);
+  2018 not searched (`seg_min_points` counts cadences, so a 30-minute sector
+  loses every segment), so the claim is INDETERMINATE with that reason. Post
+  hoc variant (segment minimum scaled to the cadence, its own row, prediction
+  committed before it was run): Sector 6 NOT RECOVERED (top periods 11.12,
+  9.09, 5.69 d), so the variant row is DISAGREES for 2018. Not a verdict on the
+  article (different light-curve product, one short sector); see the plan.
+- `n_tests` stays NOT CHECKED: no machine-readable source was found, and it is
+  not transcribed from the PDF.
+- To do (not done): fold the Sector 6 light curve at the claimed period to see
+  why it is not in the top three; make `read_qlp_fits()` call
+  `read_qlp_fits_any()` at the next rebuild of the sample.
+
+Status (2026-11-03): merged to main; kept open. On main 3,168 R tests pass with
+0 skips and `tar_outdated()` is 0. Open on the 2018 result (INDETERMINATE by
+the rule, DISAGREES in the post hoc variant) and on `n_tests` (NOT CHECKED).
+
 ---
 
 ## 10. Any `config.R` edit marks fetch and reduce outdated
@@ -530,6 +574,20 @@ reads; the browser page timings are recorded separately in `plans/run_log.csv`.
 
 Done when: a measured one-star read is under 2 s, or the target is revised
 with a reason.
+
+**Status 2026-11-02: done on branch `read-speed`, not closed until merged.**
+Plan and numbers: [plans/0017-read-speed.md](plans/0017-read-speed.md). The R read of one
+star through a DuckDB query stays at 3.0 s (7 sequential requests, about 0.5 s each); the best
+setting found (curl client plus 3 columns) is 2.10 s. Reading the hosted per-star file with one
+Range request (`read_hf_star()`) takes a median of 0.42 s (index in memory) and 0.76 s (index
+read inside the timer) over 7 cold-ish reads, 10-minute rows included (binned in R). Target kept
+at 2 s. No layout change and no upload are needed.
+
+Status (2026-11-03): CLOSED. Merged to main (3,168 R tests pass, 0 skips;
+`tar_outdated()` 0; dashboard 8 pages, contrast audit 0 violations). A second
+star (TIC 713222452, run `read-speed-star2` in `plans/run_log.csv`) read in a
+median of 0.40 s with the index in memory and 0.77 s with it read inside the
+timer. The one-CCD projection is in #7.
 
 ## 15. Single-event and edge signals above the cutoff
 
@@ -696,6 +754,38 @@ Done when: the ratio is computed from named, cited constants (one home), the
 choice between equatorial and mean radius is written down with its reason,
 every stored number that uses it is rebuilt by the pipeline, and a test
 fails if the ratio is typed again elsewhere.
+
+Status (2026-11-02): done on branch `sources`, not closed until merged.
+`R_JUP_M` (7.1492e7 m, IAU 2015 B3 nominal equatorial radius) sits beside
+`R_SUN_M` in `R/followup.R`, with the citation; `RJUP_IN_RSUN` is
+`R_JUP_M / R_SUN_M` (0.10276), no longer typed. Equatorial, not mean: it is
+the IAU nominal, astropy (`R_jup`) and exoplanet-paper convention for "Jupiter
+radii", and the old typed value matched the mean radius, a different quantity.
+Tests (`tests/testthat/test-constants.R`): the ratio equals astropy's
+`R_jup / R_sun` to 1e-6; no hand-written source in `R/`, `config.R`,
+`scripts/`, `dashboard/`, `glossary/` types the old or a new ratio. Falsified:
+a planted literal in `R/` turned the scan (and the equality and astropy checks)
+red; the test also plants one in a scratch copy on every run. Rebuilt with
+`tar_make()` (6 targets: `followup_tables`, `followup`, `glossary_examples`,
+and their files); values read from the targets store before and after:
+- `followup$rstar_max_planet_rsun` 1.272478 -> 1.301774 solar radii
+- `followup$teff_needed_k` 12220.2 -> 12081.9 K
+- `glossary_examples`: `rstar_max` "1.27" -> "1.3"; the radius example, the
+  Stefan-Boltzmann example and the constants table follow (pipeline ratio
+  0.10045 -> 0.10276, difference to astropy -2.3% -> 0%)
+- No other stored target changed (79 small targets compared): the controls,
+  vetting, thresholds and signals do not use the ratio. TIC 713222452 stays
+  `indeterminate` (no stellar radius).
+- E4 size test (`scripts/inspect_stars.R`, `plans/inspect_six_checks.csv`),
+  implied radius in Jupiter radii: TIC 317480955 9.69 -> 9.47, 192853284 4.08
+  -> 3.99, 382266319 6.09 -> 5.95, 271642504 1.69 -> 1.65, 248614881 5.29 ->
+  5.17 (713222452 has no radius). No E4 flag and no verdict changed.
+Plan 0016's typed copies of the old figures were replaced by pointers to the
+rebuilt result table; plans 0014 and 0016 tables re-rendered.
+
+Status (2026-11-03): CLOSED. Merged to main; rebuilt there, `followup` reads
+1.301774 solar radii and 12081.92 K; 3,168 R tests pass with 0 skips and
+`tar_outdated()` is 0.
 
 ## 21. The shared glossary page is a hand-edited copy, not a build output
 

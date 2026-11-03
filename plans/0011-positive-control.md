@@ -274,9 +274,159 @@ such change against this control and against injection-recovery together.
 ## What this check does not cover
 
 - Other sectors: the article says the same dips appear in earlier years
-  (claims table); only Sector 98 is searched here.
+  (claims table). Sector 98 is the control; the earlier sectors are searched
+  in the amendment at the end of this plan (QLP product only).
 - The article's own tests, mostly attempts to disprove the signal.
 - Astrophysical vetting: an eclipsing binary, or light from a neighbouring
   star, can make the same dip. Matching a period says nothing about that.
 - The posted prediction, which new TESS observations test in the window in
   the claims table.
+
+## Amendment (2026-11-02): the claim "other years" (ISSUES.md #9)
+
+Written and committed BEFORE any earlier sector was fetched or searched, so
+that the commit order shows the prediction came first.
+
+The article says the same dips appear in the star's 2018 and 2020 TESS data.
+The claims file keeps those years as text (`other_years`); the check below
+turns each year into the sectors that observed the star in it, found by a MAST
+query in committed code (observation start dates from MAST, not typed), and
+runs the pipeline's own functions on the product it already reads, the QLP
+light curve: `fetch_reduce_star()` with the fetch settings (only the sector
+changed), then `search_one()` with the search settings, then
+`control_verdict()` with the claimed period, the tolerance and the alias
+factors of the Sector 98 control. No setting is tuned for the older sectors.
+If a sector has no QLP light curve, the claim for its year is INDETERMINATE
+with that reason (SPOC would need a reader and is not added unless QLP is
+missing for every sector of a year).
+
+### Rule (fixed before the run)
+
+- A sector is **RECOVERED** by the same rule as the Sector 98 control: a
+  top-3 signal within `inj_tolerance` of the claimed period times 1, 0.5 or 2.
+- The claim `other_years` **AGREES** when every claimed year has at least one
+  searched sector and at least one of them is RECOVERED.
+- It **DISAGREES** when a claimed year has a searched sector and none of that
+  year's searched sectors is RECOVERED. This is a statement about our
+  pipeline on the QLP product, not proof that the article is wrong: the older
+  QLP light curves have a longer cadence, which lowers the signal-to-noise
+  ratio of a shallow dip.
+- It is **INDETERMINATE** (with the reason) when the MAST query or a fetch
+  fails, or a claimed year has no sector with a QLP light curve; and
+  **NOT CHECKED** if the claim text has no years.
+- Also reported per sector: period, SNR against the Sector 98 noise cutoff
+  (flipped_q99; a different cadence, so only indicative, not part of the
+  rule), depth, and the number of predicted events with data.
+
+### Prediction
+
+- Sector 32 (2020, QLP at 10 minutes): RECOVERED at the claimed period itself
+  (factor 1), within the top 3 and probably not rank 1, as in Sector 98. Its
+  SNR is below the noise cutoff, as for Sector 98 (the dip is shallow).
+- Sector 6 (2018, QLP at 30 minutes): I expect the weaker result of the two.
+  With a longer cadence the transit has about four points, and the noise per
+  point is not known to me. My expectation is RECOVERED with a lower SNR than
+  Sector 32; the outcome that would make this part of the claim DISAGREES is a
+  top-3 list with no period near the claimed one, which I judge about as
+  likely as not (no better than 50/50 either way).
+- Overall: `other_years` AGREES if Sector 6 is recovered, DISAGREES if not.
+  I expect Sector 32 to hold either way. Depth in both within a factor of two
+  of the Sector 98 depth.
+
+### What happened on the first runs (written after them, before the variant)
+
+- The first fetch of sectors 6 and 32 failed to parse: the older QLP files
+  name the detrended flux `KSPSAP_FLUX` (error `KSPSAP_FLUX_ERR`), the
+  Sector 98 files `DET_FLUX`. `read_qlp_fits()` was not edited (every fetch
+  target depends on it); `read_qlp_fits_any()` in `R/other_years.R` is the
+  same reader with the flux pair picked from the file, tested against the
+  original on a file of the old layout. Assumption, not checked against QLP's
+  documentation from here: the two are the same product's detrended flux (both
+  are normalised to a median of 1 and are far less noisy than `SAP_FLUX`).
+- Sector 32 (2020) was then searched by the unchanged rule: result in the
+  table below. Sector 6 (2018) was NOT searched: `seg_min_points = 720` counts
+  cadences ("1 day at 200 s" in `config.R`), which is 15 days at 30 minutes, so
+  every orbit segment of Sector 6 is dropped and the search stops with
+  `too_few_points`. By the rule above the claim for 2018 is therefore
+  INDETERMINATE, and the claim as a whole INDETERMINATE with that reason.
+  This is the result of the rule, and it stays the entry of `claims_check`
+  named "other years".
+
+### Variant, post hoc: the segment minimum in days, not cadences
+
+Added after seeing the above, so it is NOT part of the rule and cannot turn
+the entry above into AGREES or DISAGREES. It is a second row in `claims_check`,
+named as a variant. The only change: `seg_min_points` is scaled by the ratio
+of the Sector 98 cadence to the sector's own cadence (both read from the MAST
+reply, not typed), so that it still means one day: 720 becomes 80 for 1800 s
+and 240 for 600 s. Nothing else changes. The rule for RECOVERED, AGREES,
+DISAGREES and INDETERMINATE is the one above.
+
+Prediction for the variant (written before it is run). Before writing it I had
+looked at the scatter of the two older light curves (median absolute deviation
+of the flux: about 220 ppm per 30-minute point in Sector 6): the transit
+(about 1.9 h, about 380 ppm deep in Sector 98) then has about four points of
+about 220 ppm each, so each transit has SNR near 3.4 and 7 or 8 transits with
+data give about 9; Sector 32 gave 6.6 with 7 events.
+
+- Sector 6 with the scaled minimum: RECOVERED at the claimed period itself
+  (factor 1), in the top 3, SNR between 4 and 12, below the Sector 98 noise
+  cutoff. I give it about 65% (a 30-minute cadence smears a 1.9 h transit,
+  and the BLS duration grid starts at 0.03 d).
+- Sector 32 with the scaled minimum: the same as without (RECOVERED, factor 1).
+- If both hold, the variant row is AGREES; if Sector 6 is not recovered, the
+  variant row is DISAGREES, with the caveat given in the rule.
+
+<!-- BEGIN table:other_years -->
+
+| variant | year | sector | exptime_s | fetch_status | search_status | verdict | reported_rank | period | snr | cutoff_snr | depth_ppm | n_events_with_data | n_events_predicted | verdict_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| rule (settings unchanged) | 2018 | 6 | 1800 | ok | too_few_points | INDETERMINATE |  |  |  | 52.04 |  | 0 | 0 | the star was not searched (search status too_few_points) |
+| rule (settings unchanged) | 2020 | 32 | 600 | ok | ok | RECOVERED | 1 | 3.183 | 6.567 | 52.04 | 369.3 | 7 | 8 | top signal 1 is at the claimed period |
+| post hoc variant (segment minimum scaled to cadence) | 2018 | 6 | 1800 | ok | ok | NOT RECOVERED | 1 | 11.120 | 10.530 | 52.04 | 1100.0 | 2 | 2 | no top signal (of 3) is within the tolerance of the claimed period or its aliases |
+| post hoc variant (segment minimum scaled to cadence) | 2020 | 32 | 600 | ok | ok | RECOVERED | 1 | 3.183 | 6.567 | 52.04 | 369.3 | 7 | 8 | top signal 1 is at the claimed period |
+
+<!-- END table:other_years -->
+
+### Result (written after the runs)
+
+- MAST lists the control star in three sectors with a QLP light curve
+  (`plans/other_years_sectors.csv`): Sector 6 (2018, 1800 s), Sector 32 (2020,
+  600 s) and Sector 98 (200 s). Sector 32 also has a SPOC 2-minute light
+  curve; QLP was kept, as the pipeline reads it.
+- **Rule** (settings unchanged): 2020 (Sector 32) RECOVERED at the claimed
+  period, as the rank-1 signal, period within 0.11% of the claim, depth about
+  the same as in Sector 98. 2018 (Sector 6) not searched (`too_few_points`).
+  The claim `other years` is therefore INDETERMINATE, with that reason, in
+  `claims_check`.
+- **Post hoc variant** (segment minimum in days): Sector 32 unchanged;
+  Sector 6 searched and NOT RECOVERED: its top three periods are 11.12 d
+  (SNR 10.5, two events), 9.09 d and 5.69 d, none near the claimed period or
+  its half or double. The variant row is DISAGREES for 2018. (The 11.12 d
+  period is close to the 11.13 d of the article's second signal, which this
+  check does not examine.)
+- The SNR of every signal is far below the Sector 98 noise cutoff (52.04), as
+  expected; that cutoff belongs to a different cadence and is shown only for
+  orientation.
+
+Did the predictions hold
+
+| item | predicted | observed | held |
+|---|---|---|---|
+| Sector 32 recovered, factor 1, in the top 3 | yes | yes, rank 1 | TRUE |
+| Sector 32 rank | probably not 1 | 1 | FALSE |
+| Sector 32 SNR against the cutoff | below | 6.6 against 52 | TRUE |
+| Sector 32 depth against Sector 98 | within a factor of two | about 369 ppm against about 382 ppm | TRUE |
+| Sector 6, rule | RECOVERED (the rule was written assuming it could be searched) | not searched | not testable |
+| Sector 6, variant | RECOVERED, about 65% | NOT RECOVERED | FALSE |
+
+What it says: our pipeline recovers the 3.18 d signal in 2020 and does not
+recover it in 2018, where it first could not search the sector at all and then,
+with a segment minimum scaled to the cadence, found other periods. That is a
+statement about this pipeline on the QLP product, not a verdict on the
+article: the article's Sector 6 analysis uses a PDCSAP light curve (its
+README), not the QLP detrended flux, and one 30-minute sector has few transits
+with data. Why the 3.18 d signal is absent from the QLP top three was not
+investigated (the next step would be folding the Sector 6 light curve at the
+claimed period); the variant was not tuned further, to keep to the rule.
+

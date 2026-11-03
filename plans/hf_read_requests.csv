@@ -1,0 +1,17 @@
+"variant","file","n_requests","n_head","n_footer","n_data","bytes","request_s"
+"baseline","full",7,1,1,5,1131872,3.006
+"baseline","min10",7,1,1,5,1140003,2.992
+"projection","full",6,1,1,4,1131805,2.583
+"projection","min10",6,1,1,4,1135413,2.631
+"pinned_https","full",7,1,1,5,1131872,2.991
+"pinned_https","min10",7,1,1,5,1140003,3.062
+"metadata_cache","full",7,1,1,5,1131872,3.072
+"metadata_cache","min10",7,1,1,5,1140003,3.159
+"prefetch_all","full",7,1,1,5,1131872,3.029
+"prefetch_all","min10",7,1,1,5,1140003,3.064
+"client_curl","full",7,1,1,5,1131872,2.504
+"client_curl","min10",7,1,1,5,1140003,2.354
+"client_httplib","full",7,1,1,5,1131872,3.004
+"client_httplib","min10",7,1,1,5,1140003,3.138
+"curl_projection","full",6,1,1,4,1131805,2.149
+"curl_projection","min10",6,1,1,4,1135413,2.04

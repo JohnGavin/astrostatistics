@@ -50,8 +50,8 @@
       44 dilution_applied      FALSE                                            
       45 depth_used            0.025                                            
       46 radius_rsun           0.395285                                         
-      47 radius_rjup           3.93514                                          
-      48 radius_err_rjup       0.16225                                          
+      47 radius_rjup           3.84658                                          
+      48 radius_err_rjup       0.158598                                         
       49 radius_earth          43.1162                                          
       50 radius_err_earth      1.77773                                          
       51 photometry_degenerate FALSE                                            
@@ -61,11 +61,11 @@
       55 duration_ratio        0.482319                                         
       56 duration_consistent   TRUE                                             
       57 crude_duration_d      0.202076                                         
-      58 rstar_max_planet_rsun 1.2706                                           
+      58 rstar_max_planet_rsun 1.29986                                          
       59 abs_mag_g             2.49485                                          
       60 abs_mag_g_err         0.0217147                                        
       61 lum_g_lsun            7.41413                                          
-      62 teff_needed_k         8449.6                                           
+      62 teff_needed_k         8353.98                                          
 
 ---
 
@@ -75,5 +75,5 @@
                                       verdict
       1 stellar companion (> 2 Jupiter radii)
                                                                                                                                                    reason
-      1 companion radius 3.94 +/- 0.16 Jupiter radii (stellar radius 2.500 from radius_flame); lower end of the 2-error interval is above 2 Jupiter radii
+      1 companion radius 3.85 +/- 0.16 Jupiter radii (stellar radius 2.500 from radius_flame); lower end of the 2-error interval is above 2 Jupiter radii
 

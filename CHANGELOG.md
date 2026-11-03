@@ -26,6 +26,103 @@ Branch `glossary-share`. Not merged.
 - `tests/testthat/test-glossary-share.R`; `test-dashboard-checks.R` copies
   `glossary.json` into its scratch dashboard.
 
+## 2026-11-03 (session end)
+
+### Completed
+- Merged `glossary` (#19), then `sources` (#20, #9) and `read-speed` (#14);
+  #19, #20 and #14 closed, #9 open on the 2018 result and `n_tests`.
+- ISSUES opened #20 and #21 and grouped the open issues by similarity, in
+  priority order.
+- Retired worktree folders `_retired_merge3` and `_retired_search` deleted (by
+  the owner); merged worktrees and branches removed.
+
+### Failed Approaches
+- Merging `glossary-share` (#21): the pre-commit private-data scan now flags
+  the file name of plan 0015 in the generated
+  `glossary/glossary_share.html`. The same file passed the scan when the branch
+  was committed, so the term list changed in between. Merge aborted, not
+  bypassed. Waiting on the owner: adjust the term entry, or reword the page.
+- `scripts/measure_read_speed.R` overwrites its `plans/hf_read_*.csv` files, so
+  a second-star run replaced the first star's evidence; restored from git and
+  only the run-log rows kept.
+
+### Accuracy / Metrics
+- On main: 3,168 R tests pass, 0 skips; `tar_outdated()` 0; dashboard 8 pages,
+  0 contrast violations; glossary outputs up to date.
+- One-star read 3.0 s -> 0.40 s (index cached) / 0.77 s (index read) on a
+  second star.
+
+### Known Limitations
+- `glossary-share` not merged; the shared glossary page
+  (https://claude.ai/artifact/JuvD1D6XtviczaW8a5ScVQ) still shows the old
+  numbers and name until it is.
+- `SOLAR_TO_EARTH_RADII` in `R/control.R` is a typed constant (same class as
+  #20; no issue yet).
+- Sector 6 not folded at 3.18 d; `read_qlp_fits()` not yet switched to
+  `read_qlp_fits_any()`.
+- `measure_read_speed.R` should append rather than overwrite its evidence files.
+- Five roborev reviews in this repo are open above the autoclose threshold.
+
+## 2026-11-02 (sources for typed values; ISSUES.md #20 and #9)
+
+Branch `sources`. Run-log stage `sources` (and `2-search`, run `sources-a`).
+
+- #20: `R_JUP_M` (IAU 2015 nominal equatorial Jupiter radius) beside `R_SUN_M`
+  in `R/followup.R`; `RJUP_IN_RSUN` is derived from the two, no longer typed in
+  `R/inspect.R`. Test `tests/testthat/test-constants.R`: equals astropy's
+  `R_jup / R_sun` to 1e-6, and no hand-written source types the ratio. Rebuilt:
+  `followup` (largest planet-sized star 1.272 -> 1.302 solar radii, Teff bound
+  12220 -> 12082 K), `glossary_examples`, the glossary pages, plans 0014 and
+  0016 tables, `plans/inspect_six_checks.csv`; no E4 flag or verdict changed.
+  Glossary: new term `equatorial-radius`; the constants note no longer
+  describes a discrepancy.
+- #9: `fetch_prereg_radius()` (`R/prereg.R`) reads the article's radius from the
+  Zenodo supporting-data record (size checked first, md5 checked, one JSON
+  member read as data): 1.3854 +/- 0.0801 against the claimed 1.4, AGREES.
+  `claims_check` gains the radius and the other-years rows.
+- #9: `R/other_years.R`, targets `other_sectors`, `other_plan`, `other_fetched`,
+  `other_searched`, `other_years_tbl` (and the post hoc `*_scaled` ones): a MAST
+  query finds the QLP sectors of the claimed years (6 and 32), the pipeline's
+  own fetch and search run on them, `control_verdict()` judges them. Older QLP
+  files name the flux `KSPSAP_FLUX`: `read_qlp_fits_any()`, with
+  `read_qlp_fits()` left as it was. Sector 32 RECOVERED; Sector 6 not searched
+  by the rule (`seg_min_points` counts cadences), NOT RECOVERED in the post hoc
+  variant. Plan 0011's amendment has the rule and prediction (committed first).
+  `scripts/record_other_years.R`, `plans/control_other_years.csv`,
+  `plans/other_years_sectors.csv`.
+
+## 2026-11-03 (merges of `sources` and `read-speed`)
+
+Both merged to main and rebuilt there: `tar_make()` (27 targets rerun),
+3,168 R tests pass with 0 skips, `tar_outdated()` 0, `build_glossary.R
+--check` up to date, dashboard 8 pages with 0 contrast violations. The
+`config-deps` snapshot gains `read_one_star_target_s` and `read_speed_reps`.
+#14 and #20 closed; #9 stays open (2018 result, `n_tests`). `glossary-share`
+is not merged: the private-data scanner now flags a plan file name in the
+generated share page (its term list changed after the branch was committed).
+
+## 2026-11-02 (one-star read from Hugging Face in R: 3.0 s to 0.4 to 0.8 s; ISSUES.md #14, #7 note)
+
+Branch `read-speed`. Run-log stages `1c-hf-verify` (run `read-speed-premise`) and
+`1c-hf-read` (run `read-speed-1`). Plan: `plans/0017-read-speed.md`. Nothing uploaded.
+
+- Premise re-measured with the existing `verify_hf.R`: one star 3.1 s (full) and 3.1 s (10-min).
+- `scripts/measure_read_speed.R` (committed, tested helpers in `R/read_speed.R`): 7 rounds,
+  every variant once per round in seeded random order, baseline re-measured every round; each
+  variant must return the baseline's rows. Eleven variants: projection, pinned-revision URL,
+  metadata cache, prefetch, `httplib` and `curl` clients, curl plus projection, and the R reader
+  of the per-star file. Medians: baseline 3.02 s; projection 2.68 s; curl client 2.44 s; curl plus
+  projection 2.10 s; others no effect; per-star file 0.76 s with the index read, 0.42 s without.
+- `read_hf_star()` / `read_hf_star_index()`: one star by one Range request into
+  `cadences_by_star.bin` (the dashboard's method), 10-minute bins made in R with `bin_cadences()`.
+  `verify_hf.R` times it next to the old query steps (`hf_read:one_star_blob`,
+  `hf_read:one_star_10min_blob`).
+- Config: `read_one_star_target_s` (2) and `read_speed_reps` (7); a test keeps the browser
+  page's `ONE_STAR_LIMIT_MS` equal to the target.
+- Tests: `test-read-speed.R` (fixtures, no network); `test-hf-verify.R` extended. Falsified: the
+  206 status check disabled turned `test-read-speed.R` red; restored.
+- Projection for one CCD (~39,000 stars) in `plans/0017-read-speed.md`; added to ISSUES.md #7.
+
 ## 2026-11-02 (glossary with hover popups and worked formulas; ISSUES.md #19)
 
 Branch `glossary`. Run-log stage `glossary`.

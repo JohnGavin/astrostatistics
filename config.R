@@ -116,6 +116,21 @@ CONFIG <- list(
   prereg_record_url = "https://zenodo.org/api/records/23175179",
   prereg_file_key = "tic4206066_S110_prereg_final.zip",
   prereg_member = "tic4206066_S110_prereg_final/ephemeris_final.json",
+  # Zenodo record 22999133 (the article's supporting data: a README and three
+  # ZIPs). Its README maps the radius to r03_derived.json, which one ZIP holds;
+  # only that member is read, as data. A ZIP over the size limit is not
+  # downloaded (status "too_large"). The entry holds [radius, error] in Earth
+  # radii; the README names it as the headline radius.
+  prereg_radius_record_url = "https://zenodo.org/api/records/22999133",
+  prereg_radius_zip_key = "part1_A_transits_archival_fpp.zip",
+  prereg_radius_member = "02_transits_A/from_T2_A_shape/out/r03_derived.json",
+  prereg_radius_json_key = "Rp_k0.0204_0.0010",
+  prereg_radius_max_zip_bytes = 3e8,
+
+  # --- the claim "the same dips in other years" (ISSUES.md #9, plans/0011 amendment) ---
+  # Sectors of earlier years come from a MAST query (tic_api_url is the MAST
+  # API address); only light curves of this product are searched.
+  other_years_provenance = "QLP",
 
   # --- stellar radius and verdict for one star (plans/0016, ISSUES.md #17) ---
   # The star the by-eye check (plans/inspect_six_verdicts.csv) left `inconclusive`
@@ -161,7 +176,11 @@ CONFIG <- list(
   hf_stage_dir = "data/hf_stage", # gitignored staging directory
   hf_row_group = 98304L, # 48 x 2,048-row DuckDB vectors, as in scripts/storage_1c.R
   # columns in each star's own file inside cadences_by_star.bin (R/star_blob.R)
-  hf_star_columns = c("time", "flux", "flux_err")
+  hf_star_columns = c("time", "flux", "flux_err"),
+  # one star's cadences must be read in under this many seconds (ISSUES #5, #14);
+  # browser/read_timing.html repeats it in ms, a test keeps them equal
+  read_one_star_target_s = 2,
+  read_speed_reps = 7L # timed reads per variant in scripts/measure_read_speed.R (at least 5)
 )
 
 # Which CONFIG settings each pipeline stage uses. _targets.R turns each entry
@@ -192,6 +211,10 @@ CONFIG_STAGES <- list(
               "download_tries", "download_timeout_s"),
   prereg = c("prereg_record_url", "prereg_file_key", "prereg_member",
              "download_tries", "download_timeout_s"),
+  prereg_radius = c("prereg_radius_record_url", "prereg_radius_zip_key", "prereg_radius_member",
+                    "prereg_radius_json_key", "prereg_radius_max_zip_bytes", "data_dir",
+                    "download_tries", "download_timeout_s"),
+  other_years = c("tic_api_url", "other_years_provenance", "download_tries", "download_timeout_s"),
   followup = c("followup_tic_id", "followup_rank", "tic_api_url", "gaia_tap_url",
                "gaia_adql_dr3_id", "gaia_param_columns", "gaia_adql_params", "gaia_adql_vari",
                "gaia_vari_tables", "exofop_toi_url", "exofop_ctoi_url", "followup_tries",
@@ -200,4 +223,5 @@ CONFIG_STAGES <- list(
 )
 # Settings no target uses (controller size, labels, the run-log path).
 CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
-                           "hf_stage_dir", "hf_row_group", "hf_star_columns")
+                           "hf_stage_dir", "hf_row_group", "hf_star_columns",
+                           "read_one_star_target_s", "read_speed_reps")
