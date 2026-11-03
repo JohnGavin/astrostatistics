@@ -47,6 +47,7 @@
             calibration.parquet            best_period  DOUBLE
             calibration.parquet               best_snr  DOUBLE
             calibration.parquet              recovered BOOLEAN
+            calibration.parquet        recovered_alias BOOLEAN
             calibration.parquet                seconds  DOUBLE
        control_cadences.parquet                 tic_id INTEGER
        control_cadences.parquet                   time  DOUBLE
