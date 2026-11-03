@@ -5,7 +5,7 @@
 # derived value to five digits, so they are not sources and are left out.
 typed_sources <- function(root) {
   generated <- c(GLOSSARY_EXAMPLES_PATH, GLOSSARY_JSON_PATH, GLOSSARY_PAGE_PATH,
-                 GLOSSARY_STANDALONE_PATH)
+                 GLOSSARY_STANDALONE_PATH, GLOSSARY_SHARE_PATH)
   dirs <- file.path(root, c("R", "scripts", "dashboard", "glossary"))
   files <- unlist(lapply(dirs[dir.exists(dirs)], list.files, recursive = TRUE,
                          full.names = TRUE, pattern = "\\.(R|qmd|js|mjs|py|sh|yml|yaml|md|html|json|csv)$"))

@@ -809,3 +809,14 @@ Status 2026-11-02: done on branch `glossary-share`, not closed until merged.
 0 broken, 6 could not tell (SIMBAD, VizieR, CDS home: timeout; three tess.mit.edu
 addresses: certificate chain not accepted by the Nix curl, HTTP 200 with the system
 curl). Zenodo: reachable. Open: re-run from another network for the CDS sites.
+
+Status 2026-11-03: done on branch `glossary-share` (main merged in), not closed
+until merged. The pre-commit private-data scanner flagged the generated pages
+because of a file-path form in one glossary entry; the entry now names the plan
+without the path and all glossary outputs were rebuilt (`--check` up to date).
+Scanner on the four generated files plus `dashboard/glossary.json`: 0 findings
+(the old wording: 1 finding, so the check can fail). Tests (NOT_CRAN=true, 0 skipped):
+FAIL 2, PASS 3338; both failures are in `test-glossary.R` ("the other examples
+equal the follow-up table") and come from this worktree's stale, gitignored
+`_targets` store (radius 1.272 stored vs 1.302 now), not from the branch.
+`test-constants.R` needed the share page added to its generated-file list.

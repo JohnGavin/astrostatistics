@@ -589,7 +589,7 @@
 <h3><span class="term-name">Variable star</span> <a class="permalink" href="#term-variable-star" aria-label="Link to Variable star">#</a></h3>
 <p class="short">A star whose brightness changes by itself, through pulsation, starspots, rotation or eclipses.</p>
 <div class="body">
-<p>Its light curve can hold a regular pattern that the search reads as a signal. Because such a pattern shows in the <a class="gl" href="#term-flipped-light-curve">flipped</a> curve too, a real and a flipped peak at the same period suggest a variable star; the variable-star flag tests that, and <code>plans/0015-variable-flag.md</code> records why it is not applied.</p>
+<p>Its light curve can hold a regular pattern that the search reads as a signal. Because such a pattern shows in the <a class="gl" href="#term-flipped-light-curve">flipped</a> curve too, a real and a flipped peak at the same period suggest a variable star; the variable-star flag tests that, and the plan for it (in the plans folder) records why it is not applied.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Variable_star" rel="noopener">Wikipedia: Variable star</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-flipped-light-curve">Flipped light curve</a>, <a class="gl" href="#term-eclipsing-binary">Eclipsing binary</a>, <a class="gl" href="#term-noise-cutoff">Noise cutoff (flipped_q99)</a></p>
