@@ -661,3 +661,21 @@ What the disagreement means, and what it does not (stated before looking further
   run does. Not tested here: a null with the strong real dips masked first (planned
   as a post hoc check below), a null from a different star's Sector 6 curve, a
   false-alarm rate at ANY period.
+
+### Post hoc check (NOT pre-registered; designed after N1 and N2 were seen, written before it is run)
+
+Question: is the N1 / N2 gap the real dips? **N3** = N2 with the transits of the search's
+three reported peaks masked first: every binned point within one BLS box duration of a
+predicted transit time of each of the three stored Sector 6 peaks (11.12, 9.09 and
+5.69 d, with the epoch and duration of the peak) gets the median flux, then the same
+1-day block shuffle as N2 (same seeds, 1,000 draws). Also the dip against bump asymmetry
+of the Sector 6 binned flux before any shuffle: the number of points below and above
+the median by more than three robust standard deviations (`robust_sd()`).
+
+Prediction: N3 falls between N1 and N2; I put 50 % on N3 being NOT DISTINGUISHABLE at the
+same rule (lower bound at or above 0.05). The asymmetry count shows more points far
+below than far above the median. Reading: if N3 is NOT DISTINGUISHABLE, the dip is
+unremarkable once the star's strong real dips are not allowed to build periodic
+patterns, and N1's low rate comes from the flip; if N3 is DISTINGUISHABLE, N2's rate is
+about those three real signals. None of this changes the verdict by the rule above
+(INDETERMINATE); it only says which null the disagreement comes from.
