@@ -1,5 +1,42 @@
 # Changelog
 
+## 2026-11-03 (session end)
+
+### Completed
+- Merged `glossary` (#19), then `sources` (#20, #9) and `read-speed` (#14);
+  #19, #20 and #14 closed, #9 open on the 2018 result and `n_tests`.
+- ISSUES opened #20 and #21 and grouped the open issues by similarity, in
+  priority order.
+- Retired worktree folders `_retired_merge3` and `_retired_search` deleted (by
+  the owner); merged worktrees and branches removed.
+
+### Failed Approaches
+- Merging `glossary-share` (#21): the pre-commit private-data scan now flags
+  the file name of plan 0015 in the generated
+  `glossary/glossary_share.html`. The same file passed the scan when the branch
+  was committed, so the term list changed in between. Merge aborted, not
+  bypassed. Waiting on the owner: adjust the term entry, or reword the page.
+- `scripts/measure_read_speed.R` overwrites its `plans/hf_read_*.csv` files, so
+  a second-star run replaced the first star's evidence; restored from git and
+  only the run-log rows kept.
+
+### Accuracy / Metrics
+- On main: 3,168 R tests pass, 0 skips; `tar_outdated()` 0; dashboard 8 pages,
+  0 contrast violations; glossary outputs up to date.
+- One-star read 3.0 s -> 0.40 s (index cached) / 0.77 s (index read) on a
+  second star.
+
+### Known Limitations
+- `glossary-share` not merged; the shared glossary page
+  (https://claude.ai/artifact/JuvD1D6XtviczaW8a5ScVQ) still shows the old
+  numbers and name until it is.
+- `SOLAR_TO_EARTH_RADII` in `R/control.R` is a typed constant (same class as
+  #20; no issue yet).
+- Sector 6 not folded at 3.18 d; `read_qlp_fits()` not yet switched to
+  `read_qlp_fits_any()`.
+- `measure_read_speed.R` should append rather than overwrite its evidence files.
+- Five roborev reviews in this repo are open above the autoclose threshold.
+
 ## 2026-11-02 (sources for typed values; ISSUES.md #20 and #9)
 
 Branch `sources`. Run-log stage `sources` (and `2-search`, run `sources-a`).
