@@ -31,8 +31,23 @@ issues stay in numeric order underneath it.
 | — | #19 — glossary of technical terms with hover popups and worked formulas — CLOSED 2026-11-02 | Output | — | Medium |
 | — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source — CLOSED 2026-11-03 | Data | — | Small |
 | — | #21 — the shared glossary page is a hand-edited copy, not a build output | Output | — | Small |
+| — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants | Data | — | Small |
+| — | #23 — `measure_read_speed.R` overwrites its evidence files | Tooling | — | Small |
 
-## Groups by similarity, in priority order (2026-11-02)
+## Groups by similarity, in priority order (2026-11-03)
+
+Open issues only. Same order of priorities as before (reproducibility, safety,
+privacy, simplicity), then size.
+
+| Group | Theme | Issues | Why this rank |
+|---|---|---|---|
+| 1 | Evidence and values that can drift or vanish | #22, #23, #21, #9 | A typed constant, a script that overwrites its own evidence, a published page the privacy scanner blocks, and an open control result: each weakens what the stored results rest on |
+| 2 | Search compute | #3, #4 | The period grid is the first lever not yet measured; the stack question (#4) waits on it |
+| 3 | Storage scale | #7 | The one-CCD slice needs a ~57 GB download and an upload to Hugging Face before it can be measured |
+| 4 | Dashboard hosting | #5 | Waits on the repo going public and the 0.1.0 bump |
+| 5 | Scope and reference | #1, #2, #6 | Charter and survey are reference; #6 is the owner's private notes, outside the repo |
+
+## Groups by similarity, in priority order (2026-11-02, superseded)
 
 Open issues only. Order follows the owner's priorities (reproducibility,
 safety, privacy, simplicity), then size.
@@ -191,6 +206,19 @@ Projection on this one laptop (12 cores): 628,730 stars × 10.35 s / 12
 - Parallel: crew workers locally, or a GitHub Actions matrix per CCD.
 - Cheap first pass (coarse BLS on everything), expensive pass (fine grid,
   transit model fit) only on the top few percent.
+
+**Status 2026-11-03: period-grid lever measured on branch `period-grid`, not
+merged.** Plan [plans/0018-period-grid.md](plans/0018-period-grid.md): prediction
+and decision rule committed before any run, results in `plans/period_grid_*.csv`.
+An Ofir (2014) grid (re-implemented from the paper, `R/period_grid.R`) uses 21 to
+30 times fewer trial periods on real binned stars and cuts BLS time by a median
+of about 16 (range 11 to 20). It recovers 206 of 300 injections against 215 with
+`autoperiod`; the rule allowed 3 fewer, so the decision is **do not adopt**. The
+positive control is recovered at rank 2 with both grids. `bls_period_grid =
+"autoperiod"` stays the default; the new settings rerun the search targets once
+with identical results. Not yet known: why 7 to 11 injections drop with every Ofir
+setting, and whether recovery at a fixed false-alarm rate (not a fixed SNR)
+differs.
 
 ---
 
@@ -488,6 +516,19 @@ more claims now have a check, and one is left open on purpose.
 Status (2026-11-03): merged to main; kept open. On main 3,168 R tests pass with
 0 skips and `tar_outdated()` is 0. Open on the 2018 result (INDETERMINATE by
 the rule, DISAGREES in the post hoc variant) and on `n_tests` (NOT CHECKED).
+
+Status (2026-11-03, later): Sector 6 folded at the claimed period on branch
+`typed-constants`, not merged. Expectation and outcome rules were committed in
+plan 0011 before the fold (`R/fold_sector.R`, `scripts/fold_sector6.R`,
+`plans/fold_sector6.csv`; figure regenerated into gitignored `data/inspect/`).
+At the best trial within 1% of the claim (3.162 d) Sector 6 shows a 547 +/- 94
+ppm dip, SNR 5.9, 4 of 6 predicted events with data, against 369 +/- 56 ppm
+in Sector 32. Its BLS power (5.86) is below the third peak (7.97) but above
+91.2% of the grid. Outcome by the rules: H3 (a dip of the 2020 size is there,
+but short high-power peaks with few events outrank it), so the 2018 signal is
+outranked, not shown to be absent. Not run: a noise-only false-alarm rate at
+that period. Still to do: make `read_qlp_fits()` call `read_qlp_fits_any()` at
+the next rebuild of the sample; `n_tests` stays NOT CHECKED.
 
 ---
 
@@ -820,3 +861,40 @@ FAIL 2, PASS 3338; both failures are in `test-glossary.R` ("the other examples
 equal the follow-up table") and come from this worktree's stale, gitignored
 `_targets` store (radius 1.272 stored vs 1.302 now), not from the branch.
 `test-constants.R` needed the share page added to its generated-file list.
+
+## 22. The solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed
+
+Opened 2026-11-03, the same class as #20. `SOLAR_TO_EARTH_RADII <- 695700 / 6378.1`
+in `R/control.R` types two numbers (the IAU 2015 nominal solar radius and the
+nominal equatorial Earth radius, in km) with no named constant and no citation,
+while `R_SUN_M` in `R/followup.R` already holds the solar radius. The ratio turns
+transit depths into planet radii in Earth radii (the positive control, the
+follow-up tables and the glossary examples).
+
+Done when: the ratio is `R_SUN_M / R_EARTH_M` from named, cited constants (one
+home), a test checks it against astropy's `R_sun / R_earth` and fails if the
+ratio or its parts are typed again elsewhere (seen to fail once), and every
+stored value that uses it is shown unchanged or rebuilt.
+
+## 23. `measure_read_speed.R` overwrites its evidence files
+
+Opened 2026-11-03, found while logging the second-star read for #14.
+`scripts/measure_read_speed.R` writes `plans/hf_read_speed_runs.csv`,
+`plans/hf_read_speed.csv` and `plans/hf_read_requests.csv` with `write.csv`, so
+each run replaces the last one's rows. The second-star run replaced the first
+star's evidence, which had to be restored from git.
+
+Done when: each run appends rows keyed by its run label, a repeated label is
+refused (as `append_run_log()` does), the existing rows are unchanged, and a test
+fails on the old overwrite.
+
+Status (2026-11-03): #22 and #23 done on branch `typed-constants`, not closed
+until merged. #22: `R_EARTH_M` (IAU 2015 B3 nominal equatorial, 6.3781e6 m)
+beside `R_SUN_M` in `R/followup.R`; `SOLAR_TO_EARTH_RADII` is `R_SUN_M /
+R_EARTH_M`, bit-identical to the old typed value, so no stored value changes.
+`test-constants.R` checks it against astropy and scans the sources for the typed
+parts (seen red on a planted literal). #23: `append_read_speed()` in
+`R/read_speed.R` appends rows with a leading `run` column and refuses a repeated
+label; the committed CSVs are unchanged and their rows are labelled
+`read-speed-1` (derived from `plans/run_log.csv`) at the next append; the test
+goes red if the append is replaced with an overwrite.
