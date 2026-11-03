@@ -31,8 +31,23 @@ issues stay in numeric order underneath it.
 | — | #19 — glossary of technical terms with hover popups and worked formulas — CLOSED 2026-11-02 | Output | — | Medium |
 | — | #20 — the Jupiter radius constant `RJUP_IN_RSUN` has no source — CLOSED 2026-11-03 | Data | — | Small |
 | — | #21 — the shared glossary page is a hand-edited copy, not a build output | Output | — | Small |
+| — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants | Data | — | Small |
+| — | #23 — `measure_read_speed.R` overwrites its evidence files | Tooling | — | Small |
 
-## Groups by similarity, in priority order (2026-11-02)
+## Groups by similarity, in priority order (2026-11-03)
+
+Open issues only. Same order of priorities as before (reproducibility, safety,
+privacy, simplicity), then size.
+
+| Group | Theme | Issues | Why this rank |
+|---|---|---|---|
+| 1 | Evidence and values that can drift or vanish | #22, #23, #21, #9 | A typed constant, a script that overwrites its own evidence, a published page the privacy scanner blocks, and an open control result: each weakens what the stored results rest on |
+| 2 | Search compute | #3, #4 | The period grid is the first lever not yet measured; the stack question (#4) waits on it |
+| 3 | Storage scale | #7 | The one-CCD slice needs a ~57 GB download and an upload to Hugging Face before it can be measured |
+| 4 | Dashboard hosting | #5 | Waits on the repo going public and the 0.1.0 bump |
+| 5 | Scope and reference | #1, #2, #6 | Charter and survey are reference; #6 is the owner's private notes, outside the repo |
+
+## Groups by similarity, in priority order (2026-11-02, superseded)
 
 Open issues only. Order follows the owner's priorities (reproducibility,
 safety, privacy, simplicity), then size.
@@ -802,3 +817,29 @@ document wrapper tags, the side margin, the project's name in the title and
 header), `--check` covers it, a test fails when it is stale; first uses of
 glossary terms in chart captions are linked; a committed link check reports
 each reference link as reachable, broken or could not tell (with its reason).
+
+## 22. The solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed
+
+Opened 2026-11-03, the same class as #20. `SOLAR_TO_EARTH_RADII <- 695700 / 6378.1`
+in `R/control.R` types two numbers (the IAU 2015 nominal solar radius and the
+nominal equatorial Earth radius, in km) with no named constant and no citation,
+while `R_SUN_M` in `R/followup.R` already holds the solar radius. The ratio turns
+transit depths into planet radii in Earth radii (the positive control, the
+follow-up tables and the glossary examples).
+
+Done when: the ratio is `R_SUN_M / R_EARTH_M` from named, cited constants (one
+home), a test checks it against astropy's `R_sun / R_earth` and fails if the
+ratio or its parts are typed again elsewhere (seen to fail once), and every
+stored value that uses it is shown unchanged or rebuilt.
+
+## 23. `measure_read_speed.R` overwrites its evidence files
+
+Opened 2026-11-03, found while logging the second-star read for #14.
+`scripts/measure_read_speed.R` writes `plans/hf_read_speed_runs.csv`,
+`plans/hf_read_speed.csv` and `plans/hf_read_requests.csv` with `write.csv`, so
+each run replaces the last one's rows. The second-star run replaced the first
+star's evidence, which had to be restored from git.
+
+Done when: each run appends rows keyed by its run label, a repeated label is
+refused (as `append_run_log()` does), the existing rows are unchanged, and a test
+fails on the old overwrite.
