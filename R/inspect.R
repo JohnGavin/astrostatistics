@@ -30,7 +30,8 @@ INSPECT <- list(
   min_events_planet = 3L # P1
 )
 
-RJUP_IN_RSUN <- 0.10045
+# RJUP_IN_RSUN (Jupiter radii in solar radii) is derived from the IAU 2015
+# nominal radii in R/followup.R, where the other solar constants live.
 
 # ---- the list of stars ----------------------------------------------------
 

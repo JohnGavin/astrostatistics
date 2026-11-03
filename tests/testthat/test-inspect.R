@@ -105,7 +105,7 @@ test_that("the central transit duration and implied radius follow their formulas
   expect_true(is.na(central_duration_d(-1, 1)))
   # a 1% dip on a solar-radius star is 0.1 R_sun, about one Jupiter radius
   expect_equal(implied_radius_rjup(1, 0.01), 0.1 / RJUP_IN_RSUN)
-  expect_gt(implied_radius_rjup(1, 0.01), 0.99)
+  expect_gt(implied_radius_rjup(1, 0.01), 0.95)
   expect_lt(implied_radius_rjup(1, 0.01), 1.0)
   expect_true(is.na(implied_radius_rjup(NA_real_, 0.01)))
   expect_true(is.na(implied_radius_rjup(1, -0.01)))

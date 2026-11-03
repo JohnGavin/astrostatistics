@@ -12,7 +12,7 @@
 <button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">11</span></button>
 <button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">11</span></button>
 <button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">7</span></button>
-<button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">11</span></button>
+<button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">12</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
 <button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">10</span></button>
 </div>
@@ -545,12 +545,22 @@
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Solar_radius" rel="noopener">Wikipedia: Solar radius</a> &middot; <a href="https://arxiv.org/abs/1510.07674" rel="noopener">IAU 2015 Resolution B3 (Prsa et al.)</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-jupiter-radius">Jupiter radius (R_Jup)</a>, <a class="gl" href="#term-depth">Depth</a>, <a class="gl" href="#term-formula-constants">Constants and where each comes from</a></p>
 </article>
+<article class="term" id="term-equatorial-radius">
+<h3><span class="term-name">Equatorial radius</span> <a class="permalink" href="#term-equatorial-radius" aria-label="Link to Equatorial radius">#</a></h3>
+<p class="aka">mean radius</p>
+<p class="short">The radius measured across the equator; a spinning planet bulges there, so it is larger than the mean radius.</p>
+<div class="body">
+<p>Jupiter spins fast and is flattened, so its radius depends on where it is measured. The equatorial radius is the one the IAU nominal values, astropy and the exoplanet papers use when they quote a size in <a class="gl" href="#term-jupiter-radius">Jupiter radii</a>. The mean radius, averaged over the whole surface, is about two percent smaller.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Jupiter_radius" rel="noopener">Wikipedia: Jupiter radius</a> &middot; <a href="https://arxiv.org/abs/1510.07674" rel="noopener">IAU 2015 Resolution B3 (Prsa et al.)</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-jupiter-radius">Jupiter radius (R_Jup)</a>, <a class="gl" href="#term-solar-radius">Solar radius (R_sun)</a>, <a class="gl" href="#term-formula-constants">Constants and where each comes from</a></p>
+</article>
 <article class="term" id="term-jupiter-radius">
 <h3><span class="term-name">Jupiter radius (R_Jup)</span> <a class="permalink" href="#term-jupiter-radius" aria-label="Link to Jupiter radius (R_Jup)">#</a></h3>
 <p class="short">Jupiter's radius, about a tenth of the Sun's; the pipeline calls a companion planet-sized if it is under 2 of them.</p>
 <div class="body">
 <p>Gas giants, brown dwarfs and the lowest-mass stars all have radii of about one Jupiter radius, so a size from a dip alone cannot tell them apart; only a mass can.</p>
-<p>The constant the pipeline uses for Jupiter's radius in solar radii differs slightly from astropy's equatorial value; both are listed in the <a class="gl" href="#term-formula-constants">constants</a> entry.</p>
+<p>The pipeline takes Jupiter's <a class="gl" href="#term-equatorial-radius">equatorial radius</a> from the IAU nominal value and divides it by the nominal solar radius, so the ratio has one source and agrees with astropy's; both are listed in the <a class="gl" href="#term-formula-constants">constants</a> entry.</p>
 </div>
 <p class="formula-link"><strong>Formula with a worked example:</strong> <a class="gl" href="#term-formula-radius-from-depth">Companion size from depth</a></p>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Jupiter_radius" rel="noopener">Wikipedia: Jupiter radius</a></p>
@@ -630,16 +640,16 @@
 <div class="table-scroll"><table class="data"><thead><tr><th>Symbol</th><th>Quantity</th><th class="num">Value</th><th>Unit</th><th>Where it comes from</th></tr></thead><tbody>
 <tr><td>depth</td><td>BLS depth, after any dilution correction</td><td class="num">0.02493</td><td>fraction</td><td>followup$depth_used</td></tr>
 <tr><td>Rₚ,max</td><td>largest companion radius called planet-sized</td><td class="num">2</td><td>R♃</td><td>INSPECT$rjup_max in R/inspect.R</td></tr>
-<tr><td>R♃ / R☉</td><td>Jupiter radius in solar radii</td><td class="num">0.10045</td><td></td><td>RJUP_IN_RSUN in R/inspect.R</td></tr>
+<tr><td>R♃ / R☉</td><td>Jupiter radius in solar radii</td><td class="num">0.10276</td><td></td><td>RJUP_IN_RSUN = R_JUP_M / R_SUN_M in R/followup.R (IAU 2015 nominal equatorial radii)</td></tr>
 </tbody></table></div>
 <ol class="steps">
-<li>Rₚ,max = 2 R♃ × 0.10045 R☉ per R♃ = 0.2009 R☉</li>
+<li>Rₚ,max = 2 R♃ × 0.10276 R☉ per R♃ = 0.2055 R☉</li>
 <li>√depth = √0.02493 = 0.1579</li>
-<li>R★,max = Rₚ,max / √depth = 0.2009 / 0.1579 = 1.272 R☉</li>
+<li>R★,max = Rₚ,max / √depth = 0.2055 / 0.1579 = 1.302 R☉</li>
 </ol>
-<p class="result"><strong>Result:</strong> R★,max = <span class="num">1.272</span> R☉</p>
-<p class="check"><span class="badge">matches</span> The pipeline's stored value, followup$rstar_max_planet_rsun, is <span class="num">1.272</span>.</p>
-<p class="note">The pipeline uses 0.10045 R☉ per R♃ (RJUP_IN_RSUN). astropy's equatorial Jupiter radius over its solar radius is 0.10276; with that ratio the bound would be 1.302 R☉. See the constants entry.</p>
+<p class="result"><strong>Result:</strong> R★,max = <span class="num">1.302</span> R☉</p>
+<p class="check"><span class="badge">matches</span> The pipeline's stored value, followup$rstar_max_planet_rsun, is <span class="num">1.302</span>.</p>
+<p class="note">The pipeline derives 0.10276 R☉ per R♃ (RJUP_IN_RSUN) from the IAU 2015 nominal equatorial Jupiter radius and nominal solar radius; astropy's R_jup / R_sun is the same ratio. See the constants entry.</p>
 </section>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Transit_(astronomy)" rel="noopener">Wikipedia: Transit (astronomy)</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-depth">Depth</a>, <a class="gl" href="#term-solar-radius">Solar radius (R_sun)</a>, <a class="gl" href="#term-jupiter-radius">Jupiter radius (R_Jup)</a>, <a class="gl" href="#term-positive-control">Positive control (TIC 4206066)</a></p>
@@ -728,16 +738,16 @@
 <h4>TIC 713222452: how hot a star that small and that bright must be</h4>
 <div class="table-scroll"><table class="data"><thead><tr><th>Symbol</th><th>Quantity</th><th class="num">Value</th><th>Unit</th><th>Where it comes from</th></tr></thead><tbody>
 <tr><td>L / L☉</td><td>luminosity from the previous example</td><td class="num">32.532</td><td></td><td>followup$lum_g_lsun</td></tr>
-<tr><td>R / R☉</td><td>largest star radius from the first example</td><td class="num">1.2725</td><td></td><td>followup$rstar_max_planet_rsun</td></tr>
+<tr><td>R / R☉</td><td>largest star radius from the first example</td><td class="num">1.3018</td><td></td><td>followup$rstar_max_planet_rsun</td></tr>
 <tr><td>T☉</td><td>effective temperature of the Sun</td><td class="num">5772</td><td>K</td><td>TEFF_SUN_K in R/followup.R (IAU 2015 nominal)</td></tr>
 </tbody></table></div>
 <ol class="steps">
 <li>(L / L☉)^(1/4) = 32.532^(1/4) = 2.3882</li>
-<li>(R / R☉)^(−1/2) = 1.2725^(−1/2) = 0.88649</li>
-<li>T = T☉ × 2.3882 × 0.88649 = 12220 K</li>
+<li>(R / R☉)^(−1/2) = 1.3018^(−1/2) = 0.87646</li>
+<li>T = T☉ × 2.3882 × 0.87646 = 12082 K</li>
 </ol>
-<p class="result"><strong>Result:</strong> T = <span class="num">12220</span> K</p>
-<p class="check"><span class="badge">matches</span> The pipeline's stored value, followup$teff_needed_k, is <span class="num">12220</span>.</p>
+<p class="result"><strong>Result:</strong> T = <span class="num">12082</span> K</p>
+<p class="check"><span class="badge">matches</span> The pipeline's stored value, followup$teff_needed_k, is <span class="num">12080</span>.</p>
 <p class="note">Cross-check of the Sun's temperature: from astropy's L_sun, R_sun and sigma_sb, T☉ = (L☉ / (4π R☉² σ))^(1/4) = 5772 K, against 5772 K in the code.</p>
 </section>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Stefan%E2%80%93Boltzmann_law" rel="noopener">Wikipedia: Stefan-Boltzmann law</a></p>
@@ -792,12 +802,12 @@
 <h3><span class="term-name">Constants and where each comes from</span> <a class="permalink" href="#term-formula-constants" aria-label="Link to Constants and where each comes from">#</a></h3>
 <p class="short">The physical constants the formulas use, the pipeline's value of each beside astropy's.</p>
 <div class="body">
-<p>The table lists each constant as the pipeline's code has it, the astropy.constants entry it was compared with (astropy cites the IAU and CODATA for them) and their relative difference. Where the two differ, the examples use the pipeline's constant, so that they reproduce the pipeline's stored numbers, and the difference is shown here.</p>
+<p>The table lists each constant as the pipeline's code has it, the astropy.constants entry it was compared with (astropy cites the IAU and CODATA for them) and their relative difference. Where the two differ, the examples use the pipeline's constant, so that they reproduce the pipeline's stored numbers, and the difference is shown here. For the Jupiter radius over the solar radius the pipeline derives the ratio from the two IAU nominal radii, so the difference is only rounding.</p>
 </div>
 <section class="example" aria-label="Constants">
 <div class="table-scroll"><table class="data"><thead><tr><th>Quantity</th><th class="num">Pipeline value</th><th>Pipeline source</th><th>astropy entry</th><th class="num">astropy value</th><th class="num">Difference</th><th>astropy reference</th></tr></thead><tbody>
 <tr><td>Solar radius</td><td class="num">6.957e+08 m</td><td>R_SUN_M in R/followup.R</td><td>R_sun</td><td class="num">6.957e+08 m</td><td class="num">0 %</td><td>IAU 2015 Resolution B 3</td></tr>
-<tr><td>Jupiter radius over solar radius</td><td class="num">0.10045 </td><td>RJUP_IN_RSUN in R/inspect.R</td><td>R_jup / R_sun</td><td class="num">0.10276 </td><td class="num">-2.3 %</td><td>IAU 2015 Resolution B 3 (equatorial radius)</td></tr>
+<tr><td>Jupiter radius over solar radius</td><td class="num">0.10276 </td><td>RJUP_IN_RSUN = R_JUP_M / R_SUN_M in R/followup.R</td><td>R_jup / R_sun</td><td class="num">0.10276 </td><td class="num">0 %</td><td>IAU 2015 Resolution B 3 (equatorial radius)</td></tr>
 <tr><td>Solar radius over Earth radius</td><td class="num">109.08 </td><td>SOLAR_TO_EARTH_RADII in R/control.R</td><td>R_sun / R_earth</td><td class="num">109.08 </td><td class="num">0 %</td><td>IAU 2015 Resolution B 3</td></tr>
 <tr><td>Effective temperature of the Sun</td><td class="num">5772 K</td><td>TEFF_SUN_K in R/followup.R</td><td>(L_sun / (4 pi R_sun^2 sigma_sb))^(1/4)</td><td class="num">5772 K</td><td class="num">-5.9e-05 %</td><td>IAU 2015 Resolution B 3 and CODATA 2018</td></tr>
 </tbody></table></div>
@@ -809,7 +819,7 @@
 <h3><span class="term-name">Worked example in words: TIC 713222452</span> <a class="permalink" href="#term-example-planet-sized-dip" aria-label="Link to Worked example in words: TIC 713222452">#</a></h3>
 <p class="short">Why a planet-sized body is a hard fit for the dip of TIC 713222452, in one paragraph.</p>
 <div class="body">
-<p>A 2.5 percent <a class="gl" href="#term-transit">dip</a> from a planet-sized body (under 2 <a class="gl" href="#term-jupiter-radius">Jupiter radii</a>) needs a star under 1.27 <a class="gl" href="#term-solar-radius">solar radii</a>, by <a class="gl" href="#term-formula-radius-from-depth">this formula</a>. A star that small and this bright would have to be hotter than about 12,000 K, by <a class="gl" href="#term-formula-stefan-boltzmann">this formula</a>.</p>
+<p>A 2.5 percent <a class="gl" href="#term-transit">dip</a> from a planet-sized body (under 2 <a class="gl" href="#term-jupiter-radius">Jupiter radii</a>) needs a star under 1.3 <a class="gl" href="#term-solar-radius">solar radii</a>, by <a class="gl" href="#term-formula-radius-from-depth">this formula</a>. A star that small and this bright would have to be hotter than about 12,000 K, by <a class="gl" href="#term-formula-stefan-boltzmann">this formula</a>.</p>
 <p>The brightness comes from the star's <a class="gl" href="#term-parallax">parallax</a> and <a class="gl" href="#term-apparent-magnitude">G magnitude</a>: about 354 parsecs away, <a class="gl" href="#term-absolute-magnitude">absolute magnitude</a> 0.89, at least 32.5 times the Sun's light in the G band (<a class="gl" href="#term-formula-luminosity">formula</a>).</p>
 <p>This is a judgement from bounds, not a measurement: the catalogues hold no radius or temperature for the star, so the verdict stays <a class="gl" href="#term-indeterminate">indeterminate</a>. A blended eclipsing system or an eccentric orbit would also explain the dip.</p>
 </div>

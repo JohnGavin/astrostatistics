@@ -38,6 +38,8 @@ list(
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
+  tar_target(cfg_prereg_radius, CFG_PREREG_RADIUS),
+  tar_target(cfg_other_years, CFG_OTHER_YEARS),
   tar_target(cfg_followup, CFG_FOLLOWUP),
 
   # 1. target list (downloaded into gitignored data/)
@@ -207,7 +209,62 @@ list(
   # the claims' period and prediction window checked against a machine-readable
   # source (ISSUES.md #9); a failed fetch is INDETERMINATE with its reason
   tar_target(prereg_ephemeris, fetch_prereg_ephemeris(cfg_prereg)),
-  tar_target(claims_check, claims_vs_source(control_claims, prereg_ephemeris)),
+  # the claimed radius against the article's supporting-data record: only the
+  # ZIP that holds the radius file is fetched (size checked first), md5 checked
+  tar_target(prereg_radius, fetch_prereg_radius(cfg_prereg_radius)),
+  # the claim "the same dips in other years" (plans/0011, amendment): MAST says
+  # which sectors observed the star in each claimed year, the QLP light curve
+  # of each goes through the SAME fetch and search as the control (only the
+  # sector differs), and control_verdict() judges it. Nothing here feeds the
+  # sample, the cutoff or the calibration; `threshold` is read for its cutoff only.
+  tar_target(other_sectors, fetch_mast_sectors_claims(control_claims, cfg_other_years)),
+  tar_target(
+    other_plan,
+    other_years_plan(control_claims, other_sectors, cfg_other_years$other_years_provenance)
+  ),
+  tar_target(other_tic, other_plan$tic_id),
+  tar_target(other_sector, other_plan$sector),
+  tar_target(
+    other_fetched, fetch_reduce_sector(other_tic, other_sector, cfg_fetch),
+    pattern = map(other_tic, other_sector), iteration = "list"
+  ),
+  tar_target(
+    other_searched, search_one(other_fetched, cfg_search),
+    pattern = map(other_fetched), iteration = "list"
+  ),
+  tar_target(
+    other_years_tbl,
+    other_years_table(other_plan, control_claims, other_fetched, other_searched,
+                      other_sectors, threshold, cfg_control,
+                      cfg_other_years$other_years_provenance)
+  ),
+  # post hoc variant (plans/0011 amendment): the same, with the segment minimum
+  # counted in days instead of cadences; reported as its own claims_check row
+  tar_target(other_exptime, other_plan$exptime_s),
+  tar_target(other_ref_exptime, other_plan$ref_exptime_s),
+  tar_target(
+    other_searched_scaled,
+    search_sector_scaled(other_fetched, other_exptime, other_ref_exptime, cfg_search),
+    pattern = map(other_fetched, other_exptime, other_ref_exptime), iteration = "list"
+  ),
+  tar_target(
+    other_years_scaled_tbl,
+    other_years_table(other_plan, control_claims, other_fetched, other_searched_scaled,
+                      other_sectors, threshold, cfg_control,
+                      cfg_other_years$other_years_provenance)
+  ),
+  tar_target(other_years_scaled_file,
+             write_parquet_file(other_years_scaled_tbl, "other_years_scaled.parquet",
+                                cfg_output$data_dir),
+             format = "file"),
+  tar_target(other_years_file,
+             write_parquet_file(other_years_tbl, "other_years.parquet", cfg_output$data_dir),
+             format = "file"),
+  tar_target(
+    claims_check,
+    claims_vs_source(control_claims, prereg_ephemeris, prereg_radius, other_years_tbl,
+                     other_years_scaled_tbl)
+  ),
   tar_target(claims_check_file,
              write_parquet_file(claims_check, "claims_check.parquet",
                                 cfg_output$data_dir),
