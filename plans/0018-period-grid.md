@@ -647,3 +647,54 @@ One draw of 300 rows; the 100 stars may overlap with the original 100; the three
 1 to 10 d range are the original's; the window and the harmonics of the variant were chosen
 after the diagnosis of the original rows; one machine, with another job running; the null is
 measured on a declared subset of 300 stars, not the 821.
+
+### Amendment 2 result (run `twopass-1`, `scripts/confirm_twopass.R`, tables `plans/twopass_*.csv`; pre-registration commit 6581c2c)
+
+Decision by the original rule, strict criterion: **ADOPT** (R0 to R4 all PASS). Fresh design:
+seed 6098, 300 rows, 10 of the 100 stars also in the original design.
+
+| rule | state | number |
+|---|---|---|
+| R0 harness | PASS | design rebuilt from the original seed equals the stored one; every stored calibration column but `seconds` identical to the rerun; 300 of 300 flags and best periods identical; the only new column is `recovered_alias`; control rank 2 |
+| R1 injection | PASS | strict recovered 205 (autoperiod) against 204 (twopass): 1 fewer in all (allowed 3); by depth 39/74/92 against 37/75/92: 2 fewer at depth 0.001 (allowed 2), so this passes AT the limit |
+| R2 control | PASS | RECOVERED at matched rank 2 for both |
+| R3 speed | PASS | median time ratio 5.57 (per curve 5.92, 4.87, 5.79, 4.37, 6.24, 5.35); two curves are under 5; machine load average 21 to 36 on 12 cores during the timing (another job), interleaved so both arms shared it |
+| R4 rule can fail | PASS | coarse Ofir (os 0.02): 13 against 205 |
+
+Outcome by category (recovered / recovered_alias / missed), fresh set, per depth 0.001, 0.003, 0.01:
+
+| arm | recovered | recovered_alias | missed |
+|---|---|---|---|
+| autoperiod | 39 / 74 / 92 = 205 | 1 / 4 / 4 = 9 | 60 / 22 / 4 = 86 |
+| twopass | 37 / 75 / 92 = 204 | 1 / 5 / 4 = 10 | 62 / 20 / 4 = 86 |
+| ofir (os 3, context) | 34 / 75 / 88 = 197 | 3 / 5 / 8 = 16 | 63 / 20 / 4 = 87 |
+| ofir_coarse | 0 / 7 / 6 = 13 | 1 / 3 / 4 = 8 | 99 / 90 / 90 = 279 |
+
+Original 300 rows (context, twopass was designed on them): autoperiod 215 (9 aliases), twopass
+214 (10 aliases), the same 39/84/91 as V1 of Amendment 1b, so the pipeline's `twopass` setting
+reproduces the post hoc V1. Six fresh rows change category between autoperiod and twopass
+(`plans/twopass_changed_rows.csv`): two recovered by autoperiod only (rows 22 and 271, depth 0.001),
+one recovered by twopass only (row 296), three alias/missed swaps. Median SNR ratio on the 203
+rows recovered by both: 1.00.
+
+Null (first 300 searched stars, flipped light curve, declared before the run): 99th percentile
+37.64 for both grids (ratio 1.000; the top flipped peaks are found by both); median 4.463
+(autoperiod) against 4.417 (twopass); the paired median ratio is 1.000 and twopass is higher on 6
+stars. The autoperiod rerun equals the stored `flipped_best_snr` for all 300. So no change in the
+99th percentile was measured; the lower median (-1.0 %) is the small effect of fewer trial periods.
+
+Prediction against observation: Q1 held; Q2 held (205); Q3 held (-1); **Q4 missed**: aliases were
+9 and 10, not 0 to 4 and 0 to 6 (the original set has 9 and 10 as well, so the prediction was
+simply too low: harmonic ties the rule now reports are about 3 % of rows on both grids); Q5 held;
+Q6 held (5.57); Q7 held (1.000, at the edge of the range); Q8 held.
+
+What this does and does not show:
+- R1 passes narrowly: the loss at depth 0.001 is exactly the 2 the rule allows, and R3 passes with
+  two of six curves under 5. A different draw could fail either. The rule was pre-registered and is
+  applied as written; it is not a margin of safety.
+- Both grids lose about 86 rows (all missed or aliased); twopass does not recover more than
+  autoperiod, it loses almost nothing relative to it, at 5.6 times less BLS time.
+- 9 to 10 of 300 injections (3 %) come back at half or twice the period on every grid. With the
+  owner's decision these are not recovered and no longer hidden in the totals.
+- Not tested here: the vetting and the false-alarm side beyond the 300-star null, a star of
+  density other than the Sun's, other sectors.

@@ -1,0 +1,8 @@
+"check","state"
+"injection_design() with the original seed reproduces the stored inj_design",TRUE
+"stored calibration columns identical to the rerun (every column but seconds and recovered_alias, all 1,000+ rows)",TRUE
+"rerun injection rows: recovered flags identical to the stored ones (300 rows)",TRUE
+"rerun injection rows: best periods equal (1e-9)",TRUE
+"stored calibration.parquet recovered flags equal the store's calibration (injection rows)",TRUE
+"the new column is the only new column",TRUE
+"control matched rank equals the stored one",TRUE

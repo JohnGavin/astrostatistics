@@ -1,0 +1,7 @@
+"rule","state"
+"R0 harness","PASS"
+"R1 injection","PASS"
+"R2 control","PASS"
+"R3 speed","PASS"
+"R4 rule can fail","PASS"
+"OUTCOME","ADOPT"
