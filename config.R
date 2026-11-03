@@ -253,3 +253,42 @@ CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
                            "metrics_db", "metrics_csv", "metrics_seconds",
                            "disk_min_free_gib", "disk_hard_floor_gib",
                            "disk_poll_seconds", "disk_per_star_parents")
+
+# ---- the one-detector slice (plans/0019-ccd-slice.md, ISSUES.md #7) --------------
+# A SEPARATE targets project (_targets_ccd.R, store _targets_ccd) that fetches,
+# reduces and stages 5,000 random stars of ONE camera/CCD, with no search, to
+# measure storage and hosting at a larger scale. It reads CONFIG_CCD, which is
+# CONFIG with the values below replaced or added; nothing in CONFIG changes, so
+# the main pipeline's targets stay up to date. Run it with
+#   Rscript --vanilla scripts/run_pipeline.R --project=ccd
+CONFIG_CCD <- utils::modifyList(CONFIG, list(
+  stage = "ccd-5k", # label of the run in the metrics tables
+  n_stars = 5000L, # random stars drawn from the chosen detector's pool
+  seed = 5098L, # the one shuffle of that pool (sector 98, slice 5); fixed before fetching
+  prev_stage_n = 0L, # unused here (no stage 1b prefix check)
+  data_dir = "data/ccd", # parquet, crew logs and metrics logs of the slice; gitignored
+  hf_stage_dir = "data/ccd/hf_stage",
+  # The detector is chosen by code (R/ccd_slice.R: the detector with the most
+  # target-list stars by nearest labelled neighbours, ties to the lowest camera
+  # then ccd); the labelled stars are the prototype sample's header values.
+  ccd_training_file = "plans/ccd_slice_training_labels.csv",
+  ccd_k = 7L, # neighbours that vote on a position's detector
+  # What goes to Hugging Face: no search tables, one more bin width.
+  hf_small_tables = c("stars", "manifest", "quality_bits"),
+  hf_extra_bin_minutes = 30,
+  # only `fetched` branches exist (no search), so only they set the projection
+  disk_per_star_parents = "fetched"
+))
+CONFIG_STAGES_CCD <- list(
+  list_file = CONFIG_STAGES$list_file,
+  ccd_sample = c("n_stars", "seed", "ccd_training_file", "ccd_k"),
+  fetch = CONFIG_STAGES$fetch,
+  output = "data_dir"
+)
+
+# The pipeline projects scripts/run_pipeline.R can run: targets script, store and
+# the name of the config object each reads.
+PIPELINE_PROJECTS <- list(
+  main = list(script = "_targets.R", store = "_targets", config = "CONFIG"),
+  ccd = list(script = "_targets_ccd.R", store = "_targets_ccd", config = "CONFIG_CCD")
+)
