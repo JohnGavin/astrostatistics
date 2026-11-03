@@ -50,6 +50,31 @@ null_light_curve <- function(b, flipped, seed, block_days = NULL_FAP_PLAN$block_
   b
 }
 
+# POST HOC (N3): set the flux of every point within `half_width` days of a
+# predicted transit of any (period, t0, half_width) triple to the light curve's
+# median, so strong real dips cannot build periodic patterns after a shuffle.
+# `peaks` has period, t0 and duration (spectrum_peaks()); half-width = one duration.
+mask_peak_events <- function(b, peaks) {
+  if (nrow(peaks) == 0L || anyNA(peaks[c("period", "t0", "duration")])) {
+    cli::cli_abort(c("x" = "{.arg peaks} needs at least one row with period, t0 and duration."))
+  }
+  hit <- rep(FALSE, length(b$time))
+  for (k in seq_len(nrow(peaks))) {
+    ph <- ((b$time - peaks$t0[k] + peaks$period[k] / 2) %% peaks$period[k]) - peaks$period[k] / 2
+    hit <- hit | abs(ph) <= peaks$duration[k]
+  }
+  b$flux[hit] <- stats::median(b$flux)
+  attr(b, "n_masked") <- sum(hit)
+  b
+}
+
+# Points beyond `k` robust standard deviations below and above the median.
+tail_counts <- function(flux, k = 3) {
+  m <- stats::median(flux)
+  s <- robust_sd(flux)
+  c(below = sum(flux < m - k * s), above = sum(flux > m + k * s), n = length(flux), robust_sd = s)
+}
+
 # The statistic: the highest BLS power among trial periods within `tol` (relative)
 # of `claimed` on the pipeline's grid: the fold's `power` (spectrum_at()).
 window_power <- function(b, claimed, tol, cfg) {

@@ -1,0 +1,3 @@
+"null","observed_power","k","n","p","ci_lo","ci_hi","p_add_one","observed_power_on_masked_data","verdict","null_median","null_q95","null_max"
+"Sector 6, N3 = N2 with the 3 peaks' transits masked (post hoc)",5.85486991820106,0,1000,0,0,0.00368208389686567,0.000999000999000999,4.83193999873204,"DISTINGUISHABLE",4.12437565482823,4.82384059779178,5.55415361404301
+"Sector 6, N3, observed power taken on the masked data (like with like)",4.83193999873204,48,1000,0.048,0.0356002653428833,0.0631401154015092,0.048951048951049,4.83193999873204,"INDETERMINATE",4.12437565482823,4.82384059779178,5.55415361404301

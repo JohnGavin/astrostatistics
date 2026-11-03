@@ -93,6 +93,31 @@ test_that("the overall verdict is the N1 verdict only when control, reproduction
   expect_identical(null_fap_overall("DISTINGUISHABLE", "DISTINGUISHABLE", "DISTINGUISHABLE", NA)$verdict, "INDETERMINATE")
 })
 
+test_that("mask_peak_events sets points within one duration of a predicted transit to the median", {
+  b <- list(time = seq(0, 30, by = 0.05), flux = rep(1, 601), err = rep(1e-3, 601))
+  b$flux[b$time >= 9.95 & b$time <= 10.05] <- 0.9 # a deep dip at t = 10
+  b$flux[b$time >= 24.95 & b$time <= 25.05] <- 0.9 # and one at t = 25
+  b$flux[b$time == 3] <- 1.2 # a bump elsewhere, must stay
+  peaks <- data.frame(period = 15, t0 = 10, duration = 0.2) # events at 10 and 25
+  m <- mask_peak_events(b, peaks)
+  expect_true(all(m$flux[m$time >= 9.9 & m$time <= 10.1] == stats::median(b$flux)))
+  expect_true(all(m$flux[m$time >= 24.9 & m$time <= 25.1] == stats::median(b$flux)))
+  expect_equal(m$flux[m$time == 3], 1.2)
+  expect_equal(attr(m, "n_masked"), sum(abs(((b$time - 10 + 7.5) %% 15) - 7.5) <= 0.2))
+  # a different period would NOT mask the dips: the masking depends on the period
+  other <- mask_peak_events(b, data.frame(period = 7, t0 = 1, duration = 0.2))
+  expect_equal(min(other$flux), 0.9)
+  expect_error(mask_peak_events(b, data.frame(period = numeric(), t0 = numeric(), duration = numeric())), "at least one")
+})
+
+test_that("tail_counts counts points beyond k robust sd on each side", {
+  f <- c(rep(1, 50) + rep(c(-1e-3, 1e-3), 25), 0.9, 0.9, 1.1)
+  r <- tail_counts(f, 3)
+  expect_equal(unname(r[["below"]]), 2)
+  expect_equal(unname(r[["above"]]), 1)
+  expect_equal(unname(r[["n"]]), 53)
+})
+
 test_that("window_power is the fold's power at the claimed period: high for a planted box, low for noise", {
   skip_on_cran()
   cfg <- stage_cfg(CONFIG, CONFIG_STAGES$calibrate)

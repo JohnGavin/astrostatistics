@@ -679,3 +679,48 @@ unremarkable once the star's strong real dips are not allowed to build periodic
 patterns, and N1's low rate comes from the flip; if N3 is DISTINGUISHABLE, N2's rate is
 about those three real signals. None of this changes the verdict by the rule above
 (INDETERMINATE); it only says which null the disagreement comes from.
+
+### Post hoc result (`scripts/null_fap_masked.R`, runs `null-fap-masked-1` to `-3`; 761 binned points in Sector 6)
+
+Numbers: `plans/null_fap_masked.csv`, `plans/null_fap_masked_draws.csv`, `plans/null_fap_tails.csv`. (The
+script was run three times with the same seeds, so the draws are identical; the first two
+runs lacked the like-with-like row below, and their run-log rows stay, so the run log has
+three `null-fap-masked-*` entries for one measurement.)
+
+- The three peaks' transits cover 12 of 761 points. Masking them changes the observed power at the
+  claimed period from **5.855 to 4.832**: those same points were helping the 2018 dip at the
+  claim, which the comparison below has to take into account.
+- N3 against the UNMASKED observed power (5.855): 0 of 1,000 reach it (interval 0 to
+  0.0037; null median 4.12, 95th percentile 4.82, maximum 5.55). Prediction (between N1
+  and N2): MISSED, it is lower than N1. But this compares a masked null with an
+  unmasked observation and is NOT the like-with-like estimate.
+- Like with like (observed power taken on the same masked data, 4.832, against the 1,000
+  N3 draws): **48 of 1,000 reach it, false-alarm probability 0.048 (95 % interval 0.036 to
+  0.063), add-one 0.049: INDETERMINATE at 0.05** (the interval holds 0.05). Prediction "I put 50 %
+  on NOT DISTINGUISHABLE": it is not, it straddles. So the 2018 dip at the claim is at about the 95th percentile of its own noise once the
+  three strong real dips are not allowed to line up by chance (48 of 1,000), a rate the 5 %
+  bar cannot separate from (the interval 0.036 to 0.063 holds 0.05).
+- Tails of the binned flux, three robust standard deviations from the median: 6 points below,
+  4 above (masked: 2 and 4). Hardly asymmetric; the "more far below than far above" prediction
+  holds only in the weak sense 6 against 4 and is not evidence of skew.
+
+What the numbers allow us to say about the Sector 6 dip at the claimed period (all
+Sector 6 QLP, one star, 1-day block shuffles, power within 1 % of 3.18 d on the pipeline's grid):
+
+| null | false-alarm probability | verdict at 0.05 |
+|---|---|---|
+| N1 flipped, block-shuffled (primary, pre-registered) | 0.005 (0.0016 to 0.0116) | DISTINGUISHABLE |
+| N2 un-flipped, block-shuffled (pre-registered) | 0.400 (0.369 to 0.431) | NOT DISTINGUISHABLE |
+| N3 N2 with the 3 peaks' transits masked, observed on the same masked data (post hoc) | 0.048 (0.036 to 0.063) | INDETERMINATE |
+| Sector 32 control, N1 | 0.000 (0 to 0.0122) | DISTINGUISHABLE |
+
+**Verdict by the pre-registered rule: INDETERMINATE** (N1 and N2 disagree). The post hoc nulls
+say where the gap comes from: N2's high rate is the 12 points of the three strong real
+dips, shuffled into random places; with them held fixed, the false-alarm probability is
+about 0.05, not 0.005 and not 0.4. The most careful reading is: the 2018 dip is at the
+edge of what noise gives, about 1 time in 20 (0.036 to 0.063), consistent with the earlier
+reading "present, not strong evidence" and not with "a clear detection" or "nothing". The 0.005 of the
+primary null depends on the flip (which also removes the dips) and should not be quoted alone.
+
+Not done: a null built from other stars' Sector 6 light curves; a rate at ANY period in the
+grid (look-elsewhere); any change to the claims_check verdict (decided before this).
