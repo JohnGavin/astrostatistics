@@ -93,6 +93,17 @@ search_periods <- function(bls, time, cfg) {
 # missing), never a default.
 PERIOD_GRID_RULE <- list(max_loss_total = 3L, max_loss_depth = 2L, min_time_ratio = 5)
 
+# R1 of the plan: recovered counts per depth (`rec`) are within the rule's losses
+# of autoperiod's (`rec_auto`): at most max_loss_total fewer in all and
+# max_loss_depth fewer at each depth. NA when a count is missing or the lengths differ.
+non_inferior_r1 <- function(rec, rec_auto, rule = PERIOD_GRID_RULE) {
+  if (anyNA(rec) || anyNA(rec_auto) || length(rec) != length(rec_auto)) {
+    return(NA)
+  }
+  sum(rec) >= sum(rec_auto) - rule$max_loss_total &&
+    all(rec >= rec_auto - rule$max_loss_depth)
+}
+
 # `rec_*`: recovered counts per depth level (same length, same order); `*_rank`:
 # matched rank of the control (NA = not recovered or not run); `time_ratio`: median
 # of autoperiod / ofir seconds over the stars; `harness_ok`: the autoperiod rerun
@@ -100,13 +111,7 @@ PERIOD_GRID_RULE <- list(max_loss_total = 3L, max_loss_depth = 2L, min_time_rati
 period_grid_decision <- function(rec_auto, rec_ofir, rec_coarse, auto_rank, ofir_rank,
                                  time_ratio, harness_ok, rule = PERIOD_GRID_RULE) {
   state <- function(ok) if (is.na(ok)) "INDETERMINATE" else if (ok) "PASS" else "FAIL"
-  non_inferior <- function(rec) {
-    if (anyNA(rec) || anyNA(rec_auto) || length(rec) != length(rec_auto)) {
-      return(NA)
-    }
-    sum(rec) >= sum(rec_auto) - rule$max_loss_total &&
-      all(rec >= rec_auto - rule$max_loss_depth)
-  }
+  non_inferior <- function(rec) non_inferior_r1(rec, rec_auto, rule)
   r1 <- non_inferior(rec_ofir)
   coarse_ok <- non_inferior(rec_coarse)
   r2 <- if (is.na(auto_rank)) NA else !is.na(ofir_rank) && ofir_rank <= auto_rank

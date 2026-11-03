@@ -105,10 +105,15 @@ test_that("prepare_binned with a margin removes a dip at a segment start", {
 test_that("search, flipped search and injection all prepare through prepare_lc", {
   # one preparation path, so the trim is applied identically everywhere
   calls <- function(fn) codetools::findGlobals(fn, merge = FALSE)$functions
-  for (fn in list(prepare_binned, inject_and_search, run_injection)) {
+  # the injection's preparation lives in injected_binned() (split out so a diagnosis can
+  # rebuild the curve a stored row searched); inject_and_search() and run_injection() reach
+  # prepare_lc through it or directly
+  for (fn in list(prepare_binned, injected_binned, run_injection)) {
     expect_true("prepare_lc" %in% calls(fn))
     expect_false("normalise_lc" %in% calls(fn))
   }
+  expect_true("injected_binned" %in% calls(inject_and_search))
+  expect_false("normalise_lc" %in% calls(inject_and_search))
   expect_true("seg_edge_trim_days" %in% SEARCH_KEYS)
   expect_true("seg_edge_trim_days" %in% CONFIG_STAGES$calibrate)
 })

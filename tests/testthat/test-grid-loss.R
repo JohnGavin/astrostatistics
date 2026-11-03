@@ -111,3 +111,92 @@ test_that("injected_binned is what inject_and_search searches: same flux, a box 
   expect_gt(sum(none$flux - deep$flux > 0.01), 0L) # some points sit in the box
   expect_lt(sum(none$flux - deep$flux > 0.01), 0.1 * length(deep$time))
 })
+
+test_that("harmonic_ratio is s2 / s1 from the windows around P and 2P", {
+  spec <- data.frame(period = c(4.99, 5, 5.01, 9.99, 10, 10.01), snr = c(1, 8, 2, 3, 6, 4))
+  r <- harmonic_ratio(spec, 5, 0.01)
+  expect_equal(unname(r), c(8, 6, 0.75))
+  expect_equal(names(r), c("s1", "s2", "ratio"))
+  expect_error(harmonic_ratio(spec, 7, 0.01), "No trial period")
+})
+
+mk_rows <- function(...) {
+  d <- data.frame(status = c("lost", "lost", "lost", "both", "both", "neither"),
+                  cause = c("C3", "C3", "C3", NA, NA, NA),
+                  r_auto = c(0.95, 0.92, 0.5, 0.4, 0.99, 0.3),
+                  s1_auto = 10, s2_auto = 9, s1_ofir = 9.5, s2_ofir = 9)
+  utils::modifyList(d, list(...))
+}
+
+test_that("near_tie_tests: T1 and T2 can each fail, and a missing number is INDETERMINATE", {
+  # two of three C3 lost rows have r >= 0.9 (2/3, enough), but a lost row has r_auto 0.5
+  # < 0.8 among the recovered rows: T2 fails
+  r <- near_tie_tests(mk_rows())
+  expect_equal(r$t1_share, 2 / 3)
+  expect_true(r$t1)
+  expect_equal(r$t2_low_rows, 2L) # the lost 0.5 row and the "both" 0.4 row
+  expect_equal(r$t2_lost_among_low, 1L)
+  expect_false(r$t2)
+  expect_identical(r$verdict, "NOT SUPPORTED")
+  # all lost rows tied and no low-ratio row lost: SUPPORTED
+  ok <- near_tie_tests(mk_rows(r_auto = c(0.95, 0.92, 0.9, 0.99, 0.99, 0.3)))
+  expect_identical(ok$verdict, "SUPPORTED")
+  # T1 fails: only one of three C3 rows is tied
+  expect_identical(near_tie_tests(mk_rows(r_auto = c(0.95, 0.85, 0.85, 0.99, 0.99, 0.3)))$verdict,
+                   "NOT SUPPORTED")
+  # a missing ratio among the recovered rows
+  expect_identical(near_tie_tests(mk_rows(r_auto = c(0.95, 0.92, 0.9, NA, 0.99, 0.3)))$verdict,
+                   "INDETERMINATE")
+  expect_equal(ok$t3_s1, 0.95)
+  expect_equal(ok$t3_s2, 1)
+  expect_error(near_tie_tests(data.frame(status = "lost")), "needs")
+})
+
+test_that("parity_summary: one parity empty when alternate events are in gaps", {
+  r <- parity_summary(c(12L, 0L, 11L, 0L, 12L, 0L, 12L)) # the injected row 255 of plans/harmonic_tie
+  expect_equal(r$events, 7L)
+  expect_equal(r$with_data, 4L)
+  expect_equal(r$odd_with_data, 4L)
+  expect_equal(r$even_with_data, 0L)
+  expect_true(r$one_parity_empty)
+  expect_false(parity_summary(c(5L, 4L, 5L, 0L, 5L))$one_parity_empty) # a few even events have data
+  expect_true(parity_summary(c(0L, 3L, 0L, 3L))$one_parity_empty) # the odd ones are empty instead
+  expect_false(parity_summary(c(0L, 0L, 0L))$one_parity_empty) # no data at all is not "one parity"
+  expect_error(parity_summary(5L), "at least two")
+  expect_error(parity_summary(c(1L, NA)), "at least two")
+})
+
+test_that("refine_periods: the harmonic windows add periods the p-only window cannot", {
+  auto <- c(7.9, 8.0, 8.1, 15.0, 16.0, 17.0, 31.5, 32.0, 40)
+  only_p <- refine_periods(auto, 16, 0.05) # 15.2 to 16.8
+  expect_equal(only_p, 16)
+  both <- refine_periods(auto, c(16, 8, 32), 0.05)
+  expect_equal(both, c(7.9, 8.0, 8.1, 16, 31.5, 32)) # 7.6-8.4; 15.2-16.8; 30.4-33.6
+  expect_error(refine_periods(auto, numeric(), 0.05), "non-empty")
+  expect_error(refine_periods(auto, NA_real_, 0.05), "non-empty")
+})
+
+test_that("two_pass_search finds a clean injected signal and searches more periods than pass 1", {
+  skip_on_cran()
+  lc <- synthetic_lc(period = 3.18, depth = 4e-3, seed = 3)
+  cfg <- stage_cfg(CONFIG, CONFIG_STAGES$calibrate)
+  cfg$bls_period_grid <- "ofir"
+  v1 <- two_pass_search(lc$time, lc$flux, lc$err, cfg, harmonics = TRUE)
+  v1a <- two_pass_search(lc$time, lc$flux, lc$err, cfg, harmonics = FALSE)
+  one <- bls_search(lc$time, lc$flux, lc$err, cfg, top_n = 1L)
+  expect_lt(abs(v1$period - 3.18) / 3.18, 0.01)
+  expect_gte(v1$power, one$power[1])
+  expect_gte(v1a$power, one$power[1])
+  expect_gt(v1$n_periods, v1a$n_periods) # the harmonic windows add periods
+  bls <- reticulate::import("astropy.timeseries", convert = TRUE)$BoxLeastSquares(lc$time, lc$flux, dy = lc$err)
+  expect_gt(v1a$n_periods, length(search_periods(bls, lc$time, cfg)))
+})
+
+test_that("non_inferior_r1 is the plan's R1: 3 in all and 2 per depth", {
+  auto <- c(39L, 84L, 92L)
+  expect_true(non_inferior_r1(c(37L, 83L, 92L), auto)) # 212 in all, none more than 2 down
+  expect_false(non_inferior_r1(c(37L, 82L, 92L), auto)) # 211 in all
+  expect_false(non_inferior_r1(c(40L, 84L, 89L), auto)) # 213 in all, but 3 down at one depth
+  expect_true(is.na(non_inferior_r1(c(1L, NA, 3L), auto)))
+  expect_true(is.na(non_inferior_r1(1:2, auto)))
+})

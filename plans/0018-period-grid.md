@@ -444,3 +444,80 @@ not what matters). Both on all 300 rows.
 - Falsification: V1 and V1a run on a hand-made light curve whose best Ofir peak is at 2P
   with the P peak on the autoperiod grid only (test), and the near-tie ratio function is
   tested with hand numbers; V1a must fail where V1 succeeds.
+
+### Amendment 1b result (post hoc; `scripts/diagnose_harmonic_tie.R` run `harmonic-tie-1`, `scripts/diagnose_gap_events.R`)
+
+Tables: `plans/harmonic_tie_*.csv`. Harness: the rerun of both grids reproduces the stored
+recovered flag and best period of all 300 rows.
+
+Correction to the wording above: the "median SNR 0.953 of autoperiod's" is over all 14 lost
+rows. In the 12 harmonic rows the SNR at the injected period on the Ofir grid is 0.94 to 0.99 of
+autoperiod's, and the ratio of the 2P peak to the injected-period peak is the point (next).
+
+**H-tie by the rule as written: NOT SUPPORTED.** T1 holds, T2 fails by one row.
+
+- T1: in all 12 C3 lost rows the 2P peak is a near-tie of the injected peak on autoperiod:
+  `r_auto` = 0.989 to 1.000 (share with `r_auto >= 0.9` = 12 of 12, needed 2/3). HELD.
+- T2: of the 134 autoperiod-recovered rows with `r_auto < 0.8`, ONE is lost on the Ofir
+  grid: row 227 (cause C4, `r_auto` 0.715, injected 4.53 d, SNR 39.9 on autoperiod against 38.0
+  on Ofir, a rival peak at 38.56). Rule: none may be lost, so T2 FAILS and H-tie is NOT
+  SUPPORTED. The failure is one row that is not a harmonic case (it is the C4 row of
+  Amendment 1); it is not explained by the harmonic tie and the near-tie reading does not
+  cover it.
+- T3: median `s1_ofir / s1_auto` 0.953, `s2_ofir / s2_auto` 0.995 on the lost rows: the
+  injected-period peak is the one that shrinks (about 5 %), the 2P peak hardly does.
+- Loss by `r_auto` band among the 215 autoperiod-recovered rows (`plans/harmonic_tie_bands.csv`):
+  0.5 to 0.8: 1 of 134 lost; 0.8 to 0.9: 1 of 43; 0.9 to 1.0: 11 of 35; 1.0 and over: 1 of 3. The
+  loss is concentrated where P and 2P tie: 12 of 38 rows with `r_auto >= 0.9`, against 2 of 177
+  below it.
+
+Prediction: T1 and T2 both hold (60 %): MISSED (T2). V1 recovers 213 to 217: HELD (214).
+V1a 207 to 211: MISSED (206, the same as the plain Ofir grid; "may not help" HELD).
+
+**Exploratory finding after the pre-registered tests (scratch check, then
+`scripts/diagnose_gap_events.R`, not a pre-registered test): why P and 2P tie exactly.**
+In row 255 (P = 8.147 d, 7 predicted transits in 50 d) the points inside the predicted
+transits are 12, 0, 11, 0, 12, 0, 12: every even-numbered transit falls in a data gap. A
+fold at 2P then contains exactly the same four transits as the fold at P, and BLS gives
+the identical SNR (144.075) at both. P and 2P are not two signals of different strength: they are
+the same data. All 12 harmonic lost rows (12 of 12) have one parity of transits empty; of
+the other 201 autoperiod-recovered rows 19 do too. So of 31 rows where the data cannot tell P
+from 2P, autoperiod's single top peak is at P in all 31 (that is how they were counted as
+recovered), and the Ofir grid's is at P in 19 and at 2P in 12 (39 %): the 12 "lost"
+injections are a tie broken the other way, not a signal the grid cannot see. With a
+recovery criterion that also accepts a best period within 1 % of 2P when one parity of
+the events is empty (post hoc, applied to both grids): autoperiod 223 (41, 88, 94 by depth)
+and Ofir 223 (41, 88, 94), identical at every depth, so **R1 would hold at 0 fewer**
+(strict criterion, the plan's: 215 against 206, R1 FAIL, unchanged). `plans/harmonic_tie_alias_criterion.csv`.
+
+**Cause found: harmonic (C3) in 12 of the 14 lost injections, by the pre-registered rule
+(86 %, threshold 67 %); the mechanism is a data-gap tie between P and 2P, an exploratory
+finding verified in 12 of 12 harmonic rows (one row hand-checked by `compute_stats`).** The other 2 lost rows
+are one C2 (a 16.5 % lower peak at 9.76 d, SNR 4.4) and one C4 (the near-miss row 227).
+
+**Would a fix within the Ofir grid satisfy the original R1? Not by grid spacing: os 1, 3, 10
+give 204, 206, 208 of 300 against the 212 needed.** A post hoc two-pass search does:
+
+| variant | recovered (0.001 / 0.003 / 0.01) | total | R1 (212 and 90 / 82 / 37) |
+|---|---|---|---|
+| autoperiod | 39 / 84 / 92 | 215 | (reference) |
+| Ofir os 3 | 37 / 80 / 89 | 206 | FAIL |
+| V1: Ofir, then autoperiod periods within 5 % of p, p/2, 2p | 39 / 84 / 91 | 214 | PASS |
+| V1a: same, window around p only | 37 / 80 / 89 | 206 | FAIL (no help) |
+
+V1 loses 3 and gains 2 relative to autoperiod. V1a is identical to the plain Ofir grid, so
+the harmonic windows are what matters: pass 2 has to refine around p/2 and 2p too, as the
+tie between P and 2P is only broken when both peaks are on the fine grid. Cost (median of 3, serial, six
+stars, same session): V1 0.60 to 1.03 s against 0.16 to 0.52 s for the Ofir grid alone and 1.8 to
+4.8 s for autoperiod: median autoperiod / V1 = 5.8 (R3 needs 5; per star 3.0 to 6.7: the
+star with a 36-day baseline gives 3.0, and star_279360420 gives 4.5 with the longest V1 time, 1.03 s). Median trial periods 10,908 (V1) against about
+5,500 (Ofir alone) and 165,000 (autoperiod). The R3 margin is thin and V1 is a post hoc
+variant on one injection set; it is not adopted and no default changed.
+
+### What is left
+
+- Row 227 (C4, one of 14) and row 139 (C2) are not explained by the tie.
+- Decide whether the injection test's recovery criterion should accept 2P when the data
+  cannot tell P from 2P (it changes what R1 measures; that is the owner's decision).
+- V1 has not been run through the vetting or the full pipeline; the false-alarm side of a
+  lower null (Amendment text above, "What this shows") is still unmeasured.
