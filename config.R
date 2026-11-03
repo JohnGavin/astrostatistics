@@ -325,13 +325,24 @@ CONFIG_CCD_SMOKE <- utils::modifyList(CONFIG_CCD_FULL, list(
   hf_prefix = "ccd/s0098-cam1-ccd3-full-smoke"
 ))
 
+# The same smoke run in its own folders: the restart test kills a run of this project after
+# its first shard and runs it again (plans/0020, "Results").
+CONFIG_CCD_RESUME <- utils::modifyList(CONFIG_CCD_SMOKE, list(
+  stage = "ccd-full-resume",
+  data_dir = "data/ccd_full_resume",
+  hf_stage_dir = "data/ccd_full_resume/final",
+  hf_prefix = "ccd/s0098-cam1-ccd3-full-resume"
+))
+
 # The pipeline projects scripts/run_pipeline.R can run: targets script, store and
-# the name of the config object each reads. The two sharded projects share one
+# the name of the config object each reads. The sharded projects share one
 # targets script, which picks its config from the project name in ASTRO_PROJECT.
 PIPELINE_PROJECTS <- list(
   main = list(script = "_targets.R", store = "_targets", config = "CONFIG"),
   ccd = list(script = "_targets_ccd.R", store = "_targets_ccd", config = "CONFIG_CCD"),
   ccd_full = list(script = "_targets_ccd_full.R", store = "_targets_ccd_full", config = "CONFIG_CCD_FULL"),
   ccd_full_smoke = list(script = "_targets_ccd_full.R", store = "_targets_ccd_full_smoke",
-                        config = "CONFIG_CCD_SMOKE")
+                        config = "CONFIG_CCD_SMOKE"),
+  ccd_full_resume = list(script = "_targets_ccd_full.R", store = "_targets_ccd_full_resume",
+                         config = "CONFIG_CCD_RESUME")
 )

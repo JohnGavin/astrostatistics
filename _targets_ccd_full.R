@@ -18,6 +18,9 @@ list2env(stage_cfg_globals(CONFIG, CONFIG_STAGES_CCD_FULL), envir = globalenv())
 
 tar_option_set(
   packages = c("tibble", "dplyr"),
+  # a failed shard must not stop the other workers' shards; the run reports it and the next
+  # run rebuilds only that shard
+  error = "continue",
   controller = crew::crew_controller_local(
     workers = CONFIG$n_workers,
     options_local = crew::crew_options_local(

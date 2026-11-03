@@ -49,7 +49,7 @@ hf_tree_listing <- function(repo, path, api = "https://huggingface.co/api/datase
 # the local size and, when reported, the local SHA-256) and `reason`.
 shard_verify_listing <- function(files, prefix, list_fn) {
   folders <- unique(dirname(files$file))
-  hub <- do.call(rbind, lapply(folders, function(d) list_fn(paste0(prefix, "/", d))))
+  hub <- do.call(rbind, lapply(folders, function(d) list_fn(if (d == ".") prefix else paste0(prefix, "/", d))))
   if (is.null(hub)) hub <- data.frame(path = character(), size = numeric(), sha256 = character())
   m <- match(paste0(prefix, "/", files$file), hub$path)
   size_ok <- !is.na(m) & hub$size[m] == files$bytes
