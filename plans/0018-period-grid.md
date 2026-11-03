@@ -306,3 +306,69 @@ Do not adopt. Next: find the rows lost (script over `plans/period_grid_injection
 before deciding whether a different `os`, a per-star density, or a two-pass search
 (coarse Ofir grid, then autoperiod around the top peaks) keeps the recovery at the speed
 gain.
+
+## Amendment 1 (2026-11-03): why do 7 to 11 recoverable injections drop? (pre-registered)
+
+Written and committed BEFORE the lost rows were listed or any power was compared. What
+was already known when this was written: the committed `plans/period_grid_injection.csv`
+(only totals and the plan's own table were read, not row lists), the code of
+`R/period_grid.R`, `R/bls.R` and `R/calibrate.R`, and `config.R`: `inj_period_range = c(1, 10)`,
+`bls_min_period = 0.5`, `bls_max_period = 28`, `inj_duration = 0.08`, durations searched
+0.03 to 0.2 d, `inj_tolerance = 0.01`, `bls_top_n = 1` in the injection test (so a row is
+recovered only if the single highest peak is within 1 % of the injected period).
+
+### Question
+
+For the rows that autoperiod recovers and the Ofir grid (os = 3, the headline) does not,
+what happens? Is the injected signal's BLS peak missing from the Ofir grid, or present
+but outranked, or picked at another period?
+
+### Candidate causes, and what each would look like (exclusive categories, tested in this order)
+
+| id | cause | how it shows in a lost row |
+|---|---|---|
+| C1 | grid range cuts off the injected period | `inj_period` outside the Ofir grid's range, or lost rows pile up at 1 d or 10 d. Predicted NOT: 1 to 10 d lies inside 0.5 to 28 d for both grids. Tested for completeness. |
+| C2 | grid too coarse for the injected box (spacing, or the density assumption: the grid assumes a 0.0757 d^(2/3) P^(1/3) transit, 0.16 d at P = 10 d, the injected box is 0.08 d) | the best BLS SNR within 1 % of the injected period on the Ofir grid is more than 10 % below autoperiod's, AND the loss shrinks at os = 10 (the lost rows at os 10 are far fewer than at os 3). The totals already say os 10 does not fix it, so C2 is predicted NOT to be the main cause. |
+| C3 | harmonic or alias picked | the Ofir best period is within 1 % of k times the injected period, k in {1/3, 1/2, 2, 3} (the peak-masking harmonics of `pick_peaks`). |
+| C4 | borderline signal outranked by a noise peak ("competition") | the Ofir SNR within 1 % of the injected period is within 10 % of autoperiod's (the peak is there), but another peak at an unrelated period is higher on the Ofir grid. The signal had little margin: autoperiod's best SNR is itself within 10 % of its own runner-up peak. |
+| C5 | gap or edge effects | lost rows have a shorter baseline or lower point count than the recovered rows (median baseline of the lost rows below the 10th percentile of the recovered rows). Predicted NOT: the grid depends on the baseline only through its step, and the injection is the same for both grids. |
+| C6 | something else | none of C1 to C5 holds for the row. |
+
+Also tabulated for context: rows the Ofir grid recovers and autoperiod does not (gained).
+"7 to 11 lost" is a NET figure (206 against 215 at os 3); the gross loss is counted here
+and may be larger. And the overlap of lost rows across os 1, 3 and 10: rows lost at all
+three are a property of the row, not of the spacing.
+
+### Measurement
+
+For each lost row (at os 3), rebuild the injected binned light curve exactly as
+`inject_and_search()` does, run `bls$power` on both grids (autoperiod and Ofir os 3,
+same durations and objective), and record: the maximum SNR within 1 % of the injected
+period on each grid; the top 5 peaks (after `pick_peaks` masking) with period and SNR on
+each grid; the grid spacing around the injected period (relative step); the baseline.
+All code in `R/grid_loss.R` (tested), driven by `scripts/diagnose_grid_loss.R`; results to
+`plans/grid_loss_*.csv`.
+
+### Decision rule (before any result)
+
+- Leading cause = the one category (C1 to C6, in the order above) that holds for at
+  least two thirds of the lost rows at os 3. If no category reaches two thirds the
+  verdict is INDETERMINATE (mixed causes), and the largest category is named only as the
+  largest.
+- The harness must reproduce: re-running both grids on the lost rows must give the same
+  recovered flag as `plans/period_grid_injection.csv` for every row run (else
+  INDETERMINATE: the diagnosis would not be about the same runs).
+- Whether a fix within the Ofir grid would satisfy the ORIGINAL rule R1 (at most 3 of 300 fewer in
+  total and at most 2 of 100 at each depth): a fix is any POST HOC variant (no config
+  default changes) that is tested on all 300 rows and gives at least 212 of 300 and
+  at least 90, 82 and 37 at depths 0.01, 0.003 and 0.001. Candidate post hoc variants,
+  chosen from the verdict only: if C4, a two-pass search (Ofir grid, then the autoperiod grid in
+  +-5 % of each of the top 3 Ofir peaks); if C2, a density of 3 (rho) or os 10 with the
+  durations of the injection; if C3, nothing in the grid helps and it is stated so.
+  A variant that is tried and fails is reported with its counts. R2 and R3 are not
+  re-judged for a variant (R3 only if the variant is cheap: its BLS time on the six
+  stars is reported when it is run).
+- Falsification (before recording a verdict): the classifier is run on two rows built
+  by hand to be C3 (a best period at 2 times the injection) and C4 (same peak, higher
+  noise peak elsewhere) and must name them; it must also say C6 for a row of which
+  nothing holds.
