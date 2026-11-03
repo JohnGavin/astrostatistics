@@ -31,10 +31,16 @@ R_SUN_M <- 6.957e8
 # Jupiter's MEAN radius (69,911 km) over a solar radius of about 6.96e8 m, a
 # different quantity; it made every Jupiter-radius figure about 2% off.
 R_JUP_M <- 7.1492e7
+# Nominal EQUATORIAL Earth radius (6.3781e6 m, IAU 2015 Resolution B3), the
+# convention of astropy (R_earth). Until ISSUES.md #22 the ratio below was a
+# typed quotient of the two radii in kilometres in R/control.R, same value.
+R_EARTH_M <- 6.3781e6
 TEFF_SUN_K <- 5772
 M_G_SUN <- 4.67
 # Jupiter radii in solar radii: derived, never typed (ISSUES.md #20).
 RJUP_IN_RSUN <- R_JUP_M / R_SUN_M
+# Earth radii per solar radius: derived, never typed (ISSUES.md #22).
+SOLAR_TO_EARTH_RADII <- R_SUN_M / R_EARTH_M
 
 QUERY_COLUMNS <- c("purpose", "url", "detail", "http_status", "status", "message", "n_rows")
 

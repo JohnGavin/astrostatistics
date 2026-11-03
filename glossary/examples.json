@@ -78,7 +78,7 @@
               "quantity": "solar radius in Earth radii",
               "value": 109.07637070601,
               "unit": "",
-              "source": "SOLAR_TO_EARTH_RADII in R/control.R (IAU 2015 nominal values; same as astropy R_sun / R_earth)",
+              "source": "SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M in R/followup.R (IAU 2015 nominal values; same as astropy R_sun / R_earth)",
               "shown": "109.08"
             }
           ],
@@ -469,7 +469,7 @@
           "quantity": "Solar radius over Earth radius",
           "pipeline_value": 109.07637070601,
           "pipeline_unit": "",
-          "pipeline_source": "SOLAR_TO_EARTH_RADII in R/control.R",
+          "pipeline_source": "SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M in R/followup.R",
           "astropy_name": "R_sun / R_earth",
           "astropy_value": 109.07637070601,
           "astropy_unit": "",

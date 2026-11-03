@@ -12,9 +12,8 @@ CONTROL_CLAIM_COLUMNS <- c(
   "n_tests", "prediction_start", "prediction_end", "source_url", "date_read"
 )
 
-# IAU 2015 nominal solar radius (Resolution B3, 695,700 km) over the IAU
-# nominal equatorial Earth radius (6,378.1 km): Earth radii per solar radius.
-SOLAR_TO_EARTH_RADII <- 695700 / 6378.1
+# Earth radii per solar radius: SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M,
+# derived in R/followup.R (the one home of the IAU radii, ISSUES.md #22).
 
 # Read the claims file. Lines starting with "#" are comments; one of them must
 # be the "# MANUAL: no source (see #9)" marker (hand entry is allowed only
