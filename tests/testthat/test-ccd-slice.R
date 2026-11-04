@@ -190,8 +190,8 @@ test_that("_targets_ccd.R parses, builds a manifest with the slice's targets and
   expect_false(any(grepl("search|bls|signals|calibration|injection", m$name)))
   # one branch per star, mapped over the sample
   expect_match(m$pattern[m$name == "fetched"], "map(sampled_tic)", fixed = TRUE)
-  # the fetch reads the flux with read_qlp_fits_any (through fetch_reduce_sector)
-  expect_true("read_qlp_fits_any" %in% codetools::findGlobals(fetch_reduce_sector))
+  # the fetch reads the flux with read_qlp_fits (through fetch_reduce_sector)
+  expect_true("read_qlp_fits" %in% codetools::findGlobals(fetch_reduce_sector))
   # the main project's script is untouched by the slice: it has no ccd target
   mm <- withr::with_dir(project_root, targets::tar_manifest(script = "_targets.R"))
   expect_false(any(grepl("ccd", mm$name)))

@@ -37,22 +37,31 @@ rows_finite <- function(time, flux, flux_err) {
   is.finite(time) & is.finite(flux) & is.finite(flux_err)
 }
 
-# Read the needed columns plus stellar header values (including CAMERA, CCD).
-# Rows keep their CADENCENO so a flag can be compared across stars.
+# QLP names its detrended flux DET_FLUX (error DET_FLUX_ERR) in the sector-98
+# files and KSPSAP_FLUX (error KSPSAP_FLUX_ERR) in older sectors (6 and 32 were
+# read; both are normalised to a median of 1 and are far less noisy than
+# SAP_FLUX). The first pair present is used.
+QLP_FLUX_COLUMNS <- list(c("DET_FLUX", "DET_FLUX_ERR"), c("KSPSAP_FLUX", "KSPSAP_FLUX_ERR"))
+
+# The ONE QLP FITS reader (ISSUES #9): the needed columns plus stellar header
+# values (including CAMERA, CCD). Rows keep their CADENCENO so a flag can be
+# compared across stars. flux_column names the flux column that was read.
 read_qlp_fits <- function(path, orbit_gap_days) {
   z <- FITSio::readFITS(path, hdu = 1)
-  need <- c("TIME", "CADENCENO", "DET_FLUX", "DET_FLUX_ERR", "QUALITY")
+  pair <- Find(function(p) all(p %in% z$colNames), QLP_FLUX_COLUMNS)
+  need <- c("TIME", "CADENCENO", "QUALITY")
   absent <- setdiff(need, z$colNames)
-  if (length(absent) > 0) {
-    cli::cli_abort("FITS table lacks column{?s}: {absent}.")
+  if (is.null(pair) || length(absent) > 0) {
+    cli::cli_abort(c("x" = "FITS table lacks the expected columns.",
+                     "i" = "Needs {need} and one of the flux pairs {.val {vapply(QLP_FLUX_COLUMNS, paste, character(1), collapse = ' + ')}}."))
   }
   col <- function(nm) as.numeric(z$col[[match(nm, z$colNames)]])
   has_orbit <- "ORBITID" %in% z$colNames
   data <- tibble::tibble(
     time = col("TIME"),
     cadenceno = col("CADENCENO"),
-    flux = col("DET_FLUX"),
-    flux_err = col("DET_FLUX_ERR"),
+    flux = col(pair[1]),
+    flux_err = col(pair[2]),
     quality = col("QUALITY"), # numeric: bit 31 does not fit an R integer
     orbit = if (has_orbit) as.integer(col("ORBITID")) else NA_integer_
   )
@@ -63,7 +72,7 @@ read_qlp_fits <- function(path, orbit_gap_days) {
   on.exit(close(con), add = TRUE)
   cards <- parse_fits_cards(FITSio::readFITSheader(con))
   list(data = data, stellar = header_stellar(cards),
-       orbit_source = if (has_orbit) "ORBITID" else "time_gap")
+       orbit_source = if (has_orbit) "ORBITID" else "time_gap", flux_column = pair[1])
 }
 
 # Keep rows with QUALITY == 0 and finite time, flux and flux error.
