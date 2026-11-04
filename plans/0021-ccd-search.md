@@ -123,3 +123,62 @@ above it are reported next to 52.04 and 9. The prediction table above is scored 
     Rscript --vanilla scripts/stage_ccd_search.R --project=ccd_search      # stage the four files
     APPLY=1 ASTRO_HF_PREFIX=ccd/s0098-cam1-ccd3-full-search bash scripts/upload_hf.sh data/ccd_search/final   # dry run without APPLY
     Rscript --vanilla scripts/verify_ccd_search.R                          # the hosted copy
+
+## Results (run 20261104T143501Z-2fe5a432ed97, 2026-11-04 14:35 to 15:36 UTC)
+
+Predictions above are unchanged. Evidence: `plans/ccd_search_run.csv`, `_shards.csv`, `_branches.csv`, `_disk.csv`,
+`_status.csv`, `_seconds.csv`, `_threshold.csv`, `_main_threshold.csv`, `_comparison.csv`, `_measured.csv` (the numbers
+below are read from these), the smoke run `plans/ccd_search_smoke_*.csv`, and the checks `plans/ccd_search_controls.csv`,
+`_determinism.csv`, `_fidelity.csv`, `_published_control.csv`. Hosted copy:
+https://huggingface.co/datasets/JohnGavin/tess-qlp-s0098-prototype/tree/main/ccd/s0098-cam1-ccd3-full-search
+(all four files fetched with HTTP 200; `scripts/verify_ccd_search.R`: PASS, listing 4 files, 0 extra, 0 absent).
+
+| Quantity | Predicted | Measured | Scored |
+|---|---|---|---|
+| branches | 254 | 254 built (269 targets), 0 errored | hit |
+| stars with status ok | at least 34,900 of 35,039 | 35,039 of 35,039 | hit |
+| stars not ok | under 0.4 % | 0 | hit |
+| median search seconds per star | 1.6 (1.0 to 2.6) | 0.836 (real 0.410, flipped 0.401) | MISSED, below |
+| wall, 8 workers | 2.5 h (1.5 to 3.5) | 1.01 h | MISSED, below |
+| worker peak RSS | median 0.8 GB, max under 1.5 | median 0.70, max 0.96 GB | hit |
+| peak disk growth | under 0.5 GiB | free space fell 3.94 GiB; the project's own folders hold 12 MB (store 8 MB, work folder 3.6 MB) | MISSED; the cause of the machine-wide fall was not identified |
+| shards needing a retry | under 2 % | 0 | hit |
+| hosted size | 1 to 5 MB | 2.26 MB (4 files) | hit |
+| `flipped_q99` | 50 (30 to 90) | 95.38 | MISSED, above |
+| `flipped_q95` | 14 (9 to 25) | 21.89 | hit |
+| `flipped_q50` | 4.4 (3.5 to 6) | 4.46 | hit |
+| real stars above `flipped_q99` | 450 (350 to 700) | 248 (0.71 %) | MISSED, below |
+| real stars above `flipped_q99_9` | 70 (35 to 150) | 7 | MISSED, below |
+| injection control | positive recovered, negative not | positive recovered (SNR 12.2), negative not | hit |
+| determinism | 5 of 5 | 5 of 5 | hit |
+| fidelity | 3 of 3 | 3 of 3 (0 difference in time, flux, flux error; same search row) | hit |
+
+Main, same code and settings, 821 stars: `flipped_q99` 52.04, 9 real stars above it (1.10 %). This detector, 35,039 stars:
+`flipped_q99` 95.38 (1.83 times main's), 248 above (0.71 %), 7 above `flipped_q99_9` (1,874), none above the flipped maximum
+(9,770). The flipped tail is much heavier than main's (`flipped_q99_9` 1,874, maximum 9,770, against main's 84.8 and
+112.7): not explained here. Fewer real stars than 1 % lie above the cutoff, so the real stars do not stand out from the
+flipped noise at this cutoff.
+
+### Decision rule
+
+- S1 complete: PASS. 35,039 of 35,039 usable stars have one row, in the shard the index names (the `verified_search_results`
+  target built); 0 errored branches; 100 % ok.
+- S2 faithful: PASS. Every branch checked its file's size and SHA-256 against `shards.parquet` (a mismatch stops the
+  branch; none did); determinism 5 of 5; fidelity 3 of 3 against a fresh MAST fetch; settings equal main's (test).
+- S3 controls: PASS. Positive recovered, negative not. No published control is on this detector (TIC 4206066: 0 of 63,412
+  hosted stars).
+- S4 cutoff: PASS. 35,039 flipped values, `flipped_q99` = 95.38.
+- S5 hosted: PASS. Four files under the new prefix, nothing else, HTTP 200, size and SHA-256 equal to `MANIFEST.csv`.
+- Resource limits: wall 1.01 h (limit 4 h), worker RSS max 0.96 GB (limit 2 GB), free-space fall 3.94 GiB (limit 5 GiB).
+
+Verdict: **PASS**.
+
+### Checks made to fail once on purpose
+
+A shard file with one byte changed (SHA-256 error, same size); a truncated file (size error); a star missing, repeated,
+extra, in the wrong shard, or without status (completeness check, each its own message); an empty flipped column (threshold
+aborts); a positive control with a box 0.01 times the noise (not recovered, `pass` FALSE); a search that differs run to run
+(determinism flags it); a changed flux value and a dropped row (fidelity `same` FALSE); a tampered manifest hash, a wrong
+size, a missing hosted file and a read that fails with 429 (verify: FAIL, FAIL, FAIL, INDETERMINATE); a changed
+`bls_max_period` in `config.R` (the project follows it); a column without a meaning and a path inside a text value
+(staging stops); and the verify script run on the smoke prefix, which was never uploaded (404, FAIL, exit 1).
