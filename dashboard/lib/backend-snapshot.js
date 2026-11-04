@@ -7,8 +7,9 @@
 // Files, all under data/:
 //   <table>.json    columnar JSON of one hosted table: {n, columns: {name: [..]}}
 //   lc_index.json   where each star's light curve sits in the packed chunk files
-//   lc_NNN.bin      packed light curves: per star, `rows` little-endian float32
-//                   times (days after time_base) then `rows` float32 fluxes
+//   lc_NNN.json     packed light curves, base64 text ({encoding, bytes, data}); the
+//                   bytes are, per star, `rows` little-endian float32 times (days
+//                   after time_base) then `rows` float32 fluxes
 //   snapshot.json   when and from where the snapshot was taken, its time range
 //   MANIFEST.csv    every file with its bytes, sha256 and source
 //
@@ -42,10 +43,24 @@ function cached(load) {
 const jsonFile = cached(async (name) => (await fetchOk(name)).json());
 const chunkFile = cached(async (name) => {
   mark(`chunk:${name}:fetch`);
-  const buf = await (await fetchOk(name)).arrayBuffer();
+  const buf = decodeChunk(await (await fetchOk(name)).json(), name);
   mark(`chunk:${name}`);
   return buf;
 });
+
+// A chunk file's JSON ({encoding, bytes, data}) -> the packed bytes as an
+// ArrayBuffer. The host serves no binary type, so the bytes travel as base64 text.
+// Pure so a node test can run it.
+export function decodeChunk(doc, name = "chunk") {
+  if (!doc || doc.encoding !== "base64-float32-le" || typeof doc.data !== "string") {
+    throw new Error(`${name} is not a base64-float32-le chunk`);
+  }
+  const text = atob(doc.data);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  if (bytes.length !== doc.bytes) throw new Error(`${name} decodes to ${bytes.length} bytes; it says ${doc.bytes}`);
+  return bytes.buffer;
+}
 
 export const description = { kind: "snapshot", source: "files published beside the page" };
 
@@ -98,7 +113,7 @@ export async function readStar(row) {
   const [chunk, offset, rows] = at;
   const buf = await chunkFile(index.chunks[chunk].file);
   if (buf.byteLength !== index.chunks[chunk].bytes) {
-    throw new Error(`${index.chunks[chunk].file} is ${buf.byteLength} bytes; the index says ${index.chunks[chunk].bytes}`);
+    throw new Error(`${index.chunks[chunk].file} decodes to ${buf.byteLength} bytes; the index says ${index.chunks[chunk].bytes}`);
   }
   mark("star:fetch");
   const lc = decodeStar(buf, offset, rows, index.time_base);

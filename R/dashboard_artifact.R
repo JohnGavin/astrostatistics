@@ -7,7 +7,7 @@
 #   dashboard/_artifact/catalogue.csv     the chart catalogue the tabs are built from
 #   dashboard/_artifact/glossary.json     popup data for the glossary links
 #   dashboard/_artifact/data/<table>.json the hosted tables, as columnar JSON
-#   dashboard/_artifact/data/lc_*.bin     packed light curves (10-minute bins)
+#   dashboard/_artifact/data/lc_*.json    packed light curves (10-minute bins), base64 text
 #   dashboard/_artifact/data/lc_index.json  where each star sits in those chunks
 #   dashboard/_artifact/data/snapshot.json  when and from what the snapshot was taken
 #   dashboard/_artifact/data/MANIFEST.csv   every data file: bytes, sha256, source
@@ -22,15 +22,37 @@ ARTIFACT_TITLE <- "Transit Search Dashboard"
 # The tables the dashboard reads (dashboard/lib/dash.js TABLES; a test keeps the two equal).
 ARTIFACT_TABLES <- c("stars", "signals", "events", "calibration", "threshold", "manifest",
                      "controls", "control_signals", "control_events", "control_cadences")
-# Light curves are packed into chunk files of about this size (a page opens the
-# chunk of the star it shows, never all of them).
-ARTIFACT_LC_CHUNK_BYTES <- 4e6
+# Light curves are packed into chunk files, each a JSON text file of at most about
+# this many bytes (a page opens the chunk of the star it shows, never all of them).
+# The host serves no binary type, so the packed float32 bytes travel base64-encoded
+# (4 text bytes per 3 packed bytes); the chunk count follows from this budget.
+ARTIFACT_LC_CHUNK_TEXT_BYTES <- 6e6
+ARTIFACT_LC_ENVELOPE_BYTES <- 100      # room for {"encoding":...,"bytes":N,"data":""}
+ARTIFACT_LC_ENCODING <- "base64-float32-le"
+# Packed (decoded) bytes that fit one chunk file of `text_bytes` once base64-encoded.
+artifact_lc_chunk_budget <- function(text_bytes = ARTIFACT_LC_CHUNK_TEXT_BYTES) {
+  3 * floor((text_bytes - ARTIFACT_LC_ENVELOPE_BYTES) / 4)
+}
+ARTIFACT_LC_CHUNK_BYTES <- artifact_lc_chunk_budget()
 ARTIFACT_LC_BIN_SOURCE <- "cadences_10min"
 # The publish limits of the Artifact tool: per publish 64 MB and 255 files, per
 # text file 16 MB, per binary file 15 MB. The build stays under ARTIFACT_MARGIN of each.
 ARTIFACT_LIMITS <- list(total_bytes = 64e6, text_file_bytes = 16e6, binary_file_bytes = 15e6, files = 255)
 ARTIFACT_MARGIN <- 0.75
 ARTIFACT_TEXT_EXT <- c("html", "js", "css", "json", "csv", "txt", "svg", "md")
+# The file types the host serves, by extension. Source: the host's publish error of
+# 2026-11-04, which refused data/lc_001.bin (application/octet-stream) with "Served
+# types, by extension: pages .html; styles .css; scripts .js .mjs .wasm; data .json
+# .map .geojson .webmanifest .txt .md .csv .xml; images .svg .png .jpg .jpeg .gif
+# .webp .avif .ico; fonts .woff .woff2 .ttf .otf; media .mp3 .wav .ogg .mp4 .webm;
+# documents .pdf." This is the one home of that list.
+ARTIFACT_SERVED_EXT <- c(
+  "html", "css", "js", "mjs", "wasm",
+  "json", "map", "geojson", "webmanifest", "txt", "md", "csv", "xml",
+  "svg", "png", "jpg", "jpeg", "gif", "webp", "avif", "ico",
+  "woff", "woff2", "ttf", "otf",
+  "mp3", "wav", "ogg", "mp4", "webm",
+  "pdf")
 # lib/ files that are not published, with the reason each is safe to leave out.
 ARTIFACT_UNSHIPPED_JS <- c(
   "backend-live.js" = "the live backend (duckdb-wasm and Hugging Face); dash.js imports it only when no backend is configured, and the artifact configures its own first"
@@ -88,10 +110,13 @@ artifact_export_tables <- function(stage_dir, data_dir, tables = ARTIFACT_TABLES
 # ---- light curves, packed -------------------------------------------------------------------
 # Per star, `rows` little-endian float32 times (days after time_base) then `rows`
 # float32 fluxes, stars end to end in tic order, closed into a new chunk file when
-# the next star would take it past `chunk_bytes`. Float32 keeps a time to about
-# half a second and a flux to seven digits, far finer than a ten-minute bin.
+# the next star would take it past `chunk_bytes` packed bytes. Each chunk file is
+# JSON, {"encoding":"base64-float32-le","bytes":N,"data":"<base64 of the N packed bytes>"},
+# because the host serves no binary type. Float32 keeps a time to about half a
+# second and a flux to seven digits, far finer than a ten-minute bin. The index
+# offsets and `bytes` count the decoded bytes.
 artifact_pack_lightcurves <- function(parquet_path, data_dir, tics, bin_minutes, chunk_bytes = ARTIFACT_LC_CHUNK_BYTES,
-                                      max_file_bytes = ARTIFACT_LIMITS$binary_file_bytes * ARTIFACT_MARGIN) {
+                                      max_file_bytes = ARTIFACT_LIMITS$text_file_bytes * ARTIFACT_MARGIN) {
   cad <- as.data.frame(nanoparquet::read_parquet(parquet_path, col_select = c("tic_id", "time", "flux")))
   cad <- cad[cad$tic_id %in% tics, , drop = FALSE]
   cad <- cad[order(cad$tic_id, cad$time), , drop = FALSE]
@@ -100,36 +125,41 @@ artifact_pack_lightcurves <- function(parquet_path, data_dir, tics, bin_minutes,
   }
   base <- min(cad$time)
   by_star <- split(seq_len(nrow(cad)), factor(cad$tic_id, levels = unique(cad$tic_id)))
-  if (chunk_bytes > max_file_bytes) {
-    cli::cli_abort("A chunk of {chunk_bytes} bytes is over the per-file limit used here, {max_file_bytes}.")
+  text_size <- function(packed) 4 * ceiling(packed / 3) + ARTIFACT_LC_ENVELOPE_BYTES
+  if (text_size(chunk_bytes) > max_file_bytes) {
+    cli::cli_abort("A chunk of {chunk_bytes} packed bytes is {text_size(chunk_bytes)} bytes of text, over the per-file limit used here, {max_file_bytes}.")
   }
   dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
   chunk <- 0L
-  con <- NULL
+  parts <- NULL
   used <- 0
   chunks <- list()
   at <- list()
   close_chunk <- function() {
-    if (!is.null(con)) {
-      close(con)
-      con <<- NULL
-      chunks[[chunk]] <<- list(file = sprintf("lc_%03d.bin", chunk), bytes = used)
+    if (!is.null(parts)) {
+      packed <- do.call(c, parts)
+      name <- sprintf("lc_%03d.json", chunk)
+      b64 <- gsub("[\r\n]", "", jsonlite::base64_enc(packed))   # base64_enc wraps its lines; JSON strings cannot hold them
+      txt <- sprintf('{"encoding":"%s","bytes":%d,"data":"%s"}', ARTIFACT_LC_ENCODING, length(packed), b64)
+      writeBin(charToRaw(txt), file.path(data_dir, name))
+      parts <<- NULL
+      chunks[[chunk]] <<- list(file = name, bytes = used)
     }
   }
   for (tic in names(by_star)) {
     i <- by_star[[tic]]
     need <- length(i) * 8
-    if (need > max_file_bytes) {
+    if (text_size(need) > max_file_bytes) {
       cli::cli_abort("One star's light curve ({need} bytes) is over the per-file limit.")
     }
-    if (is.null(con) || used + need > chunk_bytes) {
+    if (is.null(parts) || used + need > chunk_bytes) {
       close_chunk()
       chunk <- chunk + 1L
-      con <- file(file.path(data_dir, sprintf("lc_%03d.bin", chunk)), "wb")
+      parts <- list()
       used <- 0
     }
-    writeBin(as.numeric(cad$time[i] - base), con, size = 4L, endian = "little")
-    writeBin(as.numeric(cad$flux[i]), con, size = 4L, endian = "little")
+    parts[[length(parts) + 1L]] <- writeBin(as.numeric(cad$time[i] - base), raw(), size = 4L, endian = "little")
+    parts[[length(parts) + 1L]] <- writeBin(as.numeric(cad$flux[i]), raw(), size = 4L, endian = "little")
     at[[tic]] <- c(chunk - 1L, used, length(i))
     used <- used + need
   }
@@ -143,6 +173,19 @@ artifact_pack_lightcurves <- function(parquet_path, data_dir, tics, bin_minutes,
     time_range = list(lo = min(cad$time), hi = max(cad$time)), n_stars = length(at))
 }
 
+# A chunk file's packed bytes (raw vector), checked against the byte count it states.
+artifact_read_chunk <- function(path) {
+  j <- jsonlite::read_json(path)
+  if (!identical(j$encoding, ARTIFACT_LC_ENCODING)) {
+    cli::cli_abort("{.file {basename(path)}} has encoding {.val {j$encoding}}, not {.val {ARTIFACT_LC_ENCODING}}.")
+  }
+  packed <- jsonlite::base64_dec(j$data)
+  if (length(packed) != j$bytes) {
+    cli::cli_abort("{.file {basename(path)}} decodes to {length(packed)} bytes; it says {j$bytes}.")
+  }
+  packed
+}
+
 # One star's packed light curve, read back the way the page reads it (the other
 # end of artifact_pack_lightcurves; the browser code in lib/backend-snapshot.js
 # does the same cut). Returns data.frame(time, flux).
@@ -153,12 +196,14 @@ artifact_read_star <- function(data_dir, tic) {
     cli::cli_abort("TIC {tic} has no light curve in the packed files.")
   }
   chunk <- index$chunks[[at[[1]] + 1L]]
-  con <- file(file.path(data_dir, chunk$file), "rb")
-  on.exit(close(con), add = TRUE)
-  seek(con, at[[2]])
+  packed <- artifact_read_chunk(file.path(data_dir, chunk$file))
+  if (length(packed) != chunk$bytes) {
+    cli::cli_abort("{.file {chunk$file}} decodes to {length(packed)} bytes; the index says {chunk$bytes}.")
+  }
   rows <- at[[3]]
-  time <- readBin(con, "numeric", n = rows, size = 4L, endian = "little")
-  flux <- readBin(con, "numeric", n = rows, size = 4L, endian = "little")
+  from <- at[[2]]
+  time <- readBin(packed[from + seq_len(rows * 4)], "numeric", n = rows, size = 4L, endian = "little")
+  flux <- readBin(packed[from + rows * 4 + seq_len(rows * 4)], "numeric", n = rows, size = 4L, endian = "little")
   data.frame(time = index$time_base + time, flux = flux)
 }
 
@@ -520,6 +565,15 @@ artifact_size_problems <- function(dir, limits = ARTIFACT_LIMITS, margin = ARTIF
   p
 }
 
+# Every file's extension is one the host serves (ARTIFACT_SERVED_EXT); a file with
+# none, or an unlisted one, would be refused at publish time.
+artifact_extension_problems <- function(dir, served = ARTIFACT_SERVED_EXT) {
+  files <- list.files(dir, recursive = TRUE, all.files = TRUE)
+  ext <- tolower(tools::file_ext(files))
+  bad <- files[!ext %in% served]
+  sprintf("%s: the host does not serve this file type (extension '%s')", bad, tolower(tools::file_ext(bad)))
+}
+
 # The manifest against the files: every data file listed with its bytes and
 # checksum, no data file unlisted, and the table JSONs holding the rows the
 # manifest says.
@@ -600,6 +654,7 @@ artifact_problems <- function(dir) {
   }
   add("import", "lib", artifact_import_problems(names(js), js))
   add("size", ".", artifact_size_problems(dir))
+  add("file type not served", ".", artifact_extension_problems(dir))
   add("manifest", "data", artifact_manifest_problems(dir))
   if (length(rows) == 0) {
     return(data.frame(check = character(), file = character(), detail = character(), stringsAsFactors = FALSE))

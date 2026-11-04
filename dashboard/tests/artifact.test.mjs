@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseHash, hashFor, mountKey, RESERVED } from "../lib/route.js";
-import { decodeStar, rowsFromColumns } from "../lib/backend-snapshot.js";
+import { decodeStar, decodeChunk, rowsFromColumns } from "../lib/backend-snapshot.js";
 
 const pages = ["sector", "star", "signal", "control", "calibration", "glossary", "details"];
 
@@ -68,4 +68,25 @@ test("decodeStar refuses a cut that does not fit its chunk", () => {
   assert.throws(() => decodeStar(buf, 8, 2, 0), /does not fit/);
   assert.throws(() => decodeStar(buf, 2, 1, 0), /does not fit/);
   assert.throws(() => decodeStar(buf, 0, 0, 0), /does not fit/);
+});
+
+const chunkDoc = (floats) => {
+  const bytes = Buffer.from(new Float32Array(floats).buffer);
+  return { encoding: "base64-float32-le", bytes: bytes.length, data: bytes.toString("base64") };
+};
+
+test("a base64 chunk round-trips through decodeChunk and decodeStar", () => {
+  const buf = decodeChunk(chunkDoc([99, 99, 0.5, 1.5, 10, 20]));
+  assert.equal(buf.byteLength, 24);
+  const lc = decodeStar(buf, 8, 2, 4000);
+  assert.deepEqual(Array.from(lc.time), [4000.5, 4001.5]);
+  assert.deepEqual(Array.from(lc.flux), [10, 20]);
+});
+
+test("decodeChunk refuses a corrupted chunk (planted faults)", () => {
+  const good = chunkDoc([1, 2, 3, 4]);
+  assert.throws(() => decodeChunk({ ...good, bytes: good.bytes + 4 }), /decodes to 16 bytes; it says 20/);
+  assert.throws(() => decodeChunk({ ...good, data: good.data.slice(0, 8) }), /decodes to 6 bytes/);
+  assert.throws(() => decodeChunk({ ...good, encoding: "raw" }), /not a base64-float32-le chunk/);
+  assert.throws(() => decodeChunk({ ...good, data: "!!!" }));
 });

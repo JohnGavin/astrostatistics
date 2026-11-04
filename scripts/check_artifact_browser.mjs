@@ -19,7 +19,7 @@ const opt = (name, dflt) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] 
 const DIR = path.resolve(opt("--dir", "dashboard/_artifact"));
 const CSV = opt("--csv", "plans/artifact_browser_check.csv");
 const ALLOWED_HOSTS = ["127.0.0.1", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".csv": "text/csv", ".bin": "application/octet-stream" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".csv": "text/csv" };   // the host serves no other type here (R/dashboard_artifact.R ARTIFACT_SERVED_EXT)
 const rows = [];
 const record = (check, page, result, detail = "") => {
   rows.push({ check, page, result, detail: String(detail).replace(/\s+/g, " ").slice(0, 300), utc: new Date().toISOString().slice(0, 19) + "Z" });
@@ -36,7 +36,8 @@ const server = createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
   const file = path.join(DIR, rel);
   if (!file.startsWith(DIR) || !existsSync(file)) { res.writeHead(404); res.end("not found"); return; }
-  res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
+  if (!TYPES[path.extname(file)]) { res.writeHead(415); res.end("the host would not serve this type"); return; }
+  res.writeHead(200, { "content-type": TYPES[path.extname(file)] });
   if (rel === "index.html") { res.end(hostPage(readFileSync(file, "utf8"))); return; }
   res.end(readFileSync(file));
 });
