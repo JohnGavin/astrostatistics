@@ -371,7 +371,7 @@ artifact_js_files <- function(root) {
 # `stage_dir`. `hub` FALSE skips the Hub lookups (tests, no network). Returns the
 # manifest; the checks are artifact_problems(), run by the script after the build.
 build_dashboard_artifact <- function(root = ".", stage_dir = file.path(root, "data", "hf_stage"),
-                                     out_dir = file.path(root, ARTIFACT_DIR), repo = CONFIG$hf_repo,
+                                     out_dir = file.path(root, ARTIFACT_DIR), repo, bin_minutes,
                                      hub = TRUE, now = Sys.time()) {
   if (basename(out_dir) != "_artifact") {
     cli::cli_abort("The output folder must be named {.file _artifact}: it is emptied and rebuilt.")
@@ -391,7 +391,7 @@ build_dashboard_artifact <- function(root = ".", stage_dir = file.path(root, "da
   tables <- artifact_export_tables(stage_dir, data_dir)
   stars <- as.data.frame(nanoparquet::read_parquet(file.path(stage_dir, "stars.parquet")))
   lc <- artifact_pack_lightcurves(file.path(stage_dir, paste0(ARTIFACT_LC_BIN_SOURCE, ".parquet")), data_dir,
-                                  tics = stars$tic_id[!is.na(stars$cad_offset)], bin_minutes = CONFIG$bin_minutes)
+                                  tics = stars$tic_id[!is.na(stars$cad_offset)], bin_minutes = bin_minutes)
   manifest <- artifact_manifest(out_dir, rbind(tables, lc$files), repo, hub_state, stage_manifest)
   utils::write.csv(manifest, file.path(data_dir, "MANIFEST.csv"), row.names = FALSE, na = "")
 
@@ -399,7 +399,7 @@ build_dashboard_artifact <- function(root = ".", stage_dir = file.path(root, "da
     taken_utc = format(now, "%Y-%m-%d %H:%M UTC", tz = "UTC"), repo = repo,
     hub_commit = if (is.na(hub_state$commit)) NULL else hub_state$commit, hub_status = hub_state$status,
     stage_manifest_sha256 = file_sha256(file.path(stage_dir, "MANIFEST.csv")),
-    bin_minutes = CONFIG$bin_minutes, n_stars_lc = lc$n_stars, time_range = lc$time_range),
+    bin_minutes = bin_minutes, n_stars_lc = lc$n_stars, time_range = lc$time_range),
     file.path(data_dir, "snapshot.json"), auto_unbox = TRUE)
 
   built_with <- sprintf("scripts/build_dashboard_artifact.R, R %s", getRversion())

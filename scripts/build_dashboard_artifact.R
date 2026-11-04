@@ -29,7 +29,7 @@ if (!file.exists(file.path(stage, "MANIFEST.csv"))) {
   quit(status = 2)
 }
 
-manifest <- build_dashboard_artifact(".", stage_dir = stage, hub = !"--no-hub" %in% args)
+manifest <- build_dashboard_artifact(".", stage_dir = stage, repo = CONFIG$hf_repo, bin_minutes = CONFIG$bin_minutes, hub = !"--no-hub" %in% args)
 out <- file.path(root, ARTIFACT_DIR)
 found <- artifact_problems(out)
 lc_problems <- artifact_lightcurve_problems(file.path(stage, paste0(ARTIFACT_LC_BIN_SOURCE, ".parquet")), file.path(out, "data"))

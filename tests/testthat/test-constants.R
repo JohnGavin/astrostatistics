@@ -12,8 +12,9 @@ typed_sources <- function(root) {
   files <- c(files, file.path(root, "config.R"))
   files <- files[file.exists(files)]
   rel <- substring(files, nchar(root) + 2L)
-  # the rendered site and its figure folders are build output (gitignored)
-  rendered <- startsWith(rel, "dashboard/_site/") | grepl("^dashboard/[^/]*_files/", rel)
+  # the rendered site, its figure folders and the artifact folder are build output (gitignored)
+  rendered <- startsWith(rel, "dashboard/_site/") | startsWith(rel, "dashboard/_artifact/") |
+    grepl("^dashboard/[^/]*_files/", rel)
   files[!(rel %in% generated) & !rendered]
 }
 
