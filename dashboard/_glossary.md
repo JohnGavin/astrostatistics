@@ -619,21 +619,21 @@
 <section class="example" aria-label="Worked example">
 <h4>The positive control, TIC 4206066: the size of the body behind its dip</h4>
 <div class="table-scroll"><table class="data"><thead><tr><th>Symbol</th><th>Quantity</th><th class="num">Value</th><th>Unit</th><th>Where it comes from</th></tr></thead><tbody>
-<tr><td>depth</td><td>BLS depth of the matched signal</td><td class="num">0.0003822</td><td>fraction</td><td>controls$depth</td></tr>
-<tr><td>σ(depth)</td><td>error on that depth</td><td class="num">4.782e-05</td><td>fraction</td><td>controls$depth_err</td></tr>
+<tr><td>depth</td><td>BLS depth of the matched signal</td><td class="num">0.0003895</td><td>fraction</td><td>controls$depth</td></tr>
+<tr><td>σ(depth)</td><td>error on that depth</td><td class="num">4.869e-05</td><td>fraction</td><td>controls$depth_err</td></tr>
 <tr><td>R★</td><td>star radius</td><td class="num">0.6481</td><td>R☉</td><td>controls$tic_rad (TIC row)</td></tr>
 <tr><td>σ(R★)</td><td>error on the star radius</td><td class="num">0.06459</td><td>R☉</td><td>controls$tic_e_rad (TIC row)</td></tr>
 <tr><td>R☉ / R⊕</td><td>solar radius in Earth radii</td><td class="num">109.08</td><td></td><td>SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M in R/followup.R (IAU 2015 nominal values; same as astropy R_sun / R_earth)</td></tr>
 </tbody></table></div>
 <ol class="steps">
-<li>√depth = √0.0003822 = 0.01955</li>
-<li>Rₚ = R★ × √depth = 0.6481 × 0.01955 = 0.01267 R☉</li>
-<li>Rₚ in Earth radii = 0.01267 × 109.08 = 1.382 R⊕</li>
-<li>relative error = √[(σ(R★) / R★)² + (σ(depth) / (2 × depth))²] = 0.1177, so ± 0.1626 R⊕</li>
+<li>√depth = √0.0003895 = 0.01974</li>
+<li>Rₚ = R★ × √depth = 0.6481 × 0.01974 = 0.01279 R☉</li>
+<li>Rₚ in Earth radii = 0.01279 × 109.08 = 1.395 R⊕</li>
+<li>relative error = √[(σ(R★) / R★)² + (σ(depth) / (2 × depth))²] = 0.1176, so ± 0.1641 R⊕</li>
 </ol>
-<p class="result"><strong>Result:</strong> Rₚ = <span class="num">1.382</span> ± <span class="num">0.1626</span> R⊕</p>
-<p class="check"><span class="badge">matches</span> The pipeline's stored value, controls$implied_radius_earth, is <span class="num">1.382</span>.</p>
-<p class="note">The article behind the control reports 1.4 R⊕; the pipeline's own verdict: CONSISTENT (claim is 0.11 errors from the implied radius (limit 2)).</p>
+<p class="result"><strong>Result:</strong> Rₚ = <span class="num">1.395</span> ± <span class="num">0.1641</span> R⊕</p>
+<p class="check"><span class="badge">matches</span> The pipeline's stored value, controls$implied_radius_earth, is <span class="num">1.395</span>.</p>
+<p class="note">The article behind the control reports 1.4 R⊕; the pipeline's own verdict: CONSISTENT (claim is 0.03 errors from the implied radius (limit 2)).</p>
 </section>
 <section class="example" aria-label="Worked example">
 <h4>TIC 713222452: the largest star that lets the dip come from a planet-sized body</h4>
@@ -785,7 +785,7 @@
 <section class="example" aria-label="Worked example">
 <h4>The noise cutoff the pipeline uses</h4>
 <div class="table-scroll"><table class="data"><thead><tr><th>Symbol</th><th>Quantity</th><th class="num">Value</th><th>Unit</th><th>Where it comes from</th></tr></thead><tbody>
-<tr><td>SNR (flipped)</td><td>best flipped SNR of each searched star</td><td class="num">821 values, from 2.935 to 112.7</td><td></td><td>search_tables$summary$flipped_best_snr (searched stars, finite)</td></tr>
+<tr><td>SNR (flipped)</td><td>best flipped SNR of each searched star</td><td class="num">821 values, from 2.927 to 112.7</td><td></td><td>search_tables$summary$flipped_best_snr (searched stars, finite)</td></tr>
 <tr><td>p</td><td>probability level</td><td class="num">0.99</td><td></td><td>cfg_threshold$threshold_probs, the entry named flipped_q99</td></tr>
 </tbody></table></div>
 <ol class="steps">
