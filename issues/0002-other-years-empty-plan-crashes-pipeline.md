@@ -1,6 +1,6 @@
 # Issue 0002 — Empty other-years plan crashes the pipeline
 
-- **Status:** open
+- **Status:** fixed on branch fix/roborev-high-findings-20261104 (awaiting merge)
 - **Raised:** 2026-11-03 (roborev triage, from the travel session)
 - **Area:** other-years check (`R/other_years.R`, `_targets.R`)
 - **Source:** roborev job 14931 (rated high) — `roborev show 14931`

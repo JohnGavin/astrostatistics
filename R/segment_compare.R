@@ -364,8 +364,9 @@ prediction_sentence <- function(pred, headline) {
   )
 }
 
-# Render a data frame as a GitHub pipe table (numbers formatted with `digits`
-# significant digits; NA as an empty cell).
+# Render a data frame as a GitHub pipe table (fractional numbers formatted with
+# `digits` significant digits, whole numbers and `_id` columns exact; NA as an
+# empty cell).
 md_table <- function(df, digits = 4) {
   fmt <- function(x, name) {
     if (is.numeric(x) && grepl("_id$", name)) {
@@ -374,8 +375,17 @@ md_table <- function(df, digits = 4) {
       out[is.na(x)] <- ""
       out
     } else if (is.numeric(x)) {
-      out <- format(signif(x, digits), trim = TRUE, scientific = FALSE)
-      out[is.na(x)] <- ""
+      # per cell: a whole number (a count) is printed exactly, only a fractional
+      # value is cut to `digits` significant digits
+      out <- vapply(x, function(v) {
+        if (is.na(v)) {
+          ""
+        } else if (v == round(v)) {
+          format(v, trim = TRUE, scientific = FALSE)
+        } else {
+          format(signif(v, digits), trim = TRUE, scientific = FALSE)
+        }
+      }, character(1))
       out
     } else {
       out <- as.character(x)
