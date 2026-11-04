@@ -41,7 +41,7 @@ Open issues only: #1, #2, #3, #4, #5, #6, #7, #9, #24.
 | Group | Theme | Issues | Next step | Why this rank |
 |---|---|---|---|---|
 | 1 | Is the noise cutoff valid at scale? | #24 | Pre-registered diagnosis of the flipped tail: are the high flipped events shared in time across stars; does masking shared cadences or cross-star detrending bring the tail down without losing injections | Reproducibility and correctness: at CCD scale the cutoff passes fewer real stars than noise alone would, so every larger run's result depends on this |
-| 2 | Positive-control evidence | #9 | `read_qlp_fits()` calls `read_qlp_fits_any()`; rebuild main and confirm the control and cutoff | One small code change, unblocked, keeps the reader single |
+| 2 | Positive-control evidence | #9 | Done 2026-11-04: one reader, main rebuilt, control and cutoff unchanged. Left: a noise-only false-alarm rate at the 2018 period; `n_tests` has no source | Only science questions remain, none blocking |
 | 3 | Scale to a whole sector | #7, #3, #4 | Sector plan: per-detector folders, a sector index, the Hub storage limit, compaction for cross-star reads. Run it only after group 1 (a sector search with an unexplained cutoff would repeat the problem 16 times) | Search (about 18 h) and fetch (about 43 h) are measured; the run itself is a large download and upload, so it waits on the owner and on group 1 |
 | 4 | Dashboard hosting | #5 | Waits on the repo going public and the 0.1.0 bump | Blocked by an owner decision |
 | 5 | Scope and reference | #1, #2, #6 | Reference; #6 is the owner's private notes | No code |
@@ -554,6 +554,17 @@ but short high-power peaks with few events outrank it), so the 2018 signal is
 outranked, not shown to be absent. Not run: a noise-only false-alarm rate at
 that period. Still to do: make `read_qlp_fits()` call `read_qlp_fits_any()` at
 the next rebuild of the sample; `n_tests` stays NOT CHECKED.
+
+Status (2026-11-04): branch `single-reader` merged. There is now one reader:
+`read_qlp_fits()` reads `DET_FLUX` or `KSPSAP_FLUX` and records which, and
+`read_qlp_fits_any()` is gone. Main rebuilt (run `20261104T173332Z-2473e4d5f7ce`:
+3030 built, 0 errored), `tar_outdated()` is 0, and the full test suite has no
+failures. Nothing the control rests on moved: the control is still RECOVERED
+at rank 2, the flipped 99th percentile is still 52.04, and injection recovery
+is still 39, 84 and 91 of 100 at depths 0.001, 0.003 and 0.01, with 10 at an
+alias. Kept open only on the 2018 result (outranked, not absent; a noise-only
+false-alarm rate at that period is not run) and on `n_tests` (NOT CHECKED, no
+machine-readable source).
 
 ---
 

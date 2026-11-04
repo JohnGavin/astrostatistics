@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-04 (evening: one light-curve reader; ISSUES.md #9)
+
+- Merged `single-reader`: `read_qlp_fits()` reads `DET_FLUX` or `KSPSAP_FLUX`
+  and records which column it used; `read_qlp_fits_any()` is removed.
+- Main rebuilt through `scripts/run_pipeline.R` (3030 targets built, 0 errored,
+  724 s); `tar_outdated()` is 0; full test suite has no failures.
+- Results did not move: the positive control is RECOVERED at rank 2, the
+  flipped 99th percentile is 52.04, injection recovery is 39/84/91 of 100 by
+  depth with 10 at an alias. Run log and metrics committed.
+- #9 stays open only for the 2018 false-alarm rate and `n_tests`.
+- In progress on branches, not merged: `flipped-tail` (#24, known-asteroid
+  test) and `dashboard-artifact` (whole dashboard as one shareable page).
+
 ## 2026-11-04 (afternoon: the whole CCD searched)
 
 - Merged `ccd-search` (plan 0021 PASS): the unchanged search and flipped
