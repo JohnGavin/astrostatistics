@@ -217,3 +217,134 @@ added to 60 synthetic stars gives `c_w` above 3 and none gives about 0; a hand-m
 a tail confined to 3 shards is flagged (`p` < 0.01) and a spread one is not; a tight cluster on the sky is flagged and a
 random set is not; a straight-line time track is flagged and shuffled times are not; with fewer than 95 TOP or 190 CTRL
 stars read every verdict is INDETERMINATE; the CTRL set never holds a TOP star.
+
+## Amendment 1: do known minor planets cross the top flipped stars? (H7; written 2026-11-04, before any ephemeris query and before any new code for it was written or run)
+
+Why an amendment. The post hoc finding above (75 of the 100 TOP stars sit on four straight lines of event time against
+right ascension, 3.5 to 4.4 days per degree) is a hypothesis that came from the data, so it needs its own test. This
+section fixes the test before it runs. It is not edited afterwards; results go in a later commit under "Amendment 1:
+results". What I read before writing it: the committed `plans/flipped_tail_stars.csv` and `_posthoc_tracks.csv` (to set
+the magnitude rule and the size of the numbers below) and the service documentation pages. No ephemeris query has been made.
+
+### Hypothesis
+
+**H7, moving minor planets.** The single flipped events of the TOP stars are known main-belt asteroids passing through each
+star's aperture. Each such star's flux rises for about two hours while the asteroid is in the aperture; the flip turns that
+into a dip the box search finds. Prediction in words: a known asteroid, bright enough to make an event of the observed size,
+is within 2 TESS pixels of the star at the event time for most TOP stars, for few CTRL stars, and for few of the same
+TOP stars at a different time.
+
+### Service
+
+IMCCE SkyBoT cone search (Sky Body Tracker; it lists the known solar system objects inside a circle on the sky at an
+epoch): `https://ssp.imcce.fr/webservices/skybot/api/conesearch.php`, parameters of its Table 2 (non standard interface).
+Documentation read: `.../skybot/api/conesearch/` and `.../skybot/howto/conesearch/`. The older host `vo.imcce.fr` answers
+403 (this machine's address is blocked there), so `ssp.imcce.fr` is used. Fixed request: `-ep=<JD>`, `-ra`, `-dec` (decimal
+degrees, J2000), `-rs=300` (radius, arcseconds), `-mime=json`, `-output=basic`, `-observer=@tess`, `-filter=120` (the
+service default: only objects whose position error is under 120 arcseconds), `-objFilter=100` (asteroids only),
+`-refsys=EQJ2000`, `-from=flipcheck`. Why `@tess` and not the geocentre: TESS is 0.001 to 0.004 au from the Earth, and
+the parallax of an asteroid 1.5 au away is then up to about 500 arcseconds, 25 pixels; a geocentric position would be
+useless at a 2-pixel radius. SkyBoT documents `@tess` as an observer ("an observer onboard the TESS spacecraft").
+Politeness: at most 1 request per second, every response cached as a file under the gitignored `data/ephemeris/`, a request
+already cached is never repeated, at most 450 requests in total including retries (a request that fails is retried up to
+2 times, after 5 s and 15 s). Our own R client (`httr2`); no code copied.
+
+**Fallback, fixed now.** If `@tess` is rejected or answers an error for more than half of the first 20 requests, the
+service has no TESS ephemeris for these dates. Then the same procedure runs once with `-observer=500` (geocentre) and a
+match radius of 600 arcseconds (parallax allowance), labelled as such; with that radius the chance rate is higher, and the
+rule below applies unchanged (its control condition then decides whether the test can separate anything). JPL Horizons is
+not used unless SkyBoT as a whole is unavailable (every request fails), in which case the verdict is INDETERMINATE and the
+report says so; I do not change service after seeing hits.
+
+### Time conversion
+
+QLP `TIME` is BTJD = BJD_TDB - 2457000 (barycentric Julian date in barycentric dynamical time). The request epoch is
+`JD = BTJD + 2457000 - 69.184/86400` days: the 69.184 s is TT - UTC in the year of the data (37 s of leap seconds plus 32.184 s),
+taking the epoch argument as UTC; the difference of TDB and TT (under 2 ms) is ignored. The barycentric light-time
+correction (the star's light reaches the barycentre up to 8.3 minutes earlier or later than the spacecraft, depending on
+direction; about 0.006 d) is NOT applied. Against an asteroid moving 0.25 deg per day this is up to about 5 arcseconds,
+a quarter of a pixel, and the event window is 0.08 d wide, so it is small against the 42 arcsecond match radius.
+
+### Measurement
+
+Inputs are the committed table `plans/flipped_tail_stars.csv` (cohort, ra, dec, tessmag, `dom_start`, `dom_end`,
+`dom_time`, `flip_duration`, `flip_depth`), restricted to stars with `read_ok`, `reproduced` and a finite `dom_time`.
+
+Per star and per condition, ONE request at the mid-time of the window (`dom_time`). Conditions:
+
+- `TOP`: the 100 top stars, window = the dominant flipped event;
+- `CTRL`: the 200 control stars, window = each star's own dominant flipped event (what its strongest noise event looks like);
+- `SHIFT`: each TOP star at a different time, window = `dom_time` shifted by -2 days for TOP stars of odd rank and +2 days for even
+  rank (rank = order in the table by flipped SNR, ties by `tic_id`). It is the same star, the same V limit, a
+  time with no event for that star; it estimates how often a known asteroid happens to cross a star.
+
+Total 100 + 200 + 100 = 400 requests.
+
+Decision of one window. The response lists objects at the mid-time with position (J2000, sexagesimal), motion (dRA cos dec,
+dDEC, arcseconds per hour), V magnitude (`VMag`) and position error (`Err`). Each object's position is moved linearly over
+the window (`+/- flip_duration/2`) in the tangent plane of the star. **Hit** when the closest approach of that track to the
+star is at most **R = 42 arcseconds** (2 TESS pixels; one pixel is 21 arcseconds) AND the object is bright enough
+(next paragraph). A secondary count uses R = 21 arcseconds. The cone radius of 300 arcseconds covers objects up to about
+250 arcseconds per hour for the half-window; faster objects (rare near-Earth asteroids) are not seen, which can only
+lower the hit rate.
+
+**Bright enough.** A faint asteroid cannot make a deep event, so it cannot explain it. The brightening the box found has
+relative depth `flip_depth` (fraction of the star's own flux, the mean over the box). An asteroid that adds that fraction
+of the star's flux has TESS magnitude `Tmag_star - 2.5 log10(flip_depth)`. I set the limit per star:
+
+`V_LIM = min( tessmag - 2.5 log10(flip_depth) + 1.5 , 20 )`  (flip_depth must be > 0, else V_LIM = 20)
+
+An object counts only if its `VMag` is at most V_LIM. The 1.5 magnitude margin allows for the asteroid being in the
+aperture only part of the box (up to 0.75 mag), the V-to-TESS colour difference (asteroids are Sun-coloured: about 0.6
+to 1.0 mag) and the tabulated magnitudes (from the H, G model) being uncertain; it comes from that reasoning and is not tuned
+on any result. The cap of 20 is where the known catalogue stops being useful for a star of this brightness. The same
+rule, with the star's own depth, is used for TOP, CTRL and SHIFT, so the three conditions have the same standard.
+Objects whose `VMag` is faint by this rule are "too faint to matter" and are ignored, not counted as misses of the
+service. The expected size of V_LIM from the committed table: the quantity `tessmag - 2.5 log10(flip_depth)` has median 11.8
+(quartiles 11.3 and 12.9, range 9.0 to 14.5) in the TOP stars.
+
+### Predictions (written before any query)
+
+| Quantity | Predicted if H7 holds | Predicted if H7 is false |
+|---|---|---|
+| TOP hit share (R = 42 arcsec) | at least 0.60; my expectation 0.65 to 0.85 (75 of 100 lie on straight tracks; some objects are unknown or have poor orbits) | under 0.20 |
+| CTRL hit share | at most 0.10 (area swept by one window is about 0.002 square degrees; I expect about 1 to 5 percent) | same as TOP |
+| SHIFT hit share | at most 0.10 | same as TOP |
+| `VMag` of the matched objects | median between 11 and 14; range inside 9 to 18 | not applicable |
+| matched `VMag` against `Tmag - 2.5 log10(depth)` | within 2 magnitudes (matched object's V no fainter than that plus 2) for at least 70 percent of matches | not applicable |
+
+Secondary, reported, not in the rule: the hit share inside each of the four post hoc track groups (n of 22, 35, 13, 5)
+against the 19 TOP stars not in them (predicted: at least 0.70 against at most 0.40); the number of distinct objects that
+match and how many TOP stars each explains (predicted: a few objects explain many stars each, one object per straight
+track); hits at R = 21 arcseconds; hits when the position error `Err` is at most 42 arcseconds.
+
+### Decision rule (fixed before running)
+
+Let `q_x` be the share of answered requests of condition x that are hits. Requests that failed (HTTP error after the
+retries, `flag` not ok, or a body that is neither an empty result nor a parseable list) are excluded from the share and
+counted; an empty body or an empty list means "no object" (an answered request).
+
+- **INDETERMINATE (service)** if more than 10 percent of all requests failed, or more than 10 percent of the TOP requests
+  failed, or every request failed. Nothing else is concluded; the cause is reported.
+- **PASS** (H7 supported) iff `q_TOP` >= 0.50 AND `q_CTRL` <= 0.15 AND `q_SHIFT` <= 0.15 AND the one-sided Fisher exact test of
+  TOP against CTRL and of TOP against SHIFT both give `p` < 0.001. (The TOP stars on one track share an asteroid, so they
+  are not independent and this `p` is too small; the thresholds on the shares carry the weight, and the number of distinct
+  objects is reported next to it.)
+- **FAIL** (H7 refuted) iff `q_TOP` < 0.25, or either Fisher `p` >= 0.05.
+- **INDETERMINATE (separation)** otherwise, including `q_TOP` >= 0.50 with `q_CTRL` or `q_SHIFT` above 0.15 (the match is
+  too loose to tell a cause from chance).
+
+### Checks made to fail once on purpose (recorded in the results)
+
+- the match test: a fixture asteroid whose track passes within 42 arcseconds is a hit; the same object 200 arcseconds away is not;
+  an object moving so that it is far at the mid-time but inside 42 arcseconds at the window's end is a hit (track, not point);
+- the magnitude rule: the same object brighter than `V_LIM` is a hit, 0.1 mag fainter is not;
+- the epoch conversion: BTJD 4027.0 gives JD 2461027 minus 69.184 s, and a wrong sign is detected;
+- the parser: a fixture response in the documented JSON format gives the documented fields; an empty body gives "no object";
+  a garbage body is a failed request, not "no object";
+- the client: no test reaches the network (fixtures only); a cached response is never requested again;
+- the decision rule: synthetic counts that must give PASS, FAIL, INDETERMINATE (separation) and INDETERMINATE (service).
+
+### Amendment 2 (not yet written)
+
+Only if H7 PASSES. It will be committed before its own run, with its own predictions and rule.
