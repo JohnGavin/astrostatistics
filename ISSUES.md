@@ -34,7 +34,20 @@ issues stay in numeric order underneath it.
 | — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants — CLOSED 2026-11-03 | Data | — | Small |
 | — | #23 — `measure_read_speed.R` overwrites its evidence files — CLOSED 2026-11-03 | Tooling | — | Small |
 
-## Groups by similarity, in priority order (2026-11-03)
+## Groups by similarity, in priority order (2026-11-04)
+
+Open issues only: #1, #2, #3, #4, #5, #6, #7, #9. Ranked by the project
+priorities (reproducibility, safety, privacy, simplicity), then by whether the
+next step is concrete and unblocked.
+
+| Group | Theme | Issues | Next step | Why this rank |
+|---|---|---|---|---|
+| 1 | Scale to a whole sector | #7, #3, #4 | Plan the sector run before building it: one folder per detector, a sector index, the Hub storage limit (~53 GB), compaction for cross-star reads (#7). Measure the BLS search time per star at sector scale with the two-pass grid, then decide whether the remaining levers (binning, a cheap first pass) or a compiled kernel (#4) are needed | One CCD is done and accepted (plan 0020). The sector is the project's goal, and the fetch (~43 h) and the search are now its two costs. #3 and #4 are the same question: is the search fast enough for 628,730 stars? |
+| 2 | Positive-control evidence | #9 | Make `read_qlp_fits()` call `read_qlp_fits_any()` at the next sample rebuild; record the 2018 result as final (INDETERMINATE by the rule, outranked in the fold) or test it with a noise-only rate at that period | The values the control rests on are checked where a source exists. What is left is one small code change and one open science question (`n_tests` has no machine-readable source) |
+| 3 | Dashboard hosting | #5 | Waits on the repo going public and the 0.1.0 bump | Blocked by a decision that is the owner's |
+| 4 | Scope and reference | #1, #2, #6 | #1 and #2 are reference (update #2's layout section with the shard layout); #6 is the owner's private notes, outside the repo | No code; #6 is not this repo's work |
+
+## Groups by similarity, in priority order (2026-11-03, superseded)
 
 Open issues only. Same order of priorities as before (reproducibility, safety,
 privacy, simplicity), then size.
