@@ -268,3 +268,30 @@ test_that("sb_parse_response: the responses the service really sent (recorded 20
   expect_false(e$ok)
   expect_match(e$note, "not spanned by SkyBoT database")
 })
+
+test_that("sb_as_number: plain numbers parse, anything else is NA and no warning is raised", {
+  expect_no_warning(r <- sb_as_number(c("12.5", " 3 ", "-0.5", "1e3", ".5", "abc", "", NA, "1.2.3", "12abc")))
+  expect_equal(r, c(12.5, 3, -0.5, 1000, 0.5, NA, NA, NA, NA, NA))
+})
+
+test_that("sb_fetch_cached: HTTP 204 is an answer (no object), cached as an empty body, not a failure", {
+  d <- withr::local_tempdir()
+  calls <- 0L
+  none <- function(url) {
+    calls <<- calls + 1L
+    list(status = 204L, body = "")
+  }
+  p <- file.path(d, "n.json")
+  a <- sb_fetch_cached("u", p, none, function(s) NULL, accept = function(b) sb_parse_response(b)$ok)
+  expect_true(a$ok)
+  expect_equal(a$status, 204L)
+  expect_equal(calls, 1L)
+  expect_equal(nrow(sb_parse_response(a$body)$objects), 0L)
+  b <- sb_fetch_cached("u", p, none, function(s) NULL)
+  expect_true(b$from_cache)
+  expect_equal(calls, 1L)
+  expect_identical(b$body, "")
+  # other 2xx and any 4xx or 5xx stay failures
+  odd <- function(url) list(status = 202L, body = "")
+  expect_false(sb_fetch_cached("u", file.path(d, "o.json"), odd, function(s) NULL)$ok)
+})

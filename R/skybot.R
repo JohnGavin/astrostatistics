@@ -43,6 +43,15 @@ sb_request_url <- function(jd, ra, dec, radius = 300, observer = "@tess", base =
 
 # ---- response ---------------------------------------------------------------------------------
 
+# Character to number; NA where the text is not a plain number (checked with a pattern, so no
+# warning is hidden).
+sb_as_number <- function(x) {
+  ok <- !is.na(x) & grepl("^[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$", trimws(x))
+  out <- rep(NA_real_, length(x))
+  out[ok] <- as.numeric(trimws(x[ok]))
+  out
+}
+
 # "05 28 12.5" or "-14:30:36" (hours or degrees, minutes, seconds) -> decimal, times `factor`
 # (15 for hours of right ascension, 1 for degrees). The sign of the first field applies to all
 # three, so "-00 30 00" is -0.5. NA when it does not parse.
@@ -50,7 +59,7 @@ sb_sexagesimal <- function(x, factor) {
   one <- function(s) {
     s <- trimws(s)
     neg <- startsWith(s, "-")
-    p <- suppressWarnings(as.numeric(strsplit(sub("^[+-]", "", s), "[ :]+")[[1]]))
+    p <- sb_as_number(strsplit(sub("^[+-]", "", s), "[ :]+")[[1]])
     if (length(p) != 3L || anyNA(p)) return(NA_real_)
     (if (neg) -1 else 1) * (p[1] + p[2] / 60 + p[3] / 3600) * factor
   }
@@ -91,7 +100,7 @@ sb_parse_response <- function(body) {
   has <- vapply(j, function(o) all(SB_FIELDS %in% names(o)), logical(1))
   if (!all(has) || is.na(ra_key) || is.na(dec_key)) return(fail("an object lacks a documented field"))
   get <- function(f) lapply(j, function(o) o[[f]])
-  num <- function(f) suppressWarnings(as.numeric(vapply(get(f), function(v) if (is.null(v)) NA_character_ else as.character(v), character(1))))
+  num <- function(f) sb_as_number(vapply(get(f), function(v) if (is.null(v)) NA_character_ else as.character(v), character(1)))
   chr <- function(f) vapply(get(f), function(v) if (is.null(v)) "" else as.character(v), character(1))
   objects <- tibble::tibble(
     num = chr("Num"), # absent for an unnumbered object
@@ -151,10 +160,12 @@ sb_fetch_cached <- function(url, path, fetch_fn, sleep_fn = Sys.sleep, waits = c
       note <- substr(conditionMessage(r), 1L, 200L)
     } else {
       status <- as.integer(r$status)
-      if (identical(status, 200L) && isTRUE(accept(r$body))) {
+      # HTTP 204 (no content) is how the service says "no object in the cone": an answer, an empty body
+      body <- if (identical(status, 204L)) "" else r$body
+      if (status %in% c(200L, 204L) && isTRUE(accept(body))) {
         dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-        writeLines(r$body, path, useBytes = TRUE)
-        return(list(ok = TRUE, status = status, body = r$body, from_cache = FALSE, attempts = k, note = ""))
+        writeLines(body, path, useBytes = TRUE)
+        return(list(ok = TRUE, status = status, body = body, from_cache = FALSE, attempts = k, note = ""))
       }
       note <- if (identical(status, 200L)) "HTTP 200 but the body was not usable" else paste("HTTP", status)
     }
@@ -165,7 +176,7 @@ sb_fetch_cached <- function(url, path, fetch_fn, sleep_fn = Sys.sleep, waits = c
 
 # The real HTTP call: a GET with timeouts, no token, no upload. Returns list(status, body).
 sb_default_fetch <- function(url) {
-  h <- curl::new_handle(followlocation = TRUE, connecttimeout = 20, timeout = 90, useragent = "flipcheck (research, polite)")
+  h <- curl::new_handle(followlocation = TRUE, connecttimeout = 20, timeout = 45, useragent = "flipcheck (research, polite)")
   res <- curl::curl_fetch_memory(url, h)
   list(status = as.integer(res$status_code), body = rawToChar(res$content[res$content != as.raw(0)]))
 }

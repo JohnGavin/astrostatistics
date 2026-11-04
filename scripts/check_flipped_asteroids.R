@@ -21,7 +21,7 @@ wr <- function(df, name) {
 MATCH_RADIUS <- 42 # arcsec (2 TESS pixels)
 CONE_RADIUS <- 300 # arcsec
 SHIFT_DAYS <- 2
-MAX_REQUESTS <- 430L # this process; the plan's cap is 450 in all (an aborted first attempt used part of it)
+MAX_REQUESTS <- 400L # this process; the plan's cap is 450 in all; earlier attempts (a parser that did not match the real response, then a stopped run) used part of it and their successes are in the cache
 cache_root <- file.path("data", "ephemeris")
 
 # ---- windows (from the committed table only) ------------------------------------------------------
@@ -65,6 +65,7 @@ run_window <- function(i, observer, cone, waits = c(5, 15)) {
   path <- file.path(cache_root, if (observer == "@tess") "tess" else "geo",
                     sprintf("%s_%.0f_%s.json", tolower(w$condition), w$tic_id, format(w$jd, nsmall = 5, trim = TRUE)))
   fr <- sb_fetch_cached(url, path, fetch_polite, waits = waits, accept = accept)
+  if (!fr$ok) msg("window ", i, " failed after ", fr$attempts, " attempts: ", fr$note)
   base <- tibble::tibble(win_ix = i, url = url, query_ok = fr$ok, status = fr$status, attempts = fr$attempts,
                          from_cache = fr$from_cache, note = fr$note)
   if (!fr$ok) {
