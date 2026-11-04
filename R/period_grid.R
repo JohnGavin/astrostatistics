@@ -91,17 +91,27 @@ twopass_union <- function(p1, power1, auto, harmonics = TRUE, window = TWOPASS_W
   sort(unique(c(p1, refine_periods(auto, centres, window))))
 }
 
+# astropy's autoperiod grid for one BLS object.
+autoperiod_periods <- function(bls, cfg) {
+  bls$autoperiod(cfg$bls_durations, minimum_period = cfg$bls_min_period,
+                 maximum_period = cfg$bls_max_period,
+                 frequency_factor = cfg$bls_frequency_factor)
+}
+
+# The Ofir grid for a light curve with times `time`.
+ofir_periods <- function(time, cfg) {
+  ofir_period_grid(diff(range(time)), cfg$bls_min_period, cfg$bls_max_period,
+                   cfg$bls_grid_oversample, ofir_q1(cfg$bls_grid_density))
+}
+
 # The union grid for one BLS object: pass 1 is "ofir" with the configured
-# oversampling and density, pass 2 as in twopass_union().
+# oversampling and density, pass 2 as in twopass_union(). It calls the two
+# grid helpers, not search_periods(): a call back into search_periods() is a
+# cycle in the targets dependency graph and tar_make() refuses to start.
 twopass_periods <- function(bls, time, cfg) {
-  cfg1 <- cfg
-  cfg1$bls_period_grid <- "ofir"
-  p1 <- as.numeric(search_periods(bls, time, cfg1))
+  p1 <- as.numeric(ofir_periods(time, cfg))
   r1 <- bls$power(p1, cfg$bls_durations, objective = cfg$bls_objective, method = "fast")
-  auto <- as.numeric(bls$autoperiod(cfg$bls_durations, minimum_period = cfg$bls_min_period,
-                                    maximum_period = cfg$bls_max_period,
-                                    frequency_factor = cfg$bls_frequency_factor))
-  twopass_union(p1, as.numeric(r1$power), auto)
+  twopass_union(p1, as.numeric(r1$power), as.numeric(autoperiod_periods(bls, cfg)))
 }
 
 # The trial periods one BLS object searches. `bls` is an astropy
@@ -109,13 +119,10 @@ twopass_periods <- function(bls, time, cfg) {
 search_periods <- function(bls, time, cfg) {
   grid <- cfg$bls_period_grid
   if (identical(grid, "autoperiod")) {
-    return(bls$autoperiod(cfg$bls_durations, minimum_period = cfg$bls_min_period,
-                          maximum_period = cfg$bls_max_period,
-                          frequency_factor = cfg$bls_frequency_factor))
+    return(autoperiod_periods(bls, cfg))
   }
   if (identical(grid, "ofir")) {
-    return(ofir_period_grid(diff(range(time)), cfg$bls_min_period, cfg$bls_max_period,
-                            cfg$bls_grid_oversample, ofir_q1(cfg$bls_grid_density)))
+    return(ofir_periods(time, cfg))
   }
   if (identical(grid, "twopass")) {
     return(twopass_periods(bls, time, cfg))
