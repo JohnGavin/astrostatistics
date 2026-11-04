@@ -1,0 +1,4 @@
+"tic_id","rows_hosted","rows_fetched","max_diff_time","max_diff_flux","max_diff_flux_err","same","search_same","state","detail"
+47215535,2642,2642,0,0,0,TRUE,TRUE,"PASS",""
+47215550,2640,2640,0,0,0,TRUE,TRUE,"PASS",""
+47215578,2642,2642,0,0,0,TRUE,TRUE,"PASS",""

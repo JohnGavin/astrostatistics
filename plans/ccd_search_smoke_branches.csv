@@ -1,0 +1,3 @@
+"target","status","start_utc","end_utc","seconds","bytes","worker","worker_rss_peak_bytes","n_samples"
+"shard_search_b71dcf9258254cea","completed",2026-11-04 14:27:17.625759,2026-11-04 14:29:22.449759,124.824,14109,"crew_log_4b896072938127ca",626999296,25
+"shard_search_c2fe5aed980c08a4","completed",2026-11-04 14:27:17.652377,2026-11-04 14:29:42.783377,145.131,15032,"crew_log_74deb5a5420542a1",608780288,29

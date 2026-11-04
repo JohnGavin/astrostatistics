@@ -1,0 +1,30 @@
+"quantity","value"
+"shards searched",2
+"stars searched (rows)",385
+"stars with status ok",385
+"share ok",1
+"median search_one seconds per star",0.825000000000003
+"median real-search seconds",0.405000000000001
+"median flipped-search seconds",0.387
+"wall hours",0.0422405103180144
+"median branch peak RSS GB",0.617889792
+"max branch peak RSS GB",0.626999296
+"peak main RSS GB",0.400523264
+"peak disk growth GiB",0.125751495361328
+"store end MB",0.629796
+"shards needing a retry",0
+"share of shards needing a retry",0
+"shards with a search_error star",0
+"hosted bytes of the new prefix",NA
+"flipped_q50",4.24264579786941
+"flipped_q95",14.696853437377
+"flipped_q99",34.6508011914448
+"flipped_q99_9",1837.37862183021
+"flipped_max",2867.87468576378
+"real above flipped_q99",2
+"share of searched real stars above flipped_q99",0.0051948051948052
+"real above flipped_q99_9",0
+"real above flipped_max",0
+"main flipped_q99",52.0384330213942
+"main real above flipped_q99",9
+"ratio of CCD to main flipped_q99",0.665869419573012

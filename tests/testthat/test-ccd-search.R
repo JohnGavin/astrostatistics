@@ -434,6 +434,7 @@ test_that("the hosted copy check passes the staged files, fails a changed or mis
   work <- withr::local_tempdir()
   ok <- verify_search_hosted(s$out, files, cfg, work)
   expect_equal(ok$state, rep("PASS", 4))
+  expect_equal(ok$http, rep(200L, 4))
   expect_equal(list.files(work), character(0))
   # made to fail: a changed manifest sha256 (as if the hosted file were not the staged one)
   tampered <- files
@@ -450,7 +451,10 @@ test_that("the hosted copy check passes the staged files, fails a changed or mis
   down <- function(url, dest, tries, wait_s, timeout_s) {
     cli::cli_abort("GET failed after 6 attempts: HTTP 429", class = "ccd_search_http", status = 429L)
   }
-  expect_equal(verify_search_hosted(s$out, files, cfg, work, get_fn = down)$state, rep("INDETERMINATE", 4))
+  dn <- verify_search_hosted(s$out, files, cfg, work, get_fn = down)
+  expect_equal(dn$state, rep("INDETERMINATE", 4))
+  expect_equal(dn$http, rep(429L, 4))
+  expect_equal(verify_search_hosted(s$out, gone, cfg, work)$http[5], 404L)
 })
 
 # ---- the project: settings, script, registration ------------------------------------------------

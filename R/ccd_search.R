@@ -474,7 +474,7 @@ ccd_search_stage <- function(results, threshold, out, cfg_search, meta, row_grou
 
 # Fetch every file of `files` (data frame: file, bytes, sha256; the caller adds the row
 # of MANIFEST.csv itself) from `base` and compare size and SHA-256. One row per file: file,
-# state (PASS / FAIL / INDETERMINATE), detail. A 404 or a difference is FAIL; a failure to
+# http (the status of the last GET; NA when none came), state (PASS / FAIL / INDETERMINATE), detail. A 404 or a difference is FAIL; a failure to
 # read (rate limit, network, 5xx after the retries) is INDETERMINATE, never PASS.
 verify_search_hosted <- function(base, files, cfg_source, work_dir, get_fn = ccd_search_get,
                                  sha_fn = file_sha256) {
@@ -491,13 +491,13 @@ verify_search_hosted <- function(base, files, cfg_source, work_dir, get_fn = ccd
     if (inherits(r, "error")) {
       st <- if (!is.null(r$status)) r$status else NA_integer_
       state <- if (!is.na(st) && st == 404L) "FAIL" else "INDETERMINATE"
-      return(tibble::tibble(file = f, state = state, detail = short_msg(conditionMessage(r))))
+      return(tibble::tibble(file = f, http = as.integer(st), state = state, detail = short_msg(conditionMessage(r))))
     }
     size <- as.numeric(file.size(dest))
     problems <- character()
     if (size != files$bytes[i]) problems <- c(problems, sprintf("size %.0f, manifest %.0f", size, files$bytes[i]))
     if (!identical(sha_fn(dest), files$sha256[i])) problems <- c(problems, "SHA-256 differs from the manifest")
-    tibble::tibble(file = f, state = if (length(problems) == 0L) "PASS" else "FAIL",
+    tibble::tibble(file = f, http = as.integer(r$status), state = if (length(problems) == 0L) "PASS" else "FAIL",
                    detail = paste(problems, collapse = "; "))
   }))
 }
