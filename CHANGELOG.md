@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-04 (afternoon: the whole CCD searched)
+
+- Merged `ccd-search` (plan 0021 PASS): the unchanged search and flipped
+  search on all 35,039 usable stars of camera 1 CCD 3, read from the hosted
+  shards, 1.01 h on 8 workers, median 0.84 s per star. Results hosted at
+  `ccd/s0098-cam1-ccd3-full-search/`. New targets project `ccd_search`.
+- Measured: search plus flipped search on main is about 1.9 s per star, so a
+  compiled kernel (#4) is not needed for one sector (#3).
+- Opened #24: at CCD scale the flipped tail is heavy (`flipped_q99` 95.4, max
+  9,770; main 52.0, 112.7), the top flipped stars share periods near 9.3 d and
+  the longest trial duration, and only 248 real stars (0.71%) clear the cutoff.
+- Worktree `ccd-search` removed; its store, staging and metrics moved to main
+  (`_targets_ccd_search/`, `data/ccd_search/`, `data/metrics_ccd_search.duckdb`).
+- Issues regrouped: #24, then #9, then the sector run (#7, #3, #4).
+
 ## 2026-11-04 (full CCD shard-streamed; two-pass grid on main)
 
 - Merged `shard-stream` (#7, plan 0020 ACCEPTED: 63,412 stars of camera 1

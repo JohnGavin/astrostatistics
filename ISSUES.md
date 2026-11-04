@@ -34,7 +34,19 @@ issues stay in numeric order underneath it.
 | — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants — CLOSED 2026-11-03 | Data | — | Small |
 | — | #23 — `measure_read_speed.R` overwrites its evidence files — CLOSED 2026-11-03 | Tooling | — | Small |
 
-## Groups by similarity, in priority order (2026-11-04)
+## Groups by similarity, in priority order (2026-11-04, after `ccd-search`)
+
+Open issues only: #1, #2, #3, #4, #5, #6, #7, #9, #24.
+
+| Group | Theme | Issues | Next step | Why this rank |
+|---|---|---|---|---|
+| 1 | Is the noise cutoff valid at scale? | #24 | Pre-registered diagnosis of the flipped tail: are the high flipped events shared in time across stars; does masking shared cadences or cross-star detrending bring the tail down without losing injections | Reproducibility and correctness: at CCD scale the cutoff passes fewer real stars than noise alone would, so every larger run's result depends on this |
+| 2 | Positive-control evidence | #9 | `read_qlp_fits()` calls `read_qlp_fits_any()`; rebuild main and confirm the control and cutoff | One small code change, unblocked, keeps the reader single |
+| 3 | Scale to a whole sector | #7, #3, #4 | Sector plan: per-detector folders, a sector index, the Hub storage limit, compaction for cross-star reads. Run it only after group 1 (a sector search with an unexplained cutoff would repeat the problem 16 times) | Search (about 18 h) and fetch (about 43 h) are measured; the run itself is a large download and upload, so it waits on the owner and on group 1 |
+| 4 | Dashboard hosting | #5 | Waits on the repo going public and the 0.1.0 bump | Blocked by an owner decision |
+| 5 | Scope and reference | #1, #2, #6 | Reference; #6 is the owner's private notes | No code |
+
+## Groups by similarity, in priority order (2026-11-04, morning, superseded)
 
 Open issues only: #1, #2, #3, #4, #5, #6, #7, #9. Ranked by the project
 priorities (reproducibility, safety, privacy, simplicity), then by whether the
@@ -975,3 +987,47 @@ the fetch (about 43 h). The 2026-10-21 projection was 6 days at 10.35 s per
 star. For one sector a compiled kernel (#4) is not needed; it would matter
 for many sectors. Next: measure the search at CCD scale from the hosted
 shards (branch `ccd-search`, plan 0021).
+
+Status (2026-11-04, #7 and #3 after `ccd-search`): merged to main
+(`c11fc93`). Plan 0021 PASS: the unchanged search and flipped search ran on
+all 35,039 usable stars of camera 1 CCD 3, read shard by shard from the
+hosted copy (size and SHA-256 checked, local copy deleted), in 1.01 h on 8
+workers, 0 errored; median 0.84 s per star (predicted 1.6). Results hosted at
+`ccd/s0098-cam1-ccd3-full-search/` (4 files, HTTP 200, manifest match). At
+0.84 s per star the sector's search is about 18 h on 8 workers, less than its
+fetch. Main's own pipeline is untouched (`tar_outdated()` 0). The CCD-scale
+noise cutoff is the open finding: see #24.
+
+---
+
+## 24. The noise cutoff at CCD scale is set by a heavy tail of flipped signals
+
+Opened 2026-11-04. Found by plan 0021 (`plans/0021-ccd-search.md`,
+`plans/ccd_search_threshold.csv`, `plans/ccd_search_comparison.csv`).
+
+On the 35,039 stars of camera 1 CCD 3 the flipped search (the search run on
+the light curve turned upside down, whose best SNRs set the noise cutoff)
+gives `flipped_q99` 95.4 and a maximum of 9,770, against 52.0 and 112.7 on
+main's 821 sampled stars. Only 248 real stars (0.71%) are above the cutoff,
+fewer than the 1% a cutoff at the 99th percentile of pure noise would pass,
+so at this scale no real signal stands out from the flipped side.
+
+What the store shows (`_targets_ccd_search`, target `search_results`;
+read-only query, 2026-11-04):
+- 102 stars have a flipped best SNR above 500, 200 above 200.
+- The 15 highest all have the longest trial duration on the grid (0.201 d),
+  and their flipped best periods cluster at 9.1 to 9.5 d (others 10 to 22 d).
+- Several are consecutive TIC numbers (200594773, 200594775, 200594781,
+  200594787), which suggests neighbours on the sky sharing one effect.
+- Their real-side best SNR is also large (240 to 730).
+
+Not yet known (to be measured, not assumed): whether the flipped events of
+these stars fall at the same times (a brightening shared across the
+detector, such as scattered light, would make one), which cadences they use,
+and whether masking such shared cadences or detrending across stars brings
+the flipped tail back to main's scale without removing the injected
+transits.
+
+Done when: the cause is measured with a pre-registered plan, and either a
+fix (with injection-recovery before and after) is adopted or the cutoff's
+meaning at CCD scale is documented with its reason.
