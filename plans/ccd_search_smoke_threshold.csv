@@ -1,0 +1,15 @@
+"metric","value"
+"n_flipped",385
+"flipped_q50",4.24264579786941
+"flipped_q90",10.6428993471499
+"flipped_q95",14.696853437377
+"flipped_q99",34.6508011914448
+"flipped_q99_9",1837.37862183021
+"flipped_max",2867.87468576378
+"n_real",385
+"real_median",4.0113563251938
+"real_max",155.17433935126
+"n_real_above_flipped_q99",2
+"n_real_above_flipped_q99_9",0
+"n_real_above_flipped_max",0
+"n_real_above_own_flipped",153
