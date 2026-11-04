@@ -281,3 +281,31 @@ ft_overall <- function(verdicts, explained_share, gate_ok) {
   if (!any(sup) && any(verdicts$verdict == "INDETERMINATE")) return("INDETERMINATE")
   "FAIL"
 }
+
+# ---- post hoc: do event times follow a line on the sky? (plan 0022, "Post hoc") ------------------
+
+# Groups of stars within `gap` degrees of declination of each other (a gap larger than `gap` in
+# the sorted declinations starts a new group), and for each group of at least `min_n` stars the
+# straight-line fit of event time on right ascension: slope (days per degree), R squared, and a
+# permutation p-value (times shuffled within the group, `n_perm` draws). One row per group.
+ft_track_fit <- function(ra, dec, time, gap = 0.15, min_n = 5L, n_perm = 2000L, seed = 1L) {
+  ok <- is.finite(ra) & is.finite(dec) & is.finite(time)
+  ra <- ra[ok]
+  dec <- dec[ok]
+  time <- time[ok]
+  o <- order(dec)
+  grp <- integer(length(o))
+  grp[o] <- cumsum(c(TRUE, diff(dec[o]) > gap))
+  r2 <- function(x, y) if (stats::var(x) == 0 || stats::var(y) == 0) 0 else stats::cor(x, y)^2
+  rows <- lapply(sort(unique(grp)), function(g) {
+    i <- which(grp == g)
+    if (length(i) < min_n) return(NULL)
+    obs <- r2(ra[i], time[i])
+    null <- withr::with_seed(seed + g, vapply(seq_len(n_perm), function(k) r2(ra[i], sample(time[i])), numeric(1)),
+                             .rng_kind = "Mersenne-Twister", .rng_normal_kind = "Inversion", .rng_sample_kind = "Rejection")
+    tibble::tibble(group = g, n = length(i), dec_min = min(dec[i]), dec_max = max(dec[i]),
+                   slope_days_per_deg = unname(stats::coef(stats::lm(time[i] ~ ra[i]))[2]),
+                   r_squared = obs, p_perm = (1 + sum(null >= obs)) / (1 + n_perm))
+  })
+  dplyr::bind_rows(rows)
+}

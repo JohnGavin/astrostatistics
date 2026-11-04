@@ -216,3 +216,21 @@ test_that("ft_overall follows the plan", {
   expect_equal(ft_overall(v("INDETERMINATE", "REFUTED"), 0, TRUE), "INDETERMINATE")
   expect_equal(ft_overall(v("SUPPORTED", "REFUTED"), 0.9, FALSE), "INDETERMINATE")
 })
+
+test_that("ft_track_fit finds times that follow a line in right ascension, and not shuffled ones", {
+  withr::local_seed(4)
+  ra <- stats::runif(40, 80, 86)
+  dec <- 14.2 + stats::runif(40, 0, 0.05)
+  line <- 4100 - 4 * ra + stats::rnorm(40, 0, 0.3)
+  a <- ft_track_fit(ra, dec, line, n_perm = 300, seed = 1)
+  expect_equal(nrow(a), 1L)
+  expect_gt(a$r_squared, 0.95)
+  expect_lt(a$p_perm, 0.01)
+  expect_equal(a$slope_days_per_deg, -4, tolerance = 0.1)
+  b <- ft_track_fit(ra, dec, stats::runif(40, 4000, 4045), n_perm = 300, seed = 1)
+  expect_gt(b$p_perm, 0.05)
+  # a group below min_n is dropped, and a declination gap splits groups
+  expect_equal(nrow(ft_track_fit(ra[1:4], dec[1:4], line[1:4])), 0L)
+  two <- ft_track_fit(c(ra, ra), c(dec, dec + 3), c(line, line), n_perm = 50, seed = 1)
+  expect_equal(nrow(two), 2L)
+})

@@ -144,4 +144,76 @@ at CCD scale is documented instead.
 
 ## Reproduce
 
-    Rscript --vanilla scripts/diagnose_flipped_tail.R      # needs the hosted files; writes plans/flipped_tail_*.csv
+    Rscript --vanilla scripts/diagnose_flipped_tail.R <store of ccd_search>   # needs the hosted files; writes plans/flipped_tail_*.csv
+    Rscript --vanilla scripts/posthoc_flipped_tail_tracks.R                   # post hoc, below
+
+## Results (run of 2026-11-04, 5.5 minutes for 300 stars)
+
+The plan above is unchanged. Evidence: `plans/flipped_tail_gate.csv`, `_store_check.csv`, `_stars.csv` (one row per cohort
+star), `_summary.csv`, `_verdicts.csv`, `_overlap.csv`, `_overlap_null.csv`, `_cross.csv`, `_commonmode.csv`. The numbers
+below are read from them.
+
+**Gate: passed.** The hosted results table equals main's store (PASS). 100 of 100 TOP and 200 of 200 CTRL stars were read
+and reproduced their stored flipped SNR and period (largest relative difference 0).
+
+| Measurement | Predicted by the hypothesis it would support | Measured |
+|---|---|---|
+| overlap `S_top` (most TOP stars on one 0.25-d cell) | H1 at least 20, `p` < 0.01 | 6; null median 5, null max 9; `p` = 0.31 |
+| `frac_c` (TOP windows that random stars also see as a brightening) | H1 at least 0.30 | 0.010 (null 99th percentile of `c_w` 0.43, TOP median -0.007) |
+| edge share (event within 1 d of a segment edge) | H3 at least 0.50 | 0.16 (random expectation 0.13, binomial `p` = 0.26); CTRL 0.37 |
+| repeating and harmonic share (real/flipped period 1, 0.5, 2 and at least 3 events) | H2 at least 0.70 | 0.01 (CTRL 0.085) |
+| sky nearest-neighbour distance of TOP | H5 below the null's 5th percentile | 0.056 deg against null 5th percentile 0.41 deg, `p` = 0.001 |
+| shards holding a star above SNR 200 | H5 concentrated | 106 against null median 130 (5th percentile 123), `p` = 0.001 |
+| TESS magnitude, TOP versus CTRL | H6 `p` < 0.01 | `p` = 0.13 (medians 11.9 and 12.1) |
+| local density, TOP versus CTRL | H6 `p` < 0.01 | `p` = 0.63; tail share densest decile 0.0070 against sparsest 0.0086, ratio 0.82 |
+
+**Verdicts by the pre-registered rule:** H1 REFUTED, H2 REFUTED, H3 REFUTED, H5 REFUTED (its time-overlap condition failed),
+H6 REFUTED. Stars explained by a supported hypothesis: 0 of 100. **Overall: FAIL** (no pre-registered hypothesis explains
+the tail).
+
+What the measurements do show, none of it predicted: in the TOP stars the flipped signal is ONE event (median events with
+data 1, the dominant event's share of the positive per-event SNR median 1.0, median 12 binned points inside it). The best
+flipped duration is 0.081 d for most (78 of 100), not the 0.2 d the 15 highest of the issue had; the periods (median
+15 d) are longer than most stars' data, as a single event allows. The flux errors are not too small (median error to
+scatter ratio 1.26 in TOP, 1.29 in CTRL). The TOP stars are packed on the sky (0.056 deg nearest-neighbour distance against
+0.41 deg for random sets) while their event times are not shared. The nearest-neighbour packing and the shard
+concentration are significant but my rule made H5 depend on a shared time, which is absent.
+
+### Post hoc (written after seeing the table of TOP stars; not part of the rule)
+
+The sorted TOP table showed stripes of nearly constant declination whose event times fall steadily with right ascension,
+for example four stars at declination 14.2 with events at BTJD 4023.7, 4016.1, 4014.3 and 4012.5 for right ascension
+81.98, 83.76, 84.19 and 84.58 degrees. A single event per star, at the time a straight line through the sky reaches the
+star, is what an object moving across the field would give (a minor planet, an asteroid, passing through each star's
+aperture; camera 1 looks near the ecliptic). `scripts/posthoc_flipped_tail_tracks.R` groups the TOP stars by declination
+(groups split at a 0.15 deg gap) and fits event time against right ascension, with a permutation p-value; the same grouping
+on 100 CTRL stars is the scale (`plans/flipped_tail_posthoc_tracks.csv`):
+
+- TOP: four groups with 22, 35, 13 and 5 stars have R squared 0.9993, 0.9997, 0.99997 and 0.9999, slopes of -3.5, -4.3,
+  -3.9 and -4.4 days per degree (about 0.23 to 0.28 deg per day, the speed of a main-belt minor planet in a TESS field),
+  permutation `p` of 0.0005, 0.0005, 0.0005 and 0.006. Two groups (11 and 8 stars) show no line.
+- CTRL: five groups, R squared 0.005 to 0.17, `p` 0.38 to 0.80.
+
+So 75 of the 100 TOP stars lie in groups where event time is a straight line in right ascension. That is a post hoc
+hypothesis (call it H7, moving objects). It was suggested by the data I was looking at, so it is NOT a result of the
+plan; it needs its own pre-registered test (an ephemeris query for known minor planets over these tracks, and the
+prediction that stars not on a track have none of the tail).
+
+### Fix
+
+No fix was written or run. The plan allows one only when a pre-registered cause that a setting can remove is SUPPORTED, and
+none was. A cross-star mask (H1) would do nothing for single events at different times. The post hoc H7 points to a
+different kind of fix (a rule that rejects a flipped signal that is a single event, `min_events` of plan 0013 already
+exists but was measured as ambiguous at main's scale; or removal of cadences along a detected track), which needs its own
+pre-registration and an injection-recovery test before and after. Injection recovery before and after: not done, for that
+reason. Decision for ISSUES #24: the cause is partly identified (single events, probably moving objects), not yet fixed;
+the cutoff of 95.4 at CCD scale should be read as set by moving objects until H7 is tested.
+
+### Checks made to fail once on purpose
+
+Recorded as assertions in `tests/testthat/test-flipped-tail.R` (each both ways): a stored SNR changed by 1 percent is not
+reproduced; windows identical in 30 synthetic stars give `p` below 0.01 and independent windows above 0.05; a brightening
+added to 60 synthetic stars gives `c_w` above 3 and none gives about 0; a hand-made segment gives the known edge distances;
+a tail confined to 3 shards is flagged (`p` < 0.01) and a spread one is not; a tight cluster on the sky is flagged and a
+random set is not; a straight-line time track is flagged and shuffled times are not; with fewer than 95 TOP or 190 CTRL
+stars read every verdict is INDETERMINATE; the CTRL set never holds a TOP star.
