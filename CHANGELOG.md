@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-04 (full CCD shard-streamed; two-pass grid on main)
+
+- Merged `shard-stream` (#7, plan 0020 ACCEPTED: 63,412 stars of camera 1
+  CCD 3 in 254 shards, 4.31 h, worker memory max 1.25 GB, disk growth 0.32 GiB,
+  5.40 GB hosted under `ccd/s0098-cam1-ccd3-full/`) and `two-pass-grid` (#3:
+  `bls_period_grid = "twopass"` is the default; injection reports gain
+  `recovered_alias`).
+- The shard README heading in `R/shard_stream.R` is now "Data origin and
+  citation": a word of the old heading matches a private-term entry (false
+  positive; the same old heading in `R/hf_stage.R` predates the scan).
+- Failed approach: `twopass_periods()` calling back into `search_periods()`.
+  It runs, but targets sees a cycle and `tar_make()` refuses to start. Fixed
+  with two grid helpers (`52d321d`) and a test (`function_call_cycles()`).
+- Main rebuilt (2,354 built, 0 errored, 320 s), glossary rebuilt, hosted root
+  tables re-uploaded (Hub commit `1960c41`, `verify_hf.R` PASS). Worktrees
+  `shard-stream`, `two-pass-grid` and two agent worktrees removed; the full
+  run's store and state moved to main (`_targets_ccd_full/`, `data/ccd_full/`,
+  `data/metrics_ccd_full.duckdb`).
+
 ## 2026-11-03 (evening: metrics, disk guard, one-CCD slice, follow-ups)
 
 - Merged `followups` (#3 grid-loss diagnosis, #9 Sector 6 noise-only test),

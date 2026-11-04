@@ -929,3 +929,25 @@ first row in `data/metrics.duckdb`); `tar_outdated()` empty; `flipped_q99`
   sampled worker memory, per-run totals and free disk, and refuses or stops a
   run before the disk floor (40 GiB start, 15 GiB hard). Machine-wide
   mitigation filed as JohnGavin/llm#1616.
+
+Status (2026-11-04; #3, #7): branches `shard-stream` and `two-pass-grid`
+merged to main (`7746162`, `35c96c4`). The first rebuild refused to start
+(`igraph::is_dag(graph) is not TRUE`: `search_periods()` and
+`twopass_periods()` called each other); fixed in `52d321d`, with a new check
+`function_call_cycles()` seen red on the old file. Main then rebuilt through
+`scripts/run_pipeline.R` (2,354 built, 0 errored, 320 s); `tar_outdated()`
+empty; full R test suite 0 failures, 0 skips; glossary rebuilt for the new
+values. Hosted root tables re-uploaded (Hub commit `1960c41`), `verify_hf.R`
+PASS. Both issues kept open for the items below.
+- #3: two-pass grid is the default (plan 0018 amendment 2, fresh seed 6098:
+  204 vs 205 recovered, R1 at its limit, median 5.57x faster). On main (seed
+  2098): 39/84/91 recovered at depths 0.001/0.003/0.01, 10 period-ambiguous
+  (not counted); positive control RECOVERED at rank 2; `flipped_q99` 52.0.
+  Open: the other levers of section 3.
+- #7: full camera 1 CCD 3 (63,412 stars, 254 shards of 250) run shard by
+  shard and uploaded to `ccd/s0098-cam1-ccd3-full/` (5.40 GB). Plan 0020
+  verdict ACCEPTED: 4.31 h, worker memory max 1.25 GB and flat, disk growth
+  0.32 GiB, one-star read 0.65 s. A scan of all shards needs DuckDB HTTP
+  retries (the Hub returns 429). Open for the whole sector (628,730 stars,
+  est. 43 h and 53 GB): per-detector folders, a sector index, the Hub storage
+  limit, and compaction for cross-star `tic_id` filters (17 s now).
