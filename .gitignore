@@ -15,6 +15,9 @@ browser/results/
 # Pipeline and environment state
 _targets/
 _targets_ccd/
+_targets_ccd_full/
+_targets_ccd_full_smoke/
+_targets_ccd_full_resume/
 _pipeline/
 .Rhistory
 .RData
