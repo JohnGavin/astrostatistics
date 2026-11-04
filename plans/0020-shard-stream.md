@@ -141,3 +141,64 @@ sector is listed in the results.
     Rscript --vanilla scripts/run_pipeline.R --project=ccd_full          # the full detector, about 4.5 h
     Rscript --vanilla scripts/upload_shards.R --config=ccd_full          # beside the run; --dry-run lists, does not upload
     Rscript --vanilla scripts/measure_ccd_hosted.R   # per-star reads on the full prefix (shard-aware, see the results)
+
+## Results (run 20261103T233916Z-a1ed62432cdd, 2026-11-03 23:39 to 2026-11-04 03:57 UTC)
+
+Predictions above are unchanged. Evidence: `plans/ccd_full_run.csv`, `_shards.csv`, `_branches.csv`, `_disk.csv`,
+`_upload_log.csv`, and `plans/ccd_full_reads/`. Hosted copy:
+https://huggingface.co/datasets/JohnGavin/tess-qlp-s0098-prototype/tree/main/ccd/s0098-cam1-ccd3-full
+
+| Quantity | Predicted | Measured |
+|---|---|---|
+| shards | 254 | 254, 0 errored, 268 targets built |
+| per-shard seconds (branch) | about 500 | median 452, min 246, max 784 |
+| wall, 8 workers | 4.4 h | 15,512 s = 4.31 h |
+| worker peak RSS | under 1 GB | median 0.93 GB, max 1.25 GB (missed the prediction; quartile medians 0.97, 0.95, 0.94, 0.86 GB, not rising); main process 0.38 GB |
+| peak disk growth | under 2 GiB | 0.32 GiB (free 64.6 GiB at start of the guard, minimum 64.2 GiB) |
+| hosted size | 6.4 GB | 5.40 GB of shard files (85.1 kB per star) plus 6.4 MB top-level |
+| usable stars | about 38,550 | 35,039 (55.3 %; missed: the rate on this whole CCD is below the slice's 60.8 %) |
+| non-ok stars | under 0.5 % | 0 of 63,412 |
+| rows kept | not predicted | 274,686,647 |
+| uploads | 32 commits, about 13 min | 32 batch commits (plus 1 top-level commit); 13 to 33 s each, verify under 1.2 s; no failure, no 429 |
+| one star, per-star file, index inside | 0.65 to 0.90 s | 0.65 s with `star_index.parquet`; 0.84 s with `stars.parquet` |
+| one star, index in memory | 0.28 s | 0.29 s |
+| one star, DuckDB on its shard file | 2.0 to 2.5 s | 2.43 s |
+| CCD summary | 1.3 to 1.7 s | 1.73 s (just above) |
+| `tic_id` filter, glob over 254 shards | 20 to 120 s | 17.4 s median (one repeat 207 s) |
+| full scan, flux column | 120 to 300 s | 317 s median of 3 (225 to 319 s); needed DuckDB HTTP retries, see below |
+
+Notes. The first full-scan attempt failed with `HTTP GET error ... shard-00163.parquet (HTTP 429)`: scanning all 254 files issues
+3,515 requests and the Hub rate-limits it. With `SET http_retries=12`, `http_retry_wait_ms=3000`, `http_retry_backoff=2` it
+completes (513 s in one probe, 311 to 319 s in the measurement). A reader of the whole detector must set these. The 207 s
+glob-filter repeat is the same effect (a retry storm) and is kept in the evidence, not dropped. Median of 3 for the two heavy
+cells, 7 for the others. The glob filter touches 512 requests and 4.5 MB; the same filter on the one shard file the index
+names touches 4 requests and 0.34 MB.
+
+### Decision rule
+
+- D1 complete: PASS. 63,412 of 63,412 stars have a manifest row, 0 non-ok; all 254 shards uploaded once and verified by size
+  (and SHA-256 where reported) against the Hub listing before local deletion; top-level files confirmed on the Hub.
+- D2 bounded memory: PASS. Max 1.25 GB is under 2 GB; the last quartile median (0.86 GB) is below the first (0.97 GB).
+- D3 bounded disk: PASS. 0.32 GiB against 5 GiB.
+- D4 time: PASS. 4.31 h against 6 h.
+- D5 reading: PASS. 0.65 s (lean index) and 0.84 s (`stars.parquet`) against 2 s.
+
+Verdict: **accepted**.
+
+Compaction: the glob `tic_id` filter (17.4 s median) is 13 times the shard-file read (1.33 s), over the 10 times line. No
+reader of the one-star paths needs it, so it is recommended only for a reader who filters by `tic_id` or scans across the
+detector; not built.
+
+### Sector extrapolation (628,730 stars, 9.9 times the detector, about 2,515 shards)
+
+- Fetch wall: linear in stars, 4.31 h x 9.9 = about 42.7 h at 8 workers if MAST scales with load (not tested); more
+  workers might help, also not tested.
+- Disk and per-worker memory: constant by construction (0.32 GiB, 1.25 GB).
+- Hosted: about 53 GB of shard files in about 10,000 files, 320 upload batches.
+- Reading one star: unchanged, if the index is `star_index.parquet` (about 5.1 MB for the sector; the read time of
+  that size is not measured, so the cached-index path matters more).
+
+What would need to change: shard files split into sub-folders per detector (the Hub folder listing and the 429 on all-file
+scans get worse at 10,000 files); a per-detector index plus a sector index; the HF storage limit checked for about 53 GB;
+a compacted copy (or a tic_id-partitioned layout) for cross-star filters; the reader documentation must state the DuckDB
+retry settings.
