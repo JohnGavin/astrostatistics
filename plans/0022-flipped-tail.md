@@ -1,0 +1,465 @@
+# Plan 0022: why is the flipped tail heavy at CCD scale? (ISSUES #24)
+
+Written 2026-11-04, BEFORE any analysis code for it was written or run. Plan 0021 searched the 35,039 usable stars of
+camera 1 CCD 3. The flipped search (the same box least squares search, BLS, run on the light curve turned upside down,
+so any "transit" it finds is noise) gave `flipped_q99` (the 99th percentile of the flipped best signal-to-noise ratio,
+SNR) of 95.4 and a maximum of 9,770. Main's 821 random stars gave 52.0 and 112.7. The hypotheses, measurements,
+predictions and decision rules below are not edited afterwards. Results go in a separate commit, under "Results". Any
+variant tried after seeing a result is labelled "post hoc" in its own section. A fix, if one is indicated, is
+pre-registered as an AMENDMENT in its own commit before it is run.
+
+## Question
+
+What makes the flipped tail heavy on this detector (102 stars above SNR 500; the 15 highest all use the longest trial
+box, 0.201 d, with flipped periods of 9.1 to 9.5 d; several consecutive TIC numbers), and does removing that cause bring
+the cutoff back toward main's scale without losing injected transits?
+
+## Hypotheses
+
+- **H1, shared brightening.** A brightening that many stars of the detector share in time (scattered light, a pointing
+  event, a thermal or momentum-dump effect). The flip turns it into a deep dip in every affected star. Cause is
+  detector-wide.
+- **H2, individually variable stars.** Each tail star varies by itself (rotation, pulsation, eclipses, flares). Their
+  flipped events fall at unrelated times; the real and flipped best periods agree (a repeating variation), with many
+  events each.
+- **H3, our reduction at segment edges.** The box lands next to the edge of a segment (orbit start or end, a gap), where
+  the per-segment median normalisation or the trim of plan 0010 leaves a ramp. Flipped events sit close to segment edges
+  far more often than chance.
+- **H5, a local cluster.** A few neighbouring stars share a contaminating variable star (crowding). Their events overlap
+  in time with each other but not with random stars elsewhere on the detector, and they are close on the sky.
+- **H6, a different population.** The tail is a property of where the stars are or how bright they are (dense,
+  crowded sky; faint magnitudes), not of one time window. Tail stars differ from random stars in TESS magnitude or in
+  local star density, and are not shared in time.
+
+Each is a "cause" of the tail. They can hold together; the rule below scores each on its own.
+
+## Design (measurement)
+
+**Cohorts, fixed here.** `TOP`: the 100 stars with the highest `flipped_best_snr` in the hosted
+`ccd/s0098-cam1-ccd3-full-search/results.parquet` (ties broken by the lower `tic_id`). `CTRL`: 200 stars drawn at random
+(seed 24098, `withr::with_seed`, Mersenne-Twister, Rejection sampling) from the other stars with status `ok`. The hosted
+table is checked against main's `_targets_ccd_search` store when it is readable (same rows, same flipped column).
+
+**Light curves.** Each cohort star's cadences are read from its hosted per-star file (`read_shard_star()`: one range
+request). They go through `prepare_binned()` with the search settings of `CONFIG_CCD_SEARCH`, exactly as `search_one()`
+does.
+
+**Per-star measurements** (`R/flipped_tail.R`):
+
+1. *Reproduction.* The flipped search is re-run (`bls_search()` on `2 - flux`, `top_n = 1`). Its SNR and period must equal the stored
+   `flipped_best_snr` and `flipped_best_period` (relative difference at most 1e-6). Otherwise nothing downstream means
+   anything (see the rule).
+2. *The flipped event.* From the re-run: period, t0, duration, depth. `transit_events()` gives each event of the box;
+   the *dominant event* is the one with the largest per-event SNR among events with data. Its window is
+   `[time - duration/2, time + duration/2]` in BTJD (BJD minus 2457000, days). Also: number of events with data, and the
+   dominant event's share of the positive per-event SNR.
+3. *Edge distance.* Distance in days from the dominant event's centre to the nearest edge of its segment (segments as
+   `normalise_lc()` makes them, before the trim), compared with the distance of a random centre in the same star's
+   binned time span (1,000 draws per star).
+4. *Real versus flipped period.* Ratio of the real best period (from the results table) to the flipped period; "harmonic"
+   when the ratio is 1, 0.5 or 2 within 0.01 (the rule of plan 0015).
+5. *Position and population.* From the hosted `stars.parquet`: `ra`, `dec`, `tessmag`, `teff`, `radius`; local density =
+   number of detector stars within 0.05 degrees.
+
+**Cross-star measurements:**
+
+6. *Overlap among TOP.* On a grid of 0.25-day cells, `n_overlap(cell)` = number of TOP stars whose dominant window
+   covers the cell. Statistic `S_top` = the maximum of `n_overlap`. Null: each star's window moved to a random position
+   within its own binned time span (same width), 2,000 draws; `p = (1 + #null >= S_top) / (1 + 2000)`.
+7. *Do random stars see it?* For each TOP window, `c_w` = median over the CTRL stars (those with data in the window) of the
+   standardised in-window deviation, `(mean binned flux in the window - own median) / own robust standard deviation`
+   (positive = brighter). Null for `c_w`: the same statistic for 1,000 random windows (random star of TOP, random position,
+   same width). `frac_c` = share of TOP windows with `c_w` above the 99th percentile of that null.
+8. *Where in the sky and in which shard.* (a) Median nearest-neighbour distance on the sky among the TOP stars, against 1,000
+   random sets of 100 stars of the detector. (b) Of all 35,039 stars, the number of shards holding at least one star with
+   flipped SNR above 200, against 1,000 random relabellings of the flipped column over stars (a concentrated tail has few
+   shards).
+9. *Population.* Wilcoxon rank-sum test (TOP versus CTRL) on `tessmag` and on local density, and the ratio of the share of
+   stars with flipped SNR above 200 in the densest to the sparsest decile of local density (all 35,039 stars).
+
+Every number is written by code to `plans/flipped_tail_*.csv`. No number in the Results is typed by hand.
+
+## Predictions
+
+| Quantity | H1 | H2 | H3 | H5 | H6 |
+|---|---|---|---|---|---|
+| reproduction (1) | passes | passes | passes | passes | passes |
+| overlap `S_top` (6) | high, `p` < 0.01, at least 20 of 100 | `p` >= 0.05 | `p` >= 0.05 unless edges coincide (all stars share orbit edges: then `p` < 0.05 also) | `p` < 0.01, at least 5 | `p` >= 0.05 |
+| `frac_c` (7) | at least 0.30 | at most 0.05 | at most 0.05 | at most 0.10 | at most 0.05 |
+| edge share, dominant event within 1 d of an edge (3) | any | under 0.30 | at least 0.50 (random about 0.15) | any | under 0.30 |
+| harmonic real/flipped (4) | low | at least 0.60 | any | low | any |
+| sky and shard concentration (8) | spread over many shards | spread | spread | concentrated: TOP nearest-neighbour distance under the 5th percentile of the null | concentrated in dense sky |
+| population (9) | no difference | no difference | no difference | no difference | difference, `p` < 0.01, density ratio at least 3 |
+
+Predictions are written before seeing any dominant window. My expectation (stated for scoring, not for the rule): H2 or H3
+or both; the observed 9.1 to 9.5 d periods with 0.2 d boxes, all at one duration, look like a structure of our grid and
+data layout (segment gaps) more than like independent variables, so I expect H3 to explain part of the tail. H1 is the
+hypothesis the issue names; I give it under 40 percent.
+
+## Decision rule (fixed before running)
+
+**Reproduction gate.** If fewer than 95 of the 100 TOP stars and fewer than 190 of the 200 CTRL stars could be read and
+reproduce their stored flipped SNR and period, the whole diagnosis is **INDETERMINATE** (nothing is concluded), and the
+count and cause are reported.
+
+**Per hypothesis**, given the gate passed:
+
+- **H1 SUPPORTED** iff `S_top` >= 10 with `p` < 0.01 AND `frac_c` >= 0.30. **REFUTED** iff `p` >= 0.05 or `frac_c` <= 0.05.
+  Otherwise **INDETERMINATE**.
+- **H2 SUPPORTED** iff the share of TOP stars with a harmonic real/flipped period and at least 3 events with data is at
+  least 0.70 AND `p` >= 0.05 AND the edge share is under 0.30. **REFUTED** iff that share is under 0.30.
+  Otherwise INDETERMINATE.
+- **H3 SUPPORTED** iff the edge share is at least 0.50 and a one-sided binomial test against the star-wise random edge
+  probability gives `p` < 0.01. **REFUTED** iff the edge share is at most the random expectation plus 0.10. Otherwise
+  INDETERMINATE.
+- **H5 SUPPORTED** iff `S_top` >= 5 with `p` < 0.01 AND `frac_c` <= 0.10 AND the TOP sky nearest-neighbour distance is
+  under the 5th percentile of its null. **REFUTED** iff `p` >= 0.05. Otherwise INDETERMINATE.
+- **H6 SUPPORTED** iff the Wilcoxon `p` < 0.01 for `tessmag` or density AND the density-decile ratio is at least 3.
+  **REFUTED** iff both `p` >= 0.05. Otherwise INDETERMINATE.
+
+**Per-star accounting.** A TOP star is "explained" by H1 when its window lies in a cell with `n_overlap` >= 10 and its own
+`c_w` is above the null's 99th percentile; by H2 when harmonic with at least 3 events; by H3 when within 1 d of an edge.
+The share explained by at least one supported hypothesis is reported.
+
+**Overall diagnosis.**
+- **PASS** (cause found) if at least one hypothesis is SUPPORTED and the supported ones together explain at least 70 percent
+  of the 100 TOP stars.
+- **FAIL** (no hypothesis explains the tail) if the gate passed and every hypothesis is REFUTED or the supported ones
+  explain under 70 percent. The report then names which stars are unexplained.
+- **INDETERMINATE** on the gate, or when no hypothesis is SUPPORTED but some are INDETERMINATE.
+
+A fix is written only if H1, H3 or another cause that a setting can remove is SUPPORTED (an amendment, with its own
+prediction and rule, committed before the fix is run). With H2 or H6 only, no fix is proposed here; the cutoff's meaning
+at CCD scale is documented instead.
+
+## Checks made to fail once on purpose (recorded in the Results)
+
+- reproduction check: a stored SNR changed by 1 percent must be reported as not reproduced;
+- overlap statistic: windows identical in 30 synthetic stars must give a small `p`, independent windows a large one;
+- common brightening statistic: a brightening added to synthetic stars at the window must give `c_w` far above the null,
+  none must give `c_w` near 0;
+- edge distance: a hand-made segment with a known event position returns the known distance;
+- cohorts: TOP are the highest values, CTRL never holds a TOP star, the same seed gives the same CTRL;
+- the shard-concentration null, run on a synthetic tail confined to 3 shards, must flag concentration.
+
+## Reproduce
+
+    Rscript --vanilla scripts/diagnose_flipped_tail.R <store of ccd_search>   # needs the hosted files; writes plans/flipped_tail_*.csv
+    Rscript --vanilla scripts/posthoc_flipped_tail_tracks.R                   # post hoc, below
+
+## Results (run of 2026-11-04, 5.5 minutes for 300 stars)
+
+The plan above is unchanged. Evidence: `plans/flipped_tail_gate.csv`, `_store_check.csv`, `_stars.csv` (one row per cohort
+star), `_summary.csv`, `_verdicts.csv`, `_overlap.csv`, `_overlap_null.csv`, `_cross.csv`, `_commonmode.csv`. The numbers
+below are read from them.
+
+**Gate: passed.** The hosted results table equals main's store (PASS). 100 of 100 TOP and 200 of 200 CTRL stars were read
+and reproduced their stored flipped SNR and period (largest relative difference 0).
+
+| Measurement | Predicted by the hypothesis it would support | Measured |
+|---|---|---|
+| overlap `S_top` (most TOP stars on one 0.25-d cell) | H1 at least 20, `p` < 0.01 | 6; null median 5, null max 9; `p` = 0.31 |
+| `frac_c` (TOP windows that random stars also see as a brightening) | H1 at least 0.30 | 0.010 (null 99th percentile of `c_w` 0.43, TOP median -0.007) |
+| edge share (event within 1 d of a segment edge) | H3 at least 0.50 | 0.16 (random expectation 0.13, binomial `p` = 0.26); CTRL 0.37 |
+| repeating and harmonic share (real/flipped period 1, 0.5, 2 and at least 3 events) | H2 at least 0.70 | 0.01 (CTRL 0.085) |
+| sky nearest-neighbour distance of TOP | H5 below the null's 5th percentile | 0.056 deg against null 5th percentile 0.41 deg, `p` = 0.001 |
+| shards holding a star above SNR 200 | H5 concentrated | 106 against null median 130 (5th percentile 123), `p` = 0.001 |
+| TESS magnitude, TOP versus CTRL | H6 `p` < 0.01 | `p` = 0.13 (medians 11.9 and 12.1) |
+| local density, TOP versus CTRL | H6 `p` < 0.01 | `p` = 0.63; tail share densest decile 0.0070 against sparsest 0.0086, ratio 0.82 |
+
+**Verdicts by the pre-registered rule:** H1 REFUTED, H2 REFUTED, H3 REFUTED, H5 REFUTED (its time-overlap condition failed),
+H6 REFUTED. Stars explained by a supported hypothesis: 0 of 100. **Overall: FAIL** (no pre-registered hypothesis explains
+the tail).
+
+What the measurements do show, none of it predicted: in the TOP stars the flipped signal is ONE event (median events with
+data 1, the dominant event's share of the positive per-event SNR median 1.0, median 12 binned points inside it). The best
+flipped duration is 0.081 d for most (78 of 100), not the 0.2 d the 15 highest of the issue had; the periods (median
+15 d) are longer than most stars' data, as a single event allows. The flux errors are not too small (median error to
+scatter ratio 1.26 in TOP, 1.29 in CTRL). The TOP stars are packed on the sky (0.056 deg nearest-neighbour distance against
+0.41 deg for random sets) while their event times are not shared. The nearest-neighbour packing and the shard
+concentration are significant but my rule made H5 depend on a shared time, which is absent.
+
+### Post hoc (written after seeing the table of TOP stars; not part of the rule)
+
+The sorted TOP table showed stripes of nearly constant declination whose event times fall steadily with right ascension,
+for example four stars at declination 14.2 with events at BTJD 4023.7, 4016.1, 4014.3 and 4012.5 for right ascension
+81.98, 83.76, 84.19 and 84.58 degrees. A single event per star, at the time a straight line through the sky reaches the
+star, is what an object moving across the field would give (a minor planet, an asteroid, passing through each star's
+aperture; camera 1 looks near the ecliptic). `scripts/posthoc_flipped_tail_tracks.R` groups the TOP stars by declination
+(groups split at a 0.15 deg gap) and fits event time against right ascension, with a permutation p-value; the same grouping
+on 100 CTRL stars is the scale (`plans/flipped_tail_posthoc_tracks.csv`):
+
+- TOP: four groups with 22, 35, 13 and 5 stars have R squared 0.9993, 0.9997, 0.99997 and 0.9999, slopes of -3.5, -4.3,
+  -3.9 and -4.4 days per degree (about 0.23 to 0.28 deg per day, the speed of a main-belt minor planet in a TESS field),
+  permutation `p` of 0.0005, 0.0005, 0.0005 and 0.006. Two groups (11 and 8 stars) show no line.
+- CTRL: five groups, R squared 0.005 to 0.17, `p` 0.38 to 0.80.
+
+So 75 of the 100 TOP stars lie in groups where event time is a straight line in right ascension. That is a post hoc
+hypothesis (call it H7, moving objects). It was suggested by the data I was looking at, so it is NOT a result of the
+plan; it needs its own pre-registered test (an ephemeris query for known minor planets over these tracks, and the
+prediction that stars not on a track have none of the tail).
+
+### Fix
+
+No fix was written or run. The plan allows one only when a pre-registered cause that a setting can remove is SUPPORTED, and
+none was. A cross-star mask (H1) would do nothing for single events at different times. The post hoc H7 points to a
+different kind of fix (a rule that rejects a flipped signal that is a single event, `min_events` of plan 0013 already
+exists but was measured as ambiguous at main's scale; or removal of cadences along a detected track), which needs its own
+pre-registration and an injection-recovery test before and after. Injection recovery before and after: not done, for that
+reason. Decision for ISSUES #24: the cause is partly identified (single events, probably moving objects), not yet fixed;
+the cutoff of 95.4 at CCD scale should be read as set by moving objects until H7 is tested.
+
+### Checks made to fail once on purpose
+
+Recorded as assertions in `tests/testthat/test-flipped-tail.R` (each both ways): a stored SNR changed by 1 percent is not
+reproduced; windows identical in 30 synthetic stars give `p` below 0.01 and independent windows above 0.05; a brightening
+added to 60 synthetic stars gives `c_w` above 3 and none gives about 0; a hand-made segment gives the known edge distances;
+a tail confined to 3 shards is flagged (`p` < 0.01) and a spread one is not; a tight cluster on the sky is flagged and a
+random set is not; a straight-line time track is flagged and shuffled times are not; with fewer than 95 TOP or 190 CTRL
+stars read every verdict is INDETERMINATE; the CTRL set never holds a TOP star.
+
+## Amendment 1: do known minor planets cross the top flipped stars? (H7; written 2026-11-04, before any ephemeris query and before any new code for it was written or run)
+
+Why an amendment. The post hoc finding above (75 of the 100 TOP stars sit on four straight lines of event time against
+right ascension, 3.5 to 4.4 days per degree) is a hypothesis that came from the data, so it needs its own test. This
+section fixes the test before it runs. It is not edited afterwards; results go in a later commit under "Amendment 1:
+results". What I read before writing it: the committed `plans/flipped_tail_stars.csv` and `_posthoc_tracks.csv` (to set
+the magnitude rule and the size of the numbers below) and the service documentation pages. No ephemeris query has been made.
+
+### Hypothesis
+
+**H7, moving minor planets.** The single flipped events of the TOP stars are known main-belt asteroids passing through each
+star's aperture. Each such star's flux rises for about two hours while the asteroid is in the aperture; the flip turns that
+into a dip the box search finds. Prediction in words: a known asteroid, bright enough to make an event of the observed size,
+is within 2 TESS pixels of the star at the event time for most TOP stars, for few CTRL stars, and for few of the same
+TOP stars at a different time.
+
+### Service
+
+IMCCE SkyBoT cone search (Sky Body Tracker; it lists the known solar system objects inside a circle on the sky at an
+epoch): `https://ssp.imcce.fr/webservices/skybot/api/conesearch.php`, parameters of its Table 2 (non standard interface).
+Documentation read: `.../skybot/api/conesearch/` and `.../skybot/howto/conesearch/`. The older host `vo.imcce.fr` answers
+403 (this machine's address is blocked there), so `ssp.imcce.fr` is used. Fixed request: `-ep=<JD>`, `-ra`, `-dec` (decimal
+degrees, J2000), `-rs=300` (radius, arcseconds), `-mime=json`, `-output=basic`, `-observer=@tess`, `-filter=120` (the
+service default: only objects whose position error is under 120 arcseconds), `-objFilter=100` (asteroids only),
+`-refsys=EQJ2000`, `-from=flipcheck`. Why `@tess` and not the geocentre: TESS is 0.001 to 0.004 au from the Earth, and
+the parallax of an asteroid 1.5 au away is then up to about 500 arcseconds, 25 pixels; a geocentric position would be
+useless at a 2-pixel radius. SkyBoT documents `@tess` as an observer ("an observer onboard the TESS spacecraft").
+Politeness: at most 1 request per second, every response cached as a file under the gitignored `data/ephemeris/`, a request
+already cached is never repeated, at most 450 requests in total including retries (a request that fails is retried up to
+2 times, after 5 s and 15 s). Our own R client (`httr2`); no code copied.
+
+**Fallback, fixed now.** If `@tess` is rejected or answers an error for more than half of the first 20 requests, the
+service has no TESS ephemeris for these dates. Then the same procedure runs once with `-observer=500` (geocentre) and a
+match radius of 600 arcseconds (parallax allowance), labelled as such; with that radius the chance rate is higher, and the
+rule below applies unchanged (its control condition then decides whether the test can separate anything). JPL Horizons is
+not used unless SkyBoT as a whole is unavailable (every request fails), in which case the verdict is INDETERMINATE and the
+report says so; I do not change service after seeing hits.
+
+### Time conversion
+
+QLP `TIME` is BTJD = BJD_TDB - 2457000 (barycentric Julian date in barycentric dynamical time). The request epoch is
+`JD = BTJD + 2457000 - 69.184/86400` days: the 69.184 s is TT - UTC in the year of the data (37 s of leap seconds plus 32.184 s),
+taking the epoch argument as UTC; the difference of TDB and TT (under 2 ms) is ignored. The barycentric light-time
+correction (the star's light reaches the barycentre up to 8.3 minutes earlier or later than the spacecraft, depending on
+direction; about 0.006 d) is NOT applied. Against an asteroid moving 0.25 deg per day this is up to about 5 arcseconds,
+a quarter of a pixel, and the event window is 0.08 d wide, so it is small against the 42 arcsecond match radius.
+
+### Measurement
+
+Inputs are the committed table `plans/flipped_tail_stars.csv` (cohort, ra, dec, tessmag, `dom_start`, `dom_end`,
+`dom_time`, `flip_duration`, `flip_depth`), restricted to stars with `read_ok`, `reproduced` and a finite `dom_time`.
+
+Per star and per condition, ONE request at the mid-time of the window (`dom_time`). Conditions:
+
+- `TOP`: the 100 top stars, window = the dominant flipped event;
+- `CTRL`: the 200 control stars, window = each star's own dominant flipped event (what its strongest noise event looks like);
+- `SHIFT`: each TOP star at a different time, window = `dom_time` shifted by -2 days for TOP stars of odd rank and +2 days for even
+  rank (rank = order in the table by flipped SNR, ties by `tic_id`). It is the same star, the same V limit, a
+  time with no event for that star; it estimates how often a known asteroid happens to cross a star.
+
+Total 100 + 200 + 100 = 400 requests.
+
+Decision of one window. The response lists objects at the mid-time with position (J2000, sexagesimal), motion (dRA cos dec,
+dDEC, arcseconds per hour), V magnitude (`VMag`) and position error (`Err`). Each object's position is moved linearly over
+the window (`+/- flip_duration/2`) in the tangent plane of the star. **Hit** when the closest approach of that track to the
+star is at most **R = 42 arcseconds** (2 TESS pixels; one pixel is 21 arcseconds) AND the object is bright enough
+(next paragraph). A secondary count uses R = 21 arcseconds. The cone radius of 300 arcseconds covers objects up to about
+250 arcseconds per hour for the half-window; faster objects (rare near-Earth asteroids) are not seen, which can only
+lower the hit rate.
+
+**Bright enough.** A faint asteroid cannot make a deep event, so it cannot explain it. The brightening the box found has
+relative depth `flip_depth` (fraction of the star's own flux, the mean over the box). An asteroid that adds that fraction
+of the star's flux has TESS magnitude `Tmag_star - 2.5 log10(flip_depth)`. I set the limit per star:
+
+`V_LIM = min( tessmag - 2.5 log10(flip_depth) + 1.5 , 20 )`  (flip_depth must be > 0, else V_LIM = 20)
+
+An object counts only if its `VMag` is at most V_LIM. The 1.5 magnitude margin allows for the asteroid being in the
+aperture only part of the box (up to 0.75 mag), the V-to-TESS colour difference (asteroids are Sun-coloured: about 0.6
+to 1.0 mag) and the tabulated magnitudes (from the H, G model) being uncertain; it comes from that reasoning and is not tuned
+on any result. The cap of 20 is where the known catalogue stops being useful for a star of this brightness. The same
+rule, with the star's own depth, is used for TOP, CTRL and SHIFT, so the three conditions have the same standard.
+Objects whose `VMag` is faint by this rule are "too faint to matter" and are ignored, not counted as misses of the
+service. The expected size of V_LIM from the committed table: the quantity `tessmag - 2.5 log10(flip_depth)` has median 11.8
+(quartiles 11.3 and 12.9, range 9.0 to 14.5) in the TOP stars.
+
+### Predictions (written before any query)
+
+| Quantity | Predicted if H7 holds | Predicted if H7 is false |
+|---|---|---|
+| TOP hit share (R = 42 arcsec) | at least 0.60; my expectation 0.65 to 0.85 (75 of 100 lie on straight tracks; some objects are unknown or have poor orbits) | under 0.20 |
+| CTRL hit share | at most 0.10 (area swept by one window is about 0.002 square degrees; I expect about 1 to 5 percent) | same as TOP |
+| SHIFT hit share | at most 0.10 | same as TOP |
+| `VMag` of the matched objects | median between 11 and 14; range inside 9 to 18 | not applicable |
+| matched `VMag` against `Tmag - 2.5 log10(depth)` | within 2 magnitudes (matched object's V no fainter than that plus 2) for at least 70 percent of matches | not applicable |
+
+Secondary, reported, not in the rule: the hit share inside each of the four post hoc track groups (n of 22, 35, 13, 5)
+against the 19 TOP stars not in them (predicted: at least 0.70 against at most 0.40); the number of distinct objects that
+match and how many TOP stars each explains (predicted: a few objects explain many stars each, one object per straight
+track); hits at R = 21 arcseconds; hits when the position error `Err` is at most 42 arcseconds.
+
+### Decision rule (fixed before running)
+
+Let `q_x` be the share of answered requests of condition x that are hits. Requests that failed (HTTP error after the
+retries, `flag` not ok, or a body that is neither an empty result nor a parseable list) are excluded from the share and
+counted; an empty body or an empty list means "no object" (an answered request).
+
+- **INDETERMINATE (service)** if more than 10 percent of all requests failed, or more than 10 percent of the TOP requests
+  failed, or every request failed. Nothing else is concluded; the cause is reported.
+- **PASS** (H7 supported) iff `q_TOP` >= 0.50 AND `q_CTRL` <= 0.15 AND `q_SHIFT` <= 0.15 AND the one-sided Fisher exact test of
+  TOP against CTRL and of TOP against SHIFT both give `p` < 0.001. (The TOP stars on one track share an asteroid, so they
+  are not independent and this `p` is too small; the thresholds on the shares carry the weight, and the number of distinct
+  objects is reported next to it.)
+- **FAIL** (H7 refuted) iff `q_TOP` < 0.25, or either Fisher `p` >= 0.05.
+- **INDETERMINATE (separation)** otherwise, including `q_TOP` >= 0.50 with `q_CTRL` or `q_SHIFT` above 0.15 (the match is
+  too loose to tell a cause from chance).
+
+### Checks made to fail once on purpose (recorded in the results)
+
+- the match test: a fixture asteroid whose track passes within 42 arcseconds is a hit; the same object 200 arcseconds away is not;
+  an object moving so that it is far at the mid-time but inside 42 arcseconds at the window's end is a hit (track, not point);
+- the magnitude rule: the same object brighter than `V_LIM` is a hit, 0.1 mag fainter is not;
+- the epoch conversion: BTJD 4027.0 gives JD 2461027 minus 69.184 s, and a wrong sign is detected;
+- the parser: a fixture response in the documented JSON format gives the documented fields; an empty body gives "no object";
+  a garbage body is a failed request, not "no object";
+- the client: no test reaches the network (fixtures only); a cached response is never requested again;
+- the decision rule: synthetic counts that must give PASS, FAIL, INDETERMINATE (separation) and INDETERMINATE (service).
+
+### Amendment 1b: a second service for the windows past SkyBoT's TESS span (dated note, 2026-11-04; written BEFORE any request to that service)
+
+What happened. The `@tess` probe passed (0 of 20 failed in the final run), so the geocentric fallback above was never
+used and must not be (the geocentre cannot place an asteroid to 2 pixels). But SkyBoT's TESS ephemeris ends inside the data:
+my checks of one fixed sky position, three requests each, gave an ephemeris answer up to JD 2461032.5, an empty answer
+(HTTP 204, "no object") at 2461036.5, and the service error "Epoch ... not spanned by SkyBoT database" at 2461040.5 and
+2461044.5. Windows later than the end of that span fail every retry. The decision rule above makes the verdict of
+Amendment 1 as written INDETERMINATE (service) once more than 10 percent of the requests fail; the SkyBoT results stay
+exactly as measured and are reported as that. The service also answered "not spanned" at random for epochs inside the span
+(one of its servers appears to hold an older database; a repeat of the same request succeeds), so a failed window gets
+ONE more full pass of the same request after the first pass, before it counts as failed in the table of this note
+(the plan said at most two retries per request; this is a third round, nothing else changes).
+
+Second service, fixed now. For every window that still has no SkyBoT answer after that extra pass, with the explicit service
+error "not spanned" every time, use the JPL pair:
+
+1. JPL Horizons API (`https://ssd.jpl.nasa.gov/api/horizons.api`), ONE request: `COMMAND='-95'` (the TESS spacecraft),
+   `CENTER='500@399'` (geocentre), `EPHEM_TYPE='VECTORS'`, `REF_SYSTEM='ICRF'`, `REF_PLANE='FRAME'`, `OUT_UNITS='KM-S'`,
+   `VEC_TABLE='2'` (position and velocity), a start/stop span that covers all such windows with a step of 1 hour, times in
+   TDB. The state of TESS at a window's epoch is a cubic spline through the table (the interpolation error is about
+   0.02 arcsecond of parallax, checked in the test with a made-up smooth orbit). If Horizons holds no TESS vectors for the
+   span, every such window is INDETERMINATE and the number is reported.
+2. JPL small-body identification API (`https://ssd-api.jpl.nasa.gov/sb_ident.api`; documentation read at
+   `.../doc/sb_ident.html`) with the observer given as the geocentric state vector `xobs` (km, km/s; ICRF) of step 1,
+   `obs-time` = the same JD as for SkyBoT (JD minus 69.184 s), `fov-ra-center`, `fov-dec-center` of the star,
+   `fov-ra-hwidth` = `fov-dec-hwidth` = 0.0833 degrees (300 arcseconds, as the SkyBoT cone), `two-pass=true`,
+   `suppress-first-pass=true` (numerically integrated orbits), `mag-required=true`, `vmag-lim=20`, `sb-kind=a` (asteroids),
+   `req-elem=false`. One request per window, same politeness (at most 1 per second, cached under the gitignored
+   `data/ephemeris/jpl/`, at most 250 requests in total, one retry round).
+
+The match rule is unchanged: the track over the window within R = 42 arcseconds and the object not fainter than V_LIM, using
+the rates of motion the service returns (with the velocity in `xobs` it returns them). If an object comes without rates it is
+tested at the mid-time only with the radius widened to 78 arcseconds (42 plus about 36 arcseconds, the half-window motion of
+a typical main-belt object); the number of such objects is reported. The position error of JPL objects is not available
+and is not used.
+
+Agreement gate (checks that the switch does not change what a hit is). The same JPL procedure, with the TESS state from
+the same Horizons table, is run on the first 30 TOP windows that SkyBoT answered. JPL is accepted for the late windows only
+if its hit / no-hit result agrees with SkyBoT's on at least 26 of those 30 (87 percent); otherwise the late windows stay
+INDETERMINATE and I say so. (The gate is a check that could fail: a wrong frame, a wrong sign in the state or a wrong time
+scale puts the asteroids elsewhere and the agreement collapses; the test file also feeds the match code a made-up object
+at a made-up TESS state to show the parallax matters.)
+
+Verdicts, fixed now. (a) Amendment 1 as written, on SkyBoT only: the rule above, with its failed-share condition. (b) Combined:
+the same rule over the windows answered by SkyBoT plus those answered by JPL (a window that neither answered is a failure),
+used as the headline only if the agreement gate passes and at most 10 percent of all windows are failures; otherwise the
+combined verdict is INDETERMINATE (service). Both are reported with the number of windows per service. The thresholds of the
+rule (0.50, 0.15, 0.15, p < 0.001, 0.25, 10 percent) are not changed. A SkyBoT hit and a JPL hit count the same; the service
+of each window is in the evidence table, and the shares are also given separately for the early (SkyBoT) and late (JPL)
+windows of each condition, because a difference between them would itself be a finding about the tail.
+
+### Amendment 1: results (runs of 2026-11-04; the text above is unchanged)
+
+Evidence, all written by code: `plans/flipped_tail_asteroids_probe.csv` (the 20-request @tess probe), and from
+`scripts/check_flipped_asteroids_jpl.R` (it reads the SkyBoT cache, makes the extra attempts, then the JPL stage):
+`_combined_windows.csv` (one row per window), `_counts.csv`, `_decision.csv`, `_gate.csv`, `_by_service.csv`,
+`_secondary.csv`. Tests: `tests/testthat/test-skybot.R`, `test-jpl.R` (fixtures are real responses, cut short; no test reaches
+the network).
+
+**What went wrong and was fixed on the way (each is in a commit).** (1) The SkyBoT JSON uses the keys `RA (hms)` and
+`DEC (dms)`, not the documented `RA (hour)` and `DEC (deg)`; the first run parsed nothing. The parser reads either (red on the
+recorded real response, then green). (2) HTTP 204 is how the service says "no object in the cone"; it was first treated as a
+failure and retried. (3) The service answers "epoch not spanned" at random for epochs inside its span (one of its servers seems
+to hold an older database), and always for epochs later than about JD 2461036.5 (the TESS ephemeris ends there, inside the
+data). These are service facts I did not know when I wrote the plan. The probe passed (0 of 20 failed), so the geocentric
+fallback was never used.
+
+**Requests.** SkyBoT: far over the 450 I fixed. I did not count them in one place across five runs; my estimate is 600 to 650,
+mostly retries of the intermittent error and of windows past the span, at no more than one per second. JPL: 97 requests (cap 250),
+one of them the Horizons table. That is a breach of the plan's own politeness cap, reported here, not a change to it.
+
+**Windows.** 400 windows. SkyBoT answered 338 (338 files in `data/ephemeris/tess/`, the 57 extra attempts of the last stage
+recovered 18); 62 had no SkyBoT answer and went to JPL; JPL answered 61 of them; 1 window (a control) has no answer from either.
+Agreement gate: JPL and SkyBoT agree on hit or no hit in **30 of 30** windows (needed 26), so JPL is accepted.
+
+| Condition | Windows answered / failed | Hits | Share | Prediction |
+|---|---|---|---|---|
+| TOP | 100 / 0 | 83 | **0.83** | at least 0.60 (0.65 to 0.85 expected): met |
+| CTRL | 199 / 1 | 30 | **0.1508** | at most 0.10: **not met** (and above the rule's 0.15 by 0.0008) |
+| SHIFT (same TOP stars, 2 days earlier or later) | 100 / 0 | 0 | **0.00** | at most 0.10: met |
+
+By service: TOP 98 SkyBoT windows with 83 hits, 2 JPL windows with 0 hits; CTRL 184 SkyBoT with 29 hits, 15 JPL with 1; SHIFT
+56 SkyBoT and 44 JPL, none with a hit. One-sided Fisher p: TOP against CTRL 4e-31, TOP against SHIFT 1e-39 (too small, the
+TOP stars on one track share an asteroid).
+
+**Verdicts by the pre-registered rule.**
+- (a) Amendment 1 as written, SkyBoT only: 62 of 400 windows have no SkyBoT answer, a failed share of 15.5 percent (TOP 2 percent):
+  **INDETERMINATE (service)**.
+- (b) Combined with JPL (Amendment 1b): the failed share is 0.25 percent and the gate passed, so the rule goes on: `q_TOP` 0.83
+  is at least 0.50, `q_SHIFT` 0.00 is at most 0.15, both Fisher p are below 0.001, but `q_CTRL` = 30 / 199 = 0.1508 is above 0.15.
+  **INDETERMINATE (separation)**, by the rule's own wording ("the match is too loose to tell a cause from chance").
+  This is the headline. It is not a PASS and I do not call it one.
+
+Other predictions. Matched `VMag` of TOP: median 11.8 (predicted 11 to 14), range 10.6 to 13.7 (predicted inside 9 to 18): met.
+Matched `VMag` no fainter than `Tmag - 2.5 log10(depth)` + 2: 100 percent of matches (predicted 70): met. Secondary, not in the
+rule: 8 distinct objects explain the 83 TOP stars (Eugenia 32 stars, Sappho 24, Roberta 13, Chloris 5, Kriemhild 5, Bathseba 2,
+Meliboea 1, Watsonia 1). In the four post hoc track groups one object carries the line: group 8 (22 stars) Sappho 17, group 9
+(35 stars) Eugenia 32, group 10 (13) Roberta 13, group 11 (5) Chloris 5; hit share 0.89 on the tracks and 0.64 off them
+(predicted at most 0.40 off the tracks: **not met**; the TOP stars not on a straight line are also mostly explained by known
+objects). No object came without rates, so the widened radius was never used.
+
+**Why the control share is above its limit (post hoc, not part of the rule).** The control stars' own noise events are shallow,
+so their `V_LIM` is the cap of 20 for most of them (median 20.0 against 13.3 for TOP), and many faint asteroids qualify. Their
+30 hits have a median `VMag` of 17.9 (13.2 to 19.9) against 11.8 for the TOP hits; hits with `VMag` up to 16: 2 of 199
+controls (1.0 percent) against 83 of 100 TOP. With the same count restricted to `VMag` of 18 or less, controls give 9.0 percent.
+That is a reading of the table after seeing it. It says the TOP hits are bright objects that chance does not give, and that
+my magnitude rule was too generous for shallow events; it does not change the verdict above.
+
+**Reading, with the limits.** The data point strongly to known bright main-belt asteroids (Eugenia, Sappho, Roberta, Chloris)
+as the single flipped events of the TOP stars: 83 of 100 matched, none of the same stars at another time (0 of 100), and the
+matches obey the straight lines found post hoc. But by the rule fixed in advance H7 is INDETERMINATE (separation), because my
+control comparison was set too loosely. Per the task order, no fix is built on an INDETERMINATE result, and Amendment 2 is not
+written. A tighter pre-registered control (an absolute `V_LIM` that does not depend on the depth of a shallow event, run on
+the cached responses at no new cost) would settle it; that is a new amendment for the owner to decide.
+
+### Amendment 2 (not yet written)
+
+Only if H7 PASSES. It will be committed before its own run, with its own predictions and rule.
