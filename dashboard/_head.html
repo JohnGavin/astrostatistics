@@ -3,15 +3,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&amp;family=Public+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap">
 <link rel="stylesheet" href="css/dashboard.css">
+<script src="lib/textsize.js"></script>
 <script>
-  // Apply saved preferences before first paint (no flash). Storage may be
-  // blocked, so every access is guarded; the defaults are internals off.
+  // Apply the saved internals preference before first paint (no flash). Storage
+  // may be blocked, so the access is guarded; the default is internals off. The
+  // saved text size is applied by lib/textsize.js, loaded just above.
   (function () {
     try {
-      var d = document.documentElement;
-      d.dataset.internals = window.localStorage.getItem("astro-internals") === "on" ? "on" : "off";
-      var px = { s: 14, m: 16, l: 18 }[window.localStorage.getItem("astro-size")];
-      if (px) d.style.setProperty("--fs-base", px + "px");
+      document.documentElement.dataset.internals = window.localStorage.getItem("astro-internals") === "on" ? "on" : "off";
     } catch (e) { document.documentElement.dataset.internals = "off"; }
   })();
 </script>

@@ -329,7 +329,9 @@ formula_block_html <- function(id, ex, formulas) {
 }
 
 # ---- the page fragment ---------------------------------------------------------------------------
-term_html <- function(t, g, ex, formulas, values, by_id) {
+# `usage` (optional): term id -> list of list(href, label), the pages that use the
+# term; each becomes a link back to that page ("Used on").
+term_html <- function(t, g, ex, formulas, values, by_id, usage = NULL) {
   id <- t$id
   fill <- function(x) glossary_fill(x, values)
   name <- fill(t$term)
@@ -343,6 +345,11 @@ term_html <- function(t, g, ex, formulas, values, by_id) {
              paste0("<div class=\"body\">\n", gl_paragraphs(fill(t$body)), "\n</div>"))
   if (identical(t$category, GLOSSARY_FORMULA_CATEGORY)) {
     parts <- c(parts, formula_block_html(id, ex, formulas))
+  }
+  pages <- usage[[id]]
+  if (length(pages) > 0) {
+    links <- vapply(pages, function(u) paste0("<a href=\"", gl_h(u$href), "\">", gl_h(u$label), "</a>"), character(1))
+    parts <- c(parts, paste0("<p class=\"used-on\"><strong>Used on:</strong> ", paste(links, collapse = ", "), "</p>"))
   }
   if (!is.null(t$formula)) {
     ft <- fill(by_id[[t$formula]]$term)
@@ -365,8 +372,9 @@ term_html <- function(t, g, ex, formulas, values, by_id) {
 
 # The whole glossary section (heading, search box, tabset). Identical in the
 # site page and the standalone page; `dashboard_links = FALSE` (the share page)
-# leaves out the footer link to a dashboard-only page.
-glossary_fragment <- function(g, ex, dashboard_links = TRUE) {
+# leaves out the footer link to a dashboard-only page. `usage` (the single-page
+# artifact) adds a "Used on" line of links to the pages that use each term.
+glossary_fragment <- function(g, ex, dashboard_links = TRUE, usage = NULL) {
   values <- ex$values
   formulas <- glossary_formulas()
   terms <- g$terms
@@ -383,7 +391,8 @@ glossary_fragment <- function(g, ex, dashboard_links = TRUE) {
     in_cat <- Filter(function(t) identical(t$category, cats[i]), terms)
     paste0("<div class=\"gl-panel\" role=\"tabpanel\" id=\"", slug(i), "-panel\" aria-labelledby=\"", slug(i), "-tab\">\n",
            "<h2 class=\"panel-title\">", gl_h(cats[i]), "</h2>\n",
-           paste(vapply(in_cat, term_html, character(1), g = g, ex = ex, formulas = formulas, values = values, by_id = by_id),
+           paste(vapply(in_cat, term_html, character(1), g = g, ex = ex, formulas = formulas, values = values, by_id = by_id,
+                  usage = usage),
                  collapse = "\n"),
            "\n</div>")
   }, character(1))

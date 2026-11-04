@@ -11,8 +11,14 @@
       <a class="pill" href="details.html" data-internal title="Sources, versions, licence">Details</a>
     </nav>
     <div class="toggles">
-      <button class="toggle" id="toggle-internals" type="button" aria-pressed="false" title="Show the pipeline pages and advanced tabs">Internals</button>
-      <button class="toggle" id="toggle-size" type="button" title="Change the text size">A+</button>
+      <span class="pop-wrap">
+        <button class="toggle icon" id="toggle-internals" type="button" aria-pressed="false" aria-label="Internals: show the pipeline pages and advanced tabs" aria-describedby="pop-internals">&#9881;</button>
+        <span class="pop-body" id="pop-internals" role="tooltip">Internals: show the pipeline pages and advanced tabs</span>
+      </span>
+      <span class="fs-toggle" role="group" aria-label="Text size">
+        <button class="fs-btn" id="fs-dec" type="button" aria-label="Smaller text" title="Smaller text">A&minus;</button>
+        <button class="fs-btn" id="fs-inc" type="button" aria-label="Larger text" title="Larger text">A+</button>
+      </span>
     </div>
   </div>
 </header>

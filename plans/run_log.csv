@@ -975,3 +975,6 @@
 "post-merge-single-reader","20261104T173332Z-2473e4d5f7ce","pm:targets_built",3030,8,4593.96100000001,1.51615874587459,,,"2026-11-04T17:33:32Z","2473e4d5f7ce"
 "post-merge-single-reader","20261104T173332Z-2473e4d5f7ce","pm:store_bytes",,8,,,,1005394249,"2026-11-04T17:33:32Z","2473e4d5f7ce"
 "post-merge-single-reader","20261104T173332Z-2473e4d5f7ce","pm:free_min_bytes",,8,,,,48906010624,"2026-11-04T17:33:32Z","2473e4d5f7ce"
+"dashboard","dashboard-20261104T204042","dashboard:render",,,4.58779406547546,,,,"2026-11-04T20:40:42Z","6025cd4a88b0"
+"dashboard","dashboard-20261104T204042","dashboard:site",,,,,,1750988,"2026-11-04T20:40:42Z","6025cd4a88b0"
+"dashboard","dashboard-20261104T204042","dashboard:checks",,,3.08277583122253,,,,"2026-11-04T20:40:42Z","6025cd4a88b0"

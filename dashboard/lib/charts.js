@@ -11,6 +11,7 @@
 import {
   el, gl, fmt, getPlot, loadTable, prefetch, markReady, readStar, sectorTimeRange, loadCatalogue,
   tabset, dataTable, chips, rangeSlider, singleSlider, showWhile, errorBox, loading, sector,
+  links, pageParams,
 } from "./dash.js";
 import {
   median, normalise, thin, sliceRange, fold, binMeans, parityDepth, histogram,
@@ -44,7 +45,7 @@ function lightCurve(tic) {
     const p = starRow(tic).then(readStar).then((lc) => {
       const mid = median(lc.flux);
       const dt = median(Array.from(lc.time.slice(1), (t, i) => t - lc.time[i]));
-      return { time: lc.time, flux: normalise(lc.flux), median: mid, cadenceSeconds: dt * 86400 };
+      return { time: lc.time, flux: normalise(lc.flux), median: mid, cadenceSeconds: dt * 86400, note: lc.note ?? null };
     });
     p.catch(() => lcCache.delete(tic));
     lcCache.set(tic, p);
@@ -54,7 +55,13 @@ function lightCurve(tic) {
 
 // ---- chart helpers -------------------------------------------------------------------
 const plotWidth = () => Math.max(300, Math.min(980, document.documentElement.clientWidth - 90));
-const baseOpts = () => ({ width: plotWidth(), style: { background: "transparent" }, marginLeft: 62, marginBottom: 44 });
+// Axis margins are designed for REM_PX text and grow with the text-size setting
+// (the root font size), so larger axis labels are not clipped.
+const REM_PX = 16;
+const textScale = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / REM_PX;
+const baseOpts = () => ({ width: plotWidth(), style: { background: "transparent" }, marginLeft: Math.round(62 * textScale()), marginBottom: Math.round(44 * textScale()) });
+// A backend may say how its light curves differ from the full-resolution ones.
+const lcNote = (lc) => (lc.note ? ` ${lc.note}` : "");
 // Plot accepts one class name per mark; the .s-* (filled) and .l-* (line) classes are in dashboard.css.
 const cls = (name) => ({ className: name });
 const swatch = (shape, klass) => {
@@ -108,7 +115,7 @@ async function renderStarsTable() {
   const lo = Math.min(...allSnr), hi = Math.max(...allSnr);
   const rows = st.map((r) => ({ ...r, above: Number.isFinite(r.best_snr) && r.best_snr > cut, spark: snrByTic.get(r.tic_id) }));
   const cols = [
-    { key: "tic_id", label: "TIC", num: true, title: "TESS Input Catalog identifier: the star's id", cell: (r) => el("a", { href: `star.html?tic=${r.tic_id}` }, fmt.id(r.tic_id)) },
+    { key: "tic_id", label: "TIC", num: true, title: "TESS Input Catalog identifier: the star's id", cell: (r) => el("a", { href: links.star(r.tic_id) }, fmt.id(r.tic_id)) },
     { key: "tessmag", label: "Tmag", num: true, title: "TESS magnitude: brightness in the TESS band (smaller is brighter)", fmt: fmt.fixed(2) },
     { key: "teff", label: "Teff K", num: true, title: "Effective temperature in kelvin", fmt: fmt.int },
     { key: "camera", label: "Cam", num: true, title: "TESS camera", fmt: fmt.int },
@@ -149,8 +156,8 @@ async function renderSnrDots() {
       Plot.line([[lo, lo], [hi, hi]], cls("l-muted")),
       Plot.ruleY(rules, { y: "y", ...cls("s-rule") }),
       Plot.text(rules, { y: "y", text: "label", frameAnchor: "left", dy: -6, dx: 6, ...cls("s-label") }),
-      Plot.dot(rest, { x: "flipped_best_snr", y: "best_snr", r: 2.6, fillOpacity: 0.55, href: (d) => `star.html?tic=${d.tic_id}`, ...cls("s-primary") }),
-      Plot.dot(above, { x: "flipped_best_snr", y: "best_snr", r: 4.5, href: (d) => `star.html?tic=${d.tic_id}`, ...cls("s-accent") }),
+      Plot.dot(rest, { x: "flipped_best_snr", y: "best_snr", r: 2.6, fillOpacity: 0.55, href: (d) => links.star(d.tic_id), ...cls("s-primary") }),
+      Plot.dot(above, { x: "flipped_best_snr", y: "best_snr", r: 4.5, href: (d) => links.star(d.tic_id), ...cls("s-accent") }),
       Plot.tip(ok, Plot.pointer({ x: "flipped_best_snr", y: "best_snr", title: tipText })),
     ],
   });
@@ -191,7 +198,7 @@ async function renderLightCurve(ctx) {
     cap.replaceChildren(`n = ${fmt.int(r.x.length)} `, gl("cadence", "cadences"), ` in the chosen days (${fmt.int(lc.time.length)} in the sector; one cadence is ${fmt.int(lc.cadenceSeconds)} s). ` +
       (th.binned ? `More than ${fmt.int(MAX_POINTS)} cadences are shown as ${fmt.int(th.x.length)} bin means. ` : "All cadences are drawn. ") +
       `Method: detrended `, gl("flux", "flux"), ` (DET_FLUX, the pipeline's own correction) divided by the star's median; cadences with a `, gl("quality-flags", "quality flag"),
-      ` are already removed. Caveat: slow trends the pipeline did not remove can look like dips.`);
+      ` are already removed. Caveat: slow trends the pipeline did not remove can look like dips.${lcNote(lc)}`);
   }
   slider.onChange(() => requestAnimationFrame(draw));
   draw();
@@ -250,7 +257,7 @@ async function renderStarFold(ctx, rank) {
       gl("cadence", "cadences"), ` within ${(halfWindow(sig) * 24).toFixed(1)} h of mid-transit. `,
       `Method: the light curve is `, gl("phase-fold", "folded"), ` in this browser at the `, gl("bls", "BLS (box least squares)"), ` period; lines are bin means. `,
       gl("depth", "Depth"), ` measured here: `, gl("odd-even-test", "odd"), ` ${fmt.int(ppm(oddD))} ppm, even ${fmt.int(ppm(evenD))} ppm. `,
-      `Caveat: a dip that is deeper on odd than on even epochs suggests an `, gl("eclipsing-binary", "eclipsing binary"), `, not a planet. `, el("a", { href: `signal.html?tic=${ctx.tic}&rank=${sig.rank}` }, "Open this signal")),
+      `Caveat: a dip that is deeper on odd than on even epochs suggests an `, gl("eclipsing-binary", "eclipsing binary"), `, not a planet.${lcNote(lc)} `, el("a", { href: links.signal(ctx.tic, sig.rank) }, "Open this signal")),
     table: foldTable(f.rows),
   };
 }
@@ -264,7 +271,7 @@ async function renderStarSignals(ctx) {
     { key: "duration", label: "Duration h", num: true, cell: (r) => (r.duration * 24).toFixed(1), sortValue: (r) => r.duration },
     { key: "snr", label: "SNR", num: true, fmt: fmt.fixed(1) },
     { key: "odd_even_sigma", label: "Odd-even σ", num: true, title: "Difference between odd and even depths, in standard errors", fmt: fmt.fixed(2) },
-    { key: "open", label: "Open", sortValue: (r) => r.rank, cell: (r) => el("a", { href: `signal.html?tic=${ctx.tic}&rank=${r.rank}` }, "signal") },
+    { key: "open", label: "Open", sortValue: (r) => r.rank, cell: (r) => el("a", { href: links.signal(ctx.tic, r.rank) }, "signal") },
   ];
   return {
     figure: sigs.length ? dataTable(cols, sigs, { sortKey: "rank" }) : el("p", {}, "The search found no signals for this star."),
@@ -399,10 +406,9 @@ async function renderSignalEvents(ctx) {
 // The control star's row of the controls table: ?tic= when the address names
 // one, else the first control star. The claims in it come from the pipeline's
 // claims file; the verdict was computed by the pipeline, not here.
-async function controlRow() {
+async function controlRow(ctx) {
   const rows = await loadTable("controls");
-  const q = new URLSearchParams(location.search);
-  const want = parseId(q.get("tic"));
+  const want = ctx.tic;
   const row = want === null ? rows[0] : rows.find((r) => r.tic_id === want);
   if (!row) throw new Error(want === null ? "the controls table has no rows" : `TIC ${want} is not a control star`);
   return row;
@@ -424,8 +430,8 @@ const reportedSignal = (row) => ({ rank: row.reported_rank, period: row.period, 
 const pm = (x, e, d) => (Number.isFinite(x) ? `${x.toFixed(d)}${Number.isFinite(e) ? ` ± ${e.toFixed(d)}` : ""}` : "n/a");
 const verdictBadge = (v) => el("span", { class: v === "RECOVERED" || v === "CONSISTENT" ? "badge" : "badge muted" }, v);
 
-async function renderControlVerdict() {
-  const [row, sigs] = await Promise.all([controlRow(), loadTable("control_signals")]);
+async function renderControlVerdict(ctx) {
+  const [row, sigs] = await Promise.all([controlRow(ctx), loadTable("control_signals")]);
   const mine = sigs.filter((s) => s.tic_id === row.tic_id).sort((a, b) => a.rank - b.rank);
   const exact = row.match_factor === 1;
   const where = exact ? "at the claimed period" : String(row.match_factor) + " times the claimed period";
@@ -466,8 +472,8 @@ async function renderControlVerdict() {
   };
 }
 
-async function renderControlFold() {
-  const [Plot, row] = await Promise.all([getPlot(), controlRow()]);
+async function renderControlFold(ctx) {
+  const [Plot, row] = await Promise.all([getPlot(), controlRow(ctx)]);
   if (!Number.isFinite(row.period)) throw new Error(`no signal to fold: ${row.verdict_reason}`);
   const lc = await controlLightCurve(row.tic_id);
   const sig = reportedSignal(row);
@@ -482,8 +488,8 @@ async function renderControlFold() {
   };
 }
 
-async function renderControlEvents() {
-  const [Plot, row, all] = await Promise.all([getPlot(), controlRow(), loadTable("control_events")]);
+async function renderControlEvents(ctx) {
+  const [Plot, row, all] = await Promise.all([getPlot(), controlRow(ctx), loadTable("control_events")]);
   const ev = all.filter((e) => e.tic_id === row.tic_id && e.n_in > 0)
     .map((e) => ({ ...e, depth_ppm: ppm(e.depth), epoch: epochOf(e.time, row.period, row.t0), flag: e.near_edge === true }));
   const gaps = all.filter((e) => e.tic_id === row.tic_id && !(e.n_in > 0)).length;
@@ -497,8 +503,8 @@ async function renderControlEvents() {
   };
 }
 
-async function renderControlSnr() {
-  const [Plot, st, th, row] = await Promise.all([getPlot(), stars(), thresholds(), controlRow()]);
+async function renderControlSnr(ctx) {
+  const [Plot, st, th, row] = await Promise.all([getPlot(), stars(), thresholds(), controlRow(ctx)]);
   const { figure, nFlipped } = snrStrip(Plot, st, th, row.snr, row.above_cutoff);
   return {
     figure: el("div", {}, legend([["circle", "s-muted", "strongest peak in each flipped curve of the sample"], ["circle", row.above_cutoff ? "s-accent" : "s-primary", "the control star's signal"]]), figure),
@@ -591,12 +597,13 @@ function notice(text, linkText, href) {
 }
 
 async function pageContext(page) {
-  const q = new URLSearchParams(location.search);
+  const q = pageParams();
   // the control page picks its star from the controls table (controlRow)
-  if (page === "sector" || page === "calibration" || page === "control") return {};
+  if (page === "sector" || page === "calibration") return {};
+  if (page === "control") return { tic: parseId(q.get("tic")) };   // no star named: the first control star
   const tic = parseId(q.get("tic"));
   if (tic === null) {
-    const e = new Error(q.has("tic") ? "the address has ?tic= but it is not a plain integer" : "no star chosen: the address needs ?tic=<id>");
+    const e = new Error(q.has("tic") ? "the star id in the address is not a plain integer" : "no star chosen: the address names no star");
     e.hint = true;
     throw e;
   }
@@ -659,7 +666,7 @@ async function starChips(ctx) {
     { label: "noise ppm", value: Number.isFinite(r.noise_ppm) ? fmt.int(r.noise_ppm) : "n/a", hint: "Scatter of the binned light curve" },
   ];
   for (const s of sigs) {
-    items.push({ label: `signal ${s.rank}, SNR ${s.snr.toFixed(1)}`, value: `${s.period.toFixed(3)} d`, hint: `Period ${(s.period * 24).toFixed(2)} h; open the signal`, href: `signal.html?tic=${ctx.tic}&rank=${s.rank}` });
+    items.push({ label: `signal ${s.rank}, SNR ${s.snr.toFixed(1)}`, value: `${s.period.toFixed(3)} d`, hint: `Period ${(s.period * 24).toFixed(2)} h; open the signal`, href: links.signal(ctx.tic, s.rank) });
   }
   return chips(items);
 }
@@ -667,7 +674,7 @@ async function starChips(ctx) {
 async function signalChips(ctx) {
   const sig = await signalOf(ctx);
   return chips([
-    { label: "star", value: fmt.id(ctx.tic), href: `star.html?tic=${ctx.tic}`, hint: "Open the star" },
+    { label: "star", value: fmt.id(ctx.tic), href: links.star(ctx.tic), hint: "Open the star" },
     { label: "rank", value: fmt.int(sig.rank) },
     { label: "period", value: `${sig.period.toFixed(4)} d`, hint: `${(sig.period * 24).toFixed(2)} h` },
     { label: "depth ppm", value: fmt.int(ppm(sig.depth)), hint: `fraction ${sig.depth.toFixed(6)}` },
@@ -676,8 +683,8 @@ async function signalChips(ctx) {
   ]);
 }
 
-async function controlChips() {
-  const row = await controlRow();
+async function controlChips(ctx) {
+  const row = await controlRow(ctx);
   return chips([
     { label: "control star", value: fmt.id(row.tic_id), hint: "TESS Input Catalog identifier; not in the random sample" },
     { label: "verdict", value: row.verdict, accent: row.verdict === "RECOVERED", hint: row.verdict_reason },
@@ -709,7 +716,7 @@ export async function mountPage(page, tabsHost, chipsHost = null) {
   } catch (err) {
     tabsHost.classList.remove("card");
     tabsHost.replaceChildren(err.hint
-      ? notice(`${err.message}.`, "Pick a star on the Sector page.", "index.html")
+      ? notice(`${err.message}.`, "Pick a star on the Sector page.", links.page("sector"))
       : errorBox(err, "Cannot open this page"));
     return el("span", { hidden: true });
   }
@@ -728,6 +735,7 @@ export async function mountPage(page, tabsHost, chipsHost = null) {
     const specs = await specsFor(page, ctx, await catalogue);
     if (specs.length === 0) throw new Error(`no charts are listed for the ${page} page`);
     tabset(tabsHost, specs, {
+      storageKey: `astro-tab-${page}`,
       onFirst: (ok) => {
         markReady(ok);
         if (chipsHost && AFTER[page]) AFTER[page](chipsHost);

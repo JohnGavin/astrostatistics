@@ -1,0 +1,608 @@
+# The dashboard as one publishable folder (an Artifact): index.html with every
+# dashboard page as a section shown by the address fragment, the dashboard's
+# JavaScript modules, and a snapshot of the hosted tables as files beside it.
+#
+#   dashboard/_artifact/index.html        the page (CSS inlined; one outer wrapper)
+#   dashboard/_artifact/lib/*.js          the dashboard modules (all but backend-live.js)
+#   dashboard/_artifact/catalogue.csv     the chart catalogue the tabs are built from
+#   dashboard/_artifact/glossary.json     popup data for the glossary links
+#   dashboard/_artifact/data/<table>.json the hosted tables, as columnar JSON
+#   dashboard/_artifact/data/lc_*.bin     packed light curves (10-minute bins)
+#   dashboard/_artifact/data/lc_index.json  where each star sits in those chunks
+#   dashboard/_artifact/data/snapshot.json  when and from what the snapshot was taken
+#   dashboard/_artifact/data/MANIFEST.csv   every data file: bytes, sha256, source
+#
+# The pages' markup comes from the .qmd files, the nav from _nav.html, the head
+# from _head.html and the glossary from the same builder as the glossary share
+# page; nothing is copied by hand. The artifact_*_problems() functions are pure
+# checks over the built text, each shown to fail on a planted fault in the tests.
+
+ARTIFACT_DIR <- "dashboard/_artifact"
+ARTIFACT_TITLE <- "Transit Search Dashboard"
+# The tables the dashboard reads (dashboard/lib/dash.js TABLES; a test keeps the two equal).
+ARTIFACT_TABLES <- c("stars", "signals", "events", "calibration", "threshold", "manifest",
+                     "controls", "control_signals", "control_events", "control_cadences")
+# Light curves are packed into chunk files of about this size (a page opens the
+# chunk of the star it shows, never all of them).
+ARTIFACT_LC_CHUNK_BYTES <- 4e6
+ARTIFACT_LC_BIN_SOURCE <- "cadences_10min"
+# The publish limits of the Artifact tool: per publish 64 MB and 255 files, per
+# text file 16 MB, per binary file 15 MB. The build stays under ARTIFACT_MARGIN of each.
+ARTIFACT_LIMITS <- list(total_bytes = 64e6, text_file_bytes = 16e6, binary_file_bytes = 15e6, files = 255)
+ARTIFACT_MARGIN <- 0.75
+ARTIFACT_TEXT_EXT <- c("html", "js", "css", "json", "csv", "txt", "svg", "md")
+# lib/ files that are not published, with the reason each is safe to leave out.
+ARTIFACT_UNSHIPPED_JS <- c(
+  "backend-live.js" = "the live backend (duckdb-wasm and Hugging Face); dash.js imports it only when no backend is configured, and the artifact configures its own first"
+)
+# Hosts a script may be loaded from (the page's own files are relative), and hosts
+# that appear only as outbound links, each with the reason it is there.
+ARTIFACT_LOAD_HOSTS <- "cdn.jsdelivr.net"
+ARTIFACT_LINK_HOSTS <- c(
+  "huggingface.co" = "link to the hosted dataset's page, shown on the Details page",
+  "archive.stsci.edu" = "link to the QLP light curves and the target list, shown on the Details page",
+  "doi.org" = "link to the data DOI, shown on the Details page"
+)
+# Files the viewer's localStorage is touched from: both guard every access.
+ARTIFACT_STORAGE_FILES <- c("prefs.js", "textsize.js")
+
+# ---- tables as JSON ----------------------------------------------------------------------------
+artifact_write_json <- function(x, path, ...) {
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  jsonlite::write_json(x, path, digits = NA, na = "null", null = "null", pretty = FALSE, ...)
+  invisible(path)
+}
+
+# A table as {n, columns: {name: [values]}}. A 64-bit integer column becomes a
+# plain number when that is exact; a column class the dashboard has never read
+# (dates, times) stops the build rather than being guessed at.
+artifact_table_json <- function(df) {
+  cols <- lapply(df, function(x) {
+    if (inherits(x, "integer64")) {
+      x <- as.numeric(x)
+    }
+    if (!(is.numeric(x) || is.character(x) || is.logical(x)) || !is.null(dim(x))) {
+      cli::cli_abort("A column of class {.cls {class(x)}} has no JSON form in the artifact snapshot.")
+    }
+    if (is.numeric(x) && any(abs(x[is.finite(x)]) > 2^53)) {
+      cli::cli_abort("A numeric column holds a value a JavaScript number cannot hold exactly.")
+    }
+    unname(x)
+  })
+  list(n = jsonlite::unbox(nrow(df)), columns = cols)
+}
+
+artifact_export_tables <- function(stage_dir, data_dir, tables = ARTIFACT_TABLES) {
+  rows <- lapply(tables, function(t) {
+    src <- file.path(stage_dir, paste0(t, ".parquet"))
+    if (!file.exists(src)) {
+      cli::cli_abort(c("x" = "The staged table {.file {basename(src)}} is missing.", "i" = "Stage the dataset first: {.path {stage_dir}}."))
+    }
+    df <- as.data.frame(nanoparquet::read_parquet(src))
+    artifact_write_json(artifact_table_json(df), file.path(data_dir, paste0(t, ".json")), auto_unbox = FALSE)
+    data.frame(file = file.path("data", paste0(t, ".json")), source_file = basename(src), rows = nrow(df), stringsAsFactors = FALSE)
+  })
+  do.call(rbind, rows)
+}
+
+# ---- light curves, packed -------------------------------------------------------------------
+# Per star, `rows` little-endian float32 times (days after time_base) then `rows`
+# float32 fluxes, stars end to end in tic order, closed into a new chunk file when
+# the next star would take it past `chunk_bytes`. Float32 keeps a time to about
+# half a second and a flux to seven digits, far finer than a ten-minute bin.
+artifact_pack_lightcurves <- function(parquet_path, data_dir, tics, bin_minutes, chunk_bytes = ARTIFACT_LC_CHUNK_BYTES,
+                                      max_file_bytes = ARTIFACT_LIMITS$binary_file_bytes * ARTIFACT_MARGIN) {
+  cad <- as.data.frame(nanoparquet::read_parquet(parquet_path, col_select = c("tic_id", "time", "flux")))
+  cad <- cad[cad$tic_id %in% tics, , drop = FALSE]
+  cad <- cad[order(cad$tic_id, cad$time), , drop = FALSE]
+  if (nrow(cad) == 0L) {
+    cli::cli_abort("No light-curve rows for the {length(tics)} requested star{?s} in {.file {basename(parquet_path)}}.")
+  }
+  base <- min(cad$time)
+  by_star <- split(seq_len(nrow(cad)), factor(cad$tic_id, levels = unique(cad$tic_id)))
+  if (chunk_bytes > max_file_bytes) {
+    cli::cli_abort("A chunk of {chunk_bytes} bytes is over the per-file limit used here, {max_file_bytes}.")
+  }
+  dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+  chunk <- 0L
+  con <- NULL
+  used <- 0
+  chunks <- list()
+  at <- list()
+  close_chunk <- function() {
+    if (!is.null(con)) {
+      close(con)
+      con <<- NULL
+      chunks[[chunk]] <<- list(file = sprintf("lc_%03d.bin", chunk), bytes = used)
+    }
+  }
+  for (tic in names(by_star)) {
+    i <- by_star[[tic]]
+    need <- length(i) * 8
+    if (need > max_file_bytes) {
+      cli::cli_abort("One star's light curve ({need} bytes) is over the per-file limit.")
+    }
+    if (is.null(con) || used + need > chunk_bytes) {
+      close_chunk()
+      chunk <- chunk + 1L
+      con <- file(file.path(data_dir, sprintf("lc_%03d.bin", chunk)), "wb")
+      used <- 0
+    }
+    writeBin(as.numeric(cad$time[i] - base), con, size = 4L, endian = "little")
+    writeBin(as.numeric(cad$flux[i]), con, size = 4L, endian = "little")
+    at[[tic]] <- c(chunk - 1L, used, length(i))
+    used <- used + need
+  }
+  close_chunk()
+  index <- list(bin_minutes = bin_minutes, time_base = base, chunks = chunks, stars = at)
+  artifact_write_json(index, file.path(data_dir, "lc_index.json"), auto_unbox = TRUE)
+  list(index = index, files = data.frame(
+    file = file.path("data", c(vapply(chunks, function(x) x$file, character(1)), "lc_index.json")),
+    source_file = paste0(ARTIFACT_LC_BIN_SOURCE, ".parquet"),
+    rows = c(rep(NA_real_, length(chunks)), length(at)), stringsAsFactors = FALSE),
+    time_range = list(lo = min(cad$time), hi = max(cad$time)), n_stars = length(at))
+}
+
+# One star's packed light curve, read back the way the page reads it (the other
+# end of artifact_pack_lightcurves; the browser code in lib/backend-snapshot.js
+# does the same cut). Returns data.frame(time, flux).
+artifact_read_star <- function(data_dir, tic) {
+  index <- jsonlite::read_json(file.path(data_dir, "lc_index.json"))
+  at <- index$stars[[as.character(tic)]]
+  if (is.null(at)) {
+    cli::cli_abort("TIC {tic} has no light curve in the packed files.")
+  }
+  chunk <- index$chunks[[at[[1]] + 1L]]
+  con <- file(file.path(data_dir, chunk$file), "rb")
+  on.exit(close(con), add = TRUE)
+  seek(con, at[[2]])
+  rows <- at[[3]]
+  time <- readBin(con, "numeric", n = rows, size = 4L, endian = "little")
+  flux <- readBin(con, "numeric", n = rows, size = 4L, endian = "little")
+  data.frame(time = index$time_base + time, flux = flux)
+}
+
+# Every star read back from the packed files against the source rows: the
+# problems (empty = the packing is faithful). Tolerances are the float32 limits.
+artifact_lightcurve_problems <- function(parquet_path, data_dir, time_tol = 1e-5, flux_rel_tol = 1e-6) {
+  cad <- as.data.frame(nanoparquet::read_parquet(parquet_path, col_select = c("tic_id", "time", "flux")))
+  index <- jsonlite::read_json(file.path(data_dir, "lc_index.json"))
+  cad <- cad[cad$tic_id %in% as.numeric(names(index$stars)), , drop = FALSE]
+  cad <- cad[order(cad$tic_id, cad$time), , drop = FALSE]
+  p <- character()
+  for (tic in names(index$stars)) {
+    src <- cad[cad$tic_id == as.numeric(tic), , drop = FALSE]
+    got <- artifact_read_star(data_dir, tic)
+    if (nrow(got) != nrow(src)) {
+      p <- c(p, sprintf("TIC %s: %d rows packed, %d in the source", tic, nrow(got), nrow(src)))
+    } else if (any(abs(got$time - src$time) > time_tol)) {
+      p <- c(p, sprintf("TIC %s: a time differs by more than %g d", tic, time_tol))
+    } else if (any(abs(got$flux - src$flux) > flux_rel_tol * abs(src$flux) + 1e-12, na.rm = TRUE)) {
+      p <- c(p, sprintf("TIC %s: a flux differs by more than %g (relative)", tic, flux_rel_tol))
+    }
+  }
+  p
+}
+
+# ---- where the snapshot came from -----------------------------------------------------------
+# The Hub's current commit and the checksum of each LFS file there. Each lookup
+# says why it failed instead of failing the build: the answer goes into
+# snapshot.json and the manifest as "could not be read", never silently as a value.
+artifact_hub_state <- function(repo, timeout = 20) {
+  old <- options(timeout = timeout)
+  on.exit(options(old), add = TRUE)
+  get <- function(url) {
+    tryCatch(jsonlite::fromJSON(url), error = function(e) paste("could not be read:", conditionMessage(e)))
+  }
+  info <- get(sprintf("https://huggingface.co/api/datasets/%s", repo))
+  tree <- get(sprintf("https://huggingface.co/api/datasets/%s/tree/main", repo))
+  commit <- if (is.list(info) && is.character(info$sha)) info$sha else NA_character_
+  oids <- NULL
+  if (is.data.frame(tree) && is.data.frame(tree$lfs)) {
+    oids <- stats::setNames(tree$lfs$oid, tree$path)
+  }
+  list(
+    commit = commit, oids = oids,
+    status = if (!is.na(commit)) "read" else if (is.character(info)) info else "could not be read: no commit in the answer"
+  )
+}
+
+artifact_manifest <- function(root_dir, files, repo, hub, stage_manifest) {
+  files$bytes <- as.numeric(file.size(file.path(root_dir, files$file)))
+  files$sha256 <- vapply(file.path(root_dir, files$file), file_sha256, character(1), USE.NAMES = FALSE)
+  commit <- if (is.na(hub$commit)) "unknown-commit" else substr(hub$commit, 1, 12)
+  files$source <- sprintf("%s@%s:%s", repo, commit, files$source_file)
+  files$source_sha256 <- stage_manifest$sha256[match(files$source_file, stage_manifest$file)]
+  hub_oid <- if (is.null(hub$oids)) rep(NA_character_, nrow(files)) else unname(hub$oids[files$source_file])
+  files$hub_match <- ifelse(is.na(hub_oid) | is.na(files$source_sha256), "unknown",
+                            ifelse(hub_oid == files$source_sha256, "yes", "no"))
+  files[, c("file", "bytes", "rows", "sha256", "source", "source_sha256", "hub_match")]
+}
+
+# ---- the page ---------------------------------------------------------------------------------
+# Raw HTML a .qmd writes in its one ```{=html} block.
+qmd_html_block <- function(lines) {
+  start <- grep("^```\\s*\\{=html\\}", lines)
+  if (length(start) != 1L) {
+    cli::cli_abort("Expected exactly one {.code {{=html}}} block, found {length(start)}.")
+  }
+  end <- start + which(trimws(lines[-seq_len(start)]) == "```")[1]
+  if (is.na(end)) {
+    cli::cli_abort("The {{=html}} block is not closed.")
+  }
+  lines[(start + 1L):(end - 1L)]
+}
+
+# Pages in nav order, from the pill links of _nav.html: data.frame(page, label, internal).
+artifact_nav <- function(nav_lines) {
+  pill <- nav_lines[grepl('<a class="pill" href="[a-z]+\\.html"', nav_lines)]
+  if (length(pill) == 0L) {
+    cli::cli_abort("The nav has no pill links.")
+  }
+  stem <- sub('^.*<a class="pill" href="([a-z]+)\\.html".*$', "\\1", pill)
+  data.frame(
+    page = ifelse(stem == "index", "sector", stem),
+    label = sub("^.*>([^<]+)</a>.*$", "\\1", pill),
+    internal = grepl("data-internal", pill, fixed = TRUE), stringsAsFactors = FALSE)
+}
+
+# The nav with page links as fragments, a data-page on each pill.
+artifact_nav_html <- function(nav_lines, nav) {
+  html <- paste(nav_lines, collapse = "\n")
+  html <- gsub('<a class="brand" href="index.html">', '<a class="brand" href="#sector">', html, fixed = TRUE)
+  for (p in nav$page) {
+    file <- if (p == "sector") "index.html" else paste0(p, ".html")
+    html <- sub(sprintf('<a class="pill" href="%s"', file), sprintf('<a class="pill" data-page="%s" href="#%s"', p, p), html, fixed = TRUE)
+  }
+  html
+}
+
+# A page's markup with links to other pages as fragments and ids made unique to
+# the page (every page body uses id "tabs" and "chips").
+artifact_rewrite_page <- function(html, page, pages) {
+  html <- gsub('href="glossary.html#term-', 'href="#term-', html, fixed = TRUE)
+  for (p in pages) {
+    file <- if (p == "sector") "index.html" else paste0(p, ".html")
+    html <- gsub(sprintf('href="%s"', file), sprintf('href="#%s"', p), html, fixed = TRUE)
+  }
+  html <- gsub('id="tabs"', sprintf('id="tabs-%s"', page), html, fixed = TRUE)
+  html <- gsub('id="chips"', sprintf('id="chips-%s"', page), html, fixed = TRUE)
+  if (page == "star") {
+    html <- sub(sprintf('<div id="chips-%s"', page), '<div id="picker-star"></div>\n  <div id="chips-star"', html, fixed = TRUE)
+  }
+  html
+}
+
+artifact_section <- function(page, body) {
+  paste0('<section class="page" id="page-', page, '" data-page="', page, '">\n', body, "\n</section>")
+}
+
+# Function name registered for each chart in lib/charts.js: chart_name -> function.
+artifact_registry_functions <- function(lines) {
+  start <- grep("^export const REGISTRY = \\{", lines)
+  end <- start + which(grepl("^\\};", lines[-seq_len(start)]))[1]
+  body <- lines[(start + 1L):(end - 1L)]
+  body <- body[grepl("^\\s*[a-z0-9_]+:", body)]
+  stats::setNames(sub("^\\s*[a-z0-9_]+:\\s*([A-Za-z0-9_]+).*$", "\\1", body), sub("^\\s*([a-z0-9_]+):.*$", "\\1", body))
+}
+
+# Source text of a top-level function: from its `function name(` line to the next line starting with }.
+artifact_function_body <- function(lines, name) {
+  start <- grep(sprintf("^(async )?function %s\\(", name), lines)
+  if (length(start) != 1L) {
+    cli::cli_abort("Expected one function {.fn {name}} in the chart source, found {length(start)}.")
+  }
+  end <- start + which(grepl("^\\}", lines[-seq_len(start)]))[1]
+  lines[start:end]
+}
+
+# term id -> the pages (in nav order) whose markup or charts link to it, as
+# list(list(href, label), ...). A chart's terms are the gl() links in its renderer.
+artifact_term_usage <- function(root, nav) {
+  dir <- file.path(root, "dashboard")
+  rd <- function(...) readLines(file.path(dir, ...), warn = FALSE)
+  uses <- list()
+  add <- function(page, ids) uses[[page]] <<- unique(c(uses[[page]], ids))
+  qmd <- c(vapply(DASHBOARD_PAGES, function(p) p$file, character(1)), details = "details.qmd")
+  for (pg in names(qmd)) add(pg, find_glossary_term_refs(rd(qmd[[pg]])))
+  add("details", find_glossary_term_refs(rd("lib", "details.js")))
+  charts <- rd("lib", "charts.js")
+  fn <- artifact_registry_functions(charts)
+  cat <- read_catalogue(file.path(dir, "catalogue.csv"))
+  for (i in seq_len(nrow(cat))) {
+    add(cat$page[i], find_glossary_term_refs(artifact_function_body(charts, fn[[cat$chart_name[i]]])))
+  }
+  ids <- unique(unlist(uses))
+  stats::setNames(lapply(ids, function(id) {
+    pg <- nav$page[nav$page %in% names(uses) & vapply(nav$page, function(p) id %in% uses[[p]], logical(1))]
+    lapply(pg, function(p) list(href = paste0("#", p), label = nav$label[nav$page == p]))
+  }), ids)
+}
+
+# The head of index.html: _head.html with the stylesheet link replaced by the
+# inlined CSS (and no favicon link, the host supplies its own).
+artifact_head_html <- function(head_lines, css) {
+  keep <- head_lines[!grepl('rel="icon"', head_lines, fixed = TRUE)]
+  at <- grep('href="css/dashboard.css"', keep, fixed = TRUE)
+  if (length(at) != 1L) {
+    cli::cli_abort("_head.html must link css/dashboard.css exactly once.")
+  }
+  c(keep[seq_len(at - 1L)], "<style>", css, "</style>", keep[-seq_len(at)])
+}
+
+artifact_index_html <- function(root, g, ex, built_with) {
+  dir <- file.path(root, "dashboard")
+  rd <- function(...) readLines(file.path(dir, ...), warn = FALSE, encoding = "UTF-8")
+  nav_lines <- rd("_nav.html")
+  nav <- artifact_nav(nav_lines)
+  usage <- artifact_term_usage(root, nav)
+  body <- vapply(nav$page, function(p) {
+    html <- if (p == "glossary") {
+      glossary_fragment(g, ex, dashboard_links = FALSE, usage = usage)
+    } else {
+      file <- if (p == "details") "details.qmd" else DASHBOARD_PAGES[[p]]$file
+      paste(artifact_rewrite_page(qmd_html_block(rd(file)), p, nav$page), collapse = "\n")
+    }
+    artifact_section(p, html)
+  }, character(1))
+  css <- c(rd("css", "dashboard.css"), rd("css", "artifact.css"))
+  paste(c(
+    sprintf("<title>%s</title>", ARTIFACT_TITLE),
+    '<meta name="claude:viewport-fit-sides" content="cover">',
+    sprintf('<meta name="generator" content="%s">', built_with),
+    artifact_head_html(rd("_head.html"), css),
+    '<div class="shell">',
+    '<p class="eyebrow" id="eyebrow"></p>',
+    artifact_nav_html(nav_lines, nav),
+    "<main>", body, "</main>",
+    "</div>",
+    rd("_foot.html"),
+    '<script src="lib/glossary-page.js" defer></script>',
+    '<script type="module" src="lib/artifact.js"></script>',
+    ""), collapse = "\n")
+}
+
+# ---- the build -------------------------------------------------------------------------------------
+artifact_js_files <- function(root) {
+  setdiff(list.files(file.path(root, "dashboard", "lib"), pattern = "\\.js$"), names(ARTIFACT_UNSHIPPED_JS))
+}
+
+# Build the folder `out_dir` from the project files and the staged dataset in
+# `stage_dir`. `hub` FALSE skips the Hub lookups (tests, no network). Returns the
+# manifest; the checks are artifact_problems(), run by the script after the build.
+build_dashboard_artifact <- function(root = ".", stage_dir = file.path(root, "data", "hf_stage"),
+                                     out_dir = file.path(root, ARTIFACT_DIR), repo, bin_minutes,
+                                     hub = TRUE, now = Sys.time()) {
+  if (basename(out_dir) != "_artifact") {
+    cli::cli_abort("The output folder must be named {.file _artifact}: it is emptied and rebuilt.")
+  }
+  g <- read_glossary(file.path(root, GLOSSARY_TERMS_PATH))
+  ex <- read_glossary_examples(file.path(root, GLOSSARY_EXAMPLES_PATH))
+  assert_glossary(g, ex)
+  stage_manifest <- read_hf_manifest(file.path(stage_dir, "MANIFEST.csv"))
+  hub_state <- if (hub) artifact_hub_state(repo) else list(commit = NA_character_, oids = NULL, status = "not looked up (--no-hub)")
+
+  unlink(out_dir, recursive = TRUE)             # a generated folder, rebuilt from its inputs
+  data_dir <- file.path(out_dir, "data")
+  dir.create(file.path(out_dir, "lib"), recursive = TRUE)
+  file.copy(file.path(root, "dashboard", "lib", artifact_js_files(root)), file.path(out_dir, "lib"))
+  file.copy(file.path(root, c(GLOSSARY_JSON_PATH, "dashboard/catalogue.csv")), out_dir)
+
+  tables <- artifact_export_tables(stage_dir, data_dir)
+  stars <- as.data.frame(nanoparquet::read_parquet(file.path(stage_dir, "stars.parquet")))
+  lc <- artifact_pack_lightcurves(file.path(stage_dir, paste0(ARTIFACT_LC_BIN_SOURCE, ".parquet")), data_dir,
+                                  tics = stars$tic_id[!is.na(stars$cad_offset)], bin_minutes = bin_minutes)
+  manifest <- artifact_manifest(out_dir, rbind(tables, lc$files), repo, hub_state, stage_manifest)
+  utils::write.csv(manifest, file.path(data_dir, "MANIFEST.csv"), row.names = FALSE, na = "")
+
+  artifact_write_json(list(
+    taken_utc = format(now, "%Y-%m-%d %H:%M UTC", tz = "UTC"), repo = repo,
+    hub_commit = if (is.na(hub_state$commit)) NULL else hub_state$commit, hub_status = hub_state$status,
+    stage_manifest_sha256 = file_sha256(file.path(stage_dir, "MANIFEST.csv")),
+    bin_minutes = bin_minutes, n_stars_lc = lc$n_stars, time_range = lc$time_range),
+    file.path(data_dir, "snapshot.json"), auto_unbox = TRUE)
+
+  built_with <- sprintf("scripts/build_dashboard_artifact.R, R %s", getRversion())
+  write_text_utf8(file.path(out_dir, "index.html"), artifact_index_html(root, g, ex, built_with))
+  manifest
+}
+
+# ---- checks ----------------------------------------------------------------------------------------
+# Every check is a pure function over text or a folder and returns the problems
+# (a character vector; empty = clean).
+
+# A px font size outside the token that sets the base: such a size would not
+# follow the text-size buttons. (The default itself is the token --fs-base.)
+find_px_font_sizes <- function(css) {
+  css <- gsub("(?s)/\\*.*?\\*/", "", paste(css, collapse = "\n"), perl = TRUE)
+  decl <- regmatches(css, gregexpr("(?<![-\\w])font-size\\s*:\\s*[^;}]+", css, perl = TRUE))[[1]]
+  decl[grepl("[0-9.]px\\b", decl)]
+}
+
+# `<style>` text of the built page.
+artifact_page_css <- function(html) {
+  html <- paste(html, collapse = "\n")
+  m <- regmatches(html, gregexpr("(?s)<style>.*?</style>", html, perl = TRUE))[[1]]
+  gsub("(?s)^<style>|</style>$", "", m, perl = TRUE)
+}
+
+artifact_markup_problems <- function(html) {
+  html <- paste(html, collapse = "\n")
+  p <- character()
+  if (!grepl(sprintf("<title>%s</title>", ARTIFACT_TITLE), html, fixed = TRUE)) p <- c(p, "the page has no title of the agreed name")
+  if (!grepl('<meta name="claude:viewport-fit-sides" content="cover">', html, fixed = TRUE)) p <- c(p, "the viewport-fit-sides meta is missing")
+  for (tag in unique(tolower(regmatches(html, gregexpr("(?i)<!doctype\\b|</?(html|head|body)\\b", html, perl = TRUE))[[1]]))) {
+    p <- c(p, paste("the page holds the document tag", tag, "(the host adds its own skeleton)"))
+  }
+  if (!grepl("padding-left:\\s*max\\(16px, env\\(safe-area-inset-left", html, perl = TRUE) ||
+      !grepl("padding-right:\\s*max\\(16px, env\\(safe-area-inset-right", html, perl = TRUE)) {
+    p <- c(p, "the outer wrapper has no safe-area side gutter")
+  }
+  for (pat in c("<iframe\\b", "\\bdownload\\s*=", "\\b(alert|confirm|prompt)\\(", "window\\.print\\(")) {
+    if (grepl(pat, html, perl = TRUE)) p <- c(p, paste("the page uses a feature the host blocks:", pat))
+  }
+  p
+}
+
+# An id used twice in one document (every page body is merged into one).
+artifact_duplicate_ids <- function(html) {
+  html <- paste(html, collapse = "\n")
+  html <- gsub("(?s)<script\\b.*?</script>|<style>.*?</style>", " ", html, perl = TRUE)
+  ids <- sub('^id="(.*)"$', "\\1", regmatches(html, gregexpr('(?<=\\s)id="[^"]*"', html, perl = TRUE))[[1]])
+  unique(ids[duplicated(ids)])
+}
+
+# Page links left in the old form, and fragments that point nowhere. `terms` are
+# the glossary term ids, `pages` the page names.
+artifact_link_problems <- function(html, pages, terms) {
+  html <- paste(html, collapse = "\n")
+  html <- gsub("(?s)<script\\b.*?</script>|<style>.*?</style>", " ", html, perl = TRUE)
+  hrefs <- sub('^href="(.*)"$', "\\1", regmatches(html, gregexpr('(?<=\\s)href="[^"]*"', html, perl = TRUE))[[1]])
+  ids <- sub('^id="(.*)"$', "\\1", regmatches(html, gregexpr('(?<=\\s)id="[^"]*"', html, perl = TRUE))[[1]])
+  p <- character()
+  for (h in unique(hrefs)) {
+    if (grepl("^https?://", h)) next
+    if (!startsWith(h, "#")) {
+      p <- c(p, paste0("a link to a file, not a fragment: ", h))
+    } else if (startsWith(h, "#term-")) {
+      if (!substring(h, 2) %in% ids) p <- c(p, paste0("a glossary link with no entry: ", h))
+    } else if (!substring(h, 2) %in% pages || !paste0("page-", substring(h, 2)) %in% ids) {
+      p <- c(p, paste0("a page link with no page: ", h))
+    }
+  }
+  for (t in setdiff(sub("^term-", "", ids[startsWith(ids, "term-")]), terms)) p <- c(p, paste0("an entry for a term not in glossary.json: ", t))
+  p
+}
+
+# Absolute URLs in the shipped JavaScript: hosts that load code must be allowed;
+# any other host must be listed as an outbound link with a reason; and a load call
+# (fetch, import, importScripts, Worker) may only name an allowed host.
+artifact_js_host_problems <- function(js_lines, load_hosts = ARTIFACT_LOAD_HOSTS, link_hosts = names(ARTIFACT_LINK_HOSTS)) {
+  text <- paste(js_lines, collapse = "\n")
+  text <- gsub("http://www.w3.org/[A-Za-z0-9/.]*", " ", text, perl = TRUE)   # XML namespace names, not addresses that are fetched
+  urls <- regmatches(text, gregexpr("https?://[A-Za-z0-9.-]+", text))[[1]]
+  hosts <- unique(sub("^https?://", "", urls))
+  p <- character()
+  for (h in setdiff(hosts, c(load_hosts, link_hosts))) p <- c(p, paste0("a host that is neither allowed for scripts nor listed as a link: ", h))
+  calls <- regmatches(text, gregexpr("(fetch|import|importScripts|Worker)\\(\\s*[`\"']https?://[A-Za-z0-9.-]+", text, perl = TRUE))[[1]]
+  for (h in setdiff(unique(sub("^.*https?://", "", calls)), load_hosts)) p <- c(p, paste0("a load call to a host that is not allowed: ", h))
+  if (grepl("resolve/main|@duckdb", text)) p <- c(p, "the shipped code names the live data address or the database engine")
+  p
+}
+
+# Relative imports that name a file the folder lacks. A dynamic import of an
+# unshipped file is named unless it is listed in ARTIFACT_UNSHIPPED_JS with a reason.
+artifact_import_problems <- function(lib_files, js_by_file, unshipped = names(ARTIFACT_UNSHIPPED_JS)) {
+  p <- character()
+  for (f in names(js_by_file)) {
+    text <- paste(js_by_file[[f]], collapse = "\n")
+    static <- sub('^.*"\\./(.*)"$', "\\1", regmatches(text, gregexpr('from\\s+"\\./[^"]+"', text, perl = TRUE))[[1]])
+    dynamic <- sub('^.*"\\./(.*)"\\)$', "\\1", regmatches(text, gregexpr('import\\("\\./[^"]+"\\)', text, perl = TRUE))[[1]])
+    for (m in setdiff(static, lib_files)) p <- c(p, sprintf("%s imports ./%s, which is not in the folder", f, m))
+    for (m in setdiff(dynamic, c(lib_files, unshipped))) p <- c(p, sprintf("%s imports ./%s, which is not in the folder", f, m))
+  }
+  p
+}
+
+# Sizes against the publish limits, with the build's own margin.
+artifact_size_problems <- function(dir, limits = ARTIFACT_LIMITS, margin = ARTIFACT_MARGIN) {
+  files <- list.files(dir, recursive = TRUE, full.names = TRUE, all.files = TRUE)
+  bytes <- file.size(files)
+  text <- tolower(tools::file_ext(files)) %in% ARTIFACT_TEXT_EXT
+  cap <- ifelse(text, limits$text_file_bytes, limits$binary_file_bytes) * margin
+  p <- character()
+  for (i in which(bytes > cap)) {
+    p <- c(p, sprintf("%s is %.1f MB, over %.1f MB (the %s-file limit with margin)", sub(paste0("^", dir, "/?"), "", files[i]),
+                      bytes[i] / 1e6, cap[i] / 1e6, if (text[i]) "text" else "binary"))
+  }
+  if (sum(bytes) > limits$total_bytes * margin) p <- c(p, sprintf("the folder is %.1f MB, over %.1f MB (the publish limit with margin)", sum(bytes) / 1e6, limits$total_bytes * margin / 1e6))
+  if (length(files) > limits$files * margin) p <- c(p, sprintf("the folder has %d files, over %d (the publish limit with margin)", length(files), floor(limits$files * margin)))
+  p
+}
+
+# The manifest against the files: every data file listed with its bytes and
+# checksum, no data file unlisted, and the table JSONs holding the rows the
+# manifest says.
+artifact_manifest_problems <- function(dir) {
+  data_dir <- file.path(dir, "data")
+  mf_path <- file.path(data_dir, "MANIFEST.csv")
+  if (!file.exists(mf_path)) {
+    return("data/MANIFEST.csv is missing")
+  }
+  mf <- utils::read.csv(mf_path, stringsAsFactors = FALSE, colClasses = c(sha256 = "character", source_sha256 = "character"))
+  p <- character()
+  for (i in seq_len(nrow(mf))) {
+    f <- file.path(dir, mf$file[i])
+    if (!file.exists(f)) {
+      p <- c(p, paste("listed but absent:", mf$file[i]))
+      next
+    }
+    if (file.size(f) != mf$bytes[i]) p <- c(p, paste("size differs from the manifest:", mf$file[i]))
+    if (!identical(file_sha256(f), mf$sha256[i])) p <- c(p, paste("checksum differs from the manifest:", mf$file[i]))
+    if (grepl("\\.json$", mf$file[i]) && !is.na(mf$rows[i]) && !grepl("lc_index", mf$file[i])) {
+      n <- jsonlite::read_json(f)$n
+      if (!identical(as.numeric(n), as.numeric(mf$rows[i]))) p <- c(p, paste("row count differs from the manifest:", mf$file[i]))
+    }
+  }
+  on_disk <- file.path("data", setdiff(list.files(data_dir), c("MANIFEST.csv", "snapshot.json")))
+  for (f in setdiff(on_disk, mf$file)) p <- c(p, paste("in data/ but not in the manifest:", f))
+  p
+}
+
+# Everything checked about a built folder, as data.frame(check, file, detail) like
+# check_dashboard(); zero rows = clean. `root` is the project root (for the
+# catalogue and the term list).
+artifact_problems <- function(dir) {
+  rows <- list()
+  add <- function(check, file, detail) {
+    for (d in detail) rows[[length(rows) + 1L]] <<- data.frame(check = check, file = file, detail = d, stringsAsFactors = FALSE)
+  }
+  index <- file.path(dir, "index.html")
+  if (!file.exists(index)) {
+    return(data.frame(check = "page", file = "index.html", detail = "not found: build the artifact first", stringsAsFactors = FALSE))
+  }
+  html <- paste(readLines(index, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+  lib <- file.path(dir, "lib")
+  js <- stats::setNames(lapply(list.files(lib, pattern = "\\.js$", full.names = TRUE), readLines, warn = FALSE), list.files(lib, pattern = "\\.js$"))
+  terms <- names(jsonlite::read_json(file.path(dir, "glossary.json"))$terms)
+  nav_pages <- sub("^.*data-page=\"([a-z]+)\".*$", "\\1", regmatches(html, gregexpr('<a class="pill" data-page="[a-z]+"', html))[[1]])
+
+  add("markup", "index.html", artifact_markup_problems(html))
+  add("duplicate id", "index.html", artifact_duplicate_ids(html))
+  add("link", "index.html", artifact_link_problems(html, nav_pages, terms))
+  add("external host not allowed", "index.html", find_external_hosts(html))
+  css <- artifact_page_css(html)
+  add("css tokens", "index.html", css_token_problems(css))
+  add("px font size", "index.html", find_px_font_sizes(css))
+  vis <- sub("(?s)^.*<main>(.*)</main>.*$", "\\1", html, perl = TRUE)
+  # the glossary's worked examples hold computed numbers; every other page must have none typed
+  parts <- strsplit(vis, '<section class="page" id="page-', fixed = TRUE)[[1]]
+  vis <- paste(parts[!startsWith(parts, "glossary")], collapse = '<section class="page" id="page-')
+  h <- find_typed_numbers_qmd(c("```{=html}", strsplit(vis, "\n")[[1]], "```"))
+  add("typed number in prose", "index.html", sprintf("line %d: %s", h$line, h$text))
+  s <- find_stacked_cards(html)
+  add("stacked cards", "index.html", sprintf("%s card at character %d", s$kind, s$at))
+  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "calibration", "glossary", "details"), nav_pages))
+
+  for (f in names(js)) {
+    add("external host", file.path("lib", f), artifact_js_host_problems(js[[f]]))
+    add("typed number in a sentence", file.path("lib", f), {
+      h <- find_typed_numbers_js(js[[f]], DASHBOARD_NUMBER_ALLOW)
+      sprintf("line %d: %s", h$line, h$text)
+    })
+    add("glossary term", file.path("lib", f), setdiff(unique(find_glossary_term_refs(js[[f]])), terms))
+    code <- gsub("(?m)(?<![:\"'\\w])//.*$", " ", paste(js[[f]], collapse = "\n"), perl = TRUE)   # comments may name it
+    if (!f %in% ARTIFACT_STORAGE_FILES && grepl("localStorage", code, fixed = TRUE)) {
+      add("storage", file.path("lib", f), "localStorage is used outside the guarded modules")
+    }
+    pages_named <- sub('^.*"([a-z]+)".*$', "\\1", regmatches(paste(js[[f]], collapse = "\n"), gregexpr('links\\.page\\("[a-z]+"\\)', paste(js[[f]], collapse = "\n")))[[1]])
+    add("link", file.path("lib", f), setdiff(pages_named, nav_pages))
+  }
+  add("import", "lib", artifact_import_problems(names(js), js))
+  add("size", ".", artifact_size_problems(dir))
+  add("manifest", "data", artifact_manifest_problems(dir))
+  if (length(rows) == 0) {
+    return(data.frame(check = character(), file = character(), detail = character(), stringsAsFactors = FALSE))
+  }
+  do.call(rbind, rows)
+}

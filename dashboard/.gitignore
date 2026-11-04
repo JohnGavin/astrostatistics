@@ -1,2 +1,5 @@
 /.quarto/
 **/*.quarto_ipynb
+
+# The single-page artifact build output (scripts/build_dashboard_artifact.R); rebuilt from the project files and data/hf_stage
+_artifact/

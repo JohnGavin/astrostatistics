@@ -14,7 +14,7 @@ title-block-style: none
   <details>
     <summary>About this page</summary>
     <div class="prose">
-      <p>A signal is one <a class="gl" href="glossary.html#term-peak-rank">peak</a> of the <a class="gl" href="glossary.html#term-bls">box least squares (BLS)</a> search: a <a class="gl" href="glossary.html#term-period">period</a> at which a box-shaped dip repeats. The address carries the star as <code>?tic=</code> and the signal's rank as <code>&amp;rank=</code>. A real planet transit repeats at the same depth, so <a class="gl" href="glossary.html#term-odd-even-test">odd and even transits</a> should match.</p>
+      <p>A signal is one <a class="gl" href="glossary.html#term-peak-rank">peak</a> of the <a class="gl" href="glossary.html#term-bls">box least squares (BLS)</a> search: a <a class="gl" href="glossary.html#term-period">period</a> at which a box-shaped dip repeats. The address carries the star and the signal's rank. A real planet transit repeats at the same depth, so <a class="gl" href="glossary.html#term-odd-even-test">odd and even transits</a> should match.</p>
     </div>
   </details>
   <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
