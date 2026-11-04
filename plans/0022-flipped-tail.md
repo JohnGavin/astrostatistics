@@ -396,6 +396,70 @@ rule (0.50, 0.15, 0.15, p < 0.001, 0.25, 10 percent) are not changed. A SkyBoT h
 of each window is in the evidence table, and the shares are also given separately for the early (SkyBoT) and late (JPL)
 windows of each condition, because a difference between them would itself be a finding about the tail.
 
+### Amendment 1: results (runs of 2026-11-04; the text above is unchanged)
+
+Evidence, all written by code: `plans/flipped_tail_asteroids_probe.csv` (the 20-request @tess probe), and from
+`scripts/check_flipped_asteroids_jpl.R` (it reads the SkyBoT cache, makes the extra attempts, then the JPL stage):
+`_combined_windows.csv` (one row per window), `_counts.csv`, `_decision.csv`, `_gate.csv`, `_by_service.csv`,
+`_secondary.csv`. Tests: `tests/testthat/test-skybot.R`, `test-jpl.R` (fixtures are real responses, cut short; no test reaches
+the network).
+
+**What went wrong and was fixed on the way (each is in a commit).** (1) The SkyBoT JSON uses the keys `RA (hms)` and
+`DEC (dms)`, not the documented `RA (hour)` and `DEC (deg)`; the first run parsed nothing. The parser reads either (red on the
+recorded real response, then green). (2) HTTP 204 is how the service says "no object in the cone"; it was first treated as a
+failure and retried. (3) The service answers "epoch not spanned" at random for epochs inside its span (one of its servers seems
+to hold an older database), and always for epochs later than about JD 2461036.5 (the TESS ephemeris ends there, inside the
+data). These are service facts I did not know when I wrote the plan. The probe passed (0 of 20 failed), so the geocentric
+fallback was never used.
+
+**Requests.** SkyBoT: far over the 450 I fixed. I did not count them in one place across five runs; my estimate is 600 to 650,
+mostly retries of the intermittent error and of windows past the span, at no more than one per second. JPL: 97 requests (cap 250),
+one of them the Horizons table. That is a breach of the plan's own politeness cap, reported here, not a change to it.
+
+**Windows.** 400 windows. SkyBoT answered 338 (338 files in `data/ephemeris/tess/`, the 57 extra attempts of the last stage
+recovered 18); 62 had no SkyBoT answer and went to JPL; JPL answered 61 of them; 1 window (a control) has no answer from either.
+Agreement gate: JPL and SkyBoT agree on hit or no hit in **30 of 30** windows (needed 26), so JPL is accepted.
+
+| Condition | Windows answered / failed | Hits | Share | Prediction |
+|---|---|---|---|---|
+| TOP | 100 / 0 | 83 | **0.83** | at least 0.60 (0.65 to 0.85 expected): met |
+| CTRL | 199 / 1 | 30 | **0.1508** | at most 0.10: **not met** (and above the rule's 0.15 by 0.0008) |
+| SHIFT (same TOP stars, 2 days earlier or later) | 100 / 0 | 0 | **0.00** | at most 0.10: met |
+
+By service: TOP 98 SkyBoT windows with 83 hits, 2 JPL windows with 0 hits; CTRL 184 SkyBoT with 29 hits, 15 JPL with 1; SHIFT
+56 SkyBoT and 44 JPL, none with a hit. One-sided Fisher p: TOP against CTRL 4e-31, TOP against SHIFT 1e-39 (too small, the
+TOP stars on one track share an asteroid).
+
+**Verdicts by the pre-registered rule.**
+- (a) Amendment 1 as written, SkyBoT only: 62 of 400 windows have no SkyBoT answer, a failed share of 15.5 percent (TOP 2 percent):
+  **INDETERMINATE (service)**.
+- (b) Combined with JPL (Amendment 1b): the failed share is 0.25 percent and the gate passed, so the rule goes on: `q_TOP` 0.83
+  is at least 0.50, `q_SHIFT` 0.00 is at most 0.15, both Fisher p are below 0.001, but `q_CTRL` = 30 / 199 = 0.1508 is above 0.15.
+  **INDETERMINATE (separation)**, by the rule's own wording ("the match is too loose to tell a cause from chance").
+  This is the headline. It is not a PASS and I do not call it one.
+
+Other predictions. Matched `VMag` of TOP: median 11.8 (predicted 11 to 14), range 10.6 to 13.7 (predicted inside 9 to 18): met.
+Matched `VMag` no fainter than `Tmag - 2.5 log10(depth)` + 2: 100 percent of matches (predicted 70): met. Secondary, not in the
+rule: 8 distinct objects explain the 83 TOP stars (Eugenia 32 stars, Sappho 24, Roberta 13, Chloris 5, Kriemhild 5, Bathseba 2,
+Meliboea 1, Watsonia 1). In the four post hoc track groups one object carries the line: group 8 (22 stars) Sappho 17, group 9
+(35 stars) Eugenia 32, group 10 (13) Roberta 13, group 11 (5) Chloris 5; hit share 0.89 on the tracks and 0.64 off them
+(predicted at most 0.40 off the tracks: **not met**; the TOP stars not on a straight line are also mostly explained by known
+objects). No object came without rates, so the widened radius was never used.
+
+**Why the control share is above its limit (post hoc, not part of the rule).** The control stars' own noise events are shallow,
+so their `V_LIM` is the cap of 20 for most of them (median 20.0 against 13.3 for TOP), and many faint asteroids qualify. Their
+30 hits have a median `VMag` of 17.9 (13.2 to 19.9) against 11.8 for the TOP hits; hits with `VMag` up to 16: 2 of 199
+controls (1.0 percent) against 83 of 100 TOP. With the same count restricted to `VMag` of 18 or less, controls give 9.0 percent.
+That is a reading of the table after seeing it. It says the TOP hits are bright objects that chance does not give, and that
+my magnitude rule was too generous for shallow events; it does not change the verdict above.
+
+**Reading, with the limits.** The data point strongly to known bright main-belt asteroids (Eugenia, Sappho, Roberta, Chloris)
+as the single flipped events of the TOP stars: 83 of 100 matched, none of the same stars at another time (0 of 100), and the
+matches obey the straight lines found post hoc. But by the rule fixed in advance H7 is INDETERMINATE (separation), because my
+control comparison was set too loosely. Per the task order, no fix is built on an INDETERMINATE result, and Amendment 2 is not
+written. A tighter pre-registered control (an absolute `V_LIM` that does not depend on the depth of a shallow event, run on
+the cached responses at no new cost) would settle it; that is a new amendment for the owner to decide.
+
 ### Amendment 2 (not yet written)
 
 Only if H7 PASSES. It will be committed before its own run, with its own predictions and rule.

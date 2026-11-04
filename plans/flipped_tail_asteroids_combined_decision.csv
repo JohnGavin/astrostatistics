@@ -1,0 +1,3 @@
+"q_TOP","q_CTRL","q_SHIFT","failed_share_all","failed_share_TOP","p_top_vs_ctrl","p_top_vs_shift","verdict","which","gate_pass","gate_agree"
+0.846938775510204,0.157608695652174,0,0.155,0.02,1.07214672265393e-30,1.9842945317757e-28,"INDETERMINATE (service)","a SkyBoT only (Amendment 1 as written)",,
+0.83,0.150753768844221,0,0.0025,0,4.02677998707005e-31,1.3207789295567e-39,"INDETERMINATE (separation)","b combined (Amendment 1b)",TRUE,30
