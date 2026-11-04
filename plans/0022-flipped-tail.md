@@ -345,6 +345,57 @@ counted; an empty body or an empty list means "no object" (an answered request).
 - the client: no test reaches the network (fixtures only); a cached response is never requested again;
 - the decision rule: synthetic counts that must give PASS, FAIL, INDETERMINATE (separation) and INDETERMINATE (service).
 
+### Amendment 1b: a second service for the windows past SkyBoT's TESS span (dated note, 2026-11-04; written BEFORE any request to that service)
+
+What happened. The `@tess` probe passed (0 of 20 failed in the final run), so the geocentric fallback above was never
+used and must not be (the geocentre cannot place an asteroid to 2 pixels). But SkyBoT's TESS ephemeris ends inside the data:
+my checks of one fixed sky position, three requests each, gave an ephemeris answer up to JD 2461032.5, an empty answer
+(HTTP 204, "no object") at 2461036.5, and the service error "Epoch ... not spanned by SkyBoT database" at 2461040.5 and
+2461044.5. Windows later than the end of that span fail every retry. The decision rule above makes the verdict of
+Amendment 1 as written INDETERMINATE (service) once more than 10 percent of the requests fail; the SkyBoT results stay
+exactly as measured and are reported as that. The service also answered "not spanned" at random for epochs inside the span
+(one of its servers appears to hold an older database; a repeat of the same request succeeds), so a failed window gets
+ONE more full pass of the same request after the first pass, before it counts as failed in the table of this note
+(the plan said at most two retries per request; this is a third round, nothing else changes).
+
+Second service, fixed now. For every window that still has no SkyBoT answer after that extra pass, with the explicit service
+error "not spanned" every time, use the JPL pair:
+
+1. JPL Horizons API (`https://ssd.jpl.nasa.gov/api/horizons.api`), ONE request: `COMMAND='-95'` (the TESS spacecraft),
+   `CENTER='500@399'` (geocentre), `EPHEM_TYPE='VECTORS'`, `REF_SYSTEM='ICRF'`, `REF_PLANE='FRAME'`, `OUT_UNITS='KM-S'`,
+   `VEC_TABLE='2'` (position and velocity), a start/stop span that covers all such windows with a step of 1 hour, times in
+   TDB. The state of TESS at a window's epoch is a cubic spline through the table (the interpolation error is about
+   0.02 arcsecond of parallax, checked in the test with a made-up smooth orbit). If Horizons holds no TESS vectors for the
+   span, every such window is INDETERMINATE and the number is reported.
+2. JPL small-body identification API (`https://ssd-api.jpl.nasa.gov/sb_ident.api`; documentation read at
+   `.../doc/sb_ident.html`) with the observer given as the geocentric state vector `xobs` (km, km/s; ICRF) of step 1,
+   `obs-time` = the same JD as for SkyBoT (JD minus 69.184 s), `fov-ra-center`, `fov-dec-center` of the star,
+   `fov-ra-hwidth` = `fov-dec-hwidth` = 0.0833 degrees (300 arcseconds, as the SkyBoT cone), `two-pass=true`,
+   `suppress-first-pass=true` (numerically integrated orbits), `mag-required=true`, `vmag-lim=20`, `sb-kind=a` (asteroids),
+   `req-elem=false`. One request per window, same politeness (at most 1 per second, cached under the gitignored
+   `data/ephemeris/jpl/`, at most 250 requests in total, one retry round).
+
+The match rule is unchanged: the track over the window within R = 42 arcseconds and the object not fainter than V_LIM, using
+the rates of motion the service returns (with the velocity in `xobs` it returns them). If an object comes without rates it is
+tested at the mid-time only with the radius widened to 78 arcseconds (42 plus about 36 arcseconds, the half-window motion of
+a typical main-belt object); the number of such objects is reported. The position error of JPL objects is not available
+and is not used.
+
+Agreement gate (checks that the switch does not change what a hit is). The same JPL procedure, with the TESS state from
+the same Horizons table, is run on the first 30 TOP windows that SkyBoT answered. JPL is accepted for the late windows only
+if its hit / no-hit result agrees with SkyBoT's on at least 26 of those 30 (87 percent); otherwise the late windows stay
+INDETERMINATE and I say so. (The gate is a check that could fail: a wrong frame, a wrong sign in the state or a wrong time
+scale puts the asteroids elsewhere and the agreement collapses; the test file also feeds the match code a made-up object
+at a made-up TESS state to show the parallax matters.)
+
+Verdicts, fixed now. (a) Amendment 1 as written, on SkyBoT only: the rule above, with its failed-share condition. (b) Combined:
+the same rule over the windows answered by SkyBoT plus those answered by JPL (a window that neither answered is a failure),
+used as the headline only if the agreement gate passes and at most 10 percent of all windows are failures; otherwise the
+combined verdict is INDETERMINATE (service). Both are reported with the number of windows per service. The thresholds of the
+rule (0.50, 0.15, 0.15, p < 0.001, 0.25, 10 percent) are not changed. A SkyBoT hit and a JPL hit count the same; the service
+of each window is in the evidence table, and the shares are also given separately for the early (SkyBoT) and late (JPL)
+windows of each condition, because a difference between them would itself be a finding about the tail.
+
 ### Amendment 2 (not yet written)
 
 Only if H7 PASSES. It will be committed before its own run, with its own predictions and rule.
