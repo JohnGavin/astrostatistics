@@ -89,6 +89,10 @@
   });
   if (search) search.addEventListener("input", applyFilter);
   window.addEventListener("hashchange", markTarget);
+  // A host page that shows this page only when its address asks for it (the
+  // single-page artifact) dispatches this once the page is visible, because
+  // scrolling to a term inside a hidden page does nothing.
+  window.addEventListener("glossary:target", markTarget);
 
   select(0, false);
   applyFilter();

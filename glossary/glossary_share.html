@@ -31,7 +31,7 @@
   --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  --fs-base: 16px;
+  --fs-base: 19px;   /* the default text size; lib/textsize.js reads it and scales every rem from it */
   --fs-small: 0.8125rem;
   --fs-chart: 0.75rem;
   --radius: 14px;
@@ -96,7 +96,7 @@
 
 * { box-sizing: border-box; }
 
-html { font-size: var(--fs-base); }
+html { font-size: var(--fs-base); scroll-padding-top: env(safe-area-inset-top, 0px); }
 
 body {
   margin: 0;
@@ -174,6 +174,68 @@ a:hover { text-decoration-thickness: 2px; }
   cursor: pointer;
 }
 .toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.toggle.icon { width: 2.25rem; height: 2.25rem; padding: 0; font-size: 1.25rem; line-height: 1; border-radius: 50%; }
+
+/* text size: A- and A+ buttons (lib/textsize.js changes --fs-base, which scales every rem) */
+.fs-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+}
+.fs-btn {
+  font: inherit;
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  font-weight: 700;
+  min-width: 2.25rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.fs-btn:hover:not(:disabled) { background: var(--primary-soft); }
+.fs-btn:disabled { color: var(--ink-3); opacity: 0.5; cursor: default; }
+
+/* hover and focus popover: a native title tooltip often never shows (touch screens) */
+.pop-wrap { position: relative; display: inline-flex; }
+.pop-body {
+  position: absolute;
+  top: calc(100% + var(--sp-2));
+  right: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: min(20rem, 80vw);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-s);
+  background: var(--ink);
+  color: var(--bg);
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+.pop-wrap:hover .pop-body, .pop-wrap:focus-within .pop-body { opacity: 1; visibility: visible; }
+
+/* the line above a page title: what this is, and which sector */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin: 0;
+}
 
 /* internals: pages and tabs flagged data-internal stay hidden by default */
 html:not([data-internals="on"]) [data-internal] { display: none !important; }
@@ -309,9 +371,9 @@ table.data th button {
   font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit;
   background: none; border: 0; padding: 0; cursor: pointer;
 }
-table.data th button::after { content: " \2195"; color: var(--line); }
-table.data th[aria-sort="ascending"] button::after { content: " \2191"; color: var(--accent); }
-table.data th[aria-sort="descending"] button::after { content: " \2193"; color: var(--accent); }
+table.data th button::after { content: " \21C5"; color: var(--ink-3); opacity: 0.55; }
+table.data th[aria-sort="ascending"] button::after { content: " \25B2"; color: var(--accent); opacity: 1; }
+table.data th[aria-sort="descending"] button::after { content: " \25BC"; color: var(--accent); opacity: 1; }
 table.data td { padding: 5px 10px; border-bottom: 1px solid var(--line-2); font-family: var(--font-mono); }
 table.data td.num, table.data th.num { text-align: right; }
 table.data tr:hover td { background: var(--primary-soft); }
@@ -2689,6 +2751,10 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
   });
   if (search) search.addEventListener("input", applyFilter);
   window.addEventListener("hashchange", markTarget);
+  // A host page that shows this page only when its address asks for it (the
+  // single-page artifact) dispatches this once the page is visible, because
+  // scrolling to a term inside a hidden page does nothing.
+  window.addEventListener("glossary:target", markTarget);
 
   select(0, false);
   applyFilter();

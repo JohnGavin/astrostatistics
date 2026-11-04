@@ -1,29 +1,49 @@
-// Page chrome: current-page pill, internals toggle, text-size toggle.
-// Small and dependency-free so every page loads it. Preferences live in
-// localStorage when it works; the page renders correctly without it.
+// Page chrome: current-page pill, internals toggle, text-size buttons. Small and
+// dependency-free so every page loads it, on the Quarto site and in the
+// single-page artifact alike. Preferences live in localStorage when it works; the
+// page renders correctly without it. The text-size logic itself is in
+// textsize.js (a classic script loaded in the head, so the saved size applies
+// before the first paint); this file only wires the buttons to it.
 
-const SIZES = [
-  { id: "s", label: "A", px: 14 },
-  { id: "m", label: "A+", px: 16 },
-  { id: "l", label: "A++", px: 18 },
-];
+import { readPref, writePref } from "./prefs.js";
 
-function readPref(key) {
-  try { return window.localStorage.getItem(key); } catch (_) { return null; }
+const INTERNALS_KEY = "astro-internals";
+
+// Turn the internals switch on or off. `remember` false shows the pages without
+// changing what the viewer saved (a link to an internals page opens it that way).
+export function setInternals(on, { remember = true } = {}) {
+  document.documentElement.dataset.internals = on ? "on" : "off";
+  const btn = document.getElementById("toggle-internals");
+  if (btn) btn.setAttribute("aria-pressed", String(on));
+  if (remember) writePref(INTERNALS_KEY, on ? "on" : "off");
 }
-function writePref(key, value) {
-  try { window.localStorage.setItem(key, value); } catch (_) { /* no storage: the choice lasts for this page only */ }
-}
 
-function applySize(id) {
-  const s = SIZES.find((x) => x.id === id) || SIZES[1];
-  document.documentElement.style.setProperty("--fs-base", `${s.px}px`);
-  document.documentElement.dataset.size = s.id;
-  return s;
+function wireTextSize() {
+  const dec = document.getElementById("fs-dec");
+  const inc = document.getElementById("fs-inc");
+  const size = window.AstroTextSize;
+  if (!dec || !inc) return;
+  if (!size) {
+    // textsize.js did not load: say so rather than offer buttons that do nothing
+    dec.disabled = true;
+    inc.disabled = true;
+    return;
+  }
+  const show = (px) => {
+    dec.disabled = px <= size.min;
+    inc.disabled = px >= size.max;
+    const text = `Text size ${px} px`;
+    dec.title = `Smaller text (${text})`;
+    inc.title = `Larger text (${text})`;
+  };
+  dec.addEventListener("click", () => size.change(-1));
+  inc.addEventListener("click", () => size.change(1));
+  size.onChange(show);
+  show(size.get());
 }
 
 export function initChrome() {
-  // current page pill
+  // current page pill (the Quarto site: one file per page)
   const here = location.pathname.split("/").pop() || "index.html";
   for (const a of document.querySelectorAll(".pills a")) {
     const target = a.getAttribute("href");
@@ -33,27 +53,11 @@ export function initChrome() {
   // internals toggle
   const btn = document.getElementById("toggle-internals");
   if (btn) {
-    const set = (on) => {
-      document.documentElement.dataset.internals = on ? "on" : "off";
-      btn.setAttribute("aria-pressed", String(on));
-      writePref("astro-internals", on ? "on" : "off");
-    };
-    set(readPref("astro-internals") === "on");
-    btn.addEventListener("click", () => set(btn.getAttribute("aria-pressed") !== "true"));
+    setInternals(readPref(INTERNALS_KEY) === "on", { remember: false });
+    btn.addEventListener("click", () => setInternals(btn.getAttribute("aria-pressed") !== "true"));
   }
 
-  // text-size toggle: one token (--fs-base) drives every size
-  const sizeBtn = document.getElementById("toggle-size");
-  if (sizeBtn) {
-    let s = applySize(readPref("astro-size") || "m");
-    sizeBtn.textContent = s.label;
-    sizeBtn.addEventListener("click", () => {
-      const next = SIZES[(SIZES.findIndex((x) => x.id === s.id) + 1) % SIZES.length];
-      s = applySize(next.id);
-      sizeBtn.textContent = s.label;
-      writePref("astro-size", s.id);
-    });
-  }
+  wireTextSize();
 }
 
 initChrome();

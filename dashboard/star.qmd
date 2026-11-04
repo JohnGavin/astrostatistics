@@ -14,7 +14,7 @@ title-block-style: none
   <details>
     <summary>About this page</summary>
     <div class="prose">
-      <p>Open a star from the Sector page; the address carries the star's id as <code>?tic=</code>. The <a class="gl" href="glossary.html#term-light-curve">light curve</a> is read with one byte-range request into the <a class="gl" href="glossary.html#term-hugging-face">hosted file</a>, then drawn in this browser. Each signal tab <a class="gl" href="glossary.html#term-phase-fold">folds</a> the light curve at that signal's <a class="gl" href="glossary.html#term-period">period</a>, in this browser.</p>
+      <p>Open a star from the Sector page; the address carries the star's id. The <a class="gl" href="glossary.html#term-light-curve">light curve</a> is read from the dataset for that star alone, then drawn in this browser. Each signal tab <a class="gl" href="glossary.html#term-phase-fold">folds</a> the light curve at that signal's <a class="gl" href="glossary.html#term-period">period</a>, in this browser.</p>
     </div>
   </details>
   <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>

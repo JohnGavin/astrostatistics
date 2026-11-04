@@ -1,44 +1,91 @@
-// Dashboard core: settings, the duckdb-wasm connection, the hosted tables, the
-// one-star byte-range read, and the small DOM components every page uses
-// (status, chips, sortable table, tabset). No chart code lives here.
+// Dashboard core: settings, the data interface the pages call, and the small DOM
+// components every page uses (status, chips, sortable table, tabset). No chart
+// code lives here.
 //
-// Loading order (why a page is fast): every small table is one whole-file
-// fetch(), started when the page mounts and in parallel with the duckdb-wasm
-// start-up; the bytes are registered with registerFileBuffer and queried
-// locally. Reading them through registerFileURL would cost a probe, the footer
-// and the data (several round trips, one after another on one connection).
-// Only the light curve is a byte-range read, and cadences_10min.parquet is
-// touched only by sectorTimeRange(), after the page is up.
+// Where data comes from is a backend (see configure() below). The live site's
+// backend is lib/backend-live.js (duckdb-wasm reading Hugging Face); the
+// single-page artifact configures lib/backend-snapshot.js (files published
+// beside the page). A backend answers prefetch(names), loadTable(name) -> rows,
+// readStar(row) and sectorTimeRange(); the pages and charts cannot tell them
+// apart. How a page links to another page and where its parameters live (the
+// address query on the live site, the address fragment in the artifact) is the
+// same kind of choice, made once in configure().
 //
 // Every value has one home. The dataset id and the pinned library versions are
 // below; pages and charts read them from here (tests/testthat/test-dashboard-*
 // check that the dataset id equals config.R and that every CDN URL is pinned).
 
-import { parseCsv, sectorFromRepo, dataBase, resultRows, plainNumber } from "./astro.js";
+import { parseCsv, sectorFromRepo } from "./astro.js";
+import { readPref, writePref } from "./prefs.js";
 
 // ---- the single home of the dashboard's settings --------------------------------
 export const HF_REPO = "JohnGavin/tess-qlp-s0098-prototype";
 export const VERSIONS = { duckdbWasm: "1.29.0", plot: "0.6.16" };
-export const SOURCES = {
+export const DATA_ORIGIN = {
   doi: "10.17909/t9-r086-e880",
   mast: "https://archive.stsci.edu/hlsp/qlp",
   targetList: "https://archive.stsci.edu/hlsps/qlp/target_lists/s0098.csv",
 };
-const HF_BASE = `https://huggingface.co/datasets/${HF_REPO}/resolve/main/`;
-// Every data read uses DATA_BASE: Hugging Face, unless a page served from this
-// machine asks for its own staged copy with ?data=local (astro.js dataBase).
-const DATA_BASE = dataBase(location, HF_BASE);
 export const HF_PAGE = `https://huggingface.co/datasets/${HF_REPO}`;
-const BLOB_FILE = "cadences_by_star.bin";
-const HTTP_PARTIAL_CONTENT = 206;   // the status a byte-range request must answer with
-const TABLES = ["stars", "signals", "events", "calibration", "threshold", "manifest",
+// The hosted tables every backend serves (the snapshot has the same names).
+export const TABLES = ["stars", "signals", "events", "calibration", "threshold", "manifest",
   // positive controls (plans/0011): stars with a published signal, kept out of the sample
   "controls", "control_signals", "control_events", "control_cadences"];
-const DUCKDB_URL = `https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@${VERSIONS.duckdbWasm}/+esm`;
-const DUCKDB_DIST = `https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@${VERSIONS.duckdbWasm}/dist/`;
 const PLOT_URL = `https://cdn.jsdelivr.net/npm/@observablehq/plot@${VERSIONS.plot}/+esm`;
 
 export const sector = sectorFromRepo(HF_REPO);
+
+// ---- configuration: backend, links, address parameters ------------------------------
+const liveLinks = {
+  page: (name) => (name === "sector" ? "index.html" : `${name}.html`),
+  star: (tic) => `star.html?tic=${tic}`,
+  signal: (tic, rank) => `signal.html?tic=${tic}&rank=${rank}`,
+  term: (id) => `glossary.html#term-${id}`,
+};
+const config = {
+  backend: null,                                   // null: load backend-live.js on first use
+  links: liveLinks,
+  params: () => new URLSearchParams(location.search),
+  tabsInHash: true,                                // false when the fragment is the page route
+};
+
+// Call once, before anything is drawn. Any key may be left out.
+export function configure(options) {
+  Object.assign(config, options);
+}
+
+// Hrefs for the links the pages draw. They always go through here, so a page
+// never spells an address of its own.
+export const links = {
+  page: (name) => config.links.page(name),
+  star: (tic) => config.links.star(tic),
+  signal: (tic, rank) => config.links.signal(tic, rank),
+  term: (id) => config.links.term(id),
+};
+
+// The parameters of the current page: tic and rank for a star or signal page.
+export const pageParams = () => config.params();
+
+let backendPromise = null;
+function backend() {
+  if (!backendPromise) backendPromise = config.backend ? Promise.resolve(config.backend) : import("./backend-live.js");
+  return backendPromise;
+}
+export const description = async () => (await backend()).description;
+export function prefetch(names) {
+  backend().then((b) => b.prefetch(names)).catch(() => { /* the error shows where the data is used */ });
+}
+export const loadTable = async (name) => (await backend()).loadTable(name);
+export const readStar = async (row) => (await backend()).readStar(row);
+export const sectorTimeRange = async () => (await backend()).sectorTimeRange();
+// The snapshot backend describes its files (the Details page shows them); the
+// live backend has no snapshot, so this gives null there.
+export const snapshotInfo = async () => {
+  const b = await backend();
+  return b.snapshotInfo ? b.snapshotInfo() : null;
+};
+export const tabsInHash = () => config.tabsInHash;
+
 
 // ---- DOM helper -----------------------------------------------------------------
 // el("div", {class: "x", title: "y"}, child, "text", ...) -> element. Text is
@@ -62,7 +109,7 @@ export function el(tag, attrs = {}, ...children) {
 // picks up. The id must be a term id in glossary/terms.yml: check_dashboard()
 // fails the build on an unknown one.
 export function gl(id, text) {
-  return el("a", { class: "gl", href: `glossary.html#term-${id}` }, text);
+  return el("a", { class: "gl", href: links.term(id) }, text);
 }
 
 export const fmt = {
@@ -103,7 +150,7 @@ export async function showWhile(host, text, work) {
 // Named milestones (performance marks, ms since navigation start) so a timing run
 // can say where the time went: db:start, db:module, db:ready, table:<name>,
 // star:fetch, star:decoded. scripts/time_dashboard.mjs lists them with each run.
-const mark = (name) => performance.mark(name);
+export const mark = (name) => performance.mark(name);
 
 export function markReady(ok) {
   document.body.dataset.readyMs = String(Math.round(performance.now()));
@@ -117,152 +164,12 @@ export function getPlot() {
   return plotPromise;
 }
 
-// ---- duckdb-wasm and the hosted tables ---------------------------------------------
-const BUNDLES = {
-  mvp: { mainModule: `${DUCKDB_DIST}duckdb-mvp.wasm`, mainWorker: `${DUCKDB_DIST}duckdb-browser-mvp.worker.js` },
-  eh: { mainModule: `${DUCKDB_DIST}duckdb-eh.wasm`, mainWorker: `${DUCKDB_DIST}duckdb-browser-eh.worker.js` },
-};
-
-// The engine's WebAssembly file (6 MB over the wire) is most of the start-up
-// time, and the worker only asks for it after the module import chain has run.
-// Fetching it now, in parallel with that chain, puts it in the HTTP cache so the
-// worker's own request is answered from there. It guesses the "eh" bundle (what
-// current Chrome, Edge, Firefox and Safari pick); a browser that picks "mvp"
-// wastes this download and nothing else.
-function warmEngine() {
-  for (const url of [BUNDLES.eh.mainModule, BUNDLES.eh.mainWorker]) {
-    fetch(url).then((r) => r.arrayBuffer()).catch(() => { /* a warm-up only: the real request reports any failure */ });
-  }
-}
-
-let dbPromise = null;
-export function getDb() {
-  if (!dbPromise) {
-    mark("db:start");
-    warmEngine();
-    dbPromise = (async () => {
-      // The dist .mjs imports "apache-arrow" by bare name, which a browser cannot
-      // resolve; the +esm build rewrites it (browser/read_timing.html does the same).
-      const duckdb = await import(DUCKDB_URL);
-      mark("db:module");
-      const bundle = await duckdb.selectBundle(BUNDLES);
-      // A cross-origin worker script must be wrapped in a same-origin blob.
-      const workerUrl = URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(bundle.mainWorker)});`], { type: "text/javascript" }));
-      const worker = new Worker(workerUrl);
-      const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-      await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-      URL.revokeObjectURL(workerUrl);
-      const conn = await db.connect();
-      mark("db:ready");
-      return { duckdb, db, conn };
-    })();
-    dbPromise.catch(() => { dbPromise = null; });   // a failed start can be retried by reloading a tab
-  }
-  return dbPromise;
-}
-
-// resultRows (Arrow result -> plain objects; BIGINT -> Number) lives in
-// astro.js so node tests can run it (plans/0012-integer-ids.md).
-
-// Whole-file fetch of one small table: started at most once, cached, never
-// waits for duckdb-wasm. A failed fetch can be retried.
-const bytesCache = new Map();
-function tableBytes(name) {
-  if (!TABLES.includes(name)) return Promise.reject(new Error(`unknown table ${name}`));
-  if (!bytesCache.has(name)) {
-    const p = (async () => {
-      const res = await fetch(`${DATA_BASE}${name}.parquet`);
-      if (!res.ok) throw new Error(`${name}.parquet answered ${res.status}`);
-      return new Uint8Array(await res.arrayBuffer());
-    })();
-    p.catch(() => bytesCache.delete(name));
-    bytesCache.set(name, p);
-  }
-  return bytesCache.get(name);
-}
-
-// Start what a page will need, all at once: the database and the named tables.
-// Call it first thing; every later loadTable() then finds its fetch running.
-export function prefetch(names) {
-  getDb().catch(() => {});                       // errors surface where the data is used
-  for (const n of names) tableBytes(n).catch(() => {});
-}
-
-const tableCache = new Map();
-export function loadTable(name) {
-  if (!TABLES.includes(name)) return Promise.reject(new Error(`unknown table ${name}`));
-  if (!tableCache.has(name)) {
-    const p = Promise.all([tableBytes(name), getDb()]).then(async ([buf, { db, conn }]) => {
-      const file = `${name}.parquet`;
-      await db.registerFileBuffer(file, buf);
-      mark(`table:${name}:registered`);
-      const res = await conn.query(`SELECT * FROM read_parquet('${file}')`);
-      mark(`table:${name}:queried`);
-      const rows = resultRows(res);
-      mark(`table:${name}`);
-      return rows;
-    });
-    p.catch(() => tableCache.delete(name));
-    tableCache.set(name, p);
-  }
-  return tableCache.get(name);
-}
-
-// First and last observation time of the sector, in days. Reads only the
-// parquet footer (column statistics) of the 10-minute cadences, not the light
-// curves. It costs several round trips one after another, so a page calls it
-// after it is up. The next restage should put the sector's time span in a
-// small table instead (plans/0008-dashboard.md, "Loading speed").
-let cadencesRegistered = null;
-export async function sectorTimeRange() {
-  const { duckdb, db, conn } = await getDb();
-  if (!cadencesRegistered) {
-    cadencesRegistered = db.registerFileURL("cadences_10min.parquet", `${DATA_BASE}cadences_10min.parquet`, duckdb.DuckDBDataProtocol.HTTP, false);
-  }
-  await cadencesRegistered;
-  const res = await conn.query(
-    "SELECT min(CAST(stats_min_value AS DOUBLE)) AS lo, max(CAST(stats_max_value AS DOUBLE)) AS hi " +
-    "FROM parquet_metadata('cadences_10min.parquet') WHERE path_in_schema = 'time'");
-  const [r] = resultRows(res);
-  if (!r || !Number.isFinite(r.lo) || !Number.isFinite(r.hi)) throw new Error("the time range is missing from the parquet footer");
-  return r;
-}
-
-// One star's light curve with one Range request into cadences_by_star.bin.
-// `row` is the star's row of the stars table (cad_offset, cad_bytes, cad_rows).
-export async function readStar(row) {
-  if (row.cad_offset === null || row.cad_offset === undefined) {
-    throw new Error("this star has no light curve in the dataset (no usable rows)");
-  }
-  const off = plainNumber(row.cad_offset), len = plainNumber(row.cad_bytes);   // cad_offset is BIGINT in the hosted table
-  mark("star:fetch");
-  // the Range request leaves now; the database is usually ready by the time it returns
-  const fetched = fetch(`${DATA_BASE}${BLOB_FILE}`, { headers: { Range: `bytes=${off}-${off + len - 1}` } })
-    .then(async (r) => ({ res: r, buf: new Uint8Array(await r.arrayBuffer()) }));
-  const [{ db, conn }, { res, buf }] = await Promise.all([getDb(), fetched]);
-  if (res.status !== HTTP_PARTIAL_CONTENT || buf.byteLength !== len) {
-    throw new Error(`the range request answered ${res.status} with ${buf.byteLength} bytes; expected ${HTTP_PARTIAL_CONTENT} and ${len}`);
-  }
-  const file = `star_${row.tic_id}.parquet`;
-  await db.registerFileBuffer(file, buf);
-  try {
-    const out = await conn.query(`SELECT time, flux, flux_err FROM read_parquet('${file}') ORDER BY time`);
-    const time = out.getChild("time").toArray();
-    if (time.length !== Number(row.cad_rows)) {
-      throw new Error(`read ${time.length} rows; the stars table says ${row.cad_rows}`);
-    }
-    mark("star:decoded");
-    return { time, flux: out.getChild("flux").toArray(), flux_err: out.getChild("flux_err").toArray() };
-  } finally {
-    await db.dropFile(file);
-  }
-}
-
 export async function loadCatalogue() {
   const res = await fetch("catalogue.csv");
   if (!res.ok) throw new Error(`catalogue.csv answered ${res.status}`);
   return parseCsv(await res.text());
 }
+
 
 // ---- small components ---------------------------------------------------------------
 
@@ -374,10 +281,12 @@ export function chartPanel(question, r) {
 // The one card of a page: a tabset. One chart per tab, the first tab shown,
 // each tab built when first opened. `specs`: [{id, label, question, internal,
 // build: async () => renderer result}]. A link to #<id> opens that tab and
-// scrolls to it (smart anchor).
+// scrolls to it (smart anchor) where the fragment is free for tabs (the live
+// site; see configure()). The tab a viewer last chose is remembered per page in
+// localStorage under `storageKey`; a tab named in the address wins over it.
 // `onFirst(ok)` is called once, when the first tab's content (or its error) is on
 // the page.
-export function tabset(host, specs, { onFirst = null } = {}) {
+export function tabset(host, specs, { onFirst = null, storageKey = null } = {}) {
   host.classList.add("card");
   host.setAttribute("data-tabset", "");
   const list = el("div", { class: "tablist", role: "tablist" });
@@ -387,7 +296,7 @@ export function tabset(host, specs, { onFirst = null } = {}) {
   const buttons = new Map();
   let firstDone = false;
 
-  async function open(id, { scroll = false, push = true } = {}) {
+  async function open(id, { scroll = false, push = true, remember = false } = {}) {
     const spec = specs.find((s) => s.id === id) || specs[0];
     if (!spec) return;
     for (const [sid, b] of buttons) {
@@ -402,7 +311,8 @@ export function tabset(host, specs, { onFirst = null } = {}) {
       if (onFirst && !firstDone) { firstDone = true; shown.then((node) => onFirst(node !== null)); }
     }
     panel.replaceChildren(built.get(spec.id));
-    if (push) { try { history.replaceState(null, "", `#${spec.id}`); } catch (_) { /* no history: the tab still opens */ } }
+    if (remember && storageKey) writePref(storageKey, spec.id);
+    if (push && tabsInHash()) { try { history.replaceState(null, "", `#${spec.id}`); } catch (_) { /* no history: the tab still opens */ } }
     if (scroll) host.scrollIntoView({ block: "start" });
   }
 
@@ -411,23 +321,29 @@ export function tabset(host, specs, { onFirst = null } = {}) {
   const hideInternal = specs.some((s) => !s.internal);
   for (const s of specs) {
     const b = el("button", { class: "tab", type: "button", role: "tab", id: `tab-${s.id}`, "data-internal": s.internal && hideInternal ? true : null, "aria-selected": "false" }, s.label);
-    b.addEventListener("click", () => open(s.id));
+    b.addEventListener("click", () => open(s.id, { remember: true }));
     b.addEventListener("keydown", (e) => {
       const ids = specs.filter((x) => !(hideInternal && x.internal && document.documentElement.dataset.internals !== "on")).map((x) => x.id);
       const i = ids.indexOf(s.id);
       const next = e.key === "ArrowRight" ? ids[(i + 1) % ids.length] : e.key === "ArrowLeft" ? ids[(i - 1 + ids.length) % ids.length] : null;
-      if (next) { e.preventDefault(); open(next).then(() => buttons.get(next).focus()); }
+      if (next) { e.preventDefault(); open(next, { remember: true }).then(() => buttons.get(next).focus()); }
     });
     buttons.set(s.id, b);
     list.append(b);
   }
-  const fromHash = decodeURIComponent(location.hash.slice(1));
+  const fromHash = tabsInHash() ? decodeURIComponent(location.hash.slice(1)) : "";
+  // a remembered tab that is now hidden behind the internals switch is not reopened
+  const hidden = (s) => hideInternal && s.internal && document.documentElement.dataset.internals !== "on";
+  const remembered = storageKey ? readPref(storageKey) : null;
   const firstPublic = specs.find((s) => !s.internal) || specs[0];
-  open(specs.some((s) => s.id === fromHash) ? fromHash : firstPublic.id, { scroll: false, push: false });
-  window.addEventListener("hashchange", () => {
-    const id = decodeURIComponent(location.hash.slice(1));
-    if (specs.some((s) => s.id === id)) open(id, { scroll: true, push: false });
-  });
+  const start = [fromHash, remembered].find((id) => id && specs.some((s) => s.id === id && (id === fromHash || !hidden(s)))) || firstPublic.id;
+  open(start, { scroll: false, push: false });
+  if (tabsInHash()) {
+    window.addEventListener("hashchange", () => {
+      const id = decodeURIComponent(location.hash.slice(1));
+      if (specs.some((s) => s.id === id)) open(id, { scroll: true, push: false });
+    });
+  }
   return host;
 }
 

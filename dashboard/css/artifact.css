@@ -1,0 +1,49 @@
+/* The single-page artifact, on top of dashboard.css (the build inlines both, in
+   that order, into index.html). Colours come from the tokens in dashboard.css;
+   nothing here uses a literal colour. */
+
+/* One outer wrapper carries the side gutter, which follows the device's safe area. */
+.shell {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding-top: var(--sp-3);
+  padding-bottom: var(--sp-5);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.shell .topnav-inner, .shell .wrap { max-width: none; padding-left: 0; padding-right: 0; }
+
+/* The sticky header sits below the device's top inset; a fixed band of that
+   height in the header's colour covers the inset so content never shows through. */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--bg);
+  z-index: 19;
+}
+.shell .topnav {
+  top: env(safe-area-inset-top, 0px);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.shell > .eyebrow { margin-bottom: var(--sp-2); }
+
+/* pages: one section shown at a time, with a short fade */
+.page { display: none; }
+.page.active { display: block; animation: page-fade 0.18s ease; }
+@keyframes page-fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .page.active { animation: none; } }
+
+/* narrow screens: brand and switches on the first row, the pills scroll sideways on their own row */
+@media (max-width: 720px) {
+  .shell .brand { order: 1; }
+  .shell .toggles { order: 2; margin-left: auto; }
+  .shell .pills { order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--sp-1); }
+  .shell .pill { flex: none; white-space: nowrap; }
+}
+
+.used-on { font-size: var(--fs-small); color: var(--ink-2); margin: var(--sp-1) 0; }
