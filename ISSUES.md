@@ -964,3 +964,14 @@ PASS. Both issues kept open for the items below.
   retries (the Hub returns 429). Open for the whole sector (628,730 stars,
   est. 43 h and 53 GB): per-detector folders, a sector index, the Hub storage
   limit, and compaction for cross-star `tic_id` filters (17 s now).
+
+Status (2026-11-04, #3 measurement): search time per star on main with the
+two-pass grid, from `tar_meta()` after the post-merge rebuild (1,000 sampled
+stars, 8 workers): `searched` median 1.53 s, mean 1.26 s, 90th percentile
+1.78 s, max 2.87 s; `flipped_searched` median 0.79 s, mean 0.68 s. Search
+plus flipped search is about 1.9 s per star, so about 340 CPU-hours (about
+42 h on 8 workers) for the 628,730 stars of the sector, the same order as
+the fetch (about 43 h). The 2026-10-21 projection was 6 days at 10.35 s per
+star. For one sector a compiled kernel (#4) is not needed; it would matter
+for many sectors. Next: measure the search at CCD scale from the hosted
+shards (branch `ccd-search`, plan 0021).
