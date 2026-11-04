@@ -1,0 +1,9 @@
+"item","predicted","observed","held"
+"Q1 harness","PASS: 300 of 300 flags, control rank 2","PASS; rank 2",TRUE
+"Q2 autoperiod strict recovered, fresh set","200 to 230","205",TRUE
+"Q3 twopass minus autoperiod, strict","-6 to +1","-1",TRUE
+"Q4 recovered_alias autoperiod / twopass","0 to 4 / 0 to 6","9 / 10",FALSE
+"Q5 control","RECOVERED at matched rank 2 for both","RECOVERED rank 2 / RECOVERED rank 2",TRUE
+"Q6 median time ratio","4.5 to 7","5.57",TRUE
+"Q7 null 99th percentile ratio","0.95 to 1.00","1",TRUE
+"Q8 coarse arm","more than 10 fewer than autoperiod","13 against 205",TRUE

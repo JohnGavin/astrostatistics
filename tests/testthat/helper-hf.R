@@ -41,6 +41,7 @@ make_hf_input <- function(dir, manifest_message = NA_character_) {
                tic_id = c(1001, 2002), inj_period = c(3.18, 4.2),
                inj_depth = c(0.01, 0.002), best_period = c(3.18, 9.9),
                best_snr = c(17.4, 3.3), recovered = c(TRUE, FALSE),
+               recovered_alias = c(FALSE, FALSE),
                seconds = c(5, 6)), "calibration")
   w(data.frame(metric = c("n_flipped", "flipped_q50"), value = c(2, 5.5)), "threshold")
   w(data.frame(tic_id = 1001, orbit_id = 205L, orbit_source = "ORBITID",

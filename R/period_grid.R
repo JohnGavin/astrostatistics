@@ -68,6 +68,42 @@ ofir_period_grid <- function(baseline, min_period, max_period, oversample = 3,
   rev(1 / cube^3)
 }
 
+# ---- the two-pass grid ("twopass", plans/0018 amendment 2) --------------------------
+# Pass 1 is the Ofir grid. Its highest peak p (finite power, the same pick as the
+# search's rank 1) opens windows of +-TWOPASS_WINDOW (relative) around p, p / 2 and
+# 2 p; pass 2 adds every autoperiod-grid trial period inside a window to the Ofir
+# grid. The union is what the search then runs BLS on, so every peak (rank 1 to
+# top_n) is picked from one spectrum. Why p / 2 and 2 p: where alternate transits
+# fall in data gaps, P and 2 P are the same data and the coarse grid breaks that tie
+# arbitrarily (plans/0018 amendment 1b). The window is fixed here, not a setting: a
+# setting would change the search settings' hash.
+TWOPASS_WINDOW <- 0.05
+
+# Trial periods of the two-pass search, from pass 1's periods `p1` and power
+# `power1` and the autoperiod grid `auto`. Sorted, unique. `harmonics = FALSE`
+# keeps only the window around p (the post hoc control variant of amendment 1b).
+twopass_union <- function(p1, power1, auto, harmonics = TRUE, window = TWOPASS_WINDOW) {
+  if (length(p1) == 0L || length(p1) != length(power1) || !any(is.finite(power1))) {
+    cli::cli_abort(c("x" = "Pass 1 needs periods and at least one finite power of the same length."))
+  }
+  best <- p1[which.max(replace(power1, !is.finite(power1), -Inf))]
+  centres <- if (harmonics) c(best, best / 2, 2 * best) else best
+  sort(unique(c(p1, refine_periods(auto, centres, window))))
+}
+
+# The union grid for one BLS object: pass 1 is "ofir" with the configured
+# oversampling and density, pass 2 as in twopass_union().
+twopass_periods <- function(bls, time, cfg) {
+  cfg1 <- cfg
+  cfg1$bls_period_grid <- "ofir"
+  p1 <- as.numeric(search_periods(bls, time, cfg1))
+  r1 <- bls$power(p1, cfg$bls_durations, objective = cfg$bls_objective, method = "fast")
+  auto <- as.numeric(bls$autoperiod(cfg$bls_durations, minimum_period = cfg$bls_min_period,
+                                    maximum_period = cfg$bls_max_period,
+                                    frequency_factor = cfg$bls_frequency_factor))
+  twopass_union(p1, as.numeric(r1$power), auto)
+}
+
 # The trial periods one BLS object searches. `bls` is an astropy
 # BoxLeastSquares, `time` the light curve's times, `cfg` the search settings.
 search_periods <- function(bls, time, cfg) {
@@ -81,8 +117,11 @@ search_periods <- function(bls, time, cfg) {
     return(ofir_period_grid(diff(range(time)), cfg$bls_min_period, cfg$bls_max_period,
                             cfg$bls_grid_oversample, ofir_q1(cfg$bls_grid_density)))
   }
+  if (identical(grid, "twopass")) {
+    return(twopass_periods(bls, time, cfg))
+  }
   cli::cli_abort(c(
-    "x" = "{.field bls_period_grid} must be \"autoperiod\" or \"ofir\".",
+    "x" = "{.field bls_period_grid} must be \"autoperiod\", \"ofir\" or \"twopass\".",
     "i" = "Got {.val {grid}}."
   ))
 }

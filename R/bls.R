@@ -1,6 +1,6 @@
 # Box least squares search via astropy (through reticulate), the tested
-# oracle. The trial periods come from R/period_grid.R; the default grid
-# ("autoperiod") matches bench/bls_bench.py.
+# oracle. The trial periods come from R/period_grid.R; the default grid is
+# "twopass"; "autoperiod" matches bench/bls_bench.py.
 
 # Indices of the top_n highest peaks, masking +-mask_frac around each chosen
 # period and around its simple harmonics (x2, x1/2, x3, x1/3) so the next peak

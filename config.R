@@ -52,9 +52,11 @@ CONFIG <- list(
   # astropy's equal steps in frequency (today's behaviour); "ofir" = steps sized
   # by the transit duration of a star of bls_grid_density (solar mean densities)
   # over the star's baseline, bls_grid_oversample grid steps per duration shift.
-  # The two settings after the first are used by "ofir" only. The default stays
-  # "autoperiod" (the plan's results section holds the recommendation).
-  bls_period_grid = "autoperiod",
+  # The two settings after the first are used by "ofir" (and as pass 1 of "twopass").
+  # "twopass" = the Ofir grid, then the autoperiod periods within 5 % of the best peak,
+  # half and twice it. Default since the fresh-set confirmation passed the plan's
+  # original rule (plans/0018 amendment 2, run twopass-1); "autoperiod" is the old default.
+  bls_period_grid = "twopass",
   bls_grid_oversample = 3,
   bls_grid_density = 1,
   bls_objective = "snr",
@@ -69,6 +71,11 @@ CONFIG <- list(
   inj_duration = 0.08, # days, on the BLS duration grid
   inj_depth_sigma = 2, # injected depth = this many times the binned point scatter
   inj_tolerance = 0.01, # recovered if |P_found - P_inj| / P_inj < this
+  # A found period at one of these multiples of the injected one (same tolerance)
+  # is NOT recovered: it is counted as "recovered_alias" (period ambiguous), a
+  # separate category, never added to the recovered count (owner decision
+  # 2026-11-03, plans/0018 amendment 2).
+  inj_alias_factors = c(0.5, 2),
 
   # --- calibration: stage 1b injection-recovery on random searched stars ---
   inj_seed = 2098L,
@@ -227,7 +234,7 @@ CONFIG_STAGES <- list(
   search = SEARCH_KEYS,
   inject_design = c("inj_seed", "inj_n_stars", "inj_depths", "inj_period_range"),
   calibrate = c(SEARCH_KEYS, "inj_period", "inj_duration", "inj_depth_sigma",
-                "inj_tolerance", "inj_seed", "inj_n_stars", "inj_depths",
+                "inj_tolerance", "inj_alias_factors", "inj_seed", "inj_n_stars", "inj_depths",
                 "inj_period_range"),
   threshold = "threshold_probs",
   vet = c("min_events", "variable_flag", "variable_flag_tol"),

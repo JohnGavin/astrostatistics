@@ -1,0 +1,10 @@
+"quantity","value"
+"stars (first 300 searched, stored order)",300
+"99th percentile, autoperiod",37.6395419960456
+"99th percentile, twopass",37.6395419960456
+"ratio of 99th percentiles (twopass / autoperiod)",1
+"median, autoperiod",4.4628394965746
+"median, twopass",4.41722003549872
+"paired median ratio twopass / autoperiod",1
+"stars where twopass SNR is higher",6
+"autoperiod rerun equals the stored flipped_best_snr (1e-9)",1

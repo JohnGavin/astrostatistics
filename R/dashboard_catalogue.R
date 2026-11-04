@@ -40,7 +40,7 @@ DASHBOARD_SCHEMA <- list(
               "odd_even_sigma"),
   events = c("tic_id", "rank", "time", "depth", "n_in", "snr"),
   calibration = c("kind", "tic_id", "inj_period", "inj_depth", "best_period",
-                  "best_snr", "recovered", "seconds"),
+                  "best_snr", "recovered", "recovered_alias", "seconds"),
   threshold = c("metric", "value"),
   cadences = c("tic_id", "time", "flux", "flux_err", "quality"),
   # positive-control tables (R/control.R sets the controls columns)

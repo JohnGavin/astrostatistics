@@ -195,12 +195,10 @@ two_pass_search <- function(time, flux, err, cfg, harmonics = TRUE, window = 0.0
   p1 <- as.numeric(search_periods(bls, time, cfg))
   r1 <- bls$power(p1, cfg$bls_durations, objective = cfg$bls_objective, method = "fast")
   pw1 <- as.numeric(r1$power)
-  best <- p1[which.max(replace(pw1, !is.finite(pw1), -Inf))]
   auto <- as.numeric(bls$autoperiod(cfg$bls_durations, minimum_period = cfg$bls_min_period,
                                     maximum_period = cfg$bls_max_period,
                                     frequency_factor = cfg$bls_frequency_factor))
-  centres <- if (harmonics) c(best, best / 2, 2 * best) else best
-  periods <- sort(unique(c(p1, refine_periods(auto, centres, window))))
+  periods <- twopass_union(p1, pw1, auto, harmonics, window)
   res <- bls$power(periods, cfg$bls_durations, objective = cfg$bls_objective, method = "fast")
   pw <- as.numeric(res$power)
   k <- which.max(replace(pw, !is.finite(pw), -Inf))
