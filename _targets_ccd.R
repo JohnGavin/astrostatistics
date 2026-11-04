@@ -57,7 +57,7 @@ list(
   tar_target(sampled, sample_ids(ccd_pool_tbl, cfg_ccd_sample$n_stars, cfg_ccd_sample$seed)),
   tar_target(sampled_tic, sampled$tic_id),
 
-  # 3. fetch + reduce, one dynamic branch per star (read_qlp_fits_any reader)
+  # 3. fetch + reduce, one dynamic branch per star (read_qlp_fits reader)
   tar_target(
     fetched, fetch_reduce_sector(sampled_tic, cfg_fetch$sector, cfg_fetch),
     pattern = map(sampled_tic), iteration = "list"

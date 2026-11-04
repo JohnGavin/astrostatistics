@@ -1,0 +1,5 @@
+"tic_id","sector","rows","flux_column","identical","identical_when_perturbed","old_reader_refuses"
+613256,98,24165,"DET_FLUX",TRUE,FALSE,NA
+713192,98,24165,"DET_FLUX",TRUE,FALSE,NA
+1198611,98,24162,"DET_FLUX",TRUE,FALSE,NA
+4206066,6,993,"KSPSAP_FLUX",NA,NA,TRUE

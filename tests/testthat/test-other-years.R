@@ -288,22 +288,26 @@ write_qlp_fixture <- function(path, pair) {
   invisible(path)
 }
 
-test_that("read_qlp_fits_any reads either flux pair, and agrees with read_qlp_fits on the first", {
+test_that("read_qlp_fits, the one reader, reads either flux pair", {
   det <- write_qlp_fixture(withr::local_tempfile(fileext = ".fits"), c("DET_FLUX", "DET_FLUX_ERR"))
   old <- write_qlp_fixture(withr::local_tempfile(fileext = ".fits"), c("KSPSAP_FLUX", "KSPSAP_FLUX_ERR"))
-  a <- read_qlp_fits_any(det, 1)
+  a <- read_qlp_fits(det, 1)
   expect_identical(a$flux_column, "DET_FLUX")
-  expect_equal(a$data, read_qlp_fits(det, 1)$data)
-  expect_equal(a$stellar, read_qlp_fits(det, 1)$stellar)
-  b <- read_qlp_fits_any(old, 1)
+  expect_equal(a$data$flux, c(1.001, 0.999, 1, 1.002, 1, 1))
+  expect_equal(a$data$quality, c(0, 0, 8, 0, 0, 0))
+  b <- read_qlp_fits(old, 1)
   expect_identical(b$flux_column, "KSPSAP_FLUX")
-  expect_equal(b$data$flux, a$data$flux)
+  expect_identical(b$data, a$data)
   expect_equal(b$data$flux_err, rep(0.0005, 6))
   expect_equal(b$stellar$radius, 0.65)
-  # the original reader still refuses the older layout: the reason the new one exists
-  expect_error(read_qlp_fits(old, 1), "lacks column")
   neither <- write_qlp_fixture(withr::local_tempfile(fileext = ".fits"), c("SAP_FLUX", "SAP_FLUX_ERR"))
-  expect_error(read_qlp_fits_any(neither, 1), "lacks the expected columns")
+  expect_error(read_qlp_fits(neither, 1), "lacks the expected columns")
+})
+
+test_that("there is one FITS reader: no read_qlp_fits_any anywhere in R/", {
+  src <- unlist(lapply(list.files(testthat::test_path("..", "..", "R"), full.names = TRUE), readLines))
+  expect_false(any(grepl("read_qlp_fits_any", src, fixed = TRUE)))
+  expect_equal(sum(grepl("^read_qlp_fits <- function", src)), 1)
 })
 
 test_that("fetch_reduce_sector gives fetch_reduce_star's result, plus the sector and the flux column", {

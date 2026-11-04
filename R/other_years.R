@@ -141,45 +141,8 @@ other_years_plan <- function(claims, query, provenance) {
   dplyr::bind_rows(c(list(empty), out))
 }
 
-# ---- older QLP files ----------------------------------------------------------------------
-# QLP names its detrended flux DET_FLUX (error DET_FLUX_ERR) in the sector-98
-# files and KSPSAP_FLUX (error KSPSAP_FLUX_ERR) in older sectors (6 and 32 were
-# read: both columns are normalised to a median of 1 and are far less noisy
-# than SAP_FLUX). read_qlp_fits() in R/fetch.R knows only the first pair, and it
-# is not edited here because every fetch target depends on it: changing it
-# would mark the 1,000-star sample outdated. read_qlp_fits_any() is the same
-# reader with the flux columns picked from the pair present; when the sample is
-# next rebuilt for another reason, read_qlp_fits() should become a call to it.
-QLP_FLUX_COLUMNS <- list(c("DET_FLUX", "DET_FLUX_ERR"), c("KSPSAP_FLUX", "KSPSAP_FLUX_ERR"))
-
-read_qlp_fits_any <- function(path, orbit_gap_days) {
-  z <- FITSio::readFITS(path, hdu = 1)
-  pair <- Find(function(p) all(p %in% z$colNames), QLP_FLUX_COLUMNS)
-  need <- c("TIME", "CADENCENO", "QUALITY")
-  absent <- setdiff(need, z$colNames)
-  if (is.null(pair) || length(absent) > 0) {
-    cli::cli_abort(c("x" = "FITS table lacks the expected columns.",
-                     "i" = "Needs {need} and one of the flux pairs {.val {vapply(QLP_FLUX_COLUMNS, paste, character(1), collapse = ' + ')}}."))
-  }
-  col <- function(nm) as.numeric(z$col[[match(nm, z$colNames)]])
-  has_orbit <- "ORBITID" %in% z$colNames
-  data <- tibble::tibble(
-    time = col("TIME"),
-    cadenceno = col("CADENCENO"),
-    flux = col(pair[1]),
-    flux_err = col(pair[2]),
-    quality = col("QUALITY"),
-    orbit = if (has_orbit) as.integer(col("ORBITID")) else NA_integer_
-  )
-  if (!has_orbit) {
-    data$orbit <- derive_orbit(data$time, orbit_gap_days)
-  }
-  con <- file(path, "rb")
-  on.exit(close(con), add = TRUE)
-  cards <- parse_fits_cards(FITSio::readFITSheader(con))
-  list(data = data, stellar = header_stellar(cards),
-       orbit_source = if (has_orbit) "ORBITID" else "time_gap", flux_column = pair[1])
-}
+# ---- older QLP files: read by read_qlp_fits() in R/fetch.R (flux pair picked from
+# the columns present) ----
 
 # The search settings with the segment minimum rescaled to the sector's cadence.
 # seg_min_points counts cadences and means one day at the searched sector's
@@ -203,7 +166,7 @@ search_sector_scaled <- function(item, exptime_s, ref_exptime_s, cfg) {
 # One sector of one star through the pipeline's fetch steps (download with
 # retries, reduce to QUALITY == 0 and finite rows): the fetch settings with
 # only the sector replaced. It is fetch_reduce_star() of R/fetch.R with
-# read_qlp_fits_any() as the reader (see above); the manifest gains the sector
+# read_qlp_fits() as the reader (see above); the manifest gains the sector
 # and the flux column used. Returns the same list as fetch_reduce_star().
 fetch_reduce_sector <- function(tic_id, sector, cfg, tmp_dir = tempdir()) {
   sector <- as.integer(sector)
@@ -226,7 +189,7 @@ fetch_reduce_sector <- function(tic_id, sector, cfg, tmp_dir = tempdir()) {
       cadences = NULL, quality_bits = NULL, quality_cadences = NULL
     )))
   }
-  parsed <- tryCatch(read_qlp_fits_any(dest, cfg$orbit_gap_days), error = function(e) e)
+  parsed <- tryCatch(read_qlp_fits(dest, cfg$orbit_gap_days), error = function(e) e)
   if (inherits(parsed, "error")) {
     return(tag(list(
       manifest = manifest_row(tic_id, "parse_failed", bytes = dl$bytes, seconds = elapsed(),
