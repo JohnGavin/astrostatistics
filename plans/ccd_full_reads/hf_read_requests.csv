@@ -1,0 +1,6 @@
+"run","variant","file","n_requests","n_head","n_footer","n_data","bytes","request_s"
+"ccd-full-1","baseline","one_star",7,1,1,5,717266,2.36
+"ccd-full-1","baseline","ccd_summary",5,1,1,3,292344,1.688
+"ccd-full-1","baseline","prune_vs_scan",3515,254,1,3260,886701781,1490.803
+"ccd-full-1","glob_pruned","prune_vs_scan",512,254,1,257,4484495,162.438
+"ccd-full-1","shard_pruned","prune_vs_scan",4,1,1,2,339343,1.335
