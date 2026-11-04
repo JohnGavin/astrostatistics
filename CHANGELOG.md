@@ -10,8 +10,12 @@
   flipped 99th percentile is 52.04, injection recovery is 39/84/91 of 100 by
   depth with 10 at an alias. Run log and metrics committed.
 - #9 stays open only for the 2018 false-alarm rate and `n_tests`.
-- In progress on branches, not merged: `flipped-tail` (#24, known-asteroid
-  test) and `dashboard-artifact` (whole dashboard as one shareable page).
+- Merged `flipped-tail` (#24, plan 0022): known asteroids match 83 of the 100
+  highest flipped events and none when shifted by 2 days, but controls match
+  at 0.1508 against a 0.15 limit, so H7 is INDETERMINATE by the rule; no fix
+  built. On main after the merge: tests have no failures, `tar_outdated()` 0.
+- In progress, not merged: `dashboard-artifact` (whole dashboard as one
+  shareable page).
 
 ## 2026-11-04 (afternoon: the whole CCD searched)
 

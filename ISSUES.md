@@ -1063,3 +1063,17 @@ dataset API (`usedStorage`, `private`):
   index. At 8 shards per commit the upload is about 315 commits; repeated
   full re-uploads would push the commit count toward the degraded range, so
   re-runs should upload only changed shards.
+
+Status (2026-11-04, evening): branch `flipped-tail` merged (plan
+`plans/0022-flipped-tail.md`). The five original hypotheses were refuted. A
+post hoc track fit pointed to moving objects, so H7 (known minor planets at
+the flipped events) was pre-registered and tested with SkyBoT and, past
+SkyBoT's TESS span, JPL Horizons plus `sb_ident`. Top 100 windows: 83 hit a
+known asteroid (prediction at least 60, met); same stars shifted by 2 days: 0
+(met); controls: 30 of 199, 0.1508 against a limit of 0.15 (not met). Verdict
+by the rule: INDETERMINATE (separation). No fix built. Post hoc: control hits
+are faint (median V 17.9), only 1% at V 16 or brighter against 83% of the top
+windows. Request cap for SkyBoT was exceeded (about 600 to 650 against 450),
+recorded in the plan. Response cache copied to main's gitignored
+`data/ephemeris/`. Next (owner's call): a pre-registered Amendment 2 with an
+absolute brightness limit, run on the cache with no new requests.
