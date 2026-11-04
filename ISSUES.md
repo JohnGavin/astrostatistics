@@ -1031,3 +1031,24 @@ transits.
 Done when: the cause is measured with a pre-registered plan, and either a
 fix (with injection-recovery before and after) is adopted or the cutoff's
 meaning at CCD scale is documented with its reason.
+
+Status (2026-11-04, #7 sector plan, Hub limits): read from
+https://huggingface.co/docs/hub/storage-limits (fetched 2026-11-04) and the
+dataset API (`usedStorage`, `private`):
+- The dataset is public and uses 6.28 GB now. Public storage on a free
+  account is "Best-effort"; the page asks that anything "beyond the first few
+  gigabytes" offer "genuine value to other users", and large datasets need a
+  dataset card. Private storage on a free account is 100GB. So the sector
+  (about 53 GB more, about 60 GB in all) is allowed but not guaranteed; a PRO
+  account includes "Up to 10TB" public. Owner decision before the sector run.
+- Hard and recommended structure limits: files per repo under 100k
+  (recommended), entries per folder at most 10k (the page: "cannot exceed 10k
+  files per folder"), file size under 200GB, under 100 files per commit
+  (`hf upload` splits), commits per repo: experience "degrade[s] after a few
+  thousand". The sector at 250 stars per shard is about 2,515 shards, two
+  files each (cadences parquet and per-star binary), about 5,000 files: under
+  the per-folder cap even in one folder, but one folder per detector (16
+  folders of about 160 shards) keeps listings small and matches the sector
+  index. At 8 shards per commit the upload is about 315 commits; repeated
+  full re-uploads would push the commit count toward the degraded range, so
+  re-runs should upload only changed shards.
