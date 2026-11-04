@@ -341,6 +341,42 @@ CONFIG_CCD_RESUME <- utils::modifyList(CONFIG_CCD_SMOKE, list(
   hf_prefix = "ccd/s0098-cam1-ccd3-full-resume"
 ))
 
+# ---- the search of the full detector (plans/0021-ccd-search.md, ISSUES.md #7) -------
+# _targets_ccd_search.R: the main pipeline's search (SEARCH_KEYS, unchanged) on every usable
+# star of the detector, read from the HOSTED shards of CONFIG_CCD_FULL one shard at a time.
+# It starts from CONFIG_CCD_FULL, itself CONFIG with changes, so the search settings are
+# main's and follow a change in CONFIG (tests/testthat/test-ccd-search.R). n_stars (branches
+# for the disk guard) is CONFIG_CCD_FULL's own. Run with
+#   Rscript --vanilla scripts/run_pipeline.R --project=ccd_search
+CONFIG_CCD_SEARCH <- utils::modifyList(CONFIG_CCD_FULL, list(
+  stage = "ccd-search",
+  data_dir = "data/ccd_search", # work folder (one downloaded shard per worker), crew and metrics logs; gitignored
+  hf_stage_dir = "data/ccd_search/final",
+  # the hosted shards that are read (plan 0020's prefix); nothing is written there
+  hf_source_prefix = CONFIG_CCD_FULL$hf_prefix,
+  # NEW folder of the prototype repo for the summary files; nothing outside it is written
+  hf_prefix = "ccd/s0098-cam1-ccd3-full-search",
+  # one GET of a shard file: tries (429 and 5xx are retried), first wait in seconds (doubles), timeout
+  source_tries = 6L,
+  source_wait_s = 10,
+  source_timeout_s = 600,
+  disk_per_star_parents = "shard_search"
+))
+CONFIG_STAGES_CCD_SEARCH <- list(
+  source = c("hf_repo", "hf_source_prefix", "source_tries", "source_wait_s", "source_timeout_s"),
+  search = SEARCH_KEYS,
+  threshold = "threshold_probs",
+  shard = c("max_shards", "data_dir")
+)
+# The smoke run: the first 2 shards, its own folders, store and prefix (never uploaded for real).
+CONFIG_CCD_SEARCH_SMOKE <- utils::modifyList(CONFIG_CCD_SEARCH, list(
+  stage = "ccd-search-smoke",
+  data_dir = "data/ccd_search_smoke",
+  hf_stage_dir = "data/ccd_search_smoke/final",
+  max_shards = 2L, n_stars = 2L,
+  hf_prefix = "ccd/s0098-cam1-ccd3-full-search-smoke"
+))
+
 # The pipeline projects scripts/run_pipeline.R can run: targets script, store and
 # the name of the config object each reads. The sharded projects share one
 # targets script, which picks its config from the project name in ASTRO_PROJECT.
@@ -351,5 +387,9 @@ PIPELINE_PROJECTS <- list(
   ccd_full_smoke = list(script = "_targets_ccd_full.R", store = "_targets_ccd_full_smoke",
                         config = "CONFIG_CCD_SMOKE"),
   ccd_full_resume = list(script = "_targets_ccd_full.R", store = "_targets_ccd_full_resume",
-                         config = "CONFIG_CCD_RESUME")
+                         config = "CONFIG_CCD_RESUME"),
+  ccd_search = list(script = "_targets_ccd_search.R", store = "_targets_ccd_search",
+                    config = "CONFIG_CCD_SEARCH"),
+  ccd_search_smoke = list(script = "_targets_ccd_search.R", store = "_targets_ccd_search_smoke",
+                          config = "CONFIG_CCD_SEARCH_SMOKE")
 )
