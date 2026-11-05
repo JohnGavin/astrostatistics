@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-05 (evening: #24 Amendment 2; preparing to go public)
+
+- Merged `asteroid-mask` (#24). Amendment 2 used a brightness limit derived from
+  physics and a confirmatory test on unseen windows: top 51 of 99, controls 3
+  of 188, shifted 0 of 99. The top bar of 0.60 was not met, so the verdict is
+  INDETERMINATE and no fix was built.
+- Merged `public-prep`: MIT `LICENSE`, `VERSION` 0.1.0 (its only home; the
+  dashboard snapshot reads it), `README.qmd` rendered to `README.md` with Nix
+  setup and a generated project structure, and `.github/workflows/tests.yml`
+  (R and JS tests in the Nix shell, actions pinned to commits that were
+  checked on GitHub).
+- On main after both merges: the full R suite passes (4,940, no failures, no
+  skips), and `tar_outdated()` is 0.
+- Closed #9 on the owner's instruction.
+- Full-history publish audit (llm `repo_publish_audit.sh`): 298 findings, all
+  private-term matches of the project's own name and two of its branch names.
+  No personal data, credential, document or large file was found in any
+  commit. Raised as [llm#1660](https://github.com/JohnGavin/llm/issues/1660).
+
 ## 2026-11-05 (merges: `control-2018-fap`, `artifact-text-chunks`; ISSUES.md #9)
 
 - Merged `control-2018-fap` (#9). The `n_tests` claim is DROPPED with the reason

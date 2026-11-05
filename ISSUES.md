@@ -1107,3 +1107,38 @@ windows. Request cap for SkyBoT was exceeded (about 600 to 650 against 450),
 recorded in the plan. Response cache copied to main's gitignored
 `data/ephemeris/`. Next (owner's call): a pre-registered Amendment 2 with an
 absolute brightness limit, run on the cache with no new requests.
+
+Status (2026-11-05): branch `asteroid-mask` merged (plan 0022, Amendment 2).
+
+How the test was set up:
+- The brightness limit was derived from physics, not from the seen hits
+  (`R/asteroid_limit.R`). It is the faintest V at which an asteroid crossing
+  the aperture gives a flipped event at SNR 52.04. The median limit is 16.3
+  (quartiles 16.0 to 16.6).
+- Two of its constants are marked MANUAL with no source: the aperture radius
+  (42 arcsec) and V−T = 0.7.
+- The limit was committed before any new window was chosen.
+- Confirmatory test on unseen windows: flipped ranks 101 to 201 and 200 fresh
+  controls.
+
+Results:
+- top: 51 of 99 (0.515), against at least 0.60, **not met**
+- controls: 3 of 188 (0.016), against at most 0.10, met
+- two-day shift: 0 of 99, met
+
+Verdict by the rule: INDETERMINATE (separation). No fix built.
+
+Requests stayed within budget: SkyBoT 377 of 450 and JPL 225 of 250. The
+response cache is in main's gitignored `data/ephemeris/a2/`.
+
+Post hoc, not confirmatory: the old windows re-scored with the limit give 84
+of 100 top, 4 of 199 controls.
+
+Reading: bright known asteroids separate the flipped tail from controls
+sharply, but explain only about half of the new top windows. At CCD scale the
+cutoff (95.4) is set partly by moving objects, and its meaning is written in
+plan 0022.
+
+Next (owner's call): either build the asteroid mask as a partial fix with its
+own pre-registered before/after test, or pre-register a look at the other
+half of the top windows.
