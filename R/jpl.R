@@ -139,8 +139,8 @@ jpl_window_match <- function(objects, star_ra, star_dec, half_hours, v_lim, radi
   has <- is.finite(objects$dra_arcsec_h) & is.finite(objects$ddec_arcsec_h)
   vl <- rep_len(v_lim, nrow(objects)) # one limit, or one per object (Amendment 2)
   a <- dplyr::mutate(sb_window_match(objects[has, , drop = FALSE], star_ra, star_dec, half_hours, vl[has], radius),
-                     no_rates = logical(sum(has)))
+                     no_rates = logical(sum(has)), v_lim = vl[has])
   b <- dplyr::mutate(sb_window_match(objects[!has, , drop = FALSE], star_ra, star_dec, half_hours, vl[!has], radius_no_rates),
-                     no_rates = rep(TRUE, sum(!has)))
+                     no_rates = rep(TRUE, sum(!has)), v_lim = vl[!has])
   dplyr::bind_rows(a, b)
 }

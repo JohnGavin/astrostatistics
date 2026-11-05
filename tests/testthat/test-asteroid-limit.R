@@ -105,6 +105,7 @@ test_that("jpl_window_match takes one limit per object", {
   expect_equal(nrow(r), 3L)
   expect_equal(r$hit[!r$no_rates], c(FALSE, TRUE)) # 15 against limits 14 and 16, in the objects' order
   expect_equal(r$hit[r$no_rates], TRUE) # 15 is brighter than 16
+  expect_equal(r$v_lim, c(14, 16, 16)) # the limit each row was tested against, in the returned order
   # a scalar limit still works as before
   r2 <- jpl_window_match(ob, 80, 14, half_hours = 1, v_lim = 20, radius = 42)
   expect_true(all(r2$hit))
