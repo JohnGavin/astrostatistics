@@ -50,8 +50,14 @@ test_that("claims_vs_source agrees, disagrees, and says what it did not check", 
   expect_equal(ok$verdict[ok$check %in% c("record names the star", "period",
                                           "predicted dates inside the window")],
                rep("AGREES", 3))
-  expect_equal(ok$verdict[ok$check %in% c("radius (Earth radii)", "number of tests",
-                                          "other years")], rep("NOT CHECKED", 3))
+  expect_equal(ok$verdict[ok$check %in% c("radius (Earth radii)", "other years")],
+               rep("NOT CHECKED", 2))
+  # the number of tests has no machine-readable source: DROPPED, with the reason
+  nt <- ok[ok$check == "number of tests", ]
+  expect_equal(nt$verdict, N_TESTS_VERDICT)
+  expect_equal(nt$verdict, "DROPPED")
+  expect_equal(nt$reason, N_TESTS_REASON)
+  expect_true(is.na(nt$source))
   expect_snapshot(print(as.data.frame(ok[, c("check", "claimed", "source", "verdict")])))
   # period off by more than half the claim's last digit (3.25 has two decimals)
   bad_p <- claims_vs_source(claims_fixture(period = 3.25), src_fixture())
@@ -168,8 +174,23 @@ test_that("the radius claim AGREES within half its last digit, DISAGREES beyond 
   # 1.4 against 1.30 differs by 0.1, more than half of 0.1
   far <- claims_vs_source(claims_fixture(), src_fixture(), radius_src_fixture(1.30))
   expect_equal(far$verdict[far$check == "radius (Earth radii)"], "DISAGREES")
-  # the other two NOT CHECKED rows are unchanged
-  expect_equal(ok$verdict[ok$check %in% c("number of tests", "other years")], rep("NOT CHECKED", 2))
+  # the other years row is unchanged, the number of tests stays DROPPED
+  expect_equal(ok$verdict[ok$check == "other years"], "NOT CHECKED")
+  expect_equal(ok$verdict[ok$check == "number of tests"], "DROPPED")
+})
+
+test_that("the number of tests is DROPPED whatever the ephemeris fetch did, and the reason is pinned", {
+  expect_identical(N_TESTS_REASON, "no machine-readable source; not transcribed from the article")
+  failed <- claims_vs_source(claims_fixture(), prereg_failed("request_failed", "HTTP 502"))
+  expect_equal(failed$verdict[failed$check == "number of tests"], "DROPPED")
+  expect_equal(failed$reason[failed$check == "number of tests"], N_TESTS_REASON)
+  # the other checks still say INDETERMINATE: DROPPED did not absorb them
+  expect_equal(failed$verdict[failed$check == "period"], "INDETERMINATE")
+  # a claim without a number is still DROPPED, never AGREES or DISAGREES
+  none <- claims_fixture()
+  none$n_tests <- NA_integer_
+  nn <- claims_vs_source(none, src_fixture())
+  expect_equal(nn$verdict[nn$check == "number of tests"], "DROPPED")
 })
 
 test_that("an unread radius source is NOT CHECKED, a failed one INDETERMINATE with its reason", {

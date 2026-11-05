@@ -15,6 +15,6 @@
       2                               3.1827      AGREES
       3             2026-11-01 to 2026-11-26      AGREES
       4                                 <NA> NOT CHECKED
-      5                                 <NA> NOT CHECKED
+      5                                 <NA>     DROPPED
       6                                 <NA> NOT CHECKED
 

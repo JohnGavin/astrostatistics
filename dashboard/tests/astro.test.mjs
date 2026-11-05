@@ -99,7 +99,7 @@ test("jitter is deterministic and bounded", () => {
   for (let i = 0; i < 200; i++) assert.ok(jitter(i) >= -0.5 && jitter(i) < 0.5);
 });
 
-import { dataBase, controlLimits } from "../lib/astro.js";
+import { dataBase, controlLimits, nTestsStatus } from "../lib/astro.js";
 
 test("dataBase keeps Hugging Face unless a local page asks for its own /data/", () => {
   const hf = "https://huggingface.co/datasets/o/n/resolve/main/";
@@ -118,11 +118,23 @@ test("controlLimits builds every sentence from the row", () => {
   assert.equal(out.length, 4);
   assert.match(out[0], /2001 and 2003/);
   assert.match(out[0], /sector 7/);
-  assert.match(out[1], /12 tests/);
+  // the article's number of tests is dropped: it is never shown as a number
+  assert.doesNotMatch(out[1], /12/);
+  assert.match(out[1], /own tests are not repeated/);
   assert.match(out[3], /2030-01-01 to 2030-02-01/);
   const bare = controlLimits({ sector: 7, other_years: "", n_tests: null, prediction_start: "a", prediction_end: "b" });
   assert.doesNotMatch(bare[0], /appear/);
   assert.doesNotMatch(bare[1], /null/);
+});
+
+test("nTestsStatus reads the verdict and the reason from the row, never from a typed copy", () => {
+  const row = { n_tests: 74, n_tests_verdict: "DROPPED", n_tests_reason: "a reason from the data" };
+  assert.deepEqual(nTestsStatus(row), { verdict: "DROPPED", reason: "a reason from the data" });
+  // a hosted controls table written before the column existed: INDETERMINATE, with why
+  const old = nTestsStatus({ n_tests: 74 });
+  assert.equal(old.verdict, "INDETERMINATE");
+  assert.match(old.reason, /no n_tests_verdict/);
+  assert.doesNotMatch(JSON.stringify(old), /74/);
 });
 
 // duckdb-wasm hands BIGINT back as a BigInt and INTEGER as a Number. The hosted

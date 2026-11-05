@@ -15,7 +15,7 @@ import {
 } from "./dash.js";
 import {
   median, normalise, thin, sliceRange, fold, binMeans, parityDepth, histogram,
-  wilson, parseId, toPpm, jitter, epochOf, WILSON_PCT, BTJD_OFFSET, controlLimits,
+  wilson, parseId, toPpm, jitter, epochOf, WILSON_PCT, BTJD_OFFSET, controlLimits, nTestsStatus,
 } from "./astro.js";
 
 // The noise cutoffs come from the `threshold` table by metric name; the
@@ -442,6 +442,7 @@ async function renderControlVerdict(ctx) {
     { what: "Verdict", claim: "a dip that repeats", ours: el("span", {}, verdictBadge(row.verdict), ` ${row.verdict_reason}`) },
     { what: "Period, days", claim: fmt.fixed(2)(row.claimed_period_days), ours: Number.isFinite(row.period) ? `${row.period.toFixed(4)} (${found})` : "n/a" },
     { what: "Planet radius, Earth radii", claim: fmt.fixed(1)(row.claimed_radius_earth), ours: el("span", {}, `${pm(row.implied_radius_earth, row.implied_radius_err, 2)} `, verdictBadge(row.radius_verdict), ` ${row.radius_reason}`) },
+    { what: "Number of tests the article reports", claim: "not shown", ours: el("span", {}, verdictBadge(nTestsStatus(row).verdict), ` ${nTestsStatus(row).reason}`) },
     { what: "Depth, ppm", claim: "not stated", ours: `${fmt.int(ppm(row.depth))} ± ${fmt.int(ppm(row.depth_err))}` },
     { what: "Duration, hours", claim: "not stated", ours: Number.isFinite(row.duration) ? (row.duration * 24).toFixed(1) : "n/a" },
     { what: "SNR against the noise cutoff", claim: "not applicable", ours: `${f1(row.snr)} against ${f1(row.cutoff_snr)} (${row.cutoff_metric}): ${row.above_cutoff ? "above" : "below"}` },
