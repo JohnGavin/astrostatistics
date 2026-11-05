@@ -183,10 +183,11 @@ sb_default_fetch <- function(url) {
 
 # ---- decision ---------------------------------------------------------------------------------
 
-# The decision rule of Amendment 1. `counts`: one row for each of TOP, CTRL, SHIFT with n_requests,
+# The decision rule of Amendment 1 (thresholds are arguments; the defaults are Amendment 1's, Amendment 2
+# passes its own through ab_decide()). `counts`: one row for each of TOP, CTRL, SHIFT with n_requests,
 # n_failed, n_hit (hits among the answered). Returns one row: the shares q_*, the failure shares, the
 # one-sided Fisher exact p-values of TOP against CTRL and against SHIFT, and the verdict.
-sb_decide <- function(counts) {
+sb_decide <- function(counts, top_min = 0.50, ctrl_max = 0.15, shift_max = 0.15) {
   cond <- c("TOP", "CTRL", "SHIFT")
   if (!all(cond %in% counts$condition)) {
     cli::cli_abort("The decision needs a row for each condition (TOP, CTRL, SHIFT).")
@@ -210,7 +211,7 @@ sb_decide <- function(counts) {
   service_bad <- any(ans == 0) || fail_all > 0.10 || fail_top > 0.10
   verdict <- if (service_bad) {
     "INDETERMINATE (service)"
-  } else if (q[["TOP"]] >= 0.50 && q[["CTRL"]] <= 0.15 && q[["SHIFT"]] <= 0.15 && p_c < 0.001 && p_s < 0.001) {
+  } else if (q[["TOP"]] >= top_min && q[["CTRL"]] <= ctrl_max && q[["SHIFT"]] <= shift_max && p_c < 0.001 && p_s < 0.001) {
     "PASS"
   } else if (q[["TOP"]] < 0.25 || p_c >= 0.05 || p_s >= 0.05) {
     "FAIL"

@@ -460,6 +460,132 @@ control comparison was set too loosely. Per the task order, no fix is built on a
 written. A tighter pre-registered control (an absolute `V_LIM` that does not depend on the depth of a shallow event, run on
 the cached responses at no new cost) would settle it; that is a new amendment for the owner to decide.
 
-### Amendment 2 (not yet written)
+## Amendment 2: a brightness limit from the physics, confirmed on windows not yet looked at (ISSUES #24; written 2026-11-05, before any new window was selected and before any new ephemeris query)
 
-Only if H7 PASSES. It will be committed before its own run, with its own predictions and rule.
+Why. Amendment 1 ended INDETERMINATE (separation) because my magnitude rule set the limit from each event's own depth, so
+the shallow noise events of the control stars got the cap of 20 and many faint asteroids counted. After seeing that the
+control hits are faint (median V 17.9) it would be easy to choose a brightness limit that separates the two groups. That
+limit would be fitted to the same 100 + 200 windows it is then scored on, and would confirm nothing. So: (1) the limit is
+derived from the physics of one event, from star properties only, and recorded here first; (2) it is tested on windows that
+were never queried; (3) the old windows are only re-scored, in a row labelled "post hoc, not confirmatory". Results go in a
+later commit under "Amendment 2: results". Nothing here is edited afterwards.
+
+What I read before writing this, and its limits. The committed star table (`plans/flipped_tail_stars.csv`) for star
+properties only (TESS magnitude, noise, error-to-noise ratio, box duration), and the committed thresholds
+(`plans/ccd_search_threshold.csv`, `ccd_search_main_threshold.csv`). I had also already seen, in Amendment 1's results, that
+control hits are faint and that only 1 percent of controls had a hit at V up to 16. That knowledge cannot be removed from
+me. It is why the confirmation uses unseen windows and why X and Y below are the ones of the first plan, not tighter ones.
+
+### The limit, derived (R/asteroid_limit.R, tested)
+
+An object of TESS magnitude `T_obj` inside the aperture of a star of TESS magnitude `T_star` adds the fraction
+`f = 10^(-0.4 (T_obj - T_star))` of the star's flux. Over `n_in` binned points the box search measures an event
+signal-to-noise ratio (SNR) of `f * sqrt(n_in) / sigma` (`transit_events()` in R/bls.R; the same formula BLS gives for one event),
+where `sigma` is the per-point relative error the search divides by (the median binned error, which is the star's
+`err_ratio` times its `noise_ppm`). The faintest object that can reach an SNR `S` is
+
+    T_lim = T_star - 2.5 log10( S * sigma / sqrt(n_in) ),      V_lim = T_lim + (V - T)
+
+It is a bound: it lets all of the object's light into the aperture for the whole event. An object fainter than `V_lim`
+cannot make an event of SNR `S`; a brighter one can. A test builds a synthetic light curve with an object of exactly the
+limit magnitude and measures the event with `transit_events()`: SNR within 15 percent of `S`; one magnitude fainter falls
+short (below 0.8 of `S`).
+
+Inputs, each with its source:
+
+| Input | Value | Source |
+|---|---|---|
+| `S`, the SNR that defines the tail | 52.04, the flipped_q99 of main's 821 random stars (the sample scale the CCD cutoff should fall back to) | `plans/ccd_search_main_threshold.csv`, read by code, not typed. Secondary: CCD flipped_q99 95.38 (`ccd_search_threshold.csv`) and 500 (ISSUES #24) |
+| `T_star` | TESS magnitude of the star | hosted `stars.parquet` (TIC) |
+| `sigma` | the star's median binned flux error | computed from its own light curve in the run (`median(b$err)`; flux is normalised to a median of 1) |
+| `n_in` | points in the event: the object's own aperture crossing time `2R / rate` (its rate from the ephemeris), cut at the star's search box, at least 1 | rate: the ephemeris response; box: the star's flipped search |
+| `R`, aperture radius | 42 arcsec (2 TESS pixels), as in Amendment 1 | MANUAL: no source (TESS pixel scale 21 arcsec is in the instrument handbook, a PDF, not machine readable); the same value Amendment 1 used |
+| bin width | 10 minutes | `CONFIG_CCD_SEARCH$bin_minutes` |
+| `V - T` for a Sun-coloured object | 0.7 | MANUAL: no source. Amendment 1 gave 0.6 to 1.0; 0.7 is the solar value. A machine-readable source (the solar colours of Willmer 2018, VizieR J/ApJS/236/47) could not be fetched inside this task's allowed requests, so it is a committed constant with that comment, to be replaced. |
+| cap | 20 | the faintest magnitude the two services list (JPL `vmag-lim` = 20) |
+
+The TESS flux zero point is NOT needed: the star's own measured error already holds its photon and background noise.
+
+The derived limit across the 300 stars of the first diagnosis (`plans/flipped_tail_a2_limits.csv`, written by
+`scripts/amendment2_limits.R` from star properties only; `n_in` here is the star's whole box, which gives the faintest
+limit an object can have; the per-object limit with its crossing time is brighter by up to 1.25 log10(box points / crossing points)):
+
+| `S` | median V_lim | quartiles | range | at the cap |
+|---|---|---|---|---|
+| 52.04 (the rule) | 16.29 | 15.98 to 16.64 | 12.51 to 17.37 | 0 of 300 |
+| 95.38 (secondary) | 15.63 | 15.32 to 15.98 | 11.86 to 16.71 | 0 |
+| 500 (secondary) | 13.83 | 13.52 to 14.18 | 10.06 to 14.91 | 0 |
+
+The limit does not depend on the cohort (TOP median 16.52, CTRL 16.23 at `S` = 52.04): it is a property of the star, which
+is the point.
+
+### Confirmatory test on windows not yet queried
+
+- **TOP2**: the flipped-SNR ranks 101 to 200 of the hosted CCD results (ties: lower `tic_id`; status `ok`), window = the star's
+  dominant flipped event, found as in the first diagnosis (`ft_prepare()`, `ft_flipped_events()`, same search settings). A star
+  must reproduce its stored flipped SNR and period (relative difference at most 1e-6), else it is a read failure and is replaced by
+  nothing (it counts against the failed share below).
+- **CTRL2**: 200 stars drawn at random (seed 24099, Mersenne-Twister, Rejection sampling) from the status `ok` stars that are
+  none of the 200 highest flipped, nor any of the 200 first controls (seed 24098 set). Window = each star's own dominant flipped event.
+- **SHIFT2**: each TOP2 star 2 days earlier (odd rank) or later (even rank), as in Amendment 1.
+
+400 windows. A hit: an object whose straight track over the box comes within 42 arcsec of the star AND is at or brighter than
+its own `V_lim` (above), the same rule for all three conditions. The match and the services are those of Amendments 1 and 1b
+(SkyBoT `@tess` for epochs up to JD 2461036.5, the end of its TESS ephemeris, found in 1b; JPL Horizons plus sb_ident
+after it, or for a window SkyBoT could not answer). The agreement gate of 1b (30 of 30) is accepted as it stands and not repeated.
+
+**Request budget, counted in code** (`ab_budget()`, every request appended to a log under the gitignored `data/ephemeris/`,
+read back by the next run). SkyBoT: at most 450 requests in all, retries included (the last time it was about 600 to 650
+against a stated 450; this time the counter stops the run). JPL: at most 250 including the Horizons table. One request per
+second at most. Windows are processed interleaved (TOP2, CTRL2, SHIFT2 in turn, by position) so that a cut by the budget falls evenly on
+the conditions. A window with no SkyBoT answer after 3 attempts (waits 5 s and 15 s), or one the budget cannot serve, goes to JPL. If
+a budget runs out with windows unanswered, the run stops, those windows are counted as failed, no further request is made in this
+amendment, and the decision rule below gives its verdict (INDETERMINATE (service) when more than 10 percent failed).
+The cached responses of Amendment 1 are reused for the post hoc row only; no new window can be in them.
+
+### Predictions, fixed before any query
+
+| Quantity | Predicted if H7 holds | Why |
+|---|---|---|
+| TOP2 hit share | at least **X = 0.60** | the threshold of Amendment 1's prediction table; ranks 101 to 200 have weaker events than the first 100, so I do not raise it |
+| CTRL2 hit share | at most **Y = 0.10** | the same table; chance rate is the sky density of objects at or brighter than V_lim (about 16.3) times the area one window sweeps (about 0.001 square degrees); I expect a few percent, but I will not use that expectation to tighten Y after having seen the earlier controls |
+| SHIFT2 hit share | at most 0.10 | same |
+| Fisher exact test, one-sided, TOP2 against CTRL2 and against SHIFT2 | both p < 0.001 | as in Amendment 1 (too small: stars on one track share an asteroid) |
+
+Secondary, reported, not in the rule: matched `V` against `V_lim` (by construction at or below it); the hit shares at `S` = 95.38 and 500; the
+number of distinct objects; hits by service; and the post hoc row.
+
+**Post hoc, not confirmatory.** The 100 first TOP, 200 first CTRL and 100 SHIFT windows, re-scored with the same limit from the cached responses of
+Amendment 1 (no new request). That limit was written down after I had seen those windows' results, so this row cannot confirm anything. It
+is reported to show whether the limit behaves on them as on the new windows.
+
+### Decision rule (fixed before running)
+
+With `q_x` the share of answered windows of condition x that are hits; failed windows are counted and excluded as in Amendment 1:
+
+- **INDETERMINATE (service)** if more than 10 percent of all windows failed, or more than 10 percent of the TOP2 windows, or every window of a condition failed.
+- **SUPPORTED** iff `q_TOP2` >= 0.60 AND `q_CTRL2` <= 0.10 AND `q_SHIFT2` <= 0.10 AND both Fisher p < 0.001.
+- **REFUTED** iff `q_TOP2` < 0.25, or either Fisher p >= 0.05.
+- **INDETERMINATE (separation)** otherwise.
+
+Gate on the windows themselves: fewer than 95 of the 100 TOP2 stars and fewer than 190 of the 200 CTRL2 stars read and reproduced
+makes the verdict INDETERMINATE (service); the count and the cause are reported.
+
+### Checks made to fail once on purpose (`tests/testthat/test-asteroid-limit.R`)
+
+Each was made red by changing the code, then restored: `sqrt(n_in)` replaced by `n_in` (4 expectations fail); the aperture radius
+used where the diameter belongs (5); the budget off by one (6); the cohort seed ignored (1); the control limit 0.15 instead of 0.10 (1);
+the top bar 0.50 instead of 0.60 (1); one limit for all objects in `jpl_window_match` (1). The tests also check: an object 0.1 magnitude fainter than
+its limit is not a hit and one just brighter is; a bright object 200 arcsec away is not; the cohorts never overlap the first sets;
+the real fetch is never called after the budget is spent; synthetic counts give SUPPORTED, REFUTED, INDETERMINATE (separation) and
+INDETERMINATE (service), and counts that Amendment 1's rule passes (control share 0.11, top share 0.55) do not pass this one.
+
+### Phase C, only if SUPPORTED
+
+Not pre-registered here. A cadence mask, its success criteria (the CCD flipped_q99 back toward the sample scale, injection recovery
+before and after, the positive control) and its run-time estimate are written in a separate commit before the mask is run, only after
+Amendment 2's verdict is SUPPORTED. Otherwise no fix is built, and the plan states what the CCD cutoff of 95.4 means.
+
+### Amendment 2: results
+
+(not yet; a later commit)
