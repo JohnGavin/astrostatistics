@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026-11-05 (session end)
+
+### Completed
+- Dashboard published as one artifact. Version 2 is at
+  https://claude.ai/artifact/JuvD1D6XtviczaW8a5ScVQ: light-curve chunks are
+  base64 JSON, plus a staging script with a last-publish record.
+- #9 closed: `n_tests` DROPPED, and the 2018 false-alarm result was recorded
+  correctly.
+- #24 Amendment 2 run and recorded: INDETERMINATE, no fix built.
+- LICENSE, VERSION 0.1.0, README.qmd and a tests workflow merged.
+- Author emails rewritten to noreply, with a backup bundle. Pushed to a
+  private GitHub repo.
+- Raised in llm: #1654, #1657, #1660.
+
+### Failed Approaches
+- Publishing `.bin` light-curve chunks: the artifact host serves no `.bin`
+  under any contentType. Workaround: base64 JSON chunks.
+- Briefing an agent to compute the 2018 false-alarm rate: it already existed
+  as `null_fap`, and a search for `false_alarm` missed it. Before any dispatch,
+  search for the concept under several names.
+- `node --test <directory>` does not run the files in a directory; pass the
+  `*.test.mjs` files.
+- `testthat::test_file(load_package = "source")` fails here: the repo is not a
+  package. Use `test_dir()`.
+
+### Accuracy / Metrics
+- Full R suite on main: 4,940 pass, 0 failures, 0 skips (`NOT_CRAN=true`).
+  JS tests 48 of 48. `tar_outdated()` 0.
+- Publish audit: 298 private-term findings (own name and branch names only),
+  0 of every other kind.
+
+### Known Limitations
+- The publish gate cannot pass until llm#1660 is fixed.
+- CI on Linux was unproven at session end (first runs in progress).
+- The dashboard artifact snapshot predates #9's DROPPED label; the Hugging
+  Face controls table also needs a re-upload, with the owner's go-ahead.
+- 10 roborev reviews above threshold are open in this repo.
+
 ## 2026-11-05 (evening: #24 Amendment 2; preparing to go public)
 
 - Merged `asteroid-mask` (#24). Amendment 2 used a brightness limit derived from

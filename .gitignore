@@ -30,3 +30,6 @@ secrets.env
 dashboard/_site/
 dashboard/.quarto/
 dashboard/*_files/
+
+# ephemeral session state (never published)
+.claude/CURRENT_WORK.md
