@@ -724,3 +724,73 @@ primary null depends on the flip (which also removes the dips) and should not be
 
 Not done: a null built from other stars' Sector 6 light curves; a rate at ANY period in the
 grid (look-elsewhere); any change to the claims_check verdict (decided before this).
+
+## Amendment (2026-11-05): the claim `n_tests` is DROPPED (ISSUES.md #9)
+
+Question: does any machine-readable source state the number of tests the article says it ran
+(`n_tests`, 74 in `controls/article_claims.csv`)? One more read-only search, GET requests only,
+before any code. The value is never to be transcribed from the article's PDF.
+
+### Sources read (2026-11-05)
+
+| address | HTTP status | what it held |
+|---|---|---|
+| `https://exofop.ipac.caltech.edu/tess/target.php?id=4206066` (ExoFOP, the Exoplanet Follow-up Observing Program's page for the star) | 200 (502 on 2026-11-01), 87,631 bytes | page titled "ExoFOP TIC 4206066" with the text "No TOIs" (a TOI is a TESS Object of Interest, the mission's list of candidates); no field or text that gives a number of tests |
+| `https://zenodo.org/api/records/23175179` (the pre-registration record) | 200, 7,548 bytes | metadata and five files: `PREREG_S110_FINAL.pdf` (259,631 bytes), `PREREG_S110_SHORT.pdf` (161,761), `SHA256SUMS.txt` (14,496), `README.md` (8,364), `tic4206066_S110_prereg_final.zip` (13,824,518); no metadata field gives a number of tests |
+| `https://zenodo.org/api/records/23175179/files/README.md/content` | 200, 8,364 bytes (as the record says) | no JSON or CSV field and no sentence that names a number of tests; the only "trials" are the false-alarm trials (hours of CPU) of a reproduction step |
+| `https://zenodo.org/api/records/23175179/files/SHA256SUMS.txt/content` | 200, 14,496 bytes, 120 lines | the list of every file inside the ZIP; no file name that points to a count of tests (the one name with "test" is `protocol_source/m4_test.tex`, LaTeX source) |
+| `https://zenodo.org/api/records/22999133` (the supporting-data record) | 200, 5,501 bytes | metadata and four files: `README.md` (37,734 bytes), `part1_A_transits_archival_fpp.zip` (6,960,497), `part2_companion_pixels_B.zip` (7,686,189), `part3_figure_star_facts_pipelines.zip` (3,852,424) |
+| `https://zenodo.org/api/records/22999133/files/README.md/content` | 200, 37,734 bytes (as the record says) | maps every number printed in the Research Note to a file and key (`12_facts/NOTE_NUMBER_MAP.csv`); no row maps a number of tests, and the only "74" is the row number of that table; the only counts of trials are 20,000 fake-period trials and 126,246 stars searched, neither of which is the article's number of tests |
+
+The README of 22999133 states which ZIP holds what (the folder table). None of the three
+ZIPs is said to hold a number of tests, so none was downloaded: the rule was "a ZIP not yet
+read whose README says it holds such a value", and no README says it. The ZIP that was read
+under #9 (`part1_A_transits_archival_fpp.zip`, for the radius) was read once, as before. All
+three ZIPs are under the 300 MB limit in `config.R`, so size was not the reason.
+
+Result of the search: no machine-readable source for `n_tests`. Not found is not the same
+as not there, so the wording is "none found", but the claim cannot be checked.
+
+### Decision
+
+The `claims_check` row for `number of tests` is **DROPPED** with the reason "no
+machine-readable source; not transcribed from the article" (`N_TESTS_VERDICT` and
+`N_TESTS_REASON` in `R/control.R`, the one home of both). It is not NOT CHECKED: that word
+says a source might still be read; DROPPED says the claim is out of the control.
+
+- `controls/article_claims.csv` keeps the `n_tests` column and its value. Four things read
+  it: `read_control_claims()`, the controls table (`control_one()`), the hosted table's
+  column descriptions (`R/hf_stage.R`) and the test fixtures; removing the column would
+  change the hosted schema for a claim that is already out of every verdict. The file's own
+  comment now says the claim is dropped.
+- The controls table gains two columns, `n_tests_verdict` and `n_tests_reason`, so the
+  dashboard reads the status from data. The dashboard's Positive control page no longer
+  prints the number: it shows a row "Number of tests the article reports", article column
+  "not shown", our column DROPPED with the reason. A hosted controls table that lacks the
+  new columns shows INDETERMINATE with that reason, never a silent DROPPED.
+- `scripts/record_claims_check.R` does not count a DROPPED row as checked.
+
+### What was run
+
+`scripts/run_pipeline.R`: 12 built, 3,408 skipped, 0 errored, in 7.4 s (the targets that
+read the claims or the controls table: `control_claims`, `controls`, `control_tables`,
+`claims_check` and their files, and the glossary examples). Nothing else moved:
+
+- `tar_outdated()` is 0 afterwards;
+- the control is still RECOVERED at rank 2 (matched rank 2);
+- `flipped_q99` is still 52.04 (52.03843302).
+
+`plans/claims_check.csv` now reads: period AGREES, window AGREES, radius AGREES,
+number of tests DROPPED, other years INDETERMINATE (post hoc variant DISAGREES). Timing and
+size rows are in `plans/run_log.csv` (run `20261105T145537Z-89964718b16e`).
+
+### Does #9's "Done when" hold?
+
+"Done when: the claims come from a machine-readable source ... or the control is dropped."
+The claims file stays hand-typed, but every claim of the control now has an outcome: the
+period, the window and the radius AGREE with a source, the other years were searched by
+the pipeline itself (INDETERMINATE by the rule, settled as far as the data allows, see the
+second amendment of 2026-11-03), and `n_tests` is DROPPED. No claim is left NOT CHECKED
+for want of a search. This meets the condition "the control's remaining claims are all
+checked or dropped"; closing #9 is the owner's call, as the other-years verdict is
+INDETERMINATE, not AGREES.

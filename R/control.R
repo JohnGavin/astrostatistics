@@ -12,6 +12,13 @@ CONTROL_CLAIM_COLUMNS <- c(
   "n_tests", "prediction_start", "prediction_end", "source_url", "date_read"
 )
 
+# The article's number of tests (n_tests) has no machine-readable source (the
+# Zenodo records and ExoFOP were searched, ISSUES.md #9, plans/0011), and it is
+# never transcribed from the article's PDF. The claim is DROPPED: the claims
+# check and the controls table say so with this reason, the one home of both.
+N_TESTS_VERDICT <- "DROPPED"
+N_TESTS_REASON <- "no machine-readable source; not transcribed from the article"
+
 # Earth radii per solar radius: SOLAR_TO_EARTH_RADII = R_SUN_M / R_EARTH_M,
 # derived in R/followup.R (the one home of the IAU radii, ISSUES.md #22).
 
@@ -238,6 +245,7 @@ edge_distance <- function(at, time, segment) {
 CONTROL_COLUMNS <- c(
   "tic_id", "sector", "in_random_sample", "fetch_status", "search_status",
   "claimed_period_days", "claimed_radius_earth", "other_years", "n_tests",
+  "n_tests_verdict", "n_tests_reason",
   "prediction_start", "prediction_end", "source_url", "date_read",
   "verdict", "verdict_reason", "period_tolerance", "alias_factors",
   "matched_rank", "match_factor", "period_rel_error",
@@ -308,6 +316,7 @@ control_one <- function(claim, item, searched, stellar, cutoff, sampled_tic, cfg
     fetch_status = item$manifest$status, search_status = status,
     claimed_period_days = claim$claimed_period_days, claimed_radius_earth = claim$claimed_radius_earth,
     other_years = claim$other_years, n_tests = claim$n_tests,
+    n_tests_verdict = N_TESTS_VERDICT, n_tests_reason = N_TESTS_REASON,
     prediction_start = as.character(claim$prediction_start), prediction_end = as.character(claim$prediction_end),
     source_url = claim$source_url, date_read = as.character(claim$date_read),
     verdict = v$verdict, verdict_reason = v$reason, period_tolerance = cfg$inj_tolerance,

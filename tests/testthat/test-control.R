@@ -191,6 +191,9 @@ test_that("build_control_tables: verdict, cutoff, events and edges from the sear
   expect_true(is.finite(ct$min_edge_distance_days))
   expect_identical(ct$radius_verdict %in% c("CONSISTENT", "INCONSISTENT"), TRUE)
   expect_identical(names(ct), CONTROL_COLUMNS)
+  # the claim of the number of tests is DROPPED, with the one reason (R/control.R)
+  expect_identical(ct$n_tests_verdict, N_TESTS_VERDICT)
+  expect_identical(ct$n_tests_reason, N_TESTS_REASON)
   expect_setequal(names(out), c("controls", "control_signals", "control_events", "control_cadences"))
   expect_true(all(out$control_events$tic_id == 111))
   expect_true(all(c("edge_distance_days", "near_edge") %in% names(out$control_events)))
@@ -203,6 +206,7 @@ test_that("build_control_tables: verdict, cutoff, events and edges from the sear
                                sampled_tic = 1, cfg_s, cfg_c)
   expect_identical(out2$controls$verdict, "INDETERMINATE")
   expect_identical(out2$controls$radius_verdict, "INDETERMINATE")
+  expect_identical(out2$controls$n_tests_verdict, "DROPPED")
   expect_equal(nrow(out2$control_cadences), 0L)
 })
 

@@ -4,8 +4,8 @@
 # its ZIP, ephemeris_final.json: the period of signal A and the predicted
 # transit times in the Sector 110 window. This file reads that JSON and
 # compares it with controls/article_claims.csv. It does not replace the claims
-# file: the number of tests has no machine-readable source in what was read
-# (see ISSUES.md #9). The radius is read from a second Zenodo record (the
+# file: the number of tests has no machine-readable source in what was read, so
+# that claim is DROPPED (see ISSUES.md #9, R/control.R). The radius is read from a second Zenodo record (the
 # supporting data, fetch_prereg_radius()); the other years are checked by the
 # pipeline itself on earlier sectors (R/other_years.R).
 # The settings come in as arguments (cfg_prereg, cfg_prereg_radius), never CONFIG.
@@ -269,7 +269,8 @@ radius_claim_row <- function(cl, radius_src, no_source) {
 # the source's to the claim's own rounding), window (every predicted transit
 # date falls inside the claimed prediction window). Verdict AGREES, DISAGREES
 # or INDETERMINATE (with the reason). The claims not covered by the source are
-# listed as NOT CHECKED so nothing looks verified that was not.
+# listed as NOT CHECKED so nothing looks verified that was not; the number of
+# tests is DROPPED (R/control.R N_TESTS_REASON), whatever the source did.
 # radius_src: fetch_prereg_radius()'s result (NULL = not read: NOT CHECKED).
 # years_src: other_years_table()'s result (NULL = not searched: NOT CHECKED).
 # years_scaled_src: the same table for the post hoc variant (segment minimum
@@ -324,7 +325,8 @@ claims_vs_source <- function(claims, src, radius_src = NULL, years_src = NULL,
     dplyr::bind_rows(
       checks,
       radius_claim_row(cl, radius_src, no_source),
-      not_checked("number of tests", format(cl$n_tests), no_source),
+      tibble::tibble(tic_id = cl$tic_id, check = "number of tests", claimed = format(cl$n_tests),
+                     source = NA_character_, verdict = N_TESTS_VERDICT, reason = N_TESTS_REASON),
       if (is.null(years_src)) {
         not_checked("other years", cl$other_years,
                     "the earlier sectors were not searched (R/other_years.R)")

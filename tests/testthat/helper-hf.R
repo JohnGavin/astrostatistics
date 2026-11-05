@@ -52,7 +52,8 @@ make_hf_input <- function(dir, manifest_message = NA_character_) {
   ctl <- as.data.frame(stats::setNames(rep(list(1), length(CONTROL_COLUMNS)), CONTROL_COLUMNS))
   chr <- c("fetch_status", "search_status", "other_years", "prediction_start", "prediction_end",
            "source_url", "date_read", "verdict", "verdict_reason", "alias_factors",
-           "cutoff_metric", "tic_status", "tic_version", "radius_verdict", "radius_reason")
+           "cutoff_metric", "tic_status", "tic_version", "radius_verdict", "radius_reason",
+           "n_tests_verdict", "n_tests_reason")
   ctl[chr] <- "x"
   ctl[c("in_random_sample", "above_cutoff")] <- FALSE
   ctl$tic_id <- 4004

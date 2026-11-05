@@ -83,6 +83,8 @@
                controls.parquet   claimed_radius_earth  DOUBLE
                controls.parquet            other_years VARCHAR
                controls.parquet                n_tests  DOUBLE
+               controls.parquet        n_tests_verdict VARCHAR
+               controls.parquet         n_tests_reason VARCHAR
                controls.parquet       prediction_start VARCHAR
                controls.parquet         prediction_end VARCHAR
                controls.parquet             source_url VARCHAR

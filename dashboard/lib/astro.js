@@ -231,10 +231,20 @@ export function controlLimits(row) {
     years.length
       ? `Other sectors: the article says the same dips appear in its data from ${years.join(" and ")}; only sector ${row.sector} is searched here.`
       : `Other sectors: only sector ${row.sector} is searched here.`,
-    Number.isFinite(row.n_tests)
-      ? `The article's ${row.n_tests} tests, mostly attempts to disprove the signal, are not repeated here.`
-      : "The article's own tests are not repeated here.",
+    "The article's own tests are not repeated here.",
     "Astrophysical vetting: an eclipsing binary, or light from a neighbouring star, can make the same dip. Finding the period does not rule either out.",
     `The prediction posted on Zenodo, to be tested by new TESS observations from ${row.prediction_start} to ${row.prediction_end}, is not tested here.`,
   ];
+}
+
+// The state of the claim of the number of tests, read from the controls row
+// (the pipeline writes n_tests_verdict and n_tests_reason; no number and no
+// reason is typed here). A hosted table without those columns is
+// INDETERMINATE, with the reason, never a silent DROPPED.
+export function nTestsStatus(row) {
+  const verdict = String(row.n_tests_verdict ?? "");
+  if (!verdict) {
+    return { verdict: "INDETERMINATE", reason: "the hosted controls table has no n_tests_verdict column" };
+  }
+  return { verdict, reason: String(row.n_tests_reason ?? "") };
 }
