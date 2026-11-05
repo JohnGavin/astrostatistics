@@ -9,7 +9,7 @@
 #   dashboard/_artifact/data/<table>.json the hosted tables, as columnar JSON
 #   dashboard/_artifact/data/lc_*.json    packed light curves (10-minute bins), base64 text
 #   dashboard/_artifact/data/lc_index.json  where each star sits in those chunks
-#   dashboard/_artifact/data/snapshot.json  when and from what the snapshot was taken
+#   dashboard/_artifact/data/snapshot.json  when and from what the snapshot was taken, and the project version (VERSION)
 #   dashboard/_artifact/data/MANIFEST.csv   every data file: bytes, sha256, source
 #
 # The pages' markup comes from the .qmd files, the nav from _nav.html, the head
@@ -442,6 +442,7 @@ build_dashboard_artifact <- function(root = ".", stage_dir = file.path(root, "da
 
   artifact_write_json(list(
     taken_utc = format(now, "%Y-%m-%d %H:%M UTC", tz = "UTC"), repo = repo,
+    project_version = read_version(root),
     hub_commit = if (is.na(hub_state$commit)) NULL else hub_state$commit, hub_status = hub_state$status,
     stage_manifest_sha256 = file_sha256(file.path(stage_dir, "MANIFEST.csv")),
     bin_minutes = bin_minutes, n_stars_lc = lc$n_stars, time_range = lc$time_range),
