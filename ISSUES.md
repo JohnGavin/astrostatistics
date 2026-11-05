@@ -562,9 +562,25 @@ Status (2026-11-04): branch `single-reader` merged. There is now one reader:
 failures. Nothing the control rests on moved: the control is still RECOVERED
 at rank 2, the flipped 99th percentile is still 52.04, and injection recovery
 is still 39, 84 and 91 of 100 at depths 0.001, 0.003 and 0.01, with 10 at an
-alias. Kept open only on the 2018 result (outranked, not absent; a noise-only
-false-alarm rate at that period is not run) and on `n_tests` (NOT CHECKED, no
-machine-readable source).
+alias. Kept open only on the 2018 result (outranked, not absent) and on
+`n_tests` (NOT CHECKED, no machine-readable source).
+
+Correction (2026-11-05): the two status notes above saying a noise-only
+false-alarm rate at the 2018 period "is not run" are wrong. It was run on
+2026-11-03 under plan 0011's second amendment and is on main (`R/null_fap.R`,
+`plans/null_fap_*.csv`, commits `6cacb33` and `8a9def7`). The statistic is the
+maximum BLS power within 1% of the claimed period, and the observed value is
+5.855. Results:
+- N1 (flipped and block-shuffled): 5 of 1,000.
+- N2 (block-shuffled): 400 of 1,000.
+- N3, post hoc (real dips masked): 48 of 1,000.
+- Sector 32 control: 0 of 300.
+
+The verdict by the pre-registered rule is INDETERMINATE, because N1 and N2
+disagree. The 2018 question is therefore answered as far as this data allows:
+the dip is outranked, not absent, and noise cannot be ruled out. No further
+null is planned, since adding nulls after seeing these results would be a
+forking path. The issue stays open only on `n_tests`.
 
 ---
 
