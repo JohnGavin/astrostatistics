@@ -18,6 +18,18 @@
   private-term matches of the project's own name and two of its branch names.
   No personal data, credential, document or large file was found in any
   commit. Raised as [llm#1660](https://github.com/JohnGavin/llm/issues/1660).
+- History rewrite on the owner's instruction: every author and committer email
+  is now the GitHub noreply address (`git filter-repo --mailmap`). 460 email
+  fields were rewritten and no file content changed: each branch's tree hash is
+  identical before and after.
+- Backup of all refs before the rewrite:
+  `~/docs_gh/backups/astrostatistics-pre-email-rewrite-20261105.bundle`
+  (verified complete). The noreply address is set as `user.email` for this
+  repo.
+- Pushed `main` to a new private GitHub repo,
+  https://github.com/JohnGavin/astrostatistics. The pre-push privacy scan
+  covered 227 of 227 commits with 0 findings. Two unreviewed
+  `fix/roborev-*` branches stay local.
 
 ## 2026-11-05 (merges: `control-2018-fap`, `artifact-text-chunks`; ISSUES.md #9)
 
