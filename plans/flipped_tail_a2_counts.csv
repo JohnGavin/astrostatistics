@@ -1,0 +1,4 @@
+"condition","n_requests","n_failed","n_hit"
+"CTRL",200,12,3
+"SHIFT",100,1,0
+"TOP",100,1,51

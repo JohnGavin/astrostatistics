@@ -12,9 +12,9 @@
 #
 # Constants without a machine-readable source available to this project (marked MANUAL, with the reason,
 # so a later source can replace them; the plan records the same):
-AB_PIXEL_ARCSEC <- 21 # MANUAL: no source; TESS pixel scale, instrument handbook (a PDF, not machine readable)
+AB_PIXEL_ARCSEC <- 21 # MANUAL: no source (see #24); TESS pixel scale, instrument handbook (a PDF, not machine readable)
 AB_RADIUS_ARCSEC <- 2 * AB_PIXEL_ARCSEC # the aperture radius of Amendment 1 (2 pixels); same value as before
-AB_V_MINUS_T <- 0.7 # MANUAL: no source; V minus TESS magnitude of a Sun-coloured object. Amendment 1 gave 0.6 to 1.0;
+AB_V_MINUS_T <- 0.7 # MANUAL: no source (see #24); V minus TESS magnitude of a Sun-coloured object. Amendment 1 gave 0.6 to 1.0;
 # 0.7 is the solar value to the precision the reasoning allows. A machine-readable source (the solar
 # colours of Willmer 2018 on VizieR, J/ApJS/236/47) was not retrievable inside this task's scope.
 AB_VMAG_CAP <- 20 # the faintest magnitude the two ephemeris services list (vmag-lim = 20 at JPL)
@@ -140,6 +140,12 @@ ab_budget_take <- function(b) {
   TRUE
 }
 
+# Record the time of the last request in `env` (the clock of ab_budgeted_fetch()).
+ab_touch <- function(env) {
+  env$t <- proc.time()[["elapsed"]]
+  invisible(env)
+}
+
 # `fetch_fn(url)` wrapped so that every call takes one request from the budget first, at most one
 # request per `min_gap` seconds. With the budget spent it stops (an error) WITHOUT calling `fetch_fn`;
 # sb_fetch_cached() turns that error into a failed request.
@@ -150,7 +156,7 @@ ab_budgeted_fetch <- function(fetch_fn, budget, min_gap = 1, sleep_fn = Sys.slee
     if (!ab_budget_take(budget)) cli::cli_abort("The request budget of {budget$cap} is spent.")
     gap <- proc.time()[["elapsed"]] - last$t
     if (gap < min_gap) sleep_fn(min_gap - gap)
-    on.exit(last$t <- proc.time()[["elapsed"]], add = TRUE)
+    on.exit(ab_touch(last), add = TRUE)
     fetch_fn(url)
   }
 }

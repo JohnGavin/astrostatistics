@@ -598,6 +598,68 @@ should have written into the rule). CTRL2 excludes every star down to the last T
 printed by `scripts/amendment2_windows.R` and reported in the results. Nothing else changes. Code: `ab_cohorts()`, with a test that is red
 if the excluded star were kept.
 
-### Amendment 2: results
+### Amendment 2: results (run of 2026-11-05; the text above is unchanged)
 
-(not yet; a later commit)
+Evidence, all written by code: `plans/flipped_tail_a2_stars.csv`, `_gate.csv` (cohorts), `_windows.csv` (one row per window), `_counts.csv`,
+`_decision.csv`, `_decision_secondary.csv`, `_by_service.csv`, `_secondary.csv`, `_budget.csv`, `_posthoc_counts.csv`, `_posthoc_decision.csv`.
+Scripts: `amendment2_windows.R`, `amendment2_check.R` (committed before they ran; the check had an offline dry run first).
+
+**Cohorts.** TOP2 = flipped ranks 101 to 201 (one star of the first controls skipped, note 2a); 100 of 100 TOP2 and 200 of 200 CTRL2
+stars read and reproduced their stored flipped SNR and period (largest relative difference 0). Gate passed.
+
+**Requests, counted in code.** SkyBoT 377 of the cap 450 (answered 205 windows). JPL 225 of the cap 250, including no Horizons request (the
+cached table of Amendment 1b covered the span); answered 181 of the 195 windows SkyBoT did not answer. Neither cap was reached. 14 of 400
+windows (3.5 percent) have no answer from either service (12 CTRL2, 1 TOP2, 1 SHIFT2): below the 10 percent limit, so the service
+condition did not fire. 163 or more windows lay past the end of SkyBoT's TESS ephemeris and went to JPL.
+
+| Condition | Windows answered / failed | Hits | Share | Prediction | |
+|---|---|---|---|---|---|
+| TOP2 | 99 / 1 | 51 | **0.515** | at least 0.60 | **not met** |
+| CTRL2 | 188 / 12 | 3 | **0.016** | at most 0.10 | met |
+| SHIFT2 | 99 / 1 | 0 | **0.000** | at most 0.10 | met |
+
+Fisher exact, one-sided: TOP2 against CTRL2 4.8e-25, against SHIFT2 6.6e-20 (too small, stars on one track share an asteroid).
+
+**Verdict by the pre-registered rule: INDETERMINATE (separation).** `q_TOP2` 0.515 is above the REFUTED line (0.25) and below
+the SUPPORTED bar (0.60); controls and shifted windows are clean. It is not SUPPORTED and I do not call it so. The limit did what it
+was derived to do on the control side (3 of 188, against 30 of 199 in Amendment 1 with the depth-based rule), and the miss is on the top side.
+
+Other numbers. Matched `V` of the TOP2 hits: median 13.5, range 10.6 to 16.0 (the limits are 12.6 to 17.4, median 16.4). 18 distinct objects
+explain the 51 hits (1461 Jean-Jacques 15 windows over its two name spellings, Bathseba 9, Roberta 7, Meliboea 3, Suevia 3 and others).
+Secondary rules, not the verdict: at `S` = 95.38 the shares are 0.495 / 0.005 / 0.000 (INDETERMINATE, separation); at `S` = 500 0.283 / 0.000 / 0.000
+(INDETERMINATE, separation). By service: TOP2 0.50 (SkyBoT, 62 windows) and 0.54 (JPL, 37), CTRL2 0.024 (83) and 0.010 (105): no
+service effect.
+
+**Post hoc, not confirmatory.** The first 100 + 200 + 100 windows re-scored with the same limit from the Amendment 1 cache (no request): TOP 84 of
+100, CTRL 4 of 199 (0.020), SHIFT 1 of 100; the Amendment 2 rule would call that SUPPORTED. It cannot count: the limit was written after those
+results were seen. What it does show is that the new limit behaves the same on old controls as on new ones, and that the top share on the
+unseen ranks (0.515) is lower than on the first 100 (0.84), as I expected ("weaker events") but by more than my threshold allowed.
+
+**Reading, with the limits.** For the next 100 flipped windows, about half have a known asteroid at or brighter than the physical limit inside the aperture;
+for random stars and for the same stars two days away, about 1 to 2 percent and none do. So known asteroids are a real and specific cause of
+a large share of the flipped tail, and a brightness limit from the physics keeps the chance rate low. But the pre-registered confirmation bar (0.60) was
+not met on unseen windows, and the other half of those windows is unexplained by this test (a faster or fainter object, an
+object missing from the catalogues or with a poor orbit, an event that is not an asteroid, or an asteroid that is in the aperture but whose brightness
+on the star is not what the bound assumes). I did not look at those windows to find out, and did not change X.
+
+### Fix (Phase C): not built
+
+Per the task order a fix is built only after SUPPORTED. It is INDETERMINATE (separation), so no cadence mask was written or run, no
+injection-recovery was done and no `config.R` setting was added. The CCD run and the sample are unchanged.
+
+### Meaning of the CCD cutoff of 95.4 (the other "done when" route of ISSUES #24)
+
+The CCD `flipped_q99` of 95.4 (main's sample: 52.0) is not a noise quantile at CCD scale. It is a mixture: the top 100 flipped stars are
+mostly single events with a known bright asteroid in the aperture (83 of 100, Amendment 1; the same limit gives 84 of 100 post hoc), and about half of the next 100 are as well
+(51 of 99, confirmed on unseen windows against 1 to 2 percent for random stars). Reason: the 200 highest flipped stars, all far above the cutoff, have a known bright asteroid in the aperture in 134 of 199 answered windows (83 + 51); the
+other stars between rank 200 and the cutoff (about 150 more stars among the 350 above it) were not tested, so the share there is unknown. The cutoff therefore moves with how many bright asteroids crossed
+the detector in that sector, at least in part, and not only with the noise of the stars. Read 95.4 as an upper bound that includes moving objects; the main-scale 52.0 is the
+comparison for random stars; a CCD-scale cutoff free of moving objects needs the mask, which this amendment did not earn.
+For the owner: whether to pre-register a further amendment (for example a lower top bar chosen from physics, or a test of the unexplained half) is a decision
+for the owner. I did not make it.
+
+### Checks made to fail once on purpose
+
+See Amendment 2 above (eight changes, each red then restored). The offline dry run of `amendment2_check.R` exercised every stage with the network stubbed
+out before the first real request.
+
