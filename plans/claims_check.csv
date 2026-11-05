@@ -3,6 +3,6 @@
 4206066,"period","3.18","3.182784","AGREES","|claim - source| = 0.00278, limit 0.005 (half the claim's last digit)"
 4206066,"predicted dates inside the window","2026-10-31 to 2026-11-26","2026-11-01 to 2026-11-26","AGREES","9 of 9 predicted dates inside the window"
 4206066,"radius (Earth radii)","1.4","1.3854 +/- 0.08","AGREES","|claim - source| = 0.0146, limit 0.05 (half the claim's last digit); source: part1_A_transits_archival_fpp.zip, Supporting data and code for ""Two Transit-like Signals in TESS Photometry of the Nearby K Dwarf TIC 4206066"""
-4206066,"number of tests","74",,"NOT CHECKED","no machine-readable source for this value was read (ISSUES.md #9)"
+4206066,"number of tests","74",,"DROPPED","no machine-readable source; not transcribed from the article"
 4206066,"other years","2018;2020","2018: sector 6 INDETERMINATE; 2020: sector 32 RECOVERED","INDETERMINATE","per year: 2018 INDETERMINATE, 2020 AGREES; 2018: the star was not searched (search status too_few_points); rule: plans/0011-positive-control.md, amendment of 2026-11-02"
 4206066,"other years (post hoc variant: segment minimum scaled to cadence)","2018;2020","2018: sector 6 NOT RECOVERED; 2020: sector 32 RECOVERED","DISAGREES","per year: 2018 DISAGREES, 2020 AGREES; rule: plans/0011-positive-control.md, amendment of 2026-11-02"
