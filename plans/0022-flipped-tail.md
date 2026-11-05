@@ -586,6 +586,18 @@ Not pre-registered here. A cadence mask, its success criteria (the CCD flipped_q
 before and after, the positive control) and its run-time estimate are written in a separate commit before the mask is run, only after
 Amendment 2's verdict is SUPPORTED. Otherwise no fix is built, and the plan states what the CCD cutoff of 95.4 means.
 
+### Amendment 2, note 2a (2026-11-05; written before any new window was selected, read or queried)
+
+A slip in the text above, found when the cohort code first ran on the hosted table: it says no new window can be in the cached
+responses of Amendment 1. That holds for CTRL2, which excludes the 200 first controls. It does not hold for TOP2: the 200 first
+controls were drawn at random from all other stars, so a few of them can sit in flipped ranks 101 to 200, and their windows were queried
+in Amendment 1 (as controls, and the result seen). Fixed now, before any result of this test exists, and not after looking at any
+hit: a star of the first top set or the first controls is skipped when TOP2 is filled, and the next rank takes its place, so TOP2 is
+the first 100 stars after rank 100 that were not queried before (this is the "or the next 100 not yet queried" of the task, which I
+should have written into the rule). CTRL2 excludes every star down to the last TOP2 rank as well as the 300 first stars. The number skipped is
+printed by `scripts/amendment2_windows.R` and reported in the results. Nothing else changes. Code: `ab_cohorts()`, with a test that is red
+if the excluded star were kept.
+
 ### Amendment 2: results
 
 (not yet; a later commit)

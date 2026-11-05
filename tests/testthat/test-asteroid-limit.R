@@ -131,6 +131,12 @@ test_that("ab_cohorts: ranks 101 to 200, a fresh control set that overlaps nothi
   expect_identical(ab_cohorts(res, 100, 100, 200, 7, old), co) # same seed, same set
   other <- ab_cohorts(res, 100, 100, 200, 8, old)
   expect_false(identical(other$tic_id[other$cohort == "CTRL"], ctrl)) # red if the seed were ignored
+  # a star of the first controls that sits in ranks 101 to 200 is skipped, and the next rank takes its place
+  old2 <- c(old, ord[150], ord[151])
+  co3 <- ab_cohorts(res, 100, 100, 200, 7, old2)
+  top3 <- co3$tic_id[co3$cohort == "TOP"]
+  expect_identical(top3, ord[c(101:149, 152:202)]) # red if the excluded star were kept
+  expect_length(intersect(co3$tic_id[co3$cohort == "CTRL"], c(ord[1:202], old2)), 0)
   # not enough stars left
   expect_error(ab_cohorts(res[1:250, ], 100, 100, 200, 7, old), "needed")
   # a star with no usable status is never taken

@@ -78,18 +78,22 @@ ab_window_match <- function(objects, star_ra, star_dec, box_days, tessmag, sigma
 
 # ---- cohorts ----------------------------------------------------------------------------------------
 
-# The unseen windows of Amendment 2: `n_top` stars after the first `skip` by flipped SNR (ties: lower
-# tic_id first), and `n_ctrl` stars drawn at random (Mersenne-Twister, Rejection) from the searched stars
-# that are in neither of those sets nor in `exclude` (the first top set and the first controls).
-# `results`: tic_id, search_status, flipped_best_snr. Returns tic_id, cohort ("TOP" / "CTRL").
+# The unseen windows of Amendment 2 (and its note 2a): `n_top` stars after the first `skip` by flipped SNR
+# (ties: lower tic_id first), taken in order and skipping any star in `exclude` (the first top set and the
+# first controls, whose windows were already looked at), and `n_ctrl` stars drawn at random
+# (Mersenne-Twister, Rejection) from the searched stars that are not among the highest-ranked stars down to the
+# last one taken and not in `exclude`. `results`: tic_id, search_status, flipped_best_snr.
+# Returns tic_id, cohort ("TOP" / "CTRL").
 ab_cohorts <- function(results, skip, n_top, n_ctrl, seed, exclude = numeric()) {
   ok <- results[results$search_status == "ok" & is.finite(results$flipped_best_snr), , drop = FALSE]
-  if (nrow(ok) < skip + n_top) {
-    cli::cli_abort("Only {nrow(ok)} searched stars with a flipped SNR; {skip + n_top} needed.")
-  }
   ok <- ok[order(-ok$flipped_best_snr, ok$tic_id), , drop = FALSE]
-  top <- ok$tic_id[skip + seq_len(n_top)]
-  rest <- sort(setdiff(ok$tic_id, c(ok$tic_id[seq_len(skip + n_top)], exclude)))
+  after <- setdiff(ok$tic_id[-seq_len(min(skip, nrow(ok)))], exclude)
+  if (length(after) < n_top) {
+    cli::cli_abort("Only {length(after)} searched stars after the first {skip} with a flipped SNR; {n_top} needed.")
+  }
+  top <- after[seq_len(n_top)]
+  last <- max(match(top, ok$tic_id))
+  rest <- sort(setdiff(ok$tic_id, c(ok$tic_id[seq_len(last)], exclude)))
   if (length(rest) < n_ctrl) {
     cli::cli_abort("Only {length(rest)} stars left for the controls; {n_ctrl} needed.")
   }
