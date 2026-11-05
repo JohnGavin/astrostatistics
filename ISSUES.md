@@ -18,7 +18,7 @@ issues stay in numeric order underneath it.
 | 2a | #7 — storage prototype: does parquet + duckdb on Hugging Face scale? | Data | #2 | Medium |
 | — | #6 — tidy the personal notes file (outside the repo) | Housekeeping | — | Small |
 | — | #8 — store whole-number IDs as integers, not DOUBLE — CLOSED 2026-10-31 | Data | — | Small |
-| — | #9 — positive-control claims are typed by hand (no machine-readable source) — radius and other years checked (merged 2026-11-03); open on the 2018 result and `n_tests` | Data | — | Small |
+| — | #9 — positive-control claims are typed by hand (no machine-readable source) — CLOSED 2026-11-05 | Data | — | Small |
 | — | #10 — any `config.R` edit marks fetch and reduce outdated — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #11 — staging and verify log under one stage name; verify exits FAIL after a PASS — CLOSED 2026-11-01 | Tooling | — | Small |
 | — | #12 — code check reports an error at `R/hf_stage.R` (`star_blob_types`) — CLOSED 2026-11-01 | Tooling | — | Small |
@@ -592,6 +592,9 @@ the claims check and on the dashboard. Every claim now has an outcome:
 
 The "Done when" is met. Left open only until the owner says whether to close
 it, given that 2018 is INDETERMINATE.
+
+Status (2026-11-05): CLOSED by the owner. The 2018 result stays INDETERMINATE
+(outranked, and noise not ruled out); no further nulls are planned.
 
 ---
 
