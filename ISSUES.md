@@ -582,6 +582,17 @@ the dip is outranked, not absent, and noise cannot be ruled out. No further
 null is planned, since adding nulls after seeing these results would be a
 forking path. The issue stays open only on `n_tests`.
 
+Status (2026-11-05, later): branch `control-2018-fap` merged. `n_tests` is
+DROPPED ("no machine-readable source; not transcribed from the article") in
+the claims check and on the dashboard. Every claim now has an outcome:
+- star, period, window and radius AGREE with a source
+- `n_tests` is DROPPED
+- other years: 2020 RECOVERED, 2018 INDETERMINATE (outranked, and noise not
+  ruled out)
+
+The "Done when" is met. Left open only until the owner says whether to close
+it, given that 2018 is INDETERMINATE.
+
 ---
 
 ## 10. Any `config.R` edit marks fetch and reduce outdated

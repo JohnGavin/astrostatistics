@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-11-05 (merges: `control-2018-fap`, `artifact-text-chunks`; ISSUES.md #9)
+
+- Merged `control-2018-fap` (#9). The `n_tests` claim is DROPPED with the reason
+  "no machine-readable source; not transcribed from the article", shown in
+  `plans/claims_check.csv` and on the dashboard's Positive control page. Before
+  that, ExoFOP (HTTP 200, "No TOIs") and Zenodo 23175179 and 22999133 were
+  searched again, read-only; neither has the value as data.
+- Correction: the 2018 noise-only false-alarm rate was already run on
+  2026-11-03 (`R/null_fap.R`, INDETERMINATE). ISSUES.md had said it was not.
+- Merged `artifact-text-chunks`: light-curve chunks are base64 JSON (the host
+  serves no `.bin`), plus the staging script below. The dashboard was published
+  from this build as version 2 of https://claude.ai/artifact/JuvD1D6XtviczaW8a5ScVQ,
+  and the star page draws its light curve in the browser.
+- On main after both merges:
+  - `scripts/run_pipeline.R` built 12 targets with 0 errors, and
+    `tar_outdated()` is 0.
+  - The claims tests and the dashboard and artifact tests have no failures
+    (509 pass), and the JS tests pass 48 of 48.
+- The 2026-11-04 entry's "in progress" line is out of date:
+  `dashboard-artifact` was merged that evening.
+- Raised in llm: [#1654](https://github.com/JohnGavin/llm/issues/1654) (the stop
+  hook does not count browser checks or `git log`) and
+  [#1657](https://github.com/JohnGavin/llm/issues/1657) (a shared script to
+  stage Artifact publishes, with this project's as the reference).
+
 ## 2026-11-05 (artifact staging script)
 
 - `scripts/stage_artifact_publish.R --dest DIR [--build]` checks the built
