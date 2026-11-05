@@ -1142,3 +1142,15 @@ plan 0022.
 Next (owner's call): either build the asteroid mask as a partial fix with its
 own pre-registered before/after test, or pre-register a look at the other
 half of the top windows.
+
+---
+
+## 25. CI on Linux: the HF-verify HTTP-path test fails (HEAD size and range reads)
+
+Opened 2026-11-05. First CI run on GitHub, run 42120904956
+(https://github.com/JohnGavin/astrostatistics/actions/runs/42120904956):
+every R test passes or skips except `test-hf-verify.R:358` (expected every
+`blob_state(r)$state` to be PASS) and `:362` (expected 2 ranged reads, got 0).
+The same tests pass locally on macOS. Not yet diagnosed: read how the test
+serves HTTP (a local server, a mock or the network) and what differs on the
+Ubuntu runner. Done when: CI is green on main without weakening the test.
