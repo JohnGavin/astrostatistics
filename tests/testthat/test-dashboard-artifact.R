@@ -52,12 +52,51 @@ test_that("light curves pack into chunk files and read back faithfully", {
 test_that("the packing check fails when a chunk is corrupted (planted fault)", {
   fx <- make_lc_fixture()
   artifact_pack_lightcurves(fx$pq, fx$out, tics = c(11, 22, 33), bin_minutes = 10)
-  f <- file.path(fx$out, "lc_001.bin")
-  raw <- readBin(f, "raw", file.size(f))
-  raw[5:8] <- as.raw(c(0, 0, 0x80, 0x7f))   # one time value replaced by infinity
-  writeBin(raw, f)
+  f <- file.path(fx$out, "lc_001.json")
+  j <- jsonlite::read_json(f)
+  packed <- jsonlite::base64_dec(j$data)
+  packed[5:8] <- as.raw(c(0, 0, 0x80, 0x7f))   # one time value replaced by infinity
+  j$data <- jsonlite::base64_enc(packed)
+  writeBin(charToRaw(jsonlite::toJSON(j, auto_unbox = TRUE)), f)
   p <- artifact_lightcurve_problems(fx$pq, fx$out)
   expect_gt(length(p), 0)
+})
+
+test_that("a chunk is served-type JSON whose decoded length is checked (planted truncation)", {
+  fx <- make_lc_fixture()
+  res <- artifact_pack_lightcurves(fx$pq, fx$out, tics = c(11, 22, 33), bin_minutes = 10)
+  f <- file.path(fx$out, res$index$chunks[[1]]$file)
+  expect_match(basename(f), "\\.json$")
+  expect_length(artifact_read_chunk(f), res$index$chunks[[1]]$bytes)
+  j <- jsonlite::read_json(f)
+  j$data <- substr(j$data, 1, 8)
+  writeBin(charToRaw(jsonlite::toJSON(j, auto_unbox = TRUE)), f)
+  expect_error(artifact_read_chunk(f), "decodes to")
+})
+
+test_that("the chunk budget is a base64 text budget and the chunk count follows from it", {
+  b <- artifact_lc_chunk_budget(6e6)
+  expect_lte(4 * ceiling(b / 3) + ARTIFACT_LC_ENVELOPE_BYTES, 6e6)
+  expect_gt(4 * ceiling((b + 3) / 3) + ARTIFACT_LC_ENVELOPE_BYTES, 6e6)   # one more triple would not fit
+  fx <- make_lc_fixture()
+  expect_error(artifact_pack_lightcurves(fx$pq, fx$out, tics = 11, bin_minutes = 10, chunk_bytes = 1e6, max_file_bytes = 1e5), "over the per-file limit")
+})
+
+test_that("the file-type check passes served types and fails a planted .bin", {
+  d <- withr::local_tempdir()
+  dir.create(file.path(d, "data"))
+  for (n in c("index.html", "data/a.json", "lib/x.js")) {
+    dir.create(dirname(file.path(d, n)), showWarnings = FALSE)
+    writeLines("x", file.path(d, n))
+  }
+  expect_length(artifact_extension_problems(d), 0)
+  writeLines("x", file.path(d, "data", "lc_001.bin"))
+  expect_match(artifact_extension_problems(d), "lc_001.bin.*does not serve")
+  file.remove(file.path(d, "data", "lc_001.bin"))
+  writeLines("x", file.path(d, "noext"))
+  expect_length(artifact_extension_problems(d), 1)
+  expect_true(all(c("json", "html", "js", "css", "csv") %in% ARTIFACT_SERVED_EXT))
+  expect_false("bin" %in% ARTIFACT_SERVED_EXT)
 })
 
 test_that("the nav gives the pages in order and links become fragments", {

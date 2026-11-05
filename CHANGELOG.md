@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-05 (artifact staging script)
+
+- `scripts/stage_artifact_publish.R --dest DIR [--build]` checks the built
+  artifact folder (the existing checks plus chunk keys, base64, decoded length
+  against `bytes` and `lc_index.json`, the host's size and file-count limits),
+  lists CHANGED/NEW, UNCHANGED and REMOVED files against the last publish,
+  copies the folder outside the repo and writes `files_map.json` (null for
+  removed paths). `--record VERSION_ID` appends the current hashes to
+  `plans/artifact_published.csv`; version `1793834120-90f4` is recorded. Exit
+  codes 0 ready, 1 check failed, 2 usage, 3 could not decide. Code in
+  `R/artifact_publish.R`, tests in `tests/testthat/test-artifact-publish.R`.
+
 ## 2026-11-04 (evening: one light-curve reader; ISSUES.md #9)
 
 - Merged `single-reader`: `read_qlp_fits()` reads `DET_FLUX` or `KSPSAP_FLUX`
