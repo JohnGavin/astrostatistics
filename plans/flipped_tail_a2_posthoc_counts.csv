@@ -1,0 +1,4 @@
+"condition","n_requests","n_failed","n_hit","label"
+"CTRL",200,1,4,"post hoc, not confirmatory"
+"SHIFT",100,0,1,"post hoc, not confirmatory"
+"TOP",100,0,84,"post hoc, not confirmatory"

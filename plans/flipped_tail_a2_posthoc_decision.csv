@@ -1,0 +1,2 @@
+"q_TOP","q_CTRL","q_SHIFT","failed_share_all","failed_share_TOP","p_top_vs_ctrl","p_top_vs_shift","verdict","label"
+0.84,0.0201005025125628,0.01,0.0025,0,3.47684675888863e-52,1.40886978477587e-38,"SUPPORTED","post hoc, not confirmatory (the first 100 + 200 + 100 windows, limit applied after their results were seen)"

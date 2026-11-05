@@ -137,9 +137,10 @@ jpl_parse_ident <- function(body) {
 # is tested at the mid-time only, with `radius_no_rates` (42 + about 36 arcseconds). `no_rates` flags them.
 jpl_window_match <- function(objects, star_ra, star_dec, half_hours, v_lim, radius = 42, radius_no_rates = 78) {
   has <- is.finite(objects$dra_arcsec_h) & is.finite(objects$ddec_arcsec_h)
-  a <- dplyr::mutate(sb_window_match(objects[has, , drop = FALSE], star_ra, star_dec, half_hours, v_lim, radius),
-                     no_rates = logical(sum(has)))
-  b <- dplyr::mutate(sb_window_match(objects[!has, , drop = FALSE], star_ra, star_dec, half_hours, v_lim, radius_no_rates),
-                     no_rates = rep(TRUE, sum(!has)))
+  vl <- rep_len(v_lim, nrow(objects)) # one limit, or one per object (Amendment 2)
+  a <- dplyr::mutate(sb_window_match(objects[has, , drop = FALSE], star_ra, star_dec, half_hours, vl[has], radius),
+                     no_rates = logical(sum(has)), v_lim = vl[has])
+  b <- dplyr::mutate(sb_window_match(objects[!has, , drop = FALSE], star_ra, star_dec, half_hours, vl[!has], radius_no_rates),
+                     no_rates = rep(TRUE, sum(!has)), v_lim = vl[!has])
   dplyr::bind_rows(a, b)
 }
