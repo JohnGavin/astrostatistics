@@ -1,0 +1,261 @@
+testthat::local_edition(3)
+
+# scripts/stage_artifact_publish.R and R/artifact_publish.R: check the built
+# artifact folder, say what changed since the last publish, copy it to a folder the
+# Artifact tool can publish, and write the files map. A fixture folder in tempdir
+# stands in for the real build; artifact_problems() (tested on its own) is stubbed
+# to "no problems" so each test isolates the check it names.
+
+no_problems <- function(dir) data.frame(check = character(), file = character(), detail = character(), stringsAsFactors = FALSE)
+
+# A project root holding a tiny built folder: index.html, a script, a table, packed
+# light-curve chunks (the real packer, tiny budget -> several chunks) and lc_index.json.
+make_publish_fixture <- function() {
+  root <- withr::local_tempdir(.local_envir = parent.frame())
+  folder <- file.path(root, ARTIFACT_DIR)
+  dir.create(file.path(folder, "lib"), recursive = TRUE)
+  dir.create(file.path(folder, "data"))
+  writeLines("<p>page</p>", file.path(folder, "index.html"))
+  writeLines("export const a = 1;", file.path(folder, "lib", "a.js"))
+  writeLines('{"n":1,"columns":{"x":[1]}}', file.path(folder, "data", "stars.json"))
+  cad <- rbind(
+    data.frame(tic_id = 11, time = 3990 + (0:4) * 0.007, flux = 100 + (0:4) / 7),
+    data.frame(tic_id = 22, time = 3991 + (0:2) * 0.007, flux = 50 + (0:2) / 3),
+    data.frame(tic_id = 33, time = 3992 + (0:3) * 0.007, flux = 70 + (0:3) / 5))
+  pq <- file.path(root, "lc.parquet")
+  nanoparquet::write_parquet(cad, pq)
+  artifact_pack_lightcurves(pq, file.path(folder, "data"), tics = c(11, 22, 33), bin_minutes = 10, chunk_bytes = 80)
+  list(root = root, folder = folder, dest = file.path(withr::local_tempdir(.local_envir = parent.frame()), "publish"),
+       record = file.path(root, ARTIFACT_RECORD_CSV))
+}
+
+stage <- function(fx, ..., dest = fx$dest) {
+  stage_artifact_publish(fx$root, dest, folder = fx$folder, record_csv = fx$record, problems_fn = no_problems, quiet = TRUE, ...)
+}
+
+read_map <- function(dest) jsonlite::fromJSON(file.path(dest, "files_map.json"), simplifyVector = FALSE)
+
+rewrite_chunk <- function(fx, name, fn) {
+  f <- file.path(fx$folder, "data", name)
+  j <- jsonlite::read_json(f)
+  j <- fn(j)
+  writeBin(charToRaw(sprintf('{"encoding":"%s","bytes":%d,"data":"%s"}', j$encoding, as.integer(j$bytes), j$data)), f)
+}
+
+test_that("a clean folder exits 0, is copied, and the files map names every file but index.html", {
+  fx <- make_publish_fixture()
+  r <- stage(fx)
+  expect_identical(r$status, 0L)
+  all_files <- list.files(fx$folder, recursive = TRUE, all.files = TRUE)
+  expect_true(file.exists(file.path(fx$dest, "index.html")))
+  expect_true(all(file.exists(file.path(fx$dest, all_files))))
+  m <- read_map(fx$dest)
+  expect_setequal(names(m), setdiff(all_files, "index.html"))
+  expect_true(all(vapply(m, identical, logical(1), "") == FALSE))
+  expect_identical(unlist(m, use.names = FALSE), names(m))   # published path = path under dest
+  expect_true("data/lc_001.json" %in% names(m))
+  expect_setequal(r$new, all_files)                          # no record yet: everything is new
+  expect_length(r$changed, 0)
+  expect_length(r$removed, 0)
+})
+
+test_that("a planted .bin fails the stage (exit 1) and nothing is copied", {
+  fx <- make_publish_fixture()
+  writeLines("x", file.path(fx$folder, "data", "lc_099.bin"))
+  r <- stage(fx)
+  expect_identical(r$status, 1L)
+  expect_match(paste(r$problems, collapse = "\n"), "lc_099.bin")
+  expect_false(dir.exists(fx$dest))
+})
+
+test_that("a chunk with a character outside base64 fails", {
+  fx <- make_publish_fixture()
+  rewrite_chunk(fx, "lc_001.json", function(j) {
+    j$data <- paste0(substr(j$data, 1, 4), "!", substr(j$data, 6, nchar(j$data)))
+    j
+  })
+  r <- stage(fx)
+  expect_identical(r$status, 1L)
+  expect_match(paste(r$problems, collapse = "\n"), "lc_001.json.*base64")
+})
+
+test_that("a chunk whose bytes disagrees with its data, or with lc_index.json, fails", {
+  fx <- make_publish_fixture()
+  rewrite_chunk(fx, "lc_001.json", function(j) {
+    j$bytes <- j$bytes + 4L
+    j
+  })
+  r <- stage(fx)
+  expect_identical(r$status, 1L)
+  expect_match(paste(r$problems, collapse = "\n"), "lc_001.json")
+  # data and bytes agree with each other but not with the index
+  fx2 <- make_publish_fixture()
+  idx <- file.path(fx2$folder, "data", "lc_index.json")
+  txt <- paste(readLines(idx, warn = FALSE), collapse = "")
+  j <- jsonlite::read_json(idx)
+  b <- j$chunks[[1]]$bytes
+  txt <- sub(sprintf('"bytes":%s', format(b, scientific = FALSE)), sprintf('"bytes":%s', format(b + 8, scientific = FALSE)), txt, fixed = TRUE)
+  writeLines(txt, idx)
+  r2 <- stage(fx2)
+  expect_identical(r2$status, 1L)
+  expect_match(paste(r2$problems, collapse = "\n"), "lc_index.json")
+})
+
+test_that("a chunk with extra or missing keys fails", {
+  fx <- make_publish_fixture()
+  f <- file.path(fx$folder, "data", "lc_001.json")
+  j <- jsonlite::read_json(f)
+  writeBin(charToRaw(sprintf('{"encoding":"%s","bytes":%d,"data":"%s","note":"x"}', j$encoding, j$bytes, j$data)), f)
+  r <- stage(fx)
+  expect_identical(r$status, 1L)
+  expect_match(paste(r$problems, collapse = "\n"), "lc_001.json.*keys")
+})
+
+test_that("a file over 16 MB, or more than 255 files, fails; the limits are the host's own", {
+  fx <- make_publish_fixture()
+  r <- stage(fx, limits = list(total_bytes = 64e6, text_file_bytes = 20, binary_file_bytes = 15e6, files = 255))
+  expect_identical(r$status, 1L)
+  expect_match(paste(r$problems, collapse = "\n"), "over the .*file limit")
+  fx2 <- make_publish_fixture()
+  r2 <- stage(fx2, limits = list(total_bytes = 64e6, text_file_bytes = 16e6, binary_file_bytes = 15e6, files = 3))
+  expect_identical(r2$status, 1L)
+  expect_match(paste(r2$problems, collapse = "\n"), "files")
+})
+
+test_that("artifact_problems() findings fail the stage and are listed", {
+  fx <- make_publish_fixture()
+  one <- function(dir) data.frame(check = "link", file = "index.html", detail = "a planted link fault", stringsAsFactors = FALSE)
+  r <- stage_artifact_publish(fx$root, fx$dest, folder = fx$folder, record_csv = fx$record, problems_fn = one, quiet = TRUE)
+  expect_identical(r$status, 1L)
+  expect_match(paste(r$problems, collapse = "\n"), "a planted link fault")
+})
+
+test_that("a file changed since the record is CHANGED, a new one NEW, the rest UNCHANGED", {
+  fx <- make_publish_fixture()
+  rec <- record_artifact_publish("v-one", fx$folder, fx$record)
+  expect_identical(rec$status, 0L)
+  writeLines("export const a = 2;", file.path(fx$folder, "lib", "a.js"))
+  writeLines("export const b = 1;", file.path(fx$folder, "lib", "b.js"))
+  r <- stage(fx)
+  expect_identical(r$status, 0L)
+  expect_identical(r$changed, "lib/a.js")
+  expect_identical(r$new, "lib/b.js")
+  expect_true(all(c("index.html", "data/stars.json", "data/lc_001.json") %in% r$unchanged))
+  expect_false("lib/a.js" %in% r$unchanged)
+  expect_length(r$removed, 0)
+})
+
+test_that("a file removed since the record is null in the files map and listed REMOVED", {
+  fx <- make_publish_fixture()
+  record_artifact_publish("v-one", fx$folder, fx$record)
+  file.remove(file.path(fx$folder, "lib", "a.js"))
+  r <- stage(fx)
+  expect_identical(r$status, 0L)
+  expect_identical(r$removed, "lib/a.js")
+  m <- read_map(fx$dest)
+  expect_true("lib/a.js" %in% names(m))
+  expect_null(m[["lib/a.js"]])
+  expect_match(paste(readLines(file.path(fx$dest, "files_map.json"), warn = FALSE), collapse = "\n"), '"lib/a.js": null', fixed = TRUE)
+  expect_false(file.exists(file.path(fx$dest, "lib", "a.js")))
+})
+
+test_that("after a record, an unchanged folder is all UNCHANGED", {
+  fx <- make_publish_fixture()
+  record_artifact_publish("v-one", fx$folder, fx$record)
+  r <- stage(fx)
+  expect_identical(r$status, 0L)
+  expect_length(r$changed, 0)
+  expect_length(r$new, 0)
+  expect_length(r$removed, 0)
+  expect_setequal(r$unchanged, list.files(fx$folder, recursive = TRUE, all.files = TRUE))
+})
+
+test_that("the comparison is with the latest recorded version, not an older one", {
+  fx <- make_publish_fixture()
+  record_artifact_publish("v-one", fx$folder, fx$record)
+  writeLines("export const a = 2;", file.path(fx$folder, "lib", "a.js"))
+  record_artifact_publish("v-two", fx$folder, fx$record)
+  r <- stage(fx)
+  expect_length(r$changed, 0)
+  rec <- utils::read.csv(fx$record, stringsAsFactors = FALSE, colClasses = "character")
+  expect_identical(names(rec), c("file", "bytes", "sha256", "published_utc", "version_id"))
+  expect_setequal(unique(rec$version_id), c("v-one", "v-two"))
+})
+
+test_that("a version id recorded twice is refused (exit 2) and nothing is appended", {
+  fx <- make_publish_fixture()
+  record_artifact_publish("v-one", fx$folder, fx$record)
+  n <- nrow(utils::read.csv(fx$record))
+  again <- record_artifact_publish("v-one", fx$folder, fx$record)
+  expect_identical(again$status, 2L)
+  expect_identical(nrow(utils::read.csv(fx$record)), n)
+  expect_identical(record_artifact_publish("", fx$folder, fx$record)$status, 2L)
+})
+
+test_that("--dest inside the repo, or a non-empty --dest, exits 2 and writes nothing", {
+  fx <- make_publish_fixture()
+  inside <- file.path(fx$root, "out")
+  r <- stage(fx, dest = inside)
+  expect_identical(r$status, 2L)
+  expect_false(dir.exists(inside))
+  full <- withr::local_tempdir()
+  writeLines("x", file.path(full, "keep.txt"))
+  r2 <- stage(fx, dest = full)
+  expect_identical(r2$status, 2L)
+  expect_identical(list.files(full), "keep.txt")
+  # an empty existing folder is fine
+  empty <- withr::local_tempdir()
+  expect_identical(stage(fx, dest = empty)$status, 0L)
+})
+
+test_that("a missing folder, or no way to compute sha256, exits 3 (could not decide)", {
+  fx <- make_publish_fixture()
+  r <- stage_artifact_publish(fx$root, fx$dest, folder = file.path(fx$root, "nowhere"), record_csv = fx$record, problems_fn = no_problems, quiet = TRUE)
+  expect_identical(r$status, 3L)
+  broken <- function(path) stop("no sha256 tool")
+  r2 <- stage(fx, sha_fn = broken)
+  expect_identical(r2$status, 3L)
+  expect_false(dir.exists(fx$dest))
+  expect_identical(record_artifact_publish("v-x", fx$folder, fx$record, sha_fn = broken)$status, 3L)
+  expect_identical(record_artifact_publish("v-x", file.path(fx$root, "nowhere"), fx$record)$status, 3L)
+})
+
+test_that("a stage appends one run-log row with the folder's size", {
+  fx <- make_publish_fixture()
+  csv <- file.path(fx$root, "plans", "run_log.csv")
+  r <- stage(fx, run_log_csv = csv, run_log_dir = file.path(fx$root, "data"))
+  expect_identical(r$status, 0L)
+  log <- utils::read.csv(csv, stringsAsFactors = FALSE)
+  expect_identical(log$stage, ARTIFACT_PUBLISH_LOG_STAGE)
+  expect_identical(log$step, "stage")
+  expect_equal(log$bytes_out, sum(file.size(list.files(fx$folder, recursive = TRUE, all.files = TRUE, full.names = TRUE))))
+  expect_gte(log$seconds_sum, 0)
+})
+
+# ---- the script: exit codes through a real Rscript --------------------------------------------------
+# A scratch copy of the project (config, R/, the script) so nothing real is touched.
+scratch_publish_project <- function() {
+  root <- withr::local_tempdir(.local_envir = parent.frame())
+  file.copy(file.path(project_root, "config.R"), root)
+  file.copy(file.path(project_root, "R"), root, recursive = TRUE)
+  dir.create(file.path(root, "scripts"))
+  file.copy(file.path(project_root, "scripts", "stage_artifact_publish.R"), file.path(root, "scripts"))
+  root
+}
+run_stage_script <- function(root, args) {
+  processx::run(file.path(R.home("bin"), "Rscript"), c("--vanilla", file.path(root, "scripts", "stage_artifact_publish.R"), args),
+                wd = root, error_on_status = FALSE)
+}
+
+test_that("the script exits 2 on usage errors and on a --dest inside the repo, 3 on a missing folder", {
+  root <- scratch_publish_project()
+  expect_identical(run_stage_script(root, character())$status, 2L)
+  expect_identical(run_stage_script(root, c("--dest"))$status, 2L)
+  expect_identical(run_stage_script(root, c("--dest", file.path(withr::local_tempdir(), "p"), "--bogus"))$status, 2L)
+  inside <- run_stage_script(root, c("--dest", file.path(root, "out")))
+  expect_identical(inside$status, 2L)
+  missing <- run_stage_script(root, c("--dest", file.path(withr::local_tempdir(), "p")))
+  expect_identical(missing$status, 3L, info = missing$stderr)
+  expect_match(paste(missing$stdout, missing$stderr), "INDETERMINATE")
+  expect_identical(run_stage_script(root, c("--record"))$status, 2L)
+})
