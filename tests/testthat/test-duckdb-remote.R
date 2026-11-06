@@ -14,6 +14,8 @@ staged_for_remote <- function() {
 # A broken extension directory: INSTALL cannot write there and LOAD finds nothing,
 # whatever the network does. The real helper then fails for real.
 with_broken_extension_dir <- function(frame = parent.frame()) {
+  # no pinned directory: the INSTALL path is the one under test
+  withr::local_envvar(ASTRO_DUCKDB_EXTENSION_DIR = NA, .local_envir = frame)
   real <- duckdb_enable_httpfs
   local_override("duckdb_enable_httpfs", function(con) {
     DBI::dbExecute(con, "SET extension_directory = '/dev/null/no-extensions'")
@@ -38,6 +40,40 @@ test_that("duckdb_enable_httpfs installs and loads httpfs explicitly", {
   expect_true(ext$loaded)
   expect_true(ext$installed)
 })
+# The Nix shell pins httpfs (default.R) and exports its directory. Outside Nix the
+# variable is empty and these two tests have nothing to pin, so they skip.
+pinned_extension_dir <- function() {
+  d <- Sys.getenv("ASTRO_DUCKDB_EXTENSION_DIR")
+  skip_if(!nzchar(d), "ASTRO_DUCKDB_EXTENSION_DIR is not set (not in the project Nix shell)")
+  d
+}
+
+test_that("a pinned extension directory loads httpfs with no download and no HOME writes", {
+  pinned <- pinned_extension_dir()
+  home <- withr::local_tempdir()
+  withr::local_envvar(HOME = home, ASTRO_DUCKDB_EXTENSION_DIR = pinned)
+  con <- DBI::dbConnect(duckdb::duckdb())
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  expect_invisible(duckdb_enable_httpfs(con))
+  ext <- DBI::dbGetQuery(con, "SELECT loaded, installed, install_path FROM duckdb_extensions() WHERE extension_name = 'httpfs'")
+  expect_true(ext$loaded)
+  # the file loaded is the pinned one, not a copy fetched into the (empty) HOME
+  expect_true(startsWith(normalizePath(ext$install_path), normalizePath(pinned)))
+  expect_length(list.files(home, all.files = TRUE, no.. = TRUE, recursive = TRUE), 0L)
+})
+
+test_that("a pinned directory without the file is an httpfs error, with no fallback to a download", {
+  empty <- withr::local_tempdir()
+  withr::local_envvar(HOME = withr::local_tempdir(), ASTRO_DUCKDB_EXTENSION_DIR = empty)
+  con <- DBI::dbConnect(duckdb::duckdb())
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  expect_error(duckdb_enable_httpfs(con), "httpfs extension could not be installed or loaded")
+  expect_error(duckdb_enable_httpfs(con), "ASTRO_DUCKDB_EXTENSION_DIR")
+  # nothing was downloaded into the directory or into HOME
+  expect_length(list.files(empty, recursive = TRUE), 0L)
+  expect_length(list.files(Sys.getenv("HOME"), all.files = TRUE, no.. = TRUE, recursive = TRUE), 0L)
+})
+
 
 test_that("duckdb_connect loads httpfs for a remote location and not for a local one", {
   loaded <- function(con) {
