@@ -33,10 +33,17 @@ sb_v_limit <- function(tessmag, depth, margin = 1.5, cap = 20) {
 
 # The fixed request of the plan. `jd` keeps all its digits; the observer code is URL-encoded
 # ("@tess" -> "%40tess").
-sb_request_url <- function(jd, ra, dec, radius = 300, observer = "@tess", base = SB_BASE_URL) {
+#
+# `filter` is the position-error filter in arcseconds (objects with a larger error are not returned). It
+# is 120 for Amendments 1 and 2 (the service default); Amendment 4 sends a looser value.
+sb_request_url <- function(jd, ra, dec, radius = 300, observer = "@tess", base = SB_BASE_URL, filter = 120) {
+  if (!is.numeric(filter) || length(filter) != 1L || !is.finite(filter) || filter <= 0) {
+    cli::cli_abort(c("x" = "The position-error {.arg filter} must be one positive number of arcseconds.",
+                     "i" = "Got {.val {filter}}."))
+  }
   num <- function(x) format(x, digits = 15, scientific = FALSE, trim = TRUE)
   q <- c(`-ep` = num(jd), `-ra` = num(ra), `-dec` = num(dec), `-rs` = num(radius), `-mime` = "json",
-         `-output` = "basic", `-observer` = utils::URLencode(observer, reserved = TRUE), `-filter` = "120",
+         `-output` = "basic", `-observer` = utils::URLencode(observer, reserved = TRUE), `-filter` = num(filter),
          `-objFilter` = "100", `-refsys` = "EQJ2000", `-from` = "flipcheck")
   paste0(base, "?", paste(names(q), q, sep = "=", collapse = "&"))
 }
