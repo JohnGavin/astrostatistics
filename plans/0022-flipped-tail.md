@@ -826,3 +826,134 @@ Script level, on the real data: a brightening of 3 robust standard deviations ad
 `c_w` from -0.027 to 2.898 (flag FALSE to TRUE, cut-off 0.292); twelve coincident windows added to the same window moved `n_c` from 1 to 13
 (cut-off 9). So the H8b statistics can see a shared brightening; there is none. The band of H8a is not structurally empty: the same code flags 12
 of 185 random-star windows.
+
+
+## Amendment 4: poor-orbit asteroids, the position-error filter of the SkyBoT query (ISSUES #24; written 2026-11-06, BEFORE any request of this amendment)
+
+Why. Amendment 3 refuted H8a, H8b and H8c: 48 of the 99 answered TOP2 windows (the set U) have no known asteroid at or brighter than the limit,
+and the three causes that the caches could show are not it. The cause Amendment 3 named as the likeliest of those it could not show is the
+position-error filter of the SkyBoT request: `-filter=120` drops every object whose position error is above 120 arcseconds, that is, objects with
+poorly determined orbits. This amendment tests that one cause with a pre-registered rule. Nothing here is edited afterwards; results go in a later
+commit under "Amendment 4: results". Premise checked first: no Amendment 4 existed in any branch of the repository when this was written.
+
+What I read before writing this, and its limits: plan 0022 (all amendments), `R/skybot.R`, `R/asteroid_limit.R`, `R/flipped_unexplained.R`, the scripts of
+Amendments 2 and 3, `plans/flipped_tail_a2_windows.csv` (service, epoch, track fields) and `plans/flipped_tail_a3_*.csv`. From those tables I read one
+thing about the windows of this test: how many U windows and CTRL2 windows were answered by SkyBoT and how many by JPL (counts only, below). I have not
+looked at any window's objects with the looser filter, and no request has been made.
+
+### H9: what is tested, and which windows can be tested
+
+**H9 (poor-orbit asteroids).** Some of the 48 U windows contain an object that passes the magnitude limit of Amendment 2 and crosses the aperture,
+but the SkyBoT query of Amendment 2 never returned it because its position error is above 120 arcseconds. The test: ask SkyBoT again with a looser
+filter, change nothing else, and count the objects that appear only under the looser filter.
+
+**Which windows can be asked (a fact I found while writing this, and it changes the size of the test).** SkyBoT's TESS ephemeris ends at JD 2461036.5
+(Amendment 1b), and the windows later than that were answered by JPL, whose query (`sb_ident`) has no position-error filter in our request (Amendment 1b: the
+position error of JPL objects is not used). Of the 48 U windows, **31 were answered by SkyBoT and 17 by JPL**; of the 188 answered CTRL2 windows, 83 by SkyBoT
+and 105 by JPL (counts read by code from `plans/flipped_tail_a2_windows.csv`; the script prints them and stops if they differ). The 17 JPL windows of U cannot
+be re-asked with the changed filter: a SkyBoT `@tess` request for those epochs is always answered "epoch not spanned", and a geocentric request would change the
+observer (a parallax of up to 500 arcseconds), which is a change of more than the filter. They are **not requested**. They are reported as "not
+testable by this amendment" and are in neither the numerator nor the denominator below; they are not read as "no match". So H9 is tested on **the 31 SkyBoT U
+windows (set U_T)**, not on all 48. This is the largest limit of this amendment and is carried to the verdict section.
+
+**Comparison set.** C_T: 48 windows drawn at random from the 83 answered SkyBoT CTRL2 windows, from random stars with the same epoch, cone, track
+rule and magnitude limit as U. Draw: the 83 `tic_id` sorted ascending, `sample.int(83, 48)` with seed **24101**, Mersenne-Twister, Inversion, Rejection
+(`withr::with_seed`), as in Amendment 2's cohorts. C_T windows have a cached Amendment 2 response (same service, same filter 120), which is the baseline of
+each of them, as it is for U_T.
+
+### The looser filter: the value, and why
+
+The documented parameter is `-filter` of the cone search (Table 2 of the service documentation, read in Amendment 1): objects with a position error above the
+value are not returned; Amendment 1 sent 120, the service default. I did not re-read the page in this task, because the only network calls this task allows are
+the cone searches themselves and reads of the project's own dataset. So what is known is what Amendment 1 recorded: the parameter exists, its default is 120.
+I do not assume that 0 means "no filter", nor that any other value is accepted: the first requests tell (rule below).
+
+**Value: 300 arcseconds.** First principles. The cone radius is 300 arcseconds. An object listed with a position error E larger than the cone radius is
+not located by this test at all: its true position could be anywhere in a region of radius E, of which the 42 arcsecond aperture is a fraction
+(42 / E)^2, at most (42 / 300)^2 = 2 percent, so a catalogued position within 42 arcseconds of the star says almost nothing about the true position. Objects
+with an error between 120 and 300 arcseconds are the ones that are both excluded by the old filter and still located well enough to be asked about: their
+true position is within a few cone radii, and an aperture-crossing match is a real possibility for a fraction (42 / E)^2 of 2 to 12 percent of them. So the new
+band is 120 to 300 arcseconds; a larger value would add objects whose match is below 2 percent likely to be real and would raise the chance rate, which the
+control set measures anyway. The track is the straight track of Amendment 2 from the listed position and rates, with no allowance for the error: a
+**new match** is a match of the listed position. An object with a large error is therefore a candidate, not a proof. That is the reason for the control set.
+
+### Definitions fixed now
+
+- **Request.** Exactly the request of Amendment 2 (`sb_request_url()`: epoch `jd` = BTJD converted as in Amendment 1, the window's `ra`, `dec`, `-rs=300`, `@tess`,
+  `-objFilter=100`, `-refsys=EQJ2000`) with `-filter=300` instead of 120. One new argument `filter` of `sb_request_url()` (default 120, so Amendments 1 and 2
+  keep their URL byte for byte; a test shows it).
+- **Object key.** `Num` plus `Name` of the SkyBoT row (the same text in both responses).
+- **New object.** An object of the new response (filter 300) whose key is not in the cached response (filter 120) of the same window.
+- **New match.** A new object that is a **hit** in the sense of Amendment 2: its straight track over the window comes within 42 arcseconds of the star
+  AND its V magnitude is at or brighter than its own `V_lim` (`ab_window_match()`, `S` = 52.04, the star's `tessmag` and `sigma`, the window's `duration`, 10
+  minute bins, `V - T` = 0.7, cap 20). Same rule, same constants. A window **carries a new match** if it has at least one. An object that is in both responses
+  is never a new match, even when it is a hit.
+- **q_U** = windows of U_T that carry a new match / answered windows of U_T. **q_C** = the same for C_T. **Excess** = q_U minus q_C.
+
+### Request budget, counted in code
+
+- **Planned: 79** (31 U_T + 48 C_T, one request each), **hard cap 100**, retries included. (The brief had 96 planned for 48 + 48; the 17 JPL U windows cannot be
+  asked, so 79.) The cap is a budget object (`ab_budget()` / `ab_budgeted_fetch()`) with a log file `data/ephemeris/a4/skybot_requests.csv`, read back at
+  the start of every run: the 101st request is refused in code (an error before the network is reached), also across runs. No JPL request is made. No other
+  host is contacted. At most one request per second.
+- **Passes.** Pass 1: one attempt per window, in an interleaved order (U_T window k, then C_T window k, by tic_id order), no retry inside a window. Pass 2 and
+  later: the windows without an answer, in the same order, one attempt each, repeated until every window has an answer or the cap is reached. This spreads
+  the spare requests (21) evenly over the two sets and never spends them on one window while another has none. A response counts as an answer when
+  `sb_parse_response()` accepts it (an empty body or HTTP 204 is "no object"); "epoch not spanned" and any other error are not answers and are not cached.
+  Answers are cached under `data/ephemeris/a4/tess/`, and a cached answer is never requested again.
+- **Probe rule.** If the first 5 requests of pass 1 all fail, the script stops (the service may not accept the value): no further request in this amendment, and
+  the verdict is INDETERMINATE (service) with the service's own message quoted. A window with no answer at the end is INDETERMINATE and is counted as failed,
+  never as "no match".
+- Last time the per-request success rate was about 0.7 (377 requests for 205 answered SkyBoT windows, including windows that never answered), so I expect about
+  58 answers in pass 1 and about 15 more in pass 2; this is an expectation, not a rule.
+
+### Checks on the data itself (each can fail)
+
+- **Filter is live.** The pooled new responses must contain at least one object with `Err` above 120 arcseconds; the cached responses must contain none (the old
+  filter did what it said). If the new responses contain none, the looser filter had no effect on what came back (the value was ignored, or no such object exists in
+  these cones; the two cannot be told apart from here) and the verdict is INDETERMINATE (filter), not REFUTED.
+- **Superset.** For each answered window every object of the cached response must be in the new response. If this fails in more than 10 percent of answered
+  windows, the verdict is INDETERMINATE (service): the two responses are then not comparable (the intermittent older-database server of Amendment 1 could cause it).
+- **Answers.** Fewer than 25 of 31 answered in U_T, or fewer than 39 of 48 in C_T (80 percent), is INDETERMINATE (service).
+
+### Prediction and decision rule (fixed before any request)
+
+Order of the rule: the three checks above first; then
+
+- **SUPPORTED** iff `excess` >= **0.25** AND the one-sided Fisher exact test of U_T against C_T (more new matches in U_T) gives **p < 0.05**. This is one hypothesis,
+  so alpha is not split.
+- **REFUTED** iff `excess` < **0.10** OR **p > 0.05**.
+- **INDETERMINATE** otherwise (a number is missing, or the excess is in 0.10 to 0.25 with p <= 0.05).
+
+Why 0.25 and 0.10: the same bars as Amendment 3 (a quarter of the set beyond chance is the least that could carry a mask; under a tenth hides in the noise of
+a set this size). With 31 windows a quarter is 8 windows beyond the control rate.
+
+My expectation, stated for scoring, not for the rule: **REFUTED**, with `q_U` and `q_C` both near 0 to 0.05. Reason: objects with an error above 120 arcseconds are
+a small part of all known asteroids, a cone of 300 arcseconds holds a few objects, and the chance that one of them has a track within 42 arcseconds is about
+(42 / 300)^2 = 2 percent times the bright-enough part. If the answer is not that, I will report it as it is.
+
+### The mask threshold (Phase C), fixed now
+
+A cadence mask is justified only if **(51 + n_new_U) / 99 >= 0.80**, the bar of Amendment 3, where 51 is Amendment 2's hit count, 99 its answered TOP2 windows
+and `n_new_U` the number of U_T windows that carry a new match. 0.80 of 99 is 79.2, so `n_new_U` >= **29**. Only 31 U windows can be tested here, so the
+bar is reachable only if 29 of the 31 carry a new match; the 17 JPL windows can add nothing. This is stated now so that the result is not read as more or less than
+it is: even a SUPPORTED verdict with a smaller `n_new_U` does not justify a mask. As a secondary number only, not in the rule, the script also reports `n_new_U`
+minus `q_C` times the answered U_T windows (the chance part), as Amendment 3 did.
+
+**If the threshold is met** (and only then), Phase C of this task writes down, without building anything, what the mask would be (cadences of the windows of
+the objects that explain the flagged stars, masked before the search, as an opt-in setting in `config.R`) and the before/after criteria of Amendment 3: the
+share of the 400 cached windows' top stars whose masked flipped best SNR falls below 52.04; the largest fall allowed in injection recovery at depths 0.001,
+0.003 and 0.01; the positive control TIC 4206066 still recovered on main's sample; and a run-time estimate for a CCD-wide rerun. The mask itself is the next task.
+If the threshold is not met: no mask, no `config.R` setting; the plan states what the cutoff 95.4 means and stops. That is a complete outcome.
+
+### Code and checks to be made to fail once on purpose
+
+New code: the argument `filter` in `sb_request_url()` (R/skybot.R) and the functions of `R/flipped_poor_orbit.R` (`po_*`: the object key and the new objects, the
+new-match flag, the superset check, the control draw, the checks on the data, the decision and the one-sided test). Tests are written first and must be seen red.
+Script: `scripts/amendment4_poor_orbit.R`, with a dry run in which the fetch function is a stub that never reaches the network. Tests in
+`tests/testthat/test-flipped-poor-orbit.R` and `test-skybot.R`, each made red once by changing the code, then restored: the URL carries `-filter=300` and not 120 when
+asked (and 120 by default); an object in both responses is not new; a new object that is faint, far, or numbered the same as an old one is not a new match; the
+band edges of the match are those of Amendment 2; the control draw is the same for the same seed and different for another; the superset check fails when an old
+object is missing; the filter-live check fails when no object has an error above 120; the decision gives SUPPORTED, REFUTED, INDETERMINATE and the three
+INDETERMINATE reasons on synthetic counts, and a case with a large excess but p above 0.05 is not SUPPORTED; the budget refuses the 101st request; the combined share
+is 0.80 at `n_new_U` = 29 and below it at 28. Results go into the plan with the verdict, the counts, the request count read from the counter and any failed request.
