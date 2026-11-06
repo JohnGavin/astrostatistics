@@ -767,3 +767,62 @@ not); the spike flag (a flat 12-point event is not a spike, a one-point event is
 edge are gaps, 1 d from an edge with full cover is not); the co-occurrence count (windows that overlap are counted, ones 1 d apart are not);
 the decision rule (synthetic counts that give SUPPORTED, REFUTED and INDETERMINATE, and one where the Fisher p passes but the excess is only 0.15);
 the combined share (chance flags are subtracted); the no-network guard (a stub fetch that errors is the only fetch in the script).
+
+### Amendment 3: results (run of 2026-11-06; the text of Amendment 3 above is unchanged)
+
+Evidence, all written by `scripts/amendment3_unexplained.R` (it ran once, from the caches, after the rule and the tested functions were
+committed): `plans/flipped_tail_a3_windows.csv` (one row per window of U, E, C2 and S_U with every flag), `_verdicts.csv`, `_share.csv`,
+`_setup.csv`, `_cones.csv`. Functions and tests: `R/flipped_unexplained.R`, `tests/testthat/test-flipped-unexplained.R`.
+
+**The set.** U = 48 windows (99 answered TOP2 windows, 51 hits, so 48; the 1 failed window is in neither half). E = 51, C2 = 188, S_U = 48 (all
+answered). Cache read for 335 of 335 windows; the hit recomputed from the cache equals Amendment 2's table in all 335 (a control: the matching
+code reproduces the 51 hits and the 3 control hits). **Requests: SkyBoT 0, JPL 0** (the fetch function was replaced by one that refuses; cache
+misses 0).
+
+| Hypothesis | Prediction in the plan | Measured | Verdict |
+|---|---|---|---|
+| H8a, known asteroids up to 1.5 mag fainter than `V_lim` | REFUTED (excess below 0.10) | U 0 of 48 windows; comparison: C2 12 of 185 no-hit windows (0.065, inside the 0.05 to 0.10 I expected), S_U 0 of 48; excess -0.065; Fisher p 1.0 and 1.0 | **REFUTED** |
+| H8b, a brightening shared with other stars | REFUTED | cut-offs from 1000 same-star null windows: `c_w` 0.292, `n_c` 9; null flag rate 0.016; U 0 of 48 flagged (largest U `c_w` 0.250, one U window has no `c_w` because fewer than 50 stars have data; largest `n_c` 8, median 1); excess -0.016; binomial p 1.0 | **REFUTED** |
+| H8c, single-point or edge artefacts | REFUTED | U 10 of 48 (spike 5, gap 6); E 6 of 51 (spike 1, gap 6); C2 108 of 188 (spike 78, gap 50); comparison rate 0.574 (C2); excess -0.366; Fisher p 0.17 (against E) and 1.0 (against C2) | **REFUTED** |
+
+All three predictions held. U against E in H8c is 0.21 against 0.12, not significant (p = 0.17), and against the noise windows of random
+stars it is far lower (0.21 against 0.57): the dominant noise events of random stars often sit on one or two points or near gaps, the unexplained
+top windows do not.
+
+Cones, for the record (`_cones.csv`): of the 48 U windows 29 have at least one catalogued asteroid in their 300 arcsecond cone (39 objects),
+4 have one inside 42 arcseconds, and none of those 4 lies in the 1.5 mag band; 19 U windows have no catalogued object in the cone at all. For
+the 188 C2 windows 86 have one in the cone, 12 in the band near the star. So the window's cone is not empty of known objects (29 of 48), but
+the ones near the star are not in the band.
+
+**Combined share.** No hypothesis is SUPPORTED, so newly explained = 0 and the combined share is 51 / 99 = **0.515**, against the
+pre-registered 0.80. **The mask is not justified. Phase C did not run:** no mask was built, no `config.R` setting added, no injection recovery
+and no cost estimate of a CCD-wide rerun (the criteria for them were to be written only if the share were met). The CCD run and main's sample
+are unchanged.
+
+**What this says about the cutoff of 95.4.** Amendment 2's reading stands, and the three hypotheses that could have changed it are refuted
+on the data the caches hold. Known asteroids at or brighter than the physics limit explain about half of ranks 101 to 201 (51 of 99) and 83 of the
+first 100; the rest is not caused by (a) known asteroids up to 1.5 magnitudes fainter inside the aperture, (b) a brightening shared with other
+stars at the same time (the first 100 had none either: H1 of the first diagnosis was refuted), or (c) single-point spikes or segment-edge/gap artefacts.
+What is left cannot be tested from the cache: asteroids with a position error above 120 arcseconds (poor orbits; the SkyBoT filter removes them),
+objects missing from the catalogues, objects fainter than V 20 at JPL, comets, and objects that crossed the aperture from outside the 300
+arcsecond cone during the window. For 19 of the 48 U windows the cone holds no known object at all, which fits the last three but does not show
+them. The cutoff 95.4 therefore remains "noise plus a moving-object contribution of at least half of the stars above it, with the other half
+not attributed"; main's 52.0 remains the comparison for random stars.
+
+**Left for the owner (decisions, not made here).** (1) Whether to look at the 19 U windows with an empty cone and the 29 with a non-empty one
+by eye (their light curves and positions), which would be post hoc and need an amendment of its own. (2) Whether to spend a few SkyBoT/JPL
+requests on the position-error filter (`-filter` larger than 120) for the U windows only; it would test the poor-orbit case, the likeliest remaining cause,
+at a cost of 48 requests. (3) Whether to take the cutoff as a lower bound on the moving-object contribution and stop here.
+
+### Amendment 3: checks made to fail once on purpose
+
+Unit tests (`tests/testthat/test-flipped-unexplained.R`, 62 expectations): written first and red (functions absent), then green. Then ten
+mutations of `R/flipped_unexplained.R`, each run against the test file and restored: the band 1.0 instead of 1.5 (1 expectation red), the
+overlap tolerance one day (3), only the largest point counted in the spike share (1), the edge distance 0.2 d (1), the support bar 0.10 instead
+of 0.25 (2), alpha not split over three hypotheses (1), chance flags not subtracted from the new explanations (2), a missing hit read as "no hit" (2),
+`>=` instead of `>` against the cut-off (2), a window with a hit kept in the faint flag (1). Two mutations first survived (the spike and the missing
+hit); the tests were strengthened (a three-point case 0.04, 0.04, 0.02; an answered row with a missing hit) and the same mutations then turned red.
+Script level, on the real data: a brightening of 3 robust standard deviations added to all 200 control curves inside the first U window moved its
+`c_w` from -0.027 to 2.898 (flag FALSE to TRUE, cut-off 0.292); twelve coincident windows added to the same window moved `n_c` from 1 to 13
+(cut-off 9). So the H8b statistics can see a shared brightening; there is none. The band of H8a is not structurally empty: the same code flags 12
+of 185 random-star windows.

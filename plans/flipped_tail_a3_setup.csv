@@ -1,0 +1,13 @@
+"item","value"
+"c_w cut-off (99th percentile of the null)",0.292301503546913
+"n_c cut-off",9
+"null windows",1000
+"null flag rate",0.016
+"CTRL2 curves used",200
+"min stars for c_w",50
+"seed",24100
+"S used for V_lim",52.0384330213942
+"requests made",0
+"cache misses (attempts that would have been requests)",0
+"U windows with cached response read",48
+"U windows whose recomputed hit differs from the table",0

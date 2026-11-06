@@ -1,0 +1,4 @@
+"hypothesis","description","k_U","n_U","q_U","comparison","rate_comparison","excess","p_1","p_2","predicted","verdict"
+"H8a","no hit, an object near the star with V_lim < V <= V_lim + 1.5",0,48,0,"max(C2 12/185, S_U 0/48)",0.0648648648648649,-0.0648648648648649,1,1,"REFUTED (excess below 0.10)","REFUTED"
+"H8b","c_w or n_c above the 99th percentile of the same-star null",0,48,0,"null windows 1000, flag rate 0.0160",0.016,-0.016,1,,"REFUTED (excess below 0.10)","REFUTED"
+"H8c","spike (two points hold >= 0.5 of the excess) or gap (cover < 0.75 or centre within 0.7 d of an edge)",10,48,0.208333333333333,"max(E 6/51, C2 108/188)",0.574468085106383,-0.36613475177305,0.170693672186542,0.999999275142081,"REFUTED (excess below 0.10)","REFUTED"
