@@ -65,7 +65,7 @@ if (length(rng_shards) != 1L) stop_indet("the 5-star range spans more than one s
 
 new_con <- function() {
   con <- DBI::dbConnect(duckdb::duckdb())
-  DBI::dbExecute(con, "LOAD httpfs")
+  duckdb_enable_httpfs(con)
   # a scan over all 254 files meets the Hub's HTTP 429 (rate limit); ride it out with DuckDB's
   # own retry-with-backoff instead of failing (the first run without it failed on shard-00163)
   DBI::dbExecute(con, "SET http_retries=12")

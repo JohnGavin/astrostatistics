@@ -77,7 +77,7 @@ set_setting <- function(con, name, value) {
 
 new_connection <- function(setting) {
   con <- DBI::dbConnect(duckdb::duckdb())
-  DBI::dbExecute(con, "LOAD httpfs")
+  duckdb_enable_httpfs(con)
   if (setting %in% c("meta_cache", "meta_obj_cache")) {
     set_setting(con, "enable_http_metadata_cache", "true")
   }

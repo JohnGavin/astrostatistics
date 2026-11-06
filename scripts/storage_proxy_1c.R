@@ -5,6 +5,7 @@
 # Usage (project root, after storage_1c.R): Rscript --vanilla scripts/storage_proxy_1c.R
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
 if (length(this_file) == 1L) setwd(dirname(dirname(normalizePath(this_file))))
+source("R/duckdb_remote.R") # duckdb_enable_httpfs(): INSTALL + LOAD httpfs, an error if it fails
 PORT <- 18098L
 log <- "data/storage/range_requests.log"
 unlink(log)
@@ -18,7 +19,7 @@ star <- as.numeric(read.csv("plans/storage_1c.csv")$value[
 run <- function(label, sql) {
   unlink(log); file.create(log)
   con <- DBI::dbConnect(duckdb::duckdb())
-  DBI::dbExecute(con, "LOAD httpfs")
+  duckdb_enable_httpfs(con)
   t0 <- proc.time()[["elapsed"]]
   res <- DBI::dbGetQuery(con, sql)
   secs <- proc.time()[["elapsed"]] - t0
