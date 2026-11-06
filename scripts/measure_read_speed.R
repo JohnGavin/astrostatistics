@@ -104,7 +104,7 @@ cells <- do.call(rbind, lapply(variants, function(v) {
 
 new_connection <- function(option) {
   con <- DBI::dbConnect(duckdb::duckdb())
-  DBI::dbExecute(con, "LOAD httpfs")
+  duckdb_enable_httpfs(con)
   if (!is.null(option)) hf_set_option(con, option[1], option[2])
   con
 }

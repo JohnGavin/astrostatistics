@@ -98,7 +98,7 @@ assert_clean_text_file <- function(path) {
 # skipped) of a parquet file. `path` may be a local path or an hf:// / https
 # URL; the same function measures the staged file and the hosted copy.
 parquet_info <- function(path) {
-  con <- DBI::dbConnect(duckdb::duckdb())
+  con <- duckdb_connect(path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   src <- sprintf("read_parquet(%s)", sql_quote(path))
   cols <- DBI::dbGetQuery(con, sprintf("DESCRIBE SELECT * FROM %s", src))

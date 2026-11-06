@@ -18,7 +18,7 @@ short_msg <- function(msg) substr(strsplit(msg, "\n", fixed = TRUE)[[1]][1], 1, 
 # thing was read and is wrong".
 hf_error_is_unreachable <- function(msg) {
   grepl(paste0("resolve|connect|timed? ?out|HTTP|SSL|network|No files found|",
-               "does not exist|No such file|extension|download|install|40[0-9]|50[0-9]"),
+               "does not exist|No such file|extension|httpfs|download|install|40[0-9]|50[0-9]"),
         msg, ignore.case = TRUE)
 }
 
@@ -55,7 +55,7 @@ compare_hosted_file <- function(base, row, rel_tol = 1e-9) {
 # Text file (README, MANIFEST) must read back byte-identical to the staged one.
 compare_hosted_text <- function(base, file, local_path) {
   got <- hf_capture(function() {
-    con <- DBI::dbConnect(duckdb::duckdb())
+    con <- duckdb_connect(base)
     on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
     DBI::dbGetQuery(con, sprintf("SELECT content FROM read_text(%s)",
                                  sql_quote(paste0(base, "/", file))))$content
@@ -185,7 +185,7 @@ check_blob_star <- function(base, star, columns = STAR_BLOB_COLUMNS) {
                                                  nrow(dec), star$cad_rows)))
   }
   want <- hf_capture(function() {
-    con <- DBI::dbConnect(duckdb::duckdb())
+    con <- duckdb_connect(base)
     on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
     DBI::dbGetQuery(con, sprintf(
       "SELECT %s FROM read_parquet(%s) WHERE tic_id = %.0f ORDER BY time, flux, flux_err",
@@ -230,7 +230,7 @@ verify_blob_rows <- function(base, manifest) {
     rows[[1]] <- one(STAR_BLOB_NAME, list(state = "PASS", detail = ""))
   }
   idx <- hf_capture(function() {
-    con <- DBI::dbConnect(duckdb::duckdb())
+    con <- duckdb_connect(base)
     on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
     DBI::dbGetQuery(con, sprintf(
       "SELECT tic_id, cad_offset, cad_bytes, cad_rows FROM read_parquet(%s)",
@@ -286,7 +286,7 @@ verify_hosted <- function(base, manifest, stage_dir, rel_tol = 1e-9) {
 
 # Seconds for one query on a fresh connection; also returns the rows read.
 time_query <- function(sql) {
-  con <- DBI::dbConnect(duckdb::duckdb())
+  con <- duckdb_connect(sql)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   t0 <- proc.time()[["elapsed"]]
   res <- DBI::dbGetQuery(con, sql)
@@ -304,7 +304,7 @@ time_query <- function(sql) {
 time_hosted_reads <- function(base, blob = FALSE, bin_minutes = 10) {
   src <- function(f) sprintf("read_parquet(%s)", sql_quote(paste0(base, "/", f)))
   stars <- time_query(sprintf("SELECT * FROM %s", src("stars.parquet")))
-  con <- DBI::dbConnect(duckdb::duckdb())
+  con <- duckdb_connect(base)
   ids <- DBI::dbGetQuery(con, sprintf("SELECT tic_id FROM %s ORDER BY tic_id",
                                       src("stars.parquet")))$tic_id
   DBI::dbDisconnect(con, shutdown = TRUE)

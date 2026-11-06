@@ -83,7 +83,7 @@ row_groups_touched <- function(path, tic_id) {
 # warm after the first run, which is stated in the results, not hidden.
 median_query_seconds <- function(sql, n = 5L) {
   secs <- vapply(seq_len(n), function(i) {
-    con <- DBI::dbConnect(duckdb::duckdb())
+    con <- duckdb_connect(sql)
     on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
     t0 <- proc.time()[["elapsed"]]
     res <- DBI::dbGetQuery(con, sql)

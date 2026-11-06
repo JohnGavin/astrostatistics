@@ -61,7 +61,7 @@ cat(sprintf("PROGRESS: base %s; %d stars, %d with rows; star %.0f (%d rows); ran
 
 new_con <- function() {
   con <- DBI::dbConnect(duckdb::duckdb())
-  DBI::dbExecute(con, "LOAD httpfs")
+  duckdb_enable_httpfs(con)
   con
 }
 query_read <- function(sql) {
