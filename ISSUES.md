@@ -1154,3 +1154,5 @@ every R test passes or skips except `test-hf-verify.R:358` (expected every
 The same tests pass locally on macOS. Not yet diagnosed: read how the test
 serves HTTP (a local server, a mock or the network) and what differs on the
 Ubuntu runner. Done when: CI is green on main without weakening the test.
+
+Diagnosis (2026-11-06): reproduced locally by running the hf-verify tests with an empty HOME (same 2 failures, 107 pass). The duckdb R package 1.4.4 has `autoinstall_known_extensions` FALSE, so a read_parquet over http(s) fails with "Extension Autoloading Error ... httpfs ... not found". The verifier then cannot read the hosted stars table, picks no star and makes no range request. It passed on the Mac only because httpfs was installed by hand earlier, outside Nix: a reproducibility defect, not just a CI one. Fix: load httpfs explicitly through one helper wherever duckdb reads a remote URL.
