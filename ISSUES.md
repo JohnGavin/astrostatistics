@@ -33,6 +33,7 @@ issues stay in numeric order underneath it.
 | — | #21 — the shared glossary page is a hand-edited copy, not a build output — CLOSED 2026-11-03 | Output | — | Small |
 | — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants — CLOSED 2026-11-03 | Data | — | Small |
 | — | #23 — `measure_read_speed.R` overwrites its evidence files — CLOSED 2026-11-03 | Tooling | — | Small |
+| — | #25 — CI on Linux: the HF-verify HTTP-path test fails — CLOSED 2026-11-07 | Tooling | — | Small |
 | — | #26 — gaps against the published vetting of TIC 4206066 (Sector 110 test, eclipsing-binary checks, transit timing) | Search | Sector 110 release | Medium |
 
 ## Groups by similarity, in priority order (2026-11-04, after `ccd-search`)
@@ -1160,6 +1161,8 @@ Diagnosis (2026-11-06): reproduced locally by running the hf-verify tests with a
 
 Status (2026-11-06): branch `httpfs-explicit` merged (`184f615`). `R/duckdb_remote.R` installs and loads httpfs explicitly before any remote duckdb read; a failure to load it is INDETERMINATE. With an empty HOME the hf-verify and duckdb-remote tests pass (126, 0 failures). CI on GitHub is green (run 42216989490, https://github.com/JohnGavin/astrostatistics/actions/runs/42216989490). The test was not weakened. "Done when" is met; left open until the owner closes it. Owner option: pin httpfs in the Nix environment so no test downloads it.
 
+Status (2026-11-07): CLOSED by the owner. Branch `nix-httpfs` merged (`7f2bdd1`): httpfs is pinned in the Nix shell by checksum, so no test downloads it; CI green on Linux (run 42232924059, https://github.com/JohnGavin/astrostatistics/actions/runs/42232924059).
+
 ---
 
 ## 26. Gaps against the published vetting of TIC 4206066 (our positive control)
@@ -1183,7 +1186,7 @@ matter are those that would make our pipeline's own candidates credible.
 | A. Detection | Search of Sector 98; search recount; LEO-Vetter re-run | BLS (box least squares) search of a 1,000-star sample and a whole CCD of Sector 98 (plans 0018-0021); control RECOVERED at rank 2 | None for detection; we do not run LEO-Vetter (an automated vetting tool) |
 | B. Other years | Epoch search in Sectors 6 and 32; hold-out test (hide one year, predict its dips from the other two: 3 of 3) | 2020 (Sector 32) RECOVERED; 2018 (Sector 6) outranked, folded, noise-only false-alarm rate INDETERMINATE (plan 0011, `plans/null_fap_*.csv`) | **Hold-out timing prediction not done** |
 | C. Timing | Per-transit times (22 timed), ephemeris fit, injection error calibration | None per transit | **No per-transit times or ephemeris fit** |
-| D. Shape and depth | Per-transit and per-sector depths; shape fit (impact parameter, stellar density); V-shape test; secondary eclipse at phase 0.5; sector-dropping sensitivity | Depth and SNR (signal-to-noise ratio) per signal; two-pass and period-grid checks (plans 0018, twopass) | **No secondary-eclipse, odd/even, V-shape or shape-fit tests** (the standard eclipsing-binary checks) |
+| D. Shape and depth | Per-transit and per-sector depths; shape fit (impact parameter, stellar density); V-shape test; secondary eclipse at phase 0.5; sector-dropping sensitivity | Depth and SNR (signal-to-noise ratio) per signal; odd/even depth in the search (`R/bls.R`); odd/even (E1), secondary eclipse (E2), V-shape (E3) and implied radius (E4) checks in `R/inspect.R`, but only in the exploratory plan 0014 script, with thresholds outside `config.R` and no target | **The eclipsing-binary checks exist but are not a pipeline stage**; no shape fit or sector-dropping test. (Corrected 2026-11-07: the first version of this row said no such checks existed.) |
 | E. Where the signal comes from | Pixel-level localisation (difference images); PRF (point response function) check; aperture re-check; neighbour census | None: we read QLP light curves, not pixels | **No pixel-level check; no Gaia neighbour census** |
 | F. False-positive probability | TRICERATOPS FPP/NFPP (false-positive and nearby-false-positive probability), split by companion mass; companion limits from Gaia (XP overluminosity, BP/RP excess, RV, RUWE) | None | **No FPP or companion limits** |
 | G. Star | Stellar parameters (Mann relations), radius, insolation, temperature | Radius claim checked against their JSON (AGREES); planet radius from TIC star radius | Minor |
@@ -1207,8 +1210,9 @@ matter are those that would make our pipeline's own candidates credible.
    read from `ephemeris_final.json`. This is the one truly independent test,
    and it tests our pipeline as well as their signal.
 2. **D: eclipsing-binary checks** (odd/even depths, secondary eclipse at phase
-   0.5, V- versus U-shape) as a reusable vetting stage for every candidate
-   above the cutoff, not only the control. Light-curve-only, cheap.
+   0.5, V- versus U-shape): promote the existing E1-E4 checks of `R/inspect.R`
+   into a targets vetting stage for every candidate above the cutoff, with
+   their thresholds in `config.R`. Light-curve-only, cheap.
 3. **B + C: per-transit times and a hold-out prediction** across Sectors 6,
    32 and 98, again as a reusable stage.
 4. **H: the 11.13 d signal**, pre-registered, once 1-3 exist.
