@@ -20,6 +20,15 @@ test_that("no function in R/ reads the global CONFIG", {
   expect_identical(names(own)[uses], character(0))
 })
 
+test_that("every file of R/ sources without CONFIG (scripts/storage_1c.R and check_single_reader.R do that)", {
+  # a fresh environment whose parent is base R: neither CONFIG nor INSPECT is visible
+  env <- new.env(parent = baseenv())
+  for (f in list.files(file.path(project_root, "R"), pattern = "\\.R$", full.names = TRUE)) {
+    sys.source(f, envir = env) # an error here names the file's top-level CONFIG read
+  }
+  expect_false(exists("INSPECT", envir = env, inherits = FALSE))
+})
+
 test_that("the dependency check can fail: a function using CONFIG is caught", {
   bad <- function(x, n = CONFIG$n_stars) x + n
   expect_true("CONFIG" %in% codetools::findGlobals(bad, merge = FALSE)$variables)

@@ -360,6 +360,30 @@ test_that("a label with no term is found; one with a term, an allowed one and a 
   expect_identical(hits$line, c(2L, 4L))
 })
 
+test_that("a label object split over lines is read as one, and the next object's term does not count (roborev 15341)", {
+  # key on an earlier line, term on a later one: linked, no hit
+  multi <- c('{',
+             '  key: "period",',
+             '  label: "Period d",',
+             '  num: true,',
+             '  term: "period"',
+             '},')
+  expect_identical(nrow(find_unlinked_labels(multi, label_allow())), 0L)
+  # the same without its term: a hit, on the line of the label
+  nolink <- multi[-5L]
+  nolink[4L] <- "  num: true"
+  hit <- find_unlinked_labels(nolink, label_allow())
+  expect_identical(hit$label, "Period d")
+  expect_identical(hit$line, 3L)
+  # two objects on one line: the second one's term is in front of its label and must
+  # not link the first one's label
+  two <- '{ key: "snr", label: "SNR" }, { term: "depth", key: "d", label: "Depth" },'
+  expect_identical(find_unlinked_labels(two, label_allow())$label, "SNR")
+  # and across lines
+  next_obj <- c('{ key: "snr", label: "SNR" },', '{ term: "depth", key: "d", label: "Depth" },')
+  expect_identical(find_unlinked_labels(next_obj, label_allow())$label, "SNR")
+})
+
 test_that("a legend entry needs a term (a fourth item) unless its text is allowed", {
   js <- c('legend([["circle", "s-primary", "odd transits (binned)", "odd-even-test"], ["triangle", "s-secondary", "even transits (binned)"]]),',
           'legend([["circle", above ? "s-accent" : "s-primary", "this signal"], ["circle", "s-muted", `above the ${CUT.pct}% cutoff`]])')

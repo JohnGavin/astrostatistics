@@ -217,34 +217,62 @@ read_label_allow <- function(path) {
   reasons
 }
 
+# `lines` may be a whole file: an object written over several lines is read as one.
+# The window of a label is its own object, from the `{` that encloses it to the
+# matching `}`, so a `key:` or `term:` of the next object cannot count for it.
 find_unlinked_labels <- function(lines, allow = character()) {
   hits <- list()
   add <- function(i, label) hits[[length(hits) + 1L]] <<- data.frame(line = i, label = label, stringsAsFactors = FALSE)
   allowed <- names(allow)
+  text <- paste(lines, collapse = "\n")
+  nl <- as.integer(gregexpr("\n", text, fixed = TRUE)[[1]])
+  line_of <- function(pos) sum(nl > 0L & nl < pos) + 1L
+  bp <- as.integer(gregexpr("[{}]", text)[[1]])
+  bp <- bp[bp > 0L]
+  bch <- substring(text, bp, bp)
+  m <- gregexpr("label:\\s*(\"[^\"]*\"|`[^`]*`)", text, perl = TRUE)[[1]]
+  if (m[1] != -1L) {
+    starts <- as.integer(m)
+    lens <- attr(m, "match.length")
+    for (k in seq_along(starts)) {
+      open <- 1L
+      before <- which(bp < starts[k])
+      depth <- 0L
+      for (j in rev(before)) {
+        if (bch[j] == "}") {
+          depth <- depth + 1L
+        } else if (depth == 0L) {
+          open <- bp[j]
+          break
+        } else {
+          depth <- depth - 1L
+        }
+      }
+      end <- nchar(text)
+      depth <- 0L
+      for (j in which(bp >= open)) {
+        depth <- depth + if (bch[j] == "{") 1L else -1L
+        if (depth <= 0L) {
+          end <- bp[j]
+          break
+        }
+      }
+      window <- substr(text, open, end)
+      label <- sub("^label:\\s*[\"`](.*)[\"`]$", "\\1", substr(text, starts[k], starts[k] + lens[k] - 1L))
+      shown <- grepl("(?<![A-Za-z])(key|value):", window, perl = TRUE)
+      linked <- grepl("(?<![A-Za-z])(term|parts):", window, perl = TRUE)
+      if (shown && !linked && !label %in% allowed) add(line_of(starts[k]), label)
+    }
+  }
   for (i in seq_along(lines)) {
     ln <- lines[i]
-    # objects: column heads and chips
-    m <- gregexpr("label:\\s*(\"[^\"]*\"|`[^`]*`)", ln, perl = TRUE)[[1]]
-    if (m[1] != -1L) {
-      starts <- as.integer(m)
-      lens <- attr(m, "match.length")
-      for (k in seq_along(starts)) {
-        open <- max(c(1L, as.integer(gregexpr("\\{", substr(ln, 1L, starts[k]))[[1]])))
-        end <- if (k < length(starts)) starts[k + 1L] - 1L else nchar(ln)
-        window <- substr(ln, open, end)
-        label <- sub("^label:\\s*[\"`](.*)[\"`]$", "\\1", substr(ln, starts[k], starts[k] + lens[k] - 1L))
-        shown <- grepl("(?<![A-Za-z])(key|value):", window, perl = TRUE)
-        linked <- grepl("(?<![A-Za-z])(term|parts):", window, perl = TRUE)
-        if (shown && !linked && !label %in% allowed) add(i, label)
-      }
-    }
     # legend entries: ["circle" | "triangle", class, text, term?]
     e <- regmatches(ln, gregexpr("\\[\\s*\"(?:circle|triangle)\"\\s*,[^\\[\\]]*\\]", ln, perl = TRUE))[[1]]
     for (entry in e) {
       items <- trimws(strsplit(gsub("^\\[|\\]$", "", entry), ",")[[1]])
       if (length(items) >= 4L) next
-      text <- sub("^[\"`](.*)[\"`]$", "\\1", items[length(items)])
-      if (!text %in% allowed) add(i, text)
+      leg <- sub("^[\"`](.*)[\"`]$", "\\1", items[length(items)])
+      if (!leg %in% allowed) add(i, leg)
     }
   }
   if (length(hits) == 0L) {

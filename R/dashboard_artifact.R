@@ -605,14 +605,20 @@ artifact_manifest_problems <- function(dir) {
 }
 
 # Everything checked about a built folder, as data.frame(check, file, detail) like
-# check_dashboard(); zero rows = clean. `root` is the project root (for the
-# catalogue and the term list).
-artifact_problems <- function(dir) {
-  allow_path <- file.path(dirname(dirname(normalizePath(dir, mustWork = FALSE))), LABEL_ALLOW_PATH)   # the project's glossary/label_allow.json
-  label_allow <- if (file.exists(allow_path)) read_label_allow(allow_path) else NULL
+# check_dashboard(); zero rows = clean. `allow_path` is the label allow list
+# (file.path(root, LABEL_ALLOW_PATH)), passed in because the folder may be built
+# anywhere; a missing list is a problem row (the label check cannot run), not a
+# skipped check.
+artifact_problems <- function(dir, allow_path) {
   rows <- list()
   add <- function(check, file, detail) {
     for (d in detail) rows[[length(rows) + 1L]] <<- data.frame(check = check, file = file, detail = d, stringsAsFactors = FALSE)
+  }
+  label_allow <- if (file.exists(allow_path)) {
+    read_label_allow(allow_path)
+  } else {
+    add("label allow list not found", "glossary", sprintf("%s: the check for labels without a glossary link did not run", allow_path))
+    NULL
   }
   index <- file.path(dir, "index.html")
   if (!file.exists(index)) {

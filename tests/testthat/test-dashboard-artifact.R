@@ -4,6 +4,7 @@ testthat::local_edition(3)
 # pass on good input AND fail on a planted fault.
 
 art_dir <- file.path(project_root, ARTIFACT_DIR)
+allow_path <- file.path(project_root, LABEL_ALLOW_PATH)
 dash_js <- paste(readLines(file.path(project_root, "dashboard", "lib", "dash.js"), warn = FALSE), collapse = "\n")
 
 test_that("the artifact's table list is the dashboard's table list", {
@@ -210,15 +211,18 @@ test_that("the glossary fragment links each term back to the pages that use it",
 
 test_that("the whole built folder passes, and fails when a link is planted back to the old form", {
   skip_if_not(file.exists(file.path(art_dir, "index.html")), "the artifact is not built (scripts/build_dashboard_artifact.R)")
-  expect_equal(nrow(artifact_problems(art_dir)), 0, info = paste(artifact_problems(art_dir)$detail, collapse = "\n"))
+  expect_equal(nrow(artifact_problems(art_dir, allow_path)), 0, info = paste(artifact_problems(art_dir, allow_path)$detail, collapse = "\n"))
   d <- withr::local_tempdir()
   for (f in c("index.html", "glossary.json")) file.copy(file.path(art_dir, f), file.path(d, f))
   file.copy(file.path(art_dir, "lib"), d, recursive = TRUE)
   html <- readLines(file.path(d, "index.html"), warn = FALSE, encoding = "UTF-8")
   html <- sub('href="#sector"', 'href="glossary.html#term-bls"', html, fixed = TRUE)
   writeLines(html, file.path(d, "index.html"))
-  found <- artifact_problems(d)
+  found <- artifact_problems(d, allow_path)
   expect_true(any(found$check == "link"))
+  # a missing allow list is a problem row, not a skipped check (roborev 15341)
+  miss <- artifact_problems(d, file.path(d, "nowhere.json"))
+  expect_true("label allow list not found" %in% miss$check)
 })
 
 test_that("the artifact node tests pass", {
