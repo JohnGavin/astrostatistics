@@ -97,3 +97,29 @@ test_that("ev_a4 reports INDETERMINATE (input) when the window table is not the 
   expect_identical(r$decision$verdict, "INDETERMINATE (input)")
   expect_null(r$windows)
 })
+
+test_that("ev_posthoc_tracks rebuilds the committed post hoc track table from the committed stars table, byte for byte", {
+  stars <- file.path(root, FT$ft_files$stars_first)
+  committed <- file.path(root, FT$ft_files$posthoc_tracks)
+  skip_if_not(file.exists(stars) && file.exists(committed), "the committed plans/ tables are not in this checkout")
+  out <- withr::local_tempfile(fileext = ".csv")
+  ev_csv(ev_posthoc_tracks(stars, FT$ft_core), out)
+  expect_identical(readLines(out), readLines(committed))
+})
+
+test_that("ev_posthoc_tracks takes TOP and CTRL rows from the reproduced stars only, and labels the cohorts", {
+  n <- FT$ft_core$track_min_n
+  mk <- function(cohort, dec0, reproduced = TRUE) {
+    data.frame(cohort = cohort, reproduced = reproduced, ra = seq_len(n) * 1.0, dec = dec0 + seq_len(n) * 1e-3,
+               dom_time = seq_len(n) * 2.0, stringsAsFactors = FALSE)
+  }
+  x <- rbind(mk("TOP", 10), mk("TOP", 50, reproduced = FALSE), mk("CTRL", 20))
+  p <- withr::local_tempfile(fileext = ".csv")
+  utils::write.csv(x, p, row.names = FALSE)
+  core <- utils::modifyList(FT$ft_core, list(track_n_perm = 50L))
+  r <- ev_posthoc_tracks(p, core)
+  expect_identical(r$cohort, c("TOP", "CTRL"))
+  expect_true(all(r$dec_max[r$cohort == "TOP"] < 11)) # the non-reproduced TOP group at dec 50 is dropped
+  expect_equal(r$r_squared, c(1, 1)) # times that are exactly linear in right ascension
+  expect_identical(r$n, c(n, n))
+})

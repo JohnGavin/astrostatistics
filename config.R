@@ -455,7 +455,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     stars_first = "plans/flipped_tail_stars.csv", # first diagnosis, one row per cohort star (hosted reads)
     stars_a2 = "plans/flipped_tail_a2_stars.csv", # Amendment 2 cohorts (hosted reads)
     asteroids_windows = "plans/flipped_tail_asteroids_combined_windows.csv", # Amendment 1 windows (service per window)
-    posthoc_tracks = "plans/flipped_tail_posthoc_tracks.csv",
+    posthoc_tracks = "plans/flipped_tail_posthoc_tracks.csv", # post hoc track fit (out_posthoc_tracks; read by the asteroid checks)
     probe_decision = "plans/flipped_tail_a4_probe_decision.csv", # the Amendment 4 probe's outcome
     fetch_record = "plans/flipped_tail_fetch_record.csv", # facts of the fetch runs that no cache holds
     plans_dir = "plans",
@@ -528,7 +528,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     # post hoc: do event times follow a line of right ascension? (ft_track_fit() and its report)
     track_gap_deg = 0.15, track_min_n = 5L, track_n_perm = 2000L,
     track_ctrl_n = 100L, track_rng_seed = 1L, # the CTRL stars used for scale and the vestigial set.seed
-    track_r2_report = 0.5, track_p_report = 0.01, track_r2_on_track = 0.9
+    track_r2_on_track = 0.9
   ),
   # bars shared by Amendments 3 and 4 and the probe (the same quarter, tenth, alpha and mask bar)
   ft_bars = list(
@@ -590,6 +590,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
 CONFIG_STAGES_FLIPPED_TAIL <- list(
   files = "ft_files",
   a2_limits = c("ft_service", "ft_a2", "bin_minutes"),
+  posthoc = "ft_core",
   a2_windows = c("ft_service", "ft_core", "ft_a1", "ft_a2", "bin_minutes"),
   a3 = c("ft_service", "ft_core", "ft_bars", "ft_a3", SEARCH_KEYS),
   a4 = c("ft_service", "ft_bars", "ft_a4", "bin_minutes"),

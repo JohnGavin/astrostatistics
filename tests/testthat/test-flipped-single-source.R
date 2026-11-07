@@ -6,7 +6,7 @@ testthat::local_edition(3)
 
 scanned_files <- function() {
   scripts <- c("amendment2_windows.R", "amendment4_probe.R", "check_flipped_asteroids.R", "check_flipped_asteroids_jpl.R",
-               "diagnose_flipped_tail.R", "posthoc_flipped_tail_tracks.R", "make_flipped_fetch_record.R",
+               "diagnose_flipped_tail.R", "make_flipped_fetch_record.R",
                "flipped_tail_evidence.R", "render_plan_0022.R")
   c(file.path("R", list.files(file.path(project_root, "R"), pattern = "^(flipped_.*|skybot|jpl|asteroid_limit)\\.R$")),
     file.path("scripts", scripts), "_targets_flipped_tail.R")
@@ -44,8 +44,7 @@ ALLOW <- dplyr::bind_rows(
   row("scripts/diagnose_flipped_tail.R", 3, exit3),
   row("scripts/amendment4_probe.R", 15, "a placeholder magnitude of the invented object of the offline dry run (never a measured value)"),
   row("scripts/check_flipped_asteroids.R", 5, "nsmall = 5 decimals of a Julian date in a cache file name"),
-  row("scripts/check_flipped_asteroids_jpl.R", 5, "nsmall = 5 decimals of a Julian date in a cache file name"),
-  row("scripts/posthoc_flipped_tail_tracks.R", 4, "digits of a printed table")
+  row("scripts/check_flipped_asteroids_jpl.R", 5, "nsmall = 5 decimals of a Julian date in a cache file name")
 )
 
 # a number as text, one by one (format() of a vector would give them a common format)

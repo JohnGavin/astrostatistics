@@ -46,6 +46,7 @@ list(
   # 0. settings, one small target per stage
   tar_target(cfg_files, CFG_FILES),
   tar_target(cfg_a2_limits, CFG_A2_LIMITS),
+  tar_target(cfg_posthoc, CFG_POSTHOC),
   tar_target(cfg_a2_windows, CFG_A2_WINDOWS),
   tar_target(cfg_a3, CFG_A3),
   tar_target(cfg_search, CFG_SEARCH),
@@ -77,6 +78,10 @@ list(
                                    cfg_a2_windows$ft_a1, cfg_a2_windows$ft_a2, cfg_a2_windows$bin_minutes)),
   out_tables("a2", "a2_check", c("windows", "counts", "decision", "decision_secondary", "by_service", "secondary",
                                  "posthoc_counts", "posthoc_decision", "budget")),
+
+  # 2b. post hoc: the track fit of the TOP stars by declination group (plan 0022, "Post hoc"; not a decision-rule input)
+  tar_target(posthoc_tracks, ev_posthoc_tracks(in_stars_first, cfg_posthoc$ft_core)),
+  tar_target(out_posthoc_tracks, ev_csv(posthoc_tracks, cfg_files$ft_files$posthoc_tracks), format = "file"),
 
   # 3. Amendment 3: the unexplained half, from the written Amendment 2 windows, the cached cones and the cadences
   tar_target(a3, ev_a3(out_a2_windows, in_stars_a2, in_thr_main, in_cache_a2, in_cadences, cfg_search, cfg_a3$ft_service,
