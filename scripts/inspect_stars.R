@@ -3,7 +3,9 @@
 # search), recomputes the list of stars, writes
 #   data/inspect/<tic>_overview.png and <tic>_events.png   (gitignored)
 #   plans/inspect_six_checks.csv                           (the numeric checks)
-# Logic lives in R/inspect.R and R/inspect_plots.R (tested).
+# Logic lives in R/inspect.R and R/inspect_plots.R (tested); the thresholds are
+# config.R's `inspect_*` settings. The same checks run as a pipeline stage on every
+# star above the vetted cutoff (plans/0023-eb-vetting.md, targets eb_*).
 # Usage (any working directory):
 #   Rscript --vanilla scripts/inspect_stars.R [run label]
 # With a run label the timings are appended to plans/run_log.csv (stage 2-search).
@@ -16,6 +18,8 @@ source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 
 MIN_EVENTS <- 2L # the value the plan examines (not the one in config.R)
+# the thresholds of the checks: their one home is config.R (stage group `inspect`)
+th <- inspect_thresholds(stage_cfg(CONFIG, CONFIG_STAGES$inspect))
 rd <- function(name, cols = NULL) {
   as.data.frame(nanoparquet::read_parquet(
     file.path(CONFIG$data_dir, paste0(name, ".parquet")), col_select = cols
@@ -90,7 +94,7 @@ for (i in seq_len(nrow(cands))) {
     bounds = prep$bounds, flipped = flip[flip$tic_id == tic, , drop = FALSE],
     stars = stars, signals = others_signals, events_all = events_all
   )
-  rows[[i]] <- inspect_star_checks(inp)
+  rows[[i]] <- inspect_star_checks(inp, th)
   t2 <- Sys.time()
   flagged <- sort(qual$time[qual$tic_id == tic])
   inspect_plot_overview(inp, prep, flagged, file.path(out_dir, sprintf("%d_overview.png", tic)))

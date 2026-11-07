@@ -59,5 +59,8 @@
       51  duration_over_expected       0.718
       52             P4_duration        TRUE
       53                 P5_size        TRUE
-      54            rule_verdict planet-like
+      54       primary_depth_ppm        2130
+      55          primary_n_bins         206
+      56        secondary_n_bins         207
+      57            rule_verdict planet-like
 
