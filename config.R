@@ -418,6 +418,174 @@ CONFIG_CCD_SEARCH_SMOKE <- utils::modifyList(CONFIG_CCD_SEARCH, list(
   hf_prefix = "ccd/s0098-cam1-ccd3-full-search-smoke"
 ))
 
+# ---- the flipped tail of the detector search (plans/0022-flipped-tail.md, ISSUES.md #24) ----------
+# EVERY parameter of the #24 work lives here and nowhere else: limits, tolerances, cone and aperture
+# radii, filter values, request budgets, seeds, thresholds, alphas, bars and window ranks. Functions in R/
+# and the scripts take them as arguments (R/ never mentions CONFIG); tests/testthat/test-flipped-single-source.R
+# fails when one of these values reappears as a literal in R/ or scripts/ without an allow-list entry that
+# says why. Values are the ones the plan fixed before the runs; the move changed none of them.
+# _targets_flipped_tail.R turns the cached ephemeris answers and the CCD store into the evidence tables of
+# Amendments 2 to 4 and the conclusion table of plan 0022. Run it only through
+#   Rscript --vanilla scripts/run_pipeline.R --project=flipped_tail
+# No network call runs inside a target: the caches are file targets.
+CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
+  stage = "flipped-tail",
+  data_dir = "data/flipped_tail_run", # crew and metrics logs of this project; gitignored
+  hf_stage_dir = "data/flipped_tail_run/final",
+  n_workers = 2L,
+  n_stars = 1L,
+  disk_per_star_parents = character(), # no per-star branches: no growth projection
+  # where the inputs, the caches and the outputs are (relative to the project root)
+  ft_files = list(
+    thr_main = "plans/ccd_search_main_threshold.csv", # main's flipped_q99: the SNR S of the rule
+    thr_ccd = "plans/ccd_search_threshold.csv", # the CCD flipped_q99: secondary S
+    stars_first = "plans/flipped_tail_stars.csv", # first diagnosis, one row per cohort star (hosted reads)
+    stars_a2 = "plans/flipped_tail_a2_stars.csv", # Amendment 2 cohorts (hosted reads)
+    asteroids_windows = "plans/flipped_tail_asteroids_combined_windows.csv", # Amendment 1 windows (service per window)
+    posthoc_tracks = "plans/flipped_tail_posthoc_tracks.csv",
+    probe_decision = "plans/flipped_tail_a4_probe_decision.csv", # the Amendment 4 probe's outcome
+    fetch_record = "plans/flipped_tail_fetch_record.csv", # facts of the fetch runs that no cache holds
+    plans_dir = "plans",
+    cache_root = "data/ephemeris", # Amendment 1 answers in tess/ and jpl/, Amendment 2's in a2/, Amendment 4's in a4/
+    cache_a2 = "data/ephemeris/a2",
+    cache_a4 = "data/ephemeris/a4",
+    cache_probe = "data/ephemeris/a4_probe",
+    cadences = "data/flipped_tail", # cadences of the cohort stars, one rds per star
+    ccd_store = "_targets_ccd_search" # the CCD search store (search_results)
+  ),
+  # the services (SkyBoT, JPL), the aperture and the magnitude rule
+  ft_service = list(
+    skybot_url = "https://ssp.imcce.fr/webservices/skybot/api/conesearch.php",
+    horizons_url = "https://ssd.jpl.nasa.gov/api/horizons.api",
+    ident_url = "https://ssd-api.jpl.nasa.gov/sb_ident.api",
+    tt_minus_utc_s = 69.184, # 37 s of leap seconds + 32.184 s, in the year of the data (was R/skybot.R)
+    cone_radius_arcsec = 300, # was sb_request_url(radius = 300); also the JPL half-width
+    observer = "@tess",
+    obj_filter = 100L, # asteroids only
+    refsys = "EQJ2000",
+    from = "flipcheck",
+    pos_err_filter_arcsec = 120, # the SkyBoT default position-error filter of Amendments 1 and 2 (was PO_OLD_FILTER)
+    pixel_arcsec = 21, # MANUAL: no source (instrument handbook, a PDF); TESS pixel scale (was AB_PIXEL_ARCSEC)
+    aperture_pixels = 2, # the aperture radius of Amendment 1 in pixels: radius 42 arcsec = 2 x 21
+    no_rates_radius_arcsec = 78, # 42 plus about 36: the half-window motion of a typical main-belt object (Amendment 1b)
+    v_minus_t = 0.7, # MANUAL: no source (Sun-coloured object; was AB_V_MINUS_T)
+    vmag_cap = 20, # the faintest magnitude the two services list (JPL vmag-lim; was AB_VMAG_CAP and cap = 20)
+    margin_mag = 1.5, # allowance of Amendment 1's magnitude rule; also H8a's band (was sb_v_limit margin, FU_BAND_MAG)
+    skybot_last_good_jd = 2461036.5, # end of SkyBoT's TESS ephemeris (Amendment 1b)
+    connect_timeout_s = 20, # was sb_default_fetch
+    timeout_s = 45,
+    user_agent = "flipcheck (research, polite)",
+    retry_waits_s = c(5, 15), # waits between the attempts of one request (was sb_fetch_cached waits)
+    jpl_retry_waits_s = 5,
+    hosted_read_tries = 6L, hosted_read_wait_s = 5, # a hosted per-star read: tries, first wait (doubles)
+    min_gap_s = 1, # at most one request per second
+    horizons_step = "1 h",
+    horizons_pad_days = 1, # the Horizons span is padded by this many days each side
+    http_ok = 200L, http_empty = 204L, # the HTTP statuses that carry an answer (204: no object in the cone)
+    note_max_chars = 200L # a service message is cut to this many characters
+  ),
+  # the first diagnosis (plan 0022, "Design") and its post hoc track fit
+  ft_core = list(
+    n_top = 100L, n_ctrl = 200L, seed = 24098L, # was N_TOP, N_CTRL, SEED of diagnose_flipped_tail.R
+    seed_offsets = c(overlap = 1L, cross = 2L, nn = 3L, shard = 4L), # SEED + offset, one stream per measurement
+    tail_cut = 200, # the flipped SNR above which a star is a tail star (measurements 8 and 9)
+    edge_within_days = 1, # "close to a segment edge"
+    density_radius_deg = 0.05,
+    density_decile_probs = c(0.1, 0.9),
+    cell_days = 0.25, # width of a time cell of the overlap count (was FT_CELL_DAYS)
+    overlap_n_null = 2000L, cross_n_null = 1000L, nn_n_null = 1000L, shard_n_null = 1000L,
+    cw_min_stars = 50L, # stars with data a c_w needs (A3's MIN_STARS too)
+    null_prob = 0.99, # the percentile of every null cut-off
+    nn_null_prob = 0.05, # the lower percentile of the nearest-neighbour null
+    reproduce_tol = 1e-6, # a stored and a re-run flipped result agree within this relative difference
+    gate_top_min = 95L, gate_ctrl_min = 190L, # read-and-reproduce gate of the plan and of Amendment 2
+    expect_results_rows = 35039L, # rows of the hosted results table the diagnosis was written for
+    harmonic_min_events = 3L, # "repeating": a harmonic real and flipped period with at least this many events
+    crowd_min = 10, # H1 per-star accounting: stars in a time cell
+    # the decision rule of the plan (ft_decide(), ft_overall())
+    rule = list(
+      h1_s_top_min = 10, h1_frac_c_support = 0.30, h1_frac_c_refute = 0.05,
+      h2_harmonic_support = 0.70, h2_edge_max = 0.30, h2_harmonic_refute = 0.30,
+      h3_edge_support = 0.50, h3_refute_margin = 0.10,
+      h5_s_top_min = 5, h5_frac_c_max = 0.10,
+      h6_density_ratio_min = 3,
+      p_support = 0.01, p_refute = 0.05,
+      overall_explained_min = 0.70
+    ),
+    # post hoc: do event times follow a line of right ascension? (ft_track_fit() and its report)
+    track_gap_deg = 0.15, track_min_n = 5L, track_n_perm = 2000L,
+    track_ctrl_n = 100L, track_rng_seed = 1L, # the CTRL stars used for scale and the vestigial set.seed
+    track_r2_report = 0.5, track_p_report = 0.01, track_r2_on_track = 0.9
+  ),
+  # bars shared by Amendments 3 and 4 and the probe (the same quarter, tenth, alpha and mask bar)
+  ft_bars = list(
+    alpha_total = 0.05, n_hypotheses = 3L, # alpha is split over the hypotheses of Amendment 3
+    excess_support = 0.25, excess_refute = 0.10,
+    share_mask = 0.80, # combined share that would justify a cadence mask
+    float_tol = 1e-9 # numerical tolerance of comparisons against a bar
+  ),
+  # Amendment 1 (H7) and its decision rule; the script check_flipped_asteroids.R
+  ft_a1 = list(
+    top_min = 0.50, ctrl_max = 0.15, shift_max = 0.15, # sb_decide() defaults
+    top_refute = 0.25, p_pass = 0.001, p_fail = 0.05,
+    fail_share_max = 0.10, # more failed than this share of all (or of TOP) requests: INDETERMINATE (service)
+    shift_days = 2, max_requests = 400L, cone_radius_geocentre = 900, # the fallback of the plan
+    probe_n = 20L, probe_fail_max = 10L, geocentre_observer = "500", geocentre_match_radius = 600,
+    gate_n = 30L, gate_min_agree = 26L, jpl_cap = 250L,
+    report_top_objects = 8L, # objects listed in the "most frequent" row
+    vpred_margin_mag = 2 # secondary row: matches with V at most this far above the predicted V
+  ),
+  # Amendment 2: the limit from the physics and the confirmatory windows
+  ft_a2 = list(
+    skip = 100L, n_top = 100L, n_ctrl = 200L, seed = 24099L,
+    shift_days = 2, snr_tail = 500, # the SNR of ISSUES #24 (secondary S)
+    top_min = 0.60, ctrl_max = 0.10, shift_max = 0.10, # X, Y and the shift bar of the plan
+    skybot_cap = 450L, jpl_cap = 250L, # request caps, retries included
+    limit_probs = c(0, 0.1, 0.25, 0.5, 0.75, 0.9, 1), # quantiles of the derived limit
+    report_top_objects = 8L
+  ),
+  # Amendment 3: the three hypotheses on the unexplained half
+  ft_a3 = list(
+    seed = 24100L, n_null = 1000L,
+    spike_share = 0.5, spike_min_points = 3L, cover_min = 0.75, edge_days = 0.7
+  ),
+  # Amendment 4: H9, poor-orbit asteroids
+  ft_a4 = list(
+    filter_arcsec = 300, # the looser position-error filter (was PO_FILTER)
+    seed = 24101L, n_control = 48L, request_planned = 79L, request_cap = 100L,
+    fail_probe_n = 5L, # the first requests all failing stops the run
+    max_passes = 50L, # a safety stop of the pass loop
+    min_answered = 0.80, min_superset = 0.90,
+    # counts the plan states; a different table is a different test (the targets report INDETERMINATE)
+    expect_u = 48L, expect_u_t = 31L, expect_u_j = 17L, expect_c_eligible = 83L,
+    expect_top_answered = 99L, expect_top_hits = 51L
+  ),
+  # the Amendment 4 probe (plans/0022-flipped-tail.md, "Amendment 4 probe"): at most 5 requests
+  ft_probe = list(
+    n_requests_max = 5L,
+    filter_tight_arcsec = 5, filter_large_arcsec = 1000,
+    radius_wide_arcsec = 1800
+  ),
+  # the conclusion of #24 (the owner's closing statement, plan 0022): how it is rendered
+  ft_conclusion = list(
+    cutoff_digits = 3L, # significant digits of the noise cutoff in the text
+    explained_bar = 0.5 # asteroids "explain at least half" of the answered top windows: the share the statement tests
+  )
+))
+# Which settings each stage of the flipped-tail project uses (the same idea as CONFIG_STAGES: a
+# stage's targets receive ONLY that list, so changing a limit outdates only the stage that uses it).
+CONFIG_STAGES_FLIPPED_TAIL <- list(
+  files = "ft_files",
+  a2_limits = c("ft_service", "ft_a2", "bin_minutes"),
+  a2_windows = c("ft_service", "ft_core", "ft_a1", "ft_a2", "bin_minutes"),
+  a3 = c("ft_service", "ft_core", "ft_bars", "ft_a3", SEARCH_KEYS),
+  a4 = c("ft_service", "ft_bars", "ft_a4", "bin_minutes"),
+  conclusion = c("ft_files", "ft_conclusion")
+)
+# Settings no target of the flipped-tail project uses: the probe's request parameters (scripts/amendment4_probe.R
+# is the only script that requests; no target does).
+CONFIG_FLIPPED_TAIL_NOT_IN_TARGETS <- c("ft_probe")
+
 # The pipeline projects scripts/run_pipeline.R can run: targets script, store and
 # the name of the config object each reads. The sharded projects share one
 # targets script, which picks its config from the project name in ASTRO_PROJECT.
@@ -432,5 +600,7 @@ PIPELINE_PROJECTS <- list(
   ccd_search = list(script = "_targets_ccd_search.R", store = "_targets_ccd_search",
                     config = "CONFIG_CCD_SEARCH"),
   ccd_search_smoke = list(script = "_targets_ccd_search.R", store = "_targets_ccd_search_smoke",
-                          config = "CONFIG_CCD_SEARCH_SMOKE")
+                          config = "CONFIG_CCD_SEARCH_SMOKE"),
+  flipped_tail = list(script = "_targets_flipped_tail.R", store = "_targets_flipped_tail",
+                      config = "CONFIG_FLIPPED_TAIL")
 )

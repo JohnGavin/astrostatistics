@@ -3,20 +3,10 @@
 # H8b (a brightening shared with other stars at the same time) and H8c (single-point or edge
 # artefacts), their decision rule and the combined share that would justify a cadence mask.
 # Every threshold below is fixed in the plan before any number was computed; none is tuned.
-# No function here reads the network: scripts/amendment3_unexplained.R supplies cached tables.
+# No function here reads the network: R/flipped_evidence.R (ev_a3) supplies cached tables.
 
-FU_BAND_MAG <- 1.5 # H8a: how much fainter than V_lim an object may be and still count (Amendment 1's allowance)
-FU_RADIUS_ARCSEC <- 42 # the aperture radius of Amendments 1 and 2
-FU_SPIKE_SHARE <- 0.5 # H8c: the two largest binned points hold at least this share of the positive excess
-FU_SPIKE_MIN_POINTS <- 3L # H8c: fewer points in the window cannot be called a spike
-FU_COVER_MIN <- 0.75 # H8c: share of the box covered by binned points below which the window has a gap
-FU_EDGE_DAYS <- 0.7 # H8c: twice the 0.35 d edge trim of plan 0010
-FU_ALPHA_TOTAL <- 0.05
-FU_N_HYPOTHESES <- 3L
-FU_ALPHA_EACH <- FU_ALPHA_TOTAL / FU_N_HYPOTHESES # Bonferroni split over the three hypotheses
-FU_EXCESS_SUPPORT <- 0.25 # at least a quarter of U beyond chance
-FU_EXCESS_REFUTE <- 0.10 # below a tenth of U beyond chance
-FU_SHARE_MASK <- 0.80 # combined share of the top windows explained that justifies a mask
+# Every number (the band, the spike and gap bars, the alphas, the excess bars, the mask bar, the null percentile and
+# the numerical tolerance) arrives as an argument from CONFIG_FLIPPED_TAIL (config.R): this file holds none.
 
 # ---- the set U ---------------------------------------------------------------------------------
 
@@ -30,31 +20,32 @@ fu_unexplained_set <- function(windows) {
 
 # `m`: the matched objects of one window (columns vmag, v_lim, near, hit: the output of
 # ab_window_match() / jpl_window_match()). TRUE when the window has no hit and at least one object near
-# the star over the window with v_lim < V <= v_lim + band. A missing magnitude or limit never counts.
-fu_faint_flag <- function(m, band = FU_BAND_MAG) {
+# the star over the window with v_lim < V <= v_lim + band (`tol`: the numerical tolerance of the upper edge).
+# A missing magnitude or limit never counts.
+fu_faint_flag <- function(m, band, tol) {
   if (nrow(m) == 0L) return(FALSE)
   if (any(m$hit %in% TRUE)) return(FALSE)
-  faint <- m$near %in% TRUE & is.finite(m$vmag) & is.finite(m$v_lim) & m$vmag > m$v_lim & m$vmag <= m$v_lim + band + 1e-9
+  faint <- m$near %in% TRUE & is.finite(m$vmag) & is.finite(m$v_lim) & m$vmag > m$v_lim & m$vmag <= m$v_lim + band + tol
   any(faint)
 }
 
 # ---- H8b ---------------------------------------------------------------------------------------
 
 # For each window (centre, width), the number of other windows (other_centre, other_width) that overlap
-# it: |centre - other_centre| <= (width + other_width) / 2. Missing others are ignored.
-fu_overlap_count <- function(centre, width, other_centre, other_width) {
+# it: |centre - other_centre| <= (width + other_width) / 2 (within `tol`). Missing others are ignored.
+fu_overlap_count <- function(centre, width, other_centre, other_width, tol) {
   n <- length(centre)
   width <- rep_len(width, n)
   other_width <- rep_len(other_width, length(other_centre))
   vapply(seq_len(n), function(i) {
     ok <- is.finite(other_centre) & is.finite(other_width)
-    sum(abs(other_centre[ok] - centre[i]) <= (width[i] + other_width[ok]) / 2 + 1e-9)
+    sum(abs(other_centre[ok] - centre[i]) <= (width[i] + other_width[ok]) / 2 + tol)
   }, numeric(1))
 }
 
 # The 99th percentiles of the two null statistics (c_w: standardised cross-star deviation; n_c: number of
 # overlapping dominant windows).
-fu_cutoffs <- function(null_cw, null_nc, prob = 0.99) {
+fu_cutoffs <- function(null_cw, null_nc, prob) {
   list(cw = unname(stats::quantile(null_cw[is.finite(null_cw)], prob)),
        nc = unname(stats::quantile(null_nc[is.finite(null_nc)], prob)))
 }
@@ -73,7 +64,7 @@ fu_shared_flag <- function(cw, nc, cut) {
 # Is the brightening in (start, end) carried by one or two binned points? `b`: binned curve (time, flux).
 # TRUE when at least `min_points` points lie in the window and the two largest positive excesses (flux
 # minus the star's median) hold at least `share` of the window's total positive excess.
-fu_spike <- function(b, start, end, share = FU_SPIKE_SHARE, min_points = FU_SPIKE_MIN_POINTS) {
+fu_spike <- function(b, start, end, share, min_points) {
   inw <- b$time >= start & b$time <= end
   if (sum(inw) < min_points) return(FALSE)
   pos <- pmax(b$flux[inw] - stats::median(b$flux), 0)
@@ -84,7 +75,7 @@ fu_spike <- function(b, start, end, share = FU_SPIKE_SHARE, min_points = FU_SPIK
 
 # Does the window have a gap? TRUE when the binned points cover less than `cover_min` of the box, or when
 # the centre is within `edge_days` of a segment edge. `edges`: list(start, end) as ft_prepare() returns.
-fu_gap <- function(b, centre, duration, edges, bin_minutes, cover_min = FU_COVER_MIN, edge_days = FU_EDGE_DAYS) {
+fu_gap <- function(b, centre, duration, edges, bin_minutes, cover_min, edge_days) {
   n <- sum(b$time >= centre - duration / 2 & b$time <= centre + duration / 2)
   cover <- n * (bin_minutes / 1440) / duration
   cover < cover_min || ft_edge_distance(centre, edges) <= edge_days
@@ -102,14 +93,13 @@ fu_binom_greater <- function(k, n, p) {
   stats::binom.test(k, n, p = p, alternative = "greater")$p.value
 }
 
-# The rule of the plan. `excess`: q_U minus the comparison rate; `p`: the named one-sided p-values.
-# SUPPORTED iff excess >= 0.25 and every p < alpha / 3; REFUTED iff excess < 0.10 or any p >= 0.05;
-# otherwise INDETERMINATE. A missing number gives INDETERMINATE.
-fu_decide <- function(excess, p, alpha_each = FU_ALPHA_EACH, support = FU_EXCESS_SUPPORT,
-                      refute = FU_EXCESS_REFUTE, refute_p = FU_ALPHA_TOTAL) {
+# The rule of the plan. `excess`: q_U minus the comparison rate; `p`: the named one-sided p-values; `par`: ft_bars
+# of config.R. SUPPORTED iff excess >= the support bar and every p < alpha_total / n_hypotheses; REFUTED iff excess <
+# the refute bar or any p >= alpha_total; otherwise INDETERMINATE. A missing number gives INDETERMINATE.
+fu_decide <- function(excess, p, par) {
   if (length(excess) != 1L || !is.finite(excess) || length(p) == 0L || anyNA(p)) return("INDETERMINATE")
-  if (excess >= support && all(p < alpha_each)) return("SUPPORTED")
-  if (excess < refute || any(p >= refute_p)) return("REFUTED")
+  if (excess >= par$excess_support && all(p < par$alpha_total / par$n_hypotheses)) return("SUPPORTED")
+  if (excess < par$excess_refute || any(p >= par$alpha_total)) return("REFUTED")
   "INDETERMINATE"
 }
 
@@ -127,7 +117,7 @@ fu_new_explained <- function(flags, rates) {
 # (hits + new) / answered, the share of the TOP2 windows explained.
 fu_combined_share <- function(n_hits, n_answered, new) (n_hits + new) / n_answered
 
-fu_mask_justified <- function(share, threshold = FU_SHARE_MASK) isTRUE(share >= threshold)
+fu_mask_justified <- function(share, threshold) isTRUE(share >= threshold)
 
 # ---- no network --------------------------------------------------------------------------------------
 

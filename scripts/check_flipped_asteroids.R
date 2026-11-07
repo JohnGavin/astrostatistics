@@ -14,18 +14,27 @@ source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 suppressMessages(library(dplyr))
 msg <- function(...) message("PROGRESS: ", ...)
+# every setting comes from config.R (CONFIG_FLIPPED_TAIL); nothing is typed here
+P <- CONFIG_FLIPPED_TAIL
+SVC <- P$ft_service
+A1 <- P$ft_a1
+A2 <- P$ft_a2
+CORE <- P$ft_core
+FL <- P$ft_files
 wr <- function(df, name) {
-  utils::write.csv(df, file.path("plans", paste0("flipped_tail_asteroids_", name, ".csv")), row.names = FALSE, na = "")
+  utils::write.csv(df, ev_out(FL$plans_dir, paste0("asteroids_", name)), row.names = FALSE, na = "")
 }
 
-MATCH_RADIUS <- 42 # arcsec (2 TESS pixels)
-CONE_RADIUS <- 300 # arcsec
-SHIFT_DAYS <- 2
-MAX_REQUESTS <- 400L # this process; the plan's cap is 450 in all; earlier attempts (a parser that did not match the real response, then a stopped run) used part of it and their successes are in the cache
-cache_root <- file.path("data", "ephemeris")
+APERTURE <- ft_aperture_radius(SVC) # arcsec (2 TESS pixels)
+MATCH_RADIUS <- APERTURE
+CONE_RADIUS <- SVC$cone_radius_arcsec
+SHIFT_DAYS <- A1$shift_days
+MAX_REQUESTS <- A1$max_requests # this process; the plan's cap is the Amendment 2 SkyBoT cap in all; earlier attempts (a parser that did not match the real response, then a stopped run) used part of it and their successes are in the cache
+cache_root <- FL$cache_root
+raw_fetch <- sb_make_fetch(SVC$connect_timeout_s, SVC$timeout_s, SVC$user_agent)
 
 # ---- windows (from the committed table only) ------------------------------------------------------
-st <- utils::read.csv("plans/flipped_tail_stars.csv", stringsAsFactors = FALSE)
+st <- utils::read.csv(FL$stars_first, stringsAsFactors = FALSE)
 st <- st[st$read_ok %in% TRUE & st$reproduced %in% TRUE & is.finite(st$dom_time) & is.finite(st$flip_duration), ]
 top <- st[st$cohort == "TOP", ]
 top <- top[order(-top$stored_flipped_snr, top$tic_id), ]
@@ -42,8 +51,8 @@ win <- dplyr::bind_rows(
   mk(ctrl, "CTRL", 0),
   mk(top, "SHIFT", ifelse(top$rank %% 2L == 1L, -SHIFT_DAYS, SHIFT_DAYS))
 )
-win$jd <- sb_btjd_to_jd(win$mid_btjd)
-win$v_lim <- sb_v_limit(win$tessmag, win$flip_depth)
+win$jd <- sb_btjd_to_jd(win$mid_btjd, SVC$tt_minus_utc_s)
+win$v_lim <- sb_v_limit(win$tessmag, win$flip_depth, SVC$margin_mag, SVC$vmag_cap)
 msg(nrow(win), " windows: ", paste(names(table(win$condition)), table(win$condition), collapse = ", "))
 
 # ---- the requests ---------------------------------------------------------------------------------
@@ -52,19 +61,21 @@ last_t <- 0
 fetch_polite <- function(url) {
   if (n_http >= MAX_REQUESTS) stop("request cap reached")
   gap <- proc.time()[["elapsed"]] - last_t
-  if (gap < 1) Sys.sleep(1 - gap)
+  if (gap < SVC$min_gap_s) Sys.sleep(SVC$min_gap_s - gap)
   n_http <<- n_http + 1L
   on.exit(last_t <<- proc.time()[["elapsed"]], add = TRUE)
-  sb_default_fetch(url)
+  raw_fetch(url)
 }
 accept <- function(b) isTRUE(sb_parse_response(b)$ok)
 
-run_window <- function(i, observer, cone, waits = c(5, 15)) {
+run_window <- function(i, observer, cone, waits = SVC$retry_waits_s) {
   w <- win[i, ]
-  url <- sb_request_url(w$jd, w$ra, w$dec, radius = cone, observer = observer)
-  path <- file.path(cache_root, if (observer == "@tess") "tess" else "geo",
+  url <- sb_request_url(w$jd, w$ra, w$dec, radius = cone, observer = observer, base = SVC$skybot_url, filter = SVC$pos_err_filter_arcsec,
+                        obj_filter = SVC$obj_filter, refsys = SVC$refsys, from = SVC$from)
+  path <- file.path(cache_root, if (observer == SVC$observer) "tess" else "geo",
                     sprintf("%s_%.0f_%s.json", tolower(w$condition), w$tic_id, format(w$jd, nsmall = 5, trim = TRUE)))
-  fr <- sb_fetch_cached(url, path, fetch_polite, waits = waits, accept = accept)
+  fr <- sb_fetch_cached(url, path, fetch_polite, waits = waits, note_max = SVC$note_max_chars, http_ok = SVC$http_ok, http_empty = SVC$http_empty,
+                       accept = accept)
   if (!fr$ok) msg("window ", i, " failed after ", fr$attempts, " attempts: ", fr$note)
   base <- tibble::tibble(win_ix = i, url = url, query_ok = fr$ok, status = fr$status, attempts = fr$attempts,
                          from_cache = fr$from_cache, note = fr$note)
@@ -73,35 +84,36 @@ run_window <- function(i, observer, cone, waits = c(5, 15)) {
                                     n_hit21 = NA_integer_), objects = NULL))
   }
   ob <- sb_window_match(sb_parse_response(fr$body)$objects, w$ra, w$dec, w$duration / 2 * 24, w$v_lim, MATCH_RADIUS)
-  ob$hit21 <- ob$dist_arcsec <= 21 & is.finite(ob$vmag) & ob$vmag <= w$v_lim
-  ob$hit42_err <- ob$hit & is.finite(ob$err_arcsec) & ob$err_arcsec <= 42
+  ob$hit21 <- ob$dist_arcsec <= SVC$pixel_arcsec & is.finite(ob$vmag) & ob$vmag <= w$v_lim
+  ob$hit42_err <- ob$hit & is.finite(ob$err_arcsec) & ob$err_arcsec <= APERTURE
   list(row = dplyr::mutate(base, n_objects = nrow(ob), n_near = sum(ob$near), n_hit = sum(ob$hit), n_hit21 = sum(ob$hit21)),
        objects = if (nrow(ob) > 0L) dplyr::mutate(ob, win_ix = i) else NULL)
 }
 
 # the first 20 requests decide the observer (plan: fallback when more than half of them fail)
-observer <- "@tess"
+observer <- SVC$observer
 cone <- CONE_RADIUS
 radius_used <- MATCH_RADIUS
-msg("probe: the first 20 requests with observer @tess")
+msg("probe: the first ", A1$probe_n, " requests with observer ", SVC$observer)
 res <- vector("list", nrow(win))
 # one attempt each: an explicit service error ("epoch not spanned") is an answer, not a transient failure
-for (i in 1:20) res[[i]] <- run_window(i, observer, cone, waits = numeric())
-n_probe_fail <- sum(!vapply(res[1:20], function(r) r$row$query_ok, logical(1)))
-msg("probe failures: ", n_probe_fail, " of 20; http requests so far: ", n_http)
-wr(tibble::tibble(win_ix = 1:20, observer = "@tess", query_ok = vapply(res[1:20], function(r) r$row$query_ok, logical(1)),
-                  note = vapply(res[1:20], function(r) r$row$note, character(1))), "probe")
-if (n_probe_fail > 10L) {
-  msg("FALLBACK: geocentre observer, match radius 600 arcsec (plan Amendment 1)")
-  observer <- "500"
-  radius_used <- 600
-  cone <- 900
+probe_ix <- seq_len(A1$probe_n)
+for (i in probe_ix) res[[i]] <- run_window(i, observer, cone, waits = numeric())
+n_probe_fail <- sum(!vapply(res[probe_ix], function(r) r$row$query_ok, logical(1)))
+msg("probe failures: ", n_probe_fail, " of ", A1$probe_n, "; http requests so far: ", n_http)
+wr(tibble::tibble(win_ix = probe_ix, observer = SVC$observer, query_ok = vapply(res[probe_ix], function(r) r$row$query_ok, logical(1)),
+                  note = vapply(res[probe_ix], function(r) r$row$note, character(1))), "probe")
+if (n_probe_fail > A1$probe_fail_max) {
+  msg("FALLBACK: geocentre observer, match radius ", A1$geocentre_match_radius, " arcsec (plan Amendment 1)")
+  observer <- A1$geocentre_observer
+  radius_used <- A1$geocentre_match_radius
+  cone <- A1$cone_radius_geocentre
   MATCH_RADIUS <- radius_used
   res <- vector("list", nrow(win))
-  for (i in 1:20) res[[i]] <- run_window(i, observer, cone)
+  for (i in probe_ix) res[[i]] <- run_window(i, observer, cone)
 }
 t0 <- proc.time()[["elapsed"]]
-for (i in 21:nrow(win)) {
+for (i in seq(A1$probe_n + 1L, nrow(win))) {
   res[[i]] <- run_window(i, observer, cone)
   if (i %% 25L == 0L) msg(i, " of ", nrow(win), " windows (", round(proc.time()[["elapsed"]] - t0), " s; http ", n_http, ")")
 }
@@ -147,7 +159,7 @@ if (nrow(objs) > 0L) {
 } else {
   counts$n_hit_err42 <- 0
 }
-dec <- sb_decide(counts)
+dec <- sb_decide(counts, A1)
 print(as.data.frame(counts))
 print(as.data.frame(dec))
 wr(dplyr::bind_cols(counts[match(c("TOP", "CTRL", "SHIFT"), counts$condition), ], tibble::tibble(observer = observer,
@@ -163,18 +175,19 @@ add("TOP hit windows", nrow(hits_top))
 add("matched VMag median (TOP)", if (nrow(hits_top) > 0L) stats::median(hits_top$best_vmag) else NA)
 add("matched VMag min (TOP)", if (nrow(hits_top) > 0L) min(hits_top$best_vmag) else NA)
 add("matched VMag max (TOP)", if (nrow(hits_top) > 0L) max(hits_top$best_vmag) else NA)
-add("share of TOP matches with VMag <= v_pred + 2", if (nrow(hits_top) > 0L) mean(hits_top$best_vmag <= hits_top$v_pred + 2) else NA)
+add(paste0("share of TOP matches with VMag <= v_pred + ", A1$vpred_margin_mag),
+    if (nrow(hits_top) > 0L) mean(hits_top$best_vmag <= hits_top$v_pred + A1$vpred_margin_mag) else NA)
 add("median of matched V minus v_pred (TOP)", if (nrow(hits_top) > 0L) stats::median(hits_top$best_vmag - hits_top$v_pred) else NA)
 add("distinct objects matched (TOP, best match per star)", dplyr::n_distinct(hits_top$best_name))
 if (nrow(hits_top) > 0L) {
   per_obj <- sort(table(hits_top$best_name), decreasing = TRUE)
-  add("TOP stars explained by the most frequent objects", paste(names(per_obj)[1:min(8, length(per_obj))], per_obj[1:min(8, length(per_obj))], sep = ":", collapse = "; "))
+  add("TOP stars explained by the most frequent objects", paste(names(per_obj)[seq_len(min(A1$report_top_objects, length(per_obj)))], per_obj[seq_len(min(A1$report_top_objects, length(per_obj)))], sep = ":", collapse = "; "))
 }
 # the four post hoc track groups (declination stripes, as ft_track_fit() groups them)
 tt <- tw[order(tw$dec), ]
-tt$group <- cumsum(c(TRUE, diff(tt$dec) > 0.15))
-trk <- utils::read.csv("plans/flipped_tail_posthoc_tracks.csv", stringsAsFactors = FALSE)
-trk <- trk[trk$cohort == "TOP" & trk$r_squared > 0.9, ]
+tt$group <- cumsum(c(TRUE, diff(tt$dec) > CORE$track_gap_deg))
+trk <- utils::read.csv(FL$posthoc_tracks, stringsAsFactors = FALSE)
+trk <- trk[trk$cohort == "TOP" & trk$r_squared > CORE$track_r2_on_track, ]
 tt$on_track <- tt$group %in% trk$group
 add("TOP stars on the post hoc tracks / off", paste(sum(tt$on_track), sum(!tt$on_track), sep = " / "))
 add("hit share on the post hoc tracks", mean(tt$hit[tt$on_track] %in% TRUE))
@@ -187,7 +200,7 @@ for (g in sort(unique(tt$group[tt$on_track]))) {
 }
 add("windows answered / failed", paste(sum(wt$query_ok), sum(!wt$query_ok), sep = " / "))
 add("observer used", observer)
-add("http requests made (cap 450)", n_http)
+add(sprintf("http requests made (cap %d)", A2$skybot_cap), n_http)
 add("requests answered from cache", sum(wt$from_cache, na.rm = TRUE))
 sec <- dplyr::bind_rows(sec)
 print(as.data.frame(sec))

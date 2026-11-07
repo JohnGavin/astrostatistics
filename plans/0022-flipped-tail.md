@@ -1002,3 +1002,92 @@ exactly 0.10, and the same mutation then turned 2 red), support bar 0.20 (1), an
 (1). Script level: the dry run with a stub fetch gave SUPPORTED when a poor-orbit object was injected only into the U_T windows, REFUTED when it was injected into every third
 window of both sets, and INDETERMINATE (filter) when none was injected; with a 25 percent stub failure the passes and the cap behaved as in the unit tests. The real run, on the other hand,
 failed the data checks above, which is the pre-registered outcome for it.
+
+
+## Amendment 4 probe: does SkyBoT accept `-filter=300`, and does it ever return an object with a position error above 120 arcseconds? (ISSUES #24; written 2026-11-07, BEFORE any request of this probe)
+
+Why. Amendment 4 ended INDETERMINATE (service): 100 SkyBoT requests, 37 usable answers of 79 windows, and in the 37 answered windows no object had a position error above 120 arcseconds (the largest was 22.716). Two readings cannot be told apart from those tables: the value 300 was accepted but changed nothing that came back, or the service ignored it. The bodies of the failed requests were not stored, so what the 63 failures said is unknown. The owner approved a probe of at most 5 requests to answer one question and nothing else. This section fixes the design and the outcomes before the first request. Nothing here is edited afterwards; results go in a later commit under "Amendment 4 probe: results". The probe does not reopen Amendment 4: its verdict stays INDETERMINATE (service) whatever the probe returns.
+
+What I read before writing this, and its limits: the committed `plans/flipped_tail_a4_windows.csv` and the cached Amendment 4 response files under `data/ephemeris/a4/tess/` (to choose the two windows below by a rule: object counts, position errors, positions), and the code of `R/skybot.R`. I did not re-read the service documentation, because the only network calls allowed are the requests of this probe. So I do not know the documented upper bound of `-filter`, nor what a value of 0 means; the probe does not assume either.
+
+### The question and the requests
+
+One question: does the service accept `-filter=300`, and does it return objects with `Err` above 120 arcseconds when asked? `Err` is the position error of the object in the response. At most **5** requests in total, counted and capped in code (a budget object with a log file read back at the start of every run, so a rerun cannot exceed 5), at most one per second, SkyBoT only, no JPL, no other host. Every response is saved raw (the body as received, and the HTTP status) under the gitignored `data/ephemeris/a4_probe/`, including every failure, and every request URL is recorded in `plans/flipped_tail_a4_probe_requests.csv` (the URL holds no secret: public query parameters and `-from=flipcheck`).
+
+Two windows, chosen by a rule from the cached Amendment 4 answers (answered, filter 300), not by looking at any object's identity:
+- **X, the dense field near the ecliptic:** the answered window with the most objects in its response; ties go to the lower `tic_id`. It is a control-star window (tic 52510008, JD 2461016.16650, RA 84.02396, Dec 16.54423; 3 objects in the cone; ecliptic latitude about -6.8 degrees). The 37 answered windows lie between -6.3 and -17.2 degrees of ecliptic latitude; X is the densest of them and one of the nearest to the ecliptic.
+- **Y, a window with a position-error spread:** the answered window whose response holds at least two objects, one with `Err` above the tight filter and one at or below it; ties go to the lower `tic_id`. It is a control-star window (tic 47341253, JD 2461023.82569, RA 80.86677, Dec 13.94461; 2 objects, with errors 14.307 and under 5 arcseconds).
+
+The five requests, in this order (everything not named is exactly the request of Amendment 4, `-observer=@tess`, `-objFilter=100`, `-mime=json`):
+
+| # | Window | `-filter` | `-rs` (cone radius, arcsec) | What it tests |
+|---|---|---|---|---|
+| P1 | X | 300 | 300 | acceptance of 300 and reproducibility: the body should equal the cached one |
+| P2 | Y | 300 | 300 | the same on a second window |
+| P3 | Y | 5 | 300 | positive control that the filter does anything: if it is live, the object with `Err` 14.307 must be absent |
+| P4 | X | 300 | 1800 | does a cone 36 times larger in area return an object with `Err` above 120? (one change from P1, the radius) |
+| P5 | reserve | | | see the rule below |
+
+Why this split and not the suggested "two repeats and one request with no filter". (a) With only two or three objects per 300 arcsecond cone, a few repeated cones are unlikely to hold any poor-orbit object, so "no object above 120" would say nothing; P4 widens the area, with one change only, so a filter error would still name the filter. (b) "No filter" is not a value I can pass blind: I do not know what 0 or an omitted value means (an omitted value is the default 120). A tight filter P3 is a falsifiable test that the parameter is live, which is the missing half of "accepted, no effect". (c) The largest documented value is not known to me; P5 tries 1000 only if everything else answered.
+
+**Rule for P5, fixed now.** Requests P1 to P4 are made in order. Each request is made once. If all four gave a usable body (below), P5 is `X, -filter=1000, -rs=1800` (a very large value, an arbitrary one, not a documented one). Otherwise P5 repeats, once, the first of P1 to P4 that had no usable body. No request after P5. If two or more fail, only the first is repeated; the others stay unanswered and are reported as such.
+
+### What each response is called (fixed now)
+
+- **Usable body:** HTTP 200 (or 204, an empty answer) and `sb_parse_response()` accepts it (an empty body or an empty list is "no object").
+- **Filter error:** the body is a service error whose message contains the text "filter" (case does not matter). Other service errors ("epoch not spanned", a message about the radius, an HTTP error, a timeout) are **not** filter errors and are quoted as they came.
+
+### Outcomes, fixed now
+
+Read over the requests with `-filter=300` (P1, P2, P4, and P5 when it is a repeat of one of them) for the first outcome, and over every usable body for the others:
+
+- **REJECTED:** at least one request with `-filter=300` came back as a filter error.
+- **ACCEPTED-AND-WORKS:** no filter error at 300, and at least one usable body holds an object with `Err` above 120 arcseconds. The result then says which requests and at which filter and radius; if it is only P5 (filter 1000) and not at 300, the result says "works at 1000, 300 not shown" and Amendment 4 stays untested at 300.
+- **ACCEPTED-NO-EFFECT:** no filter error at 300, at least one usable body at `-filter=300`, and no usable body anywhere holds an object with `Err` above 120.
+- **INDETERMINATE:** otherwise (for example no usable body at 300 and no filter error), with the service messages quoted.
+
+Reported next to the outcome, not part of it: P3's liveness (the object with `Err` 14.307 absent: live; present: the tight value was ignored or the object is not subject to it; no usable body: not shown); whether P1, P2 and P4 reproduce the cached bodies (same object keys, number and name); the HTTP status and the first 200 characters of every failed body; the request count read from the counter. A usable answer is not a statement about poor orbits in the unanswered windows of Amendment 4.
+
+### Code and checks
+
+`R/flipped_probe.R` (the choice of the two windows, the five-request sequence with the P5 rule, the classification of a response, the outcome), `scripts/amendment4_probe.R` (the only script that makes the requests), `tests/testthat/test-flipped-probe.R`; the parameters of the probe (the cap of 5, the values 300, 5, 1000, the radii, the bar of 120) live in `config.R` with the other parameters of #24. Tests are written first and made red once on purpose: the sequence never plans a sixth request; P5 repeats the first failure and, with none, asks for 1000; the budget refuses the sixth request even across runs; a filter error is told from "epoch not spanned"; each outcome is reachable on synthetic responses; an object at exactly 120 is not above 120. The script has an offline dry run with a stub fetch before the real run.
+
+## Amendment 4 probe: results
+
+The probe ran once, as designed above, with the committed code (`scripts/amendment4_probe.R`) and no other change. The five requests, their URLs, HTTP statuses, the outcome, the liveness check of P3, whether P1 and P2 reproduce the cached bodies, and the request count read from the counter are in `plans/flipped_tail_a4_probe_requests.csv` and `plans/flipped_tail_a4_probe_decision.csv`; the raw bodies and statuses of every request, the failed one included, are under the gitignored `data/ephemeris/a4_probe/`. Those two files are the only home of the numbers: the conclusion table of this plan (`plans/flipped_tail_conclusion.md`, generated from them) quotes them, and this paragraph does not.
+
+What the pre-registered rules make of it: no request with the looser filter came back as a filter error, and every request with the looser filter that was answered gave a usable body, so the outcome is not REJECTED. No usable body, at any filter or cone radius, held an object with a position error above the bar, so the outcome is not ACCEPTED-AND-WORKS. The outcome is therefore ACCEPTED-NO-EFFECT, as recorded in the decision file. Three things the outcome does not say. (1) The fifth request, the very large filter, came back as a service error that names the epoch ("not spanned by SkyBoT database"), not the filter, for the same epoch that two earlier requests had answered; by the rule fixed above it is not a filter error, it is quoted as it came, and the very large filter is untested. (2) The tight filter of P3 was live: it dropped the object that P2 returned above it, so the parameter is read by the service; a value of 300 that returns nothing above the bar is a statement about those fields, not about an ignored parameter. (3) The probe does not reopen Amendment 4, whose verdict stays INDETERMINATE (service), and a usable answer is not a statement about poor orbits in the unanswered windows.
+
+## Conclusion of #24 (owner decision 2026-11-07: stop here)
+
+The owner closed #24 at this point. The statement is: the flipped-search cutoff is noise; known asteroids at or brighter than the physical limit explain at least half of the top windows; the rest stays unexplained. The block below is generated, not written: `scripts/render_plan_0022.R` copies `plans/flipped_tail_conclusion.md` into it, and that file is a target of the project `_targets_flipped_tail.R` (run with `Rscript --vanilla scripts/flipped_tail_evidence.R`), which reads every number from the evidence tables `plans/flipped_tail_a2_*.csv`, `a3_*.csv`, `a4_*.csv`, the probe tables and the cutoff table named in its last column. Every setting of the work lives in `config.R` (`CONFIG_FLIPPED_TAIL`); a test fails when one reappears as a literal in `R/` or `scripts/`. Nothing in the block can be edited by hand without the next render undoing it.
+
+What the block does not settle, stated without numbers: Amendment 4 stays INDETERMINATE (service) whatever the probe returned, because the probe asked about the service and did not reopen the test; the unexplained windows are unexplained, not shown to be anything; no hypothesis tested on them is supported; and the cutoff is a property of the flipped search on this detector, not a statement about any single star.
+
+<!-- BEGIN conclusion -->
+The flipped-search cutoff of the detector search is a signal-to-noise ratio of 95.4: the flipped tail at or below it is noise.
+Known minor planets at or brighter than the physical brightness limit explain 51 of the 99 answered top windows (share 0.515), which is at least the bar of 0.5.
+The other 48 windows are unexplained. The three hypotheses tested on them ended H8a REFUTED, H8b REFUTED, H8c REFUTED; the poor-orbit test (Amendment 4) ended INDETERMINATE (service) (fewer than 80 percent of a set answered); the probe of the filter (5 of at most 5 requests) ended ACCEPTED-NO-EFFECT.
+Amendment 3's combined share is 0.515 against the bar of 0.8; whether a cadence mask is justified: FALSE.
+
+| Fact | Value | Read from |
+|---|---|---|
+| noise cutoff (flipped search SNR, detector-wide 99th percentile) | 95.4 | plans/ccd_search_threshold.csv: flipped_q99 |
+| top windows answered | 99 | flipped_tail_a2_windows.csv: condition TOP, query_ok |
+| top windows explained by an asteroid at or brighter than the limit | 51 | flipped_tail_a2_windows.csv: condition TOP, hit |
+| share of the answered top windows explained | 0.515 | derived: the two rows above |
+| bar of the share the statement tests | 0.5 | config.R: ft_conclusion$explained_bar |
+| top windows left unexplained | 48 | derived: answered minus explained |
+| Amendment 2 verdict | INDETERMINATE (separation) | flipped_tail_a2_decision.csv: verdict |
+| Amendment 3 H8a verdict | REFUTED | flipped_tail_a3_verdicts.csv: verdict |
+| Amendment 3 H8b verdict | REFUTED | flipped_tail_a3_verdicts.csv: verdict |
+| Amendment 3 H8c verdict | REFUTED | flipped_tail_a3_verdicts.csv: verdict |
+| Amendment 3 combined share (hits plus newly explained, over answered) | 0.515 | flipped_tail_a3_share.csv: combined share |
+| Amendment 3 mask bar | 0.8 | flipped_tail_a3_share.csv: threshold |
+| Amendment 3 cadence mask justified | FALSE | flipped_tail_a3_share.csv: mask justified |
+| Amendment 4 verdict | INDETERMINATE (service) | flipped_tail_a4_decision.csv: verdict |
+| Amendment 4 reason | fewer than 80 percent of a set answered | flipped_tail_a4_decision.csv: reason |
+| probe outcome | ACCEPTED-NO-EFFECT | flipped_tail_a4_probe_decision.csv: outcome |
+| probe requests made | 5 | flipped_tail_a4_probe_decision.csv: requests_made |
+| probe request cap | 5 | flipped_tail_a4_probe_decision.csv: request_cap |
+<!-- END conclusion -->

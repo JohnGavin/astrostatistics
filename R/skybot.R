@@ -4,23 +4,27 @@
 # `fetch_fn` of sb_fetch_cached(), so tests use fakes and never reach the network.
 # Our own client, written from the service documentation (the "conesearch" and "howto" pages).
 
-SB_BASE_URL <- "https://ssp.imcce.fr/webservices/skybot/api/conesearch.php"
-SB_TT_MINUS_UTC_S <- 69.184 # seconds: 37 s of leap seconds + 32.184 s, in the year of the data
+# Every number (the service address, TT - UTC, radii, filters, magnitude margin and cap, retry waits, timeouts and
+# the thresholds of the decision rule) arrives as an argument from CONFIG_FLIPPED_TAIL (config.R): this file holds none.
 
 # ---- time -------------------------------------------------------------------------------------
 
 # QLP TIME is BTJD = BJD_TDB - 2457000. The request epoch is JD in UTC: add 2457000 and subtract
-# TT - UTC. The barycentric light-time correction (up to 8.3 min) is not applied (see the plan).
-sb_btjd_to_jd <- function(btjd) {
-  btjd + 2457000 - SB_TT_MINUS_UTC_S / 86400
+# TT - UTC (`tt_minus_utc_s`, seconds). The barycentric light-time correction (up to 8.3 min) is not applied
+# (see the plan).
+sb_btjd_to_jd <- function(btjd, tt_minus_utc_s) {
+  sb_bjd_of_btjd(btjd) - tt_minus_utc_s / 86400
 }
+
+# The Julian date (BJD_TDB) of a BTJD time: the definition of the BTJD time system, the only place that holds its offset.
+sb_bjd_of_btjd <- function(btjd) btjd + 2457000
 
 # ---- magnitude rule ---------------------------------------------------------------------------
 
 # V_LIM of the plan: the faintest asteroid that could have made a brightening of relative depth
 # `depth` on a star of TESS magnitude `tessmag`, with `margin` magnitudes of allowance, and never
 # fainter than `cap`. A depth that is not a positive number gives the cap.
-sb_v_limit <- function(tessmag, depth, margin = 1.5, cap = 20) {
+sb_v_limit <- function(tessmag, depth, margin, cap) {
   ok <- is.finite(depth) & depth > 0
   v <- rep(cap, length(ok))
   mag <- rep_len(tessmag, length(ok))
@@ -35,8 +39,9 @@ sb_v_limit <- function(tessmag, depth, margin = 1.5, cap = 20) {
 # ("@tess" -> "%40tess").
 #
 # `filter` is the position-error filter in arcseconds (objects with a larger error are not returned). It
-# is 120 for Amendments 1 and 2 (the service default); Amendment 4 sends a looser value.
-sb_request_url <- function(jd, ra, dec, radius = 300, observer = "@tess", base = SB_BASE_URL, filter = 120) {
+# is the service default for Amendments 1 and 2; Amendment 4 sends a looser value. `obj_filter`, `refsys` and
+# `from` are the object-class filter, the reference system and the caller's label of the request.
+sb_request_url <- function(jd, ra, dec, radius, observer, base, filter, obj_filter, refsys, from) {
   if (!is.numeric(filter) || length(filter) != 1L || !is.finite(filter) || filter <= 0) {
     cli::cli_abort(c("x" = "The position-error {.arg filter} must be one positive number of arcseconds.",
                      "i" = "Got {.val {filter}}."))
@@ -44,7 +49,7 @@ sb_request_url <- function(jd, ra, dec, radius = 300, observer = "@tess", base =
   num <- function(x) format(x, digits = 15, scientific = FALSE, trim = TRUE)
   q <- c(`-ep` = num(jd), `-ra` = num(ra), `-dec` = num(dec), `-rs` = num(radius), `-mime` = "json",
          `-output` = "basic", `-observer` = utils::URLencode(observer, reserved = TRUE), `-filter` = num(filter),
-         `-objFilter` = "100", `-refsys` = "EQJ2000", `-from` = "flipcheck")
+         `-objFilter` = num(obj_filter), `-refsys` = refsys, `-from` = from)
   paste0(base, "?", paste(names(q), q, sep = "=", collapse = "&"))
 }
 
@@ -95,7 +100,7 @@ sb_parse_response <- function(body) {
   if (length(j) == 0L) return(list(ok = TRUE, objects = empty, note = ""))
   if (!is.null(names(j)) || !all(vapply(j, is.list, logical(1)))) {
     # the service answers an error as one object with flag -1 and a message (HTTP 200)
-    msg <- if (!is.null(names(j)) && is.character(j$message) && length(j$message) == 1L) substr(j$message, 1L, 200L) else ""
+    msg <- if (!is.null(names(j)) && is.character(j$message) && length(j$message) == 1L) j$message else ""
     return(fail(if (nzchar(msg)) paste("service error:", msg) else "body is not a list of objects"))
   }
   pick <- function(keys) {
@@ -127,7 +132,7 @@ sb_parse_response <- function(body) {
 # straight track over the window [-half_hours, +half_hours] around the epoch (tangent plane of the
 # star; the motion columns are arcsec per hour, dRA already times cos dec). `near`: within
 # `radius`; `hit`: near AND bright enough (vmag at most v_lim; a missing vmag is not bright).
-sb_window_match <- function(objects, star_ra, star_dec, half_hours, v_lim, radius = 42) {
+sb_window_match <- function(objects, star_ra, star_dec, half_hours, v_lim, radius) {
   n <- nrow(objects)
   if (n == 0L) {
     return(dplyr::mutate(objects, dist_arcsec = numeric(), near = logical(), hit = logical()))
@@ -151,12 +156,13 @@ sb_window_match <- function(objects, star_ra, star_dec, half_hours, v_lim, radiu
 # One GET of `url` through `fetch_fn(url)` -> list(status, body). A file at `path` is the cached
 # answer and is returned without a request. Otherwise up to length(waits) + 1 attempts, sleeping
 # `waits` seconds between them; an attempt succeeds when the status is 200 and `accept(body)` is
-# TRUE. Only a success is written to `path`. Returns list(ok, status, body, from_cache, attempts, note).
-sb_fetch_cached <- function(url, path, fetch_fn, sleep_fn = Sys.sleep, waits = c(5, 15),
+# TRUE. Only a success is written to `path`. A transport error message is cut to `note_max` characters.
+# Returns list(ok, status, body, from_cache, attempts, note).
+sb_fetch_cached <- function(url, path, fetch_fn, waits, note_max, http_ok, http_empty, sleep_fn = Sys.sleep,
                             accept = function(body) TRUE) {
   if (file.exists(path)) {
     body <- if (file.size(path) == 0L) "" else paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-    return(list(ok = TRUE, status = 200L, body = body, from_cache = TRUE, attempts = 0L, note = ""))
+    return(list(ok = TRUE, status = as.integer(http_ok), body = body, from_cache = TRUE, attempts = 0L, note = ""))
   }
   status <- NA_integer_
   note <- ""
@@ -164,37 +170,44 @@ sb_fetch_cached <- function(url, path, fetch_fn, sleep_fn = Sys.sleep, waits = c
     r <- tryCatch(fetch_fn(url), error = function(e) e)
     if (inherits(r, "error")) {
       status <- NA_integer_
-      note <- substr(conditionMessage(r), 1L, 200L)
+      note <- substr(conditionMessage(r), 1L, note_max)
     } else {
       status <- as.integer(r$status)
       # HTTP 204 (no content) is how the service says "no object in the cone": an answer, an empty body
-      body <- if (identical(status, 204L)) "" else r$body
-      if (status %in% c(200L, 204L) && isTRUE(accept(body))) {
+      body <- if (identical(status, as.integer(http_empty))) "" else r$body
+      if (status %in% c(http_ok, http_empty) && isTRUE(accept(body))) {
         dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
         writeLines(body, path, useBytes = TRUE)
         return(list(ok = TRUE, status = status, body = body, from_cache = FALSE, attempts = k, note = ""))
       }
-      note <- if (identical(status, 200L)) "HTTP 200 but the body was not usable" else paste("HTTP", status)
+      note <- if (identical(status, as.integer(http_ok))) paste("HTTP", http_ok, "but the body was not usable") else paste("HTTP", status)
     }
     if (k <= length(waits)) sleep_fn(waits[k])
   }
   list(ok = FALSE, status = status, body = NA_character_, from_cache = FALSE, attempts = length(waits) + 1L, note = note)
 }
 
-# The real HTTP call: a GET with timeouts, no token, no upload. Returns list(status, body).
-sb_default_fetch <- function(url) {
-  h <- curl::new_handle(followlocation = TRUE, connecttimeout = 20, timeout = 45, useragent = "flipcheck (research, polite)")
-  res <- curl::curl_fetch_memory(url, h)
-  list(status = as.integer(res$status_code), body = rawToChar(res$content[res$content != as.raw(0)]))
+# The real HTTP call, as a function of the url: a GET with timeouts, no token, no upload. Returns
+# function(url) -> list(status, body).
+sb_make_fetch <- function(connect_timeout, timeout, user_agent) {
+  force(connect_timeout)
+  force(timeout)
+  force(user_agent)
+  function(url) {
+    h <- curl::new_handle(followlocation = TRUE, connecttimeout = connect_timeout, timeout = timeout, useragent = user_agent)
+    res <- curl::curl_fetch_memory(url, h)
+    list(status = as.integer(res$status_code), body = rawToChar(res$content[res$content != as.raw(0)]))
+  }
 }
 
 # ---- decision ---------------------------------------------------------------------------------
 
-# The decision rule of Amendment 1 (thresholds are arguments; the defaults are Amendment 1's, Amendment 2
-# passes its own through ab_decide()). `counts`: one row for each of TOP, CTRL, SHIFT with n_requests,
-# n_failed, n_hit (hits among the answered). Returns one row: the shares q_*, the failure shares, the
-# one-sided Fisher exact p-values of TOP against CTRL and against SHIFT, and the verdict.
-sb_decide <- function(counts, top_min = 0.50, ctrl_max = 0.15, shift_max = 0.15) {
+# The decision rule of Amendment 1 (Amendment 2 passes its own bars through ab_decide()). `par`: the bars
+# (ft_a1 of config.R: top_min, ctrl_max, shift_max, fail_share_max, top_refute, p_pass, p_fail). `counts`:
+# one row for each of TOP, CTRL, SHIFT with n_requests, n_failed, n_hit (hits among the answered). Returns one
+# row: the shares q_*, the failure shares, the one-sided Fisher exact p-values of TOP against CTRL and against
+# SHIFT, and the verdict.
+sb_decide <- function(counts, par) {
   cond <- c("TOP", "CTRL", "SHIFT")
   if (!all(cond %in% counts$condition)) {
     cli::cli_abort("The decision needs a row for each condition (TOP, CTRL, SHIFT).")
@@ -215,12 +228,13 @@ sb_decide <- function(counts, top_min = 0.50, ctrl_max = 0.15, shift_max = 0.15)
   }
   p_c <- fisher("CTRL")
   p_s <- fisher("SHIFT")
-  service_bad <- any(ans == 0) || fail_all > 0.10 || fail_top > 0.10
+  service_bad <- any(ans == 0) || fail_all > par$fail_share_max || fail_top > par$fail_share_max
   verdict <- if (service_bad) {
     "INDETERMINATE (service)"
-  } else if (q[["TOP"]] >= top_min && q[["CTRL"]] <= ctrl_max && q[["SHIFT"]] <= shift_max && p_c < 0.001 && p_s < 0.001) {
+  } else if (q[["TOP"]] >= par$top_min && q[["CTRL"]] <= par$ctrl_max && q[["SHIFT"]] <= par$shift_max &&
+               p_c < par$p_pass && p_s < par$p_pass) {
     "PASS"
-  } else if (q[["TOP"]] < 0.25 || p_c >= 0.05 || p_s >= 0.05) {
+  } else if (q[["TOP"]] < par$top_refute || p_c >= par$p_fail || p_s >= par$p_fail) {
     "FAIL"
   } else {
     "INDETERMINATE (separation)"

@@ -47,13 +47,13 @@ test_that("ft_edge_distance returns the known distance; a wrong edge list change
 })
 
 test_that("ft_reproduces: a stored SNR changed by 1 percent is not reproduced", {
-  ok <- ft_reproduces(100, 9.3, 100, 9.3)
+  ok <- ft_reproduces(100, 9.3, 100, 9.3, FT$ft_core$reproduce_tol)
   expect_true(ok$reproduced)
-  bad <- ft_reproduces(100, 9.3, 101, 9.3)
+  bad <- ft_reproduces(100, 9.3, 101, 9.3, FT$ft_core$reproduce_tol)
   expect_false(bad$reproduced)
   expect_equal(bad$rel_diff_snr, 0.01)
-  expect_false(ft_reproduces(100, 9.3, 100, 9.4)$reproduced)
-  expect_false(ft_reproduces(NA_real_, 9.3, 100, 9.3)$reproduced)
+  expect_false(ft_reproduces(100, 9.3, 100, 9.4, FT$ft_core$reproduce_tol)$reproduced)
+  expect_false(ft_reproduces(NA_real_, 9.3, 100, 9.3, FT$ft_core$reproduce_tol)$reproduced)
 })
 
 test_that("ft_window_mean is the mean of the points strictly inside the window", {
@@ -79,11 +79,11 @@ test_that("ft_flipped_events finds a brightening of the real curve as the domina
 
 test_that("ft_overlap_test: identical windows give a small p, independent windows a large one", {
   curves <- lapply(1:30, function(i) tibble::tibble(time = 3000 + seq(0, 25, by = 0.05)))
-  same <- ft_overlap_test(rep(3010, 30), rep(3010.2, 30), curves, n_null = 400, seed = 2)
+  same <- ft_overlap_test(rep(3010, 30), rep(3010.2, 30), curves, n_null = 400, seed = 2, cell = FT$ft_core$cell_days)
   expect_equal(same$S, 30)
   expect_lt(same$p, 0.01)
   spread <- seq(3001, 3024, length.out = 30)
-  ind <- ft_overlap_test(spread, spread + 0.2, curves, n_null = 400, seed = 2)
+  ind <- ft_overlap_test(spread, spread + 0.2, curves, n_null = 400, seed = 2, cell = FT$ft_core$cell_days)
   expect_lt(ind$S, 5)
   expect_gt(ind$p, 0.05)
 })
@@ -92,8 +92,8 @@ test_that("ft_window_crowding counts the stars in the cells a window covers", {
   start <- c(10, 10, 20)
   end <- c(10.3, 10.3, 20.3)
   o <- ft_overlap_test(start, end, list(data.frame(time = c(9, 25)), data.frame(time = c(9, 25)), data.frame(time = c(9, 25))),
-                       n_null = 20, seed = 1)
-  expect_equal(ft_window_crowding(start, end, o$counts, o$origin), c(2, 2, 1))
+                       n_null = 20, seed = 1, cell = FT$ft_core$cell_days)
+  expect_equal(ft_window_crowding(start, end, o$counts, o$origin, FT$ft_core$cell_days), c(2, 2, 1))
 })
 
 test_that("ft_cross_deviation: a brightening shared by the stars shows; none gives about zero", {
@@ -105,17 +105,17 @@ test_that("ft_cross_deviation: a brightening shared by the stars shows; none giv
   }
   with_bump <- lapply(1:60, mk, bump = TRUE)
   without <- lapply(1:60, mk, bump = FALSE)
-  c_on <- ft_cross_deviation(with_bump, 3010, 3010.4)
-  c_off <- ft_cross_deviation(without, 3010, 3010.4)
+  c_on <- ft_cross_deviation(with_bump, 3010, 3010.4, FT$ft_core$cw_min_stars)
+  c_off <- ft_cross_deviation(without, 3010, 3010.4, FT$ft_core$cw_min_stars)
   expect_gt(c_on, 3)
   expect_lt(abs(c_off), 0.5)
   # the null windows (away from the bump) give values near 0 on the bumped stars
   w <- ft_random_windows(without, widths = 0.4, n = 50, seed = 5)
-  null <- ft_cross_deviation(without, w$start, w$end)
+  null <- ft_cross_deviation(without, w$start, w$end, FT$ft_core$cw_min_stars)
   expect_lt(max(abs(null), na.rm = TRUE), 1.5)
   expect_gt(c_on, stats::quantile(abs(null), 0.99, na.rm = TRUE))
   # fewer than min_stars with data gives NA
-  expect_true(is.na(ft_cross_deviation(with_bump[1:10], 3010, 3010.4)))
+  expect_true(is.na(ft_cross_deviation(with_bump[1:10], 3010, 3010.4, FT$ft_core$cw_min_stars)))
 })
 
 test_that("ft_poisson_binomial_upper agrees with the binomial for equal probabilities", {
@@ -138,10 +138,10 @@ test_that("ft_nn_test flags a tight cluster on the sky and not a random set", {
   tight <- 1:30
   ra[tight] <- 81 + stats::runif(30, 0, 0.05)
   dec[tight] <- 16 + stats::runif(30, 0, 0.05)
-  a <- ft_nn_test(ra, dec, tight, n_null = 200, seed = 1)
+  a <- ft_nn_test(ra, dec, tight, n_null = 200, seed = 1, q_prob = FT$ft_core$nn_null_prob)
   expect_lt(a$observed, a$null_q05)
   expect_lt(a$p, 0.01)
-  b <- ft_nn_test(ra, dec, 100:129, n_null = 200, seed = 1)
+  b <- ft_nn_test(ra, dec, 100:129, n_null = 200, seed = 1, q_prob = FT$ft_core$nn_null_prob)
   expect_gt(b$p, 0.05)
 })
 
@@ -158,12 +158,12 @@ test_that("ft_shard_concentration flags a tail confined to 3 shards, not a sprea
   conc[1:30] <- 500 # all in shard 1
   conc[51:60] <- 500 # shard 2
   conc[101:110] <- 500 # shard 3
-  a <- ft_shard_concentration(shard, conc, 200, n_null = 300, seed = 3)
+  a <- ft_shard_concentration(shard, conc, 200, n_null = 300, seed = 3, q_prob = FT$ft_core$null_prob)
   expect_equal(a$n_shards, 3)
   expect_lt(a$p, 0.01)
   spread <- v
   spread[seq(1, 5000, by = 100)] <- 500
-  b <- ft_shard_concentration(shard, spread, 200, n_null = 300, seed = 3)
+  b <- ft_shard_concentration(shard, spread, 200, n_null = 300, seed = 3, q_prob = FT$ft_core$null_prob)
   expect_gt(b$p, 0.05)
 })
 
@@ -171,11 +171,11 @@ test_that("ft_density_ratio is the densest-decile share over the sparsest-decile
   dens <- 1:1000
   val <- rep(1, 1000)
   val[901:1000][1:30] <- 500
-  r <- ft_density_ratio(dens, val, 200)
+  r <- ft_density_ratio(dens, val, 200, FT$ft_core$density_decile_probs)
   expect_equal(r$share_densest, 0.3)
   expect_equal(r$share_sparsest, 0)
   expect_true(is.infinite(r$ratio))
-  expect_true(is.na(ft_density_ratio(dens, rep(1, 1000), 200)$ratio))
+  expect_true(is.na(ft_density_ratio(dens, rep(1, 1000), 200, FT$ft_core$density_decile_probs)$ratio))
 })
 
 base_m <- function(...) {
@@ -184,7 +184,7 @@ base_m <- function(...) {
             p_tessmag = 0.5, p_density = 0.5, density_ratio = 1)
   utils::modifyList(m, list(...))
 }
-verdict_of <- function(m, h) ft_decide(m)$verdict[ft_decide(m)$hypothesis == h]
+verdict_of <- function(m, h) ft_decide(m, FT$ft_core)$verdict[ft_decide(m, FT$ft_core)$hypothesis == h]
 
 test_that("ft_decide: each hypothesis is supported by its own pattern only", {
   expect_equal(verdict_of(base_m(S_top = 30, p_overlap = 0.0005, frac_c = 0.5), "H1"), "SUPPORTED")
@@ -202,35 +202,39 @@ test_that("ft_decide: each hypothesis is supported by its own pattern only", {
 })
 
 test_that("ft_decide: a thin read makes every verdict INDETERMINATE; a missing number supports nothing", {
-  expect_true(all(ft_decide(base_m(n_top_read = 94, S_top = 30, p_overlap = 0.0005, frac_c = 0.5))$verdict == "INDETERMINATE"))
-  expect_true(all(ft_decide(base_m(n_ctrl_read = 189))$verdict == "INDETERMINATE"))
+  expect_true(all(ft_decide(base_m(n_top_read = 94, S_top = 30, p_overlap = 0.0005, frac_c = 0.5), FT$ft_core)$verdict == "INDETERMINATE"))
+  expect_true(all(ft_decide(base_m(n_ctrl_read = 189), FT$ft_core)$verdict == "INDETERMINATE"))
   expect_false(verdict_of(base_m(frac_c = NA_real_, S_top = 30, p_overlap = 0.0005), "H1") == "SUPPORTED")
-  expect_error(ft_decide(list(S_top = 1)), "lacks")
+  expect_error(ft_decide(list(S_top = 1), FT$ft_core), "lacks")
 })
 
 test_that("ft_overall follows the plan", {
   v <- function(...) tibble::tibble(hypothesis = c("H1", "H2"), verdict = c(...))
-  expect_equal(ft_overall(v("SUPPORTED", "REFUTED"), 0.8, TRUE), "PASS")
-  expect_equal(ft_overall(v("SUPPORTED", "REFUTED"), 0.5, TRUE), "FAIL")
-  expect_equal(ft_overall(v("REFUTED", "REFUTED"), 0, TRUE), "FAIL")
-  expect_equal(ft_overall(v("INDETERMINATE", "REFUTED"), 0, TRUE), "INDETERMINATE")
-  expect_equal(ft_overall(v("SUPPORTED", "REFUTED"), 0.9, FALSE), "INDETERMINATE")
+  expect_equal(ft_overall(v("SUPPORTED", "REFUTED"), 0.8, TRUE, FT$ft_core$rule$overall_explained_min), "PASS")
+  expect_equal(ft_overall(v("SUPPORTED", "REFUTED"), 0.5, TRUE, FT$ft_core$rule$overall_explained_min), "FAIL")
+  expect_equal(ft_overall(v("REFUTED", "REFUTED"), 0, TRUE, FT$ft_core$rule$overall_explained_min), "FAIL")
+  expect_equal(ft_overall(v("INDETERMINATE", "REFUTED"), 0, TRUE, FT$ft_core$rule$overall_explained_min), "INDETERMINATE")
+  expect_equal(ft_overall(v("SUPPORTED", "REFUTED"), 0.9, FALSE, FT$ft_core$rule$overall_explained_min), "INDETERMINATE")
 })
+
+TF <- function(ra, dec, time, n_perm = FT$ft_core$track_n_perm, seed = FT$ft_core$track_rng_seed) {
+  ft_track_fit(ra, dec, time, FT$ft_core$track_gap_deg, FT$ft_core$track_min_n, n_perm, seed)
+}
 
 test_that("ft_track_fit finds times that follow a line in right ascension, and not shuffled ones", {
   withr::local_seed(4)
   ra <- stats::runif(40, 80, 86)
   dec <- 14.2 + stats::runif(40, 0, 0.05)
   line <- 4100 - 4 * ra + stats::rnorm(40, 0, 0.3)
-  a <- ft_track_fit(ra, dec, line, n_perm = 300, seed = 1)
+  a <- TF(ra, dec, line, n_perm = 300, seed = 1)
   expect_equal(nrow(a), 1L)
   expect_gt(a$r_squared, 0.95)
   expect_lt(a$p_perm, 0.01)
   expect_equal(a$slope_days_per_deg, -4, tolerance = 0.1)
-  b <- ft_track_fit(ra, dec, stats::runif(40, 4000, 4045), n_perm = 300, seed = 1)
+  b <- TF(ra, dec, stats::runif(40, 4000, 4045), n_perm = 300, seed = 1)
   expect_gt(b$p_perm, 0.05)
   # a group below min_n is dropped, and a declination gap splits groups
-  expect_equal(nrow(ft_track_fit(ra[1:4], dec[1:4], line[1:4])), 0L)
-  two <- ft_track_fit(c(ra, ra), c(dec, dec + 3), c(line, line), n_perm = 50, seed = 1)
+  expect_equal(nrow(TF(ra[1:4], dec[1:4], line[1:4])), 0L)
+  two <- TF(c(ra, ra), c(dec, dec + 3), c(line, line), n_perm = 50, seed = 1)
   expect_equal(nrow(two), 2L)
 })

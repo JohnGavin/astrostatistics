@@ -6,13 +6,13 @@
 # Pure functions plus URL builders; the HTTP call is sb_fetch_cached(..., fetch_fn) of R/skybot.R.
 # Our own client, written from the services' documentation pages.
 
-JPL_HORIZONS_URL <- "https://ssd.jpl.nasa.gov/api/horizons.api"
-JPL_IDENT_URL <- "https://ssd-api.jpl.nasa.gov/sb_ident.api"
+# The service addresses, the step of the table, the half-width of the field and the magnitude limit arrive as
+# arguments from CONFIG_FLIPPED_TAIL (config.R): this file holds no tunable number.
 
 # ---- Horizons: the state of TESS ------------------------------------------------------------------
 
 # One request for the geocentric ICRF state (km, km/s) of TESS from start_jd to stop_jd (TDB), 1 h step.
-jpl_horizons_url <- function(start_jd, stop_jd, step = "1 h", base = JPL_HORIZONS_URL) {
+jpl_horizons_url <- function(start_jd, stop_jd, step, base) {
   q <- c(format = "json", COMMAND = "'-95'", OBJ_DATA = "'NO'", MAKE_EPHEM = "'YES'", EPHEM_TYPE = "'VECTORS'",
          CENTER = "'500@399'", REF_SYSTEM = "'ICRF'", REF_PLANE = "'FRAME'", OUT_UNITS = "'KM-S'", VEC_TABLE = "'2'",
          CSV_FORMAT = "'YES'", START_TIME = sprintf("'JD %.4f'", start_jd), STOP_TIME = sprintf("'JD %.4f'", stop_jd),
@@ -80,12 +80,12 @@ jpl_sexagesimal <- function(x, hours = FALSE) {
 }
 
 # The request of Amendment 1b for one window. `state`: x, y, z (km), vx, vy, vz (km/s) of TESS from the geocentre.
-jpl_ident_url <- function(jd, ra, dec, state, hwidth = 300 / 3600, base = JPL_IDENT_URL) {
+jpl_ident_url <- function(jd, ra, dec, state, hwidth, base, vmag_lim) {
   num <- function(x) format(x, digits = 15, scientific = FALSE, trim = TRUE)
   q <- c(`sb-kind` = "a", xobs = paste(vapply(state, function(v) sprintf("%.10g", v), character(1)), collapse = ","),
          `obs-time` = sprintf("%.5f", jd), `fov-ra-center` = jpl_sexagesimal(ra, hours = TRUE),
          `fov-dec-center` = jpl_sexagesimal(dec), `fov-ra-hwidth` = num(hwidth), `fov-dec-hwidth` = num(hwidth),
-         `two-pass` = "true", `suppress-first-pass` = "true", `mag-required` = "true", `vmag-lim` = "20",
+         `two-pass` = "true", `suppress-first-pass` = "true", `mag-required` = "true", `vmag-lim` = num(vmag_lim),
          `req-elem` = "false")
   paste0(base, "?", paste(names(q), vapply(q, utils::URLencode, character(1), reserved = TRUE), sep = "=", collapse = "&"))
 }
@@ -102,7 +102,7 @@ jpl_parse_ident <- function(body) {
   j <- tryCatch(jsonlite::fromJSON(body, simplifyVector = FALSE), error = function(e) e)
   if (inherits(j, "error") || !is.list(j) || is.null(names(j))) return(fail("body is not JSON"))
   if (is.null(j$signature)) {
-    msg <- if (is.character(j$message) && length(j$message) == 1L) substr(j$message, 1L, 200L) else "no signature"
+    msg <- if (is.character(j$message) && length(j$message) == 1L) j$message else "no signature"
     return(fail(paste("service error:", msg)))
   }
   if (identical(j$warning, "no matching records") && is.null(j$data_second_pass)) {
@@ -135,7 +135,7 @@ jpl_parse_ident <- function(body) {
 
 # sb_window_match() of R/skybot.R with the fallback of Amendment 1b: an object without rates of motion
 # is tested at the mid-time only, with `radius_no_rates` (42 + about 36 arcseconds). `no_rates` flags them.
-jpl_window_match <- function(objects, star_ra, star_dec, half_hours, v_lim, radius = 42, radius_no_rates = 78) {
+jpl_window_match <- function(objects, star_ra, star_dec, half_hours, v_lim, radius, radius_no_rates) {
   has <- is.finite(objects$dra_arcsec_h) & is.finite(objects$ddec_arcsec_h)
   vl <- rep_len(v_lim, nrow(objects)) # one limit, or one per object (Amendment 2)
   a <- dplyr::mutate(sb_window_match(objects[has, , drop = FALSE], star_ra, star_dec, half_hours, vl[has], radius),

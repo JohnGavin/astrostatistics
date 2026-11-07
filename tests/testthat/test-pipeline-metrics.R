@@ -368,7 +368,7 @@ test_that("scripts/run_pipeline.R reads --project and refuses an unknown one wit
   rs <- file.path(project_root, "scripts", "run_pipeline.R")
   r <- processx::run("Rscript", c("--vanilla", rs, "--project=nope"), error_on_status = FALSE)
   expect_identical(r$status, 2L)
-  expect_match(r$stderr, "usage: run_pipeline.R \\[stage\\] \\[--project=main\\|ccd\\|ccd_full\\|ccd_full_smoke\\|ccd_full_resume\\|ccd_search\\|ccd_search_smoke\\]")
+  expect_match(r$stderr, "usage: run_pipeline.R \\[stage\\] \\[--project=main\\|ccd\\|ccd_full\\|ccd_full_smoke\\|ccd_full_resume\\|ccd_search\\|ccd_search_smoke\\|flipped_tail\\]")
   r2 <- processx::run("Rscript", c("--vanilla", rs, "--bogus"), error_on_status = FALSE)
   expect_identical(r2$status, 2L)
   r3 <- processx::run("Rscript", c("--vanilla", rs, "a", "b"), error_on_status = FALSE)

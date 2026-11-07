@@ -5,8 +5,8 @@
 fx_text <- function(f) paste(readLines(testthat::test_path("fixtures", f), warn = FALSE), collapse = "\n")
 
 test_that("jpl_horizons_url holds the fixed parameters of the plan", {
-  u <- jpl_horizons_url(2461031, 2461046)
-  expect_match(u, "^https://ssd\\.jpl\\.nasa\\.gov/api/horizons\\.api\\?")
+  u <- jpl_horizons_url(2461031, 2461046, FT_SVC$horizons_step, FT_SVC$horizons_url)
+  expect_true(startsWith(u, paste0(FT_SVC$horizons_url, "?")))
   for (p in c("COMMAND=%27-95%27", "CENTER=%27500%40399%27", "EPHEM_TYPE=%27VECTORS%27", "REF_SYSTEM=%27ICRF%27",
               "REF_PLANE=%27FRAME%27", "OUT_UNITS=%27KM-S%27", "VEC_TABLE=%272%27", "CSV_FORMAT=%27YES%27",
               "START_TIME=%27JD%202461031.0000%27", "STOP_TIME=%27JD%202461046.0000%27", "STEP_SIZE=%271%20h%27")) {
@@ -66,12 +66,12 @@ test_that("jpl_sexagesimal: hours and degrees in the API's format", {
 
 test_that("jpl_ident_url holds the fixed parameters of the plan", {
   st <- c(x = 146014.9516, y = -125225.3509, z = -285234.383, vx = 0.5102431338, vy = 0.6409898982, vz = 0.2040586634)
-  u <- jpl_ident_url(2461040.4992, 85.2, 11.9, st)
-  expect_match(u, "^https://ssd-api\\.jpl\\.nasa\\.gov/sb_ident\\.api\\?")
+  u <- jpl_ident_url(2461040.4992, 85.2, 11.9, st, FT_SVC$cone_radius_arcsec / 3600, FT_SVC$ident_url, FT_SVC$vmag_cap)
+  expect_true(startsWith(u, paste0(FT_SVC$ident_url, "?")))
   for (p in c("sb-kind=a", "xobs=146014.9516%2C-125225.3509%2C-285234.383%2C0.5102431338%2C0.6409898982%2C0.2040586634",
               "obs-time=2461040.49920", "fov-ra-center=05-40-48.000", "fov-dec-center=11-54-00.000",
               "fov-ra-hwidth=0.0833333333333333", "two-pass=true", "suppress-first-pass=true", "mag-required=true",
-              "vmag-lim=20", "req-elem=false")) {
+              paste0("vmag-lim=", FT_SVC$vmag_cap), "req-elem=false")) {
     expect_true(grepl(p, u, fixed = TRUE), info = p)
   }
 })
@@ -109,7 +109,7 @@ test_that("jpl_window_match: rates give a track; objects without rates get the w
                       err_arcsec = NA_real_, dra_arcsec_h = c(0, NA, NA, 0), ddec_arcsec_h = c(0, NA, NA, 0))
   y <- function(arcsec) 14 + arcsec / 3600
   o$dec_deg <- c(y(30), y(70), y(90), y(70))
-  m <- jpl_window_match(o, 82, 14, 1, v_lim = 20)
+  m <- jpl_window_match(o, 82, 14, 1, v_lim = FT_SVC$vmag_cap, radius = FT_RADIUS, radius_no_rates = FT_SVC$no_rates_radius_arcsec)
   r <- function(nm) m[m$name == nm, ]
   expect_true(r("a")$hit) # stationary 30 arcsec: inside 42
   expect_false(r("a")$no_rates)
@@ -117,5 +117,5 @@ test_that("jpl_window_match: rates give a track; objects without rates get the w
   expect_true(r("b")$no_rates)
   expect_false(r("c")$hit) # no rates, 90 arcsec: outside 78
   expect_false(r("d")$hit) # rates (zero), 70 arcsec: outside 42
-  expect_equal(nrow(jpl_window_match(o[0, ], 82, 14, 1, 20)), 0L)
+  expect_equal(nrow(jpl_window_match(o[0, ], 82, 14, 1, FT_SVC$vmag_cap, FT_RADIUS, FT_SVC$no_rates_radius_arcsec)), 0L)
 })

@@ -16,19 +16,17 @@ source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 suppressMessages(library(dplyr))
 msg <- function(...) message("PROGRESS: ", ...)
+# every setting of the #24 work comes from config.R (CONFIG_FLIPPED_TAIL); nothing is typed here
+P <- CONFIG_FLIPPED_TAIL
+CORE <- P$ft_core
+SVC <- P$ft_service
+FL <- P$ft_files
 wr <- function(df, name) {
-  utils::write.csv(df, file.path("plans", paste0("flipped_tail_", name, ".csv")), row.names = FALSE, na = "")
+  utils::write.csv(df, ev_out(FL$plans_dir, name), row.names = FALSE, na = "")
 }
-store <- if (length(args) == 1L) args[1] else "_targets_ccd_search"
+store <- if (length(args) == 1L) args[1] else FL$ccd_store
 
-N_TOP <- 100L
-N_CTRL <- 200L
-SEED <- 24098L
-TAIL_CUT <- 200 # plan measurement 8 and 9
-EDGE_WITHIN <- 1 # days: "close to an edge" (plan measurement 3)
-DENSITY_RADIUS <- 0.05 # degrees
-
-cfg <- CONFIG_CCD_SEARCH
+cfg <- P
 cfg_search <- stage_cfg(cfg, SEARCH_KEYS)
 cfg_source <- stage_cfg(cfg, CONFIG_STAGES_CCD_SEARCH$source)
 cfg_results <- cfg_source
@@ -39,39 +37,39 @@ msg("reading the hosted results, stars and index tables")
 results <- read_hosted_table(cfg_results, "results.parquet")
 stars <- read_hosted_table(cfg_source, "stars.parquet")
 index <- read_hosted_index(cfg_source)
-stopifnot(nrow(results) == 35039L, anyDuplicated(results$tic_id) == 0L)
+stopifnot(nrow(results) == CORE$expect_results_rows, anyDuplicated(results$tic_id) == 0L)
 
 store_check <- if (dir.exists(store)) {
   sr <- as.data.frame(targets::tar_read(search_results, store = store))
   m <- match(results$tic_id, sr$tic_id)
   tibble::tibble(check = "hosted results equal main's store (rows, flipped SNR, flipped period)",
                  state = if (nrow(sr) == nrow(results) && !anyNA(m) &&
-                             isTRUE(all.equal(results$flipped_best_snr, sr$flipped_best_snr[m], tolerance = 1e-9)) &&
-                             isTRUE(all.equal(results$flipped_best_period, sr$flipped_best_period[m], tolerance = 1e-9)))
+                             isTRUE(all.equal(results$flipped_best_snr, sr$flipped_best_snr[m], tolerance = P$ft_bars$float_tol)) &&
+                             isTRUE(all.equal(results$flipped_best_period, sr$flipped_best_period[m], tolerance = P$ft_bars$float_tol)))
                    "PASS" else "FAIL")
 } else {
   tibble::tibble(check = "hosted results equal main's store", state = "INDETERMINATE (store not readable)")
 }
 print(as.data.frame(store_check))
 
-coh <- ft_cohorts(results, N_TOP, N_CTRL, SEED)
+coh <- ft_cohorts(results, CORE$n_top, CORE$n_ctrl, CORE$seed)
 
 # ---- cadences of the cohort stars (one range request each, cached) --------------------------
-cache_dir <- file.path("data", "flipped_tail")
+cache_dir <- FL$cadences
 dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
 base <- ccd_search_base(cfg_source)
 get_cadences <- function(tic) {
   p <- file.path(cache_dir, sprintf("cad_%.0f.rds", tic))
   if (file.exists(p)) return(readRDS(p))
   last <- NULL
-  for (k in 1:6) {
+  for (k in seq_len(SVC$hosted_read_tries)) {
     d <- tryCatch(read_shard_star(base, tic, index), error = function(e) e)
     if (!inherits(d, "error")) {
       saveRDS(d, p)
       return(d)
     }
     last <- d
-    Sys.sleep(5 * 2^(k - 1))
+    Sys.sleep(SVC$hosted_read_wait_s * 2^(k - 1))
   }
   last
 }
@@ -88,7 +86,7 @@ one_star <- function(tic, cohort) {
   p <- ft_prepare(cad, cfg_search)
   b <- p$binned
   fl <- ft_flipped_events(b, cfg_search)
-  rep <- ft_reproduces(r$flipped_best_snr, r$flipped_best_period, fl$peak$snr, fl$peak$period)
+  rep <- ft_reproduces(r$flipped_best_snr, r$flipped_best_period, fl$peak$snr, fl$peak$period, CORE$reproduce_tol)
   d <- fl$dominant
   ev <- fl$events
   centre <- if (is.na(d)) NA_real_ else ev$time[d]
@@ -105,7 +103,7 @@ one_star <- function(tic, cohort) {
     dom_start = if (is.na(d)) NA_real_ else centre - half, dom_end = if (is.na(d)) NA_real_ else centre + half,
     dom_snr = if (is.na(d)) NA_real_ else ev$snr[d], dom_n_in = if (is.na(d)) NA_integer_ else ev$n_in[d],
     dom_share = ft_dominant_share(ev, d), edge_dist = edge_d,
-    edge_p_random = ft_edge_probability(b$time, p$edges, EDGE_WITHIN),
+    edge_p_random = ft_edge_probability(b$time, p$edges, CORE$edge_within_days),
     real_period = r$period, real_snr = r$best_snr, noise_ppm = r$noise_ppm,
     harmonic_factor = factor, harmonic = !is.na(factor),
     err_ratio = stats::median(b$err) / robust_sd(b$flux)
@@ -127,7 +125,7 @@ rows$ra <- stars$ra[match(rows$tic_id, stars$tic_id)]
 rows$dec <- stars$dec[match(rows$tic_id, stars$tic_id)]
 rows$tessmag <- stars$tessmag[match(rows$tic_id, stars$tic_id)]
 msg("local density of all ", nrow(stars), " stars")
-stars$density <- ft_local_density(stars$ra, stars$dec, DENSITY_RADIUS)
+stars$density <- ft_local_density(stars$ra, stars$dec, CORE$density_radius_deg)
 rows$density <- stars$density[match(rows$tic_id, stars$tic_id)]
 
 # ---- the gate -------------------------------------------------------------------------------
@@ -136,9 +134,9 @@ n_top_read <- sum(good & rows$cohort == "TOP")
 n_ctrl_read <- sum(good & rows$cohort == "CTRL")
 gate <- tibble::tibble(item = c("TOP read and reproduced", "TOP needed", "CTRL read and reproduced", "CTRL needed",
                                 "largest relative SNR difference among reproduced", "stars not read"),
-                       value = c(n_top_read, 95, n_ctrl_read, 190,
+                       value = c(n_top_read, CORE$gate_top_min, n_ctrl_read, CORE$gate_ctrl_min,
                                  max(rows$rel_diff_snr[good], na.rm = TRUE), sum(!rows$read_ok)))
-gate_ok <- n_top_read >= 95 && n_ctrl_read >= 190
+gate_ok <- n_top_read >= CORE$gate_top_min && n_ctrl_read >= CORE$gate_ctrl_min
 print(as.data.frame(gate))
 wr(rows, "stars")
 wr(gate, "gate")
@@ -148,41 +146,41 @@ wr(store_check, "store_check")
 top <- which(good & rows$cohort == "TOP" & is.finite(rows$dom_start))
 ctrl <- which(good & rows$cohort == "CTRL")
 ctrl_curves <- curves[ctrl]
-msg("overlap among ", length(top), " TOP windows (2,000 permutations)")
-ov <- ft_overlap_test(rows$dom_start[top], rows$dom_end[top], curves[top], n_null = 2000L, seed = SEED + 1L)
+msg("overlap among ", length(top), " TOP windows (", format(CORE$overlap_n_null, big.mark = ","), " permutations)")
+ov <- ft_overlap_test(rows$dom_start[top], rows$dom_end[top], curves[top], n_null = CORE$overlap_n_null, seed = ft_stream_seed(CORE, "overlap"), cell = CORE$cell_days)
 rows$crowding <- NA_real_
 rows$crowding[top] <- ft_window_crowding(rows$dom_start[top], rows$dom_end[top], ov$counts, ov$origin, ov$cell)
-msg("c_w of the TOP windows against the CTRL stars, and 1,000 random windows")
-cw <- ft_cross_deviation(ctrl_curves, rows$dom_start[top], rows$dom_end[top])
-rw <- ft_random_windows(ctrl_curves, rows$dom_end[top] - rows$dom_start[top], 1000L, SEED + 2L)
-cw_null <- ft_cross_deviation(ctrl_curves, rw$start, rw$end)
-cw_q99 <- unname(stats::quantile(cw_null, 0.99, na.rm = TRUE))
+msg("c_w of the TOP windows against the CTRL stars, and ", format(CORE$cross_n_null, big.mark = ","), " random windows")
+cw <- ft_cross_deviation(ctrl_curves, rows$dom_start[top], rows$dom_end[top], CORE$cw_min_stars)
+rw <- ft_random_windows(ctrl_curves, rows$dom_end[top] - rows$dom_start[top], CORE$cross_n_null, ft_stream_seed(CORE, "cross"))
+cw_null <- ft_cross_deviation(ctrl_curves, rw$start, rw$end, CORE$cw_min_stars)
+cw_q99 <- unname(stats::quantile(cw_null, CORE$null_prob, na.rm = TRUE))
 rows$c_w <- NA_real_
 rows$c_w[top] <- cw
 frac_c <- mean(cw[is.finite(cw)] > cw_q99)
 
 # the CTRL cohort's own flipped events: the same statistics, for context
 ctrl_dom <- ctrl[is.finite(rows$dom_start[ctrl])]
-edge_ctrl_share <- mean(rows$edge_dist[ctrl_dom] <= EDGE_WITHIN)
+edge_ctrl_share <- mean(rows$edge_dist[ctrl_dom] <= CORE$edge_within_days)
 
 # common-mode curve: the CTRL median standardised flux on 0.25-d cells (context, not in the rule)
 span <- range(unlist(lapply(ctrl_curves, `[[`, "time")))
-cell_lo <- seq(floor(span[1] / FT_CELL_DAYS) * FT_CELL_DAYS, span[2], by = FT_CELL_DAYS)
+cell_lo <- seq(floor(span[1] / CORE$cell_days) * CORE$cell_days, span[2], by = CORE$cell_days)
 common <- tibble::tibble(cell_start = cell_lo,
-                         ctrl_median_z = ft_cross_deviation(ctrl_curves, cell_lo, cell_lo + FT_CELL_DAYS),
+                         ctrl_median_z = ft_cross_deviation(ctrl_curves, cell_lo, cell_lo + CORE$cell_days, CORE$cw_min_stars),
                          n_top_windows = ft_overlap_counts(rows$dom_start[top], rows$dom_end[top], cell_lo[1],
-                                                           length(cell_lo)))
+                                                           length(cell_lo), CORE$cell_days))
 
 # edges
 top_edge <- rows[top, ]
-edge_share <- mean(top_edge$edge_dist <= EDGE_WITHIN)
-edge_k <- sum(top_edge$edge_dist <= EDGE_WITHIN)
+edge_share <- mean(top_edge$edge_dist <= CORE$edge_within_days)
+edge_k <- sum(top_edge$edge_dist <= CORE$edge_within_days)
 edge_p <- ft_poisson_binomial_upper(edge_k, top_edge$edge_p_random)
 edge_expected <- mean(top_edge$edge_p_random)
 
 # harmonic and repeating
 top_all <- which(good & rows$cohort == "TOP")
-repeating <- rows$harmonic & rows$n_events_data >= 3L
+repeating <- rows$harmonic & rows$n_events_data >= CORE$harmonic_min_events
 harmonic_share <- mean(repeating[top_all])
 harmonic_ctrl <- mean(repeating[ctrl])
 
@@ -190,12 +188,13 @@ harmonic_ctrl <- mean(repeating[ctrl])
 pos <- match(rows$tic_id[top_all], results$tic_id)
 all_ra <- stars$ra[match(results$tic_id, stars$tic_id)]
 all_dec <- stars$dec[match(results$tic_id, stars$tic_id)]
-msg("sky nearest-neighbour test (1,000 random sets)")
-nn <- ft_nn_test(all_ra, all_dec, pos, n_null = 1000L, seed = SEED + 3L)
-sh <- ft_shard_concentration(results$shard, results$flipped_best_snr, TAIL_CUT, n_null = 1000L, seed = SEED + 4L)
+msg("sky nearest-neighbour test (", format(CORE$nn_n_null, big.mark = ","), " random sets)")
+nn <- ft_nn_test(all_ra, all_dec, pos, n_null = CORE$nn_n_null, seed = ft_stream_seed(CORE, "nn"), q_prob = CORE$nn_null_prob)
+sh <- ft_shard_concentration(results$shard, results$flipped_best_snr, CORE$tail_cut, n_null = CORE$shard_n_null,
+                             seed = ft_stream_seed(CORE, "shard"), q_prob = CORE$null_prob)
 all_density <- stars$density[match(results$tic_id, stars$tic_id)]
 all_mag <- stars$tessmag[match(results$tic_id, stars$tic_id)]
-dr <- ft_density_ratio(all_density, results$flipped_best_snr, TAIL_CUT)
+dr <- ft_density_ratio(all_density, results$flipped_best_snr, CORE$tail_cut, CORE$density_decile_probs)
 topc <- rows[top_all, ]
 ctrlc <- rows[ctrl, ]
 p_mag <- suppressWarnings(stats::wilcox.test(topc$tessmag, ctrlc$tessmag)$p.value)
@@ -206,17 +205,17 @@ m <- list(n_top_read = n_top_read, n_ctrl_read = n_ctrl_read, S_top = ov$S, p_ov
           edge_share = edge_share, edge_p = edge_p, edge_expected = edge_expected,
           harmonic_share = harmonic_share, nn_below_q05 = nn$observed < nn$null_q05,
           p_tessmag = p_mag, p_density = p_dens, density_ratio = dr$ratio)
-verdicts <- ft_decide(m)
+verdicts <- ft_decide(m, CORE)
 sup <- verdicts$hypothesis[verdicts$verdict == "SUPPORTED"]
-rows$expl_H1 <- rows$cohort == "TOP" & is.finite(rows$crowding) & rows$crowding >= 10 & is.finite(rows$c_w) & rows$c_w > cw_q99
+rows$expl_H1 <- rows$cohort == "TOP" & is.finite(rows$crowding) & rows$crowding >= CORE$crowd_min & is.finite(rows$c_w) & rows$c_w > cw_q99
 rows$expl_H2 <- rows$cohort == "TOP" & repeating
-rows$expl_H3 <- rows$cohort == "TOP" & is.finite(rows$edge_dist) & rows$edge_dist <= EDGE_WITHIN
+rows$expl_H3 <- rows$cohort == "TOP" & is.finite(rows$edge_dist) & rows$edge_dist <= CORE$edge_within_days
 rows$expl_H1[is.na(rows$expl_H1)] <- FALSE
 rows$expl_H3[is.na(rows$expl_H3)] <- FALSE
 any_sup <- Reduce(`|`, c(list(rep(FALSE, nrow(rows))),
                          lapply(intersect(sup, c("H1", "H2", "H3")), function(h) rows[[paste0("expl_", h)]])))
-explained <- sum(any_sup & rows$cohort == "TOP") / N_TOP
-overall <- ft_overall(verdicts, explained, gate_ok)
+explained <- sum(any_sup & rows$cohort == "TOP") / CORE$n_top
+overall <- ft_overall(verdicts, explained, gate_ok, CORE$rule$overall_explained_min)
 
 summ <- tibble::tibble(
   metric = c("n_top_windows", "S_top (max TOP stars overlapping one 0.25-d cell)", "overlap permutation p",
