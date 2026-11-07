@@ -120,3 +120,165 @@ shape fit and no sector-dropping test (ISSUES.md #26, row D, rest). The CCD
 search project (`_targets_ccd_search.R`) keeps no cadences or events in its
 store, only one row per star, so it cannot run the stage without re-reading the
 hosted shards; it is left out and the reason is recorded here, not hidden.
+
+## Results
+
+Tables between `BEGIN` and `END` markers are filled by
+`scripts/render_plan_0023.R` from `plans/eb_vetting_*.csv`, which
+`scripts/record_eb_vetting.R` writes from the pipeline's tables
+(`eb_stars`, `eb_checks`, `eb_summary`, read from `data/`). Targets added to
+`_targets.R`: `cfg_inspect`, `eb_list`, `eb_sample`, `eb_control`, `eb_stars`,
+`eb_checks`, `eb_summary` and the file targets `eb_stars_file`, `eb_checks_file`,
+`eb_summary_file`.
+
+### Stars covered
+
+<!-- BEGIN table:coverage_sentence -->
+
+The stage ran on 9 stars above the vetted cutoff and 1 positive control; 10 of the 10 have prep_status ok.
+
+<!-- END table:coverage_sentence -->
+
+<!-- BEGIN table:stars -->
+
+| kind | tic_id | rank | period_d | duration_d | snr | radius_rsun | n_events_data | prep_status | eb_outcome | rule_verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| sample | 32829837 | 1 | 1.4690 | 0.120 | 218.800 | 2.3200 | 19 | ok | FLAG | eclipsing-binary-like |
+| sample | 180977390 | 1 | 0.8501 | 0.051 | 97.510 | 1.0440 | 34 | ok | INDETERMINATE | inconclusive |
+| sample | 358108279 | 1 | 7.2000 | 0.120 | 71.780 | 1.6650 | 3 | ok | FLAG | systematic |
+| sample | 199754469 | 1 | 12.3600 | 0.120 | 65.440 | 1.7170 | 1 | ok | FLAG | eclipsing-binary-like |
+| sample | 140899863 | 1 | 0.5628 | 0.201 | 62.340 | 0.2466 | 49 | ok | PASS | systematic |
+| sample | 201370911 | 1 | 0.6373 | 0.201 | 59.960 | 0.8072 | 48 | ok | PASS | systematic |
+| sample | 766107955 | 1 | 0.6585 | 0.081 | 54.480 |  | 44 | ok | FLAG | systematic |
+| sample | 38707720 | 1 | 3.3480 | 0.081 | 53.720 |  | 8 | ok | INDETERMINATE | inconclusive |
+| sample | 139670098 | 1 | 14.2000 | 0.081 | 52.170 | 54.9000 | 1 | ok | FLAG | eclipsing-binary-like |
+| control | 4206066 | 2 | 3.1820 | 0.081 | 7.999 | 0.6481 | 10 | ok | PASS | planet-like |
+
+<!-- END table:stars -->
+
+<!-- BEGIN table:outcome_sentence -->
+
+Stage outcome of E1 to E4 over the 9 sample stars: 5 FLAG, 2 INDETERMINATE, 2 PASS.
+
+<!-- END table:outcome_sentence -->
+
+### Outcomes per check, sample stars
+
+<!-- BEGIN table:summary_sample -->
+
+| check | group | n_stars | n_pass | n_flag | n_indeterminate |
+|---|---|---|---|---|---|
+| S1_edge | S | 9 | 9 | 0 | 0 |
+| S2_gap | S | 9 | 7 | 1 | 1 |
+| S3_other_stars | S | 9 | 8 | 1 | 0 |
+| S4_flipped | S | 9 | 6 | 3 | 0 |
+| E1_odd_even | E | 9 | 5 | 2 | 2 |
+| E2_secondary | E | 9 | 8 | 1 | 0 |
+| E3_v_shape | E | 9 | 8 | 0 | 1 |
+| E4_too_large | E | 9 | 3 | 4 | 2 |
+| P1_repeats | P | 9 | 7 | 2 | 0 |
+| P2_depths_agree | P | 9 | 2 | 5 | 2 |
+| P3_not_v | P | 9 | 8 | 0 | 1 |
+| P4_duration | P | 9 | 5 | 2 | 2 |
+| P5_size | P | 9 | 3 | 4 | 2 |
+
+<!-- END table:summary_sample -->
+
+Every check that could not be computed, with its reason:
+
+<!-- BEGIN table:indeterminate -->
+
+| tic_id | check | reason |
+|---|---|---|
+| 180977390 | E3_v_shape | the box (0.051 d) is narrower than 0.08 d: too few bins across it to judge its shape |
+| 180977390 | P3_not_v | follows E3: the box (0.051 d) is narrower than 0.08 d: too few bins across it to judge its shape |
+| 199754469 | S2_gap | no event is near the feature, and the binomial p is not computed for zero events (R/inspect.R binom_tail) |
+| 199754469 | E1_odd_even | the search gave no odd/even value, and the events table has no event with data in both odd and even events |
+| 199754469 | P2_depths_agree | fewer than two events with data and a usable SNR |
+| 766107955 | E4_too_large | no stellar radius (the catalogue row has none), so the implied companion radius cannot be computed |
+| 766107955 | P4_duration | no stellar radius (the catalogue row has none), so there is no expected duration |
+| 766107955 | P5_size | follows E4: no stellar radius (the catalogue row has none), so the implied companion radius cannot be computed |
+| 38707720 | E4_too_large | no stellar radius (the catalogue row has none), so the implied companion radius cannot be computed |
+| 38707720 | P4_duration | no stellar radius (the catalogue row has none), so there is no expected duration |
+| 38707720 | P5_size | follows E4: no stellar radius (the catalogue row has none), so the implied companion radius cannot be computed |
+| 139670098 | E1_odd_even | the search gave no odd/even value, and the events table has no event with data in both odd and even events |
+| 139670098 | P2_depths_agree | fewer than two events with data and a usable SNR |
+
+<!-- END table:indeterminate -->
+
+### The positive control
+
+<!-- BEGIN table:control -->
+
+| tic_id | check | outcome | value | threshold | reason |
+|---|---|---|---|---|---|
+| 4206066 | S1_edge | PASS | 0.7447 | 0.050 | binomial p of the events near a segment edge = 0.7447; FLAG when below 0.05; 2 of 10 events with data near a segment edge |
+| 4206066 | S2_gap | PASS | 0.3359 | 0.050 | binomial p of the events near a gap = 0.3359; FLAG when below 0.05; 2 of 10 events with data near a gap |
+| 4206066 | S3_other_stars | PASS | 0.0000 | 2.000 | other stars on the same camera sharing the signal = 0; FLAG when at least 2 |
+| 4206066 | S4_flipped | PASS |  | 3.999 | no flipped peak at this period, or at half or double it; FLAG when one has SNR at least 3.999 |
+| 4206066 | E1_odd_even | PASS | 0.5331 | 3.000 | odd/even depth difference (sigma) = 0.5331; FLAG when at least 3 |
+| 4206066 | E2_secondary | PASS | 0.3058 | 3.000 | secondary depth in units of its error (sigma) = 0.3058; FLAG when at least 3 |
+| 4206066 | E3_v_shape | PASS | 1.3240 | 2.000 | inner over outer half depth of the box = 1.324; FLAG when at least 2 |
+| 4206066 | E4_too_large | PASS | 0.1245 | 2.000 | implied companion radius (Jupiter radii) = 0.1245; FLAG when above 2 |
+| 4206066 | P1_repeats | PASS | 10.0000 | 3.000 | events with data = 10; PASS when at least 3 |
+| 4206066 | P2_depths_agree | PASS | 0.3047 | 0.010 | chi-squared p of the event depths = 0.3047; PASS when above 0.01 |
+| 4206066 | P3_not_v | PASS | 1.3240 | 2.000 | inner over outer half depth of the box = 1.324; PASS when below 2 |
+| 4206066 | P4_duration | PASS | 0.9988 | 1.500 | box duration over the central-transit duration = 0.9988; PASS when at most 1.5 |
+| 4206066 | P5_size | PASS | 0.1245 | 2.000 | implied companion radius (Jupiter radii) = 0.1245; PASS when at most 2 |
+
+<!-- END table:control -->
+
+### Reproduction of plan 0014 (prediction 1)
+
+<!-- BEGIN table:reproduction_sentence -->
+
+84 of 84 values (14 columns for each of 6 stars) are the same as in plans/inspect_six_flags.csv.
+
+<!-- END table:reproduction_sentence -->
+
+<!-- BEGIN table:reproduction -->
+
+| tic_id | values | same |
+|---|---|---|
+| 192853284 | 14 | 14 |
+| 248614881 | 14 | 14 |
+| 271642504 | 14 | 14 |
+| 317480955 | 14 | 14 |
+| 382266319 | 14 | 14 |
+| 713222452 | 14 | 14 |
+
+<!-- END table:reproduction -->
+
+### Against the predictions
+
+1. Reproduction: held (see the table above; no difference). The stored tables
+   have been rebuilt since plan 0014, and today's band at `min_events = 2` also
+   holds TIC 139670098, which plan 0014 did not list; it is reported by
+   `scripts/record_eb_vetting.R`, not compared.
+2. Control: held. TIC 4206066 PASSES E1 to E4 (and every other check).
+3. Sample: partly held. No sample star is `planet-like` by the rule. E4 is the
+   most frequent FLAG among E1 to E4, but E2 is not second: E1 fires on more
+   stars than E2 (table above).
+4. Graph: the first half did NOT hold as written. Before the build, besides the
+   new targets, `followup`, `followup_file`, `followup_queries`,
+   `followup_queries_file`, `followup_tables`, `glossary_examples` and
+   `glossary_examples_file` were outdated: `R/followup.R` and `R/glossary.R`
+   read `INSPECT$rjup_max` and `INSPECT$duration_factor`, and `INSPECT` shrank
+   from 23 values to those two (derived from `CONFIG`). They rebuilt locally from
+   stored upstream targets, with no request; `glossary/examples.json` did not
+   change. Fetch, reduce, search, `stacked`, `cadences` and `searched` were never
+   outdated. After the build `tar_outdated()` is empty. From now on editing any
+   other `inspect_*` value outdates `cfg_inspect` and the `eb_*` targets only
+   (`tests/testthat/test-config-deps.R` and `test-eb-vetting.R`).
+
+### Findings
+
+- S1 and S2 are INDETERMINATE when no event with data is near the feature
+  (`binom_tail()` returns NA for zero successes), though that case is answerable:
+  no excess near the feature. This is plan 0014's code and was not changed (the
+  plan fixes the checks); the owner can decide whether zero near events should
+  be PASS.
+- A FLAG on P is "the requirement is not met", not an eclipsing-binary sign:
+  read E1 to E4 (`eb_outcome`) and the rule's class separately.
+- FLAG on E1 and E2 for a smooth variable does not make it an eclipsing binary
+  (plan 0014, "Criteria that proved unusable").
