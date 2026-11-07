@@ -371,6 +371,18 @@
         "term": "Companion size from depth"
       }
     },
+    "event": {
+      "term": "Event",
+      "category": "Search method",
+      "short": "One repeat of a signal: the stretch of the light curve where a single dip should fall.",
+      "aka": "Single transit",
+      "links": [
+        {
+          "label": "Wikipedia: Transit photometry",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        }
+      ]
+    },
     "depth": {
       "term": "Depth",
       "category": "Search method",
@@ -385,6 +397,18 @@
         "id": "formula-radius-from-depth",
         "term": "Companion size from depth"
       }
+    },
+    "ppm": {
+      "term": "ppm",
+      "category": "Search method",
+      "short": "A unit for small fractions: one part in a million, so a dip of one percent is ten thousand ppm.",
+      "aka": "Parts per million",
+      "links": [
+        {
+          "label": "Wikipedia: Parts-per notation",
+          "url": "https://en.wikipedia.org/wiki/Parts-per_notation"
+        }
+      ]
     },
     "period": {
       "term": "Period",
@@ -859,6 +883,22 @@
         {
           "label": "Wikipedia: Methods of detecting exoplanets, transit photometry",
           "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        }
+      ]
+    },
+    "checksum": {
+      "term": "Checksum",
+      "category": "Pipeline and tools",
+      "short": "A short fingerprint of a file's bytes: change one byte and the fingerprint changes.",
+      "aka": "SHA hash",
+      "links": [
+        {
+          "label": "Wikipedia: Checksum",
+          "url": "https://en.wikipedia.org/wiki/Checksum"
+        },
+        {
+          "label": "Wikipedia: SHA-2",
+          "url": "https://en.wikipedia.org/wiki/SHA-2"
         }
       ]
     },

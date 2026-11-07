@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "note": "Labels shown on a page that carry no glossary link, each with the reason. A label that is a technical term is NOT listed here: it gets a term in terms.yml and a link (scripts/check_glossary_links.R and scripts/check_artifact_browser.mjs fail on one that has neither).",
+  "labels": {
+    "Article": "the published paper the control star comes from; a plain word",
+    "Our pipeline": "names this project's own code in the column beside the article's; a plain word",
+    "Quantity": "heading of the verdict table's first column; a plain word",
+    "Metric": "heading of a two-column metric and value table; a plain word",
+    "Value": "heading of a two-column metric and value table; a plain word",
+    "Set": "heading naming which of two histogram series a row belongs to; a plain word",
+    "Stars": "heading of a count of stars per bin; a plain word",
+    "n": "the count of rows or points in a bin, the usual statistical abbreviation, spelled out in every caption",
+    "Open": "heading of a column of links that open the signal; an action word",
+    "Low": "lower end of the stated interval in the recovery table; a plain word",
+    "High": "upper end of the stated interval in the recovery table; a plain word",
+    "File": "Details page: the path of a file beside the page; a plain word",
+    "Bytes": "Details page: the size of a file; a plain word",
+    "Rows": "Details page: the row count of a file; a plain word",
+    "Source": "Details page: the hosted file a snapshot file was made from; a plain word",
+    "below it": "legend entry naming the group under the cutoff drawn beside it; not a technical term",
+    "this signal": "legend entry naming the signal the page is about; not a technical term",
+    "Window half-width": "a slider control's name (how many hours either side of mid-transit the folded plot draws); the caption beside the plot explains the fold, so this is not a search term"
+  }
+}

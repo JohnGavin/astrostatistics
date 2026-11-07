@@ -248,3 +248,54 @@ export function nTestsStatus(row) {
   }
   return { verdict, reason: String(row.n_tests_reason ?? "") };
 }
+
+// ---- what a signal means, in words ---------------------------------------------------------
+// Nominal radii (IAU 2015), in metres; the same values as R_SUN_M and R_JUP_M in
+// R/followup.R (tests/testthat/test-dashboard-astro.R keeps the two equal).
+export const R_SUN_M = 6.957e8;
+export const R_JUP_M = 7.1492e7;
+// Odd and even transits differing by this many standard errors or more are called
+// different (the conventional three-sigma rule); the one home of that threshold.
+export const ODD_EVEN_SIGMA_FLAG = 3;
+
+// The depth a Jupiter-sized planet makes crossing a Sun-sized star: (R_Jup / R_Sun)^2.
+// Few planets are much larger than Jupiter, so a deeper dip around a Sun-like star
+// points to a star, not a planet (a bigger host star only makes the same planet shallower).
+export const planetDepthLimit = () => (R_JUP_M / R_SUN_M) ** 2;
+
+const ordinal = (n) => {
+  const t = n % 100;
+  const suffix = t >= 11 && t <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th";
+  return `${n}${suffix}`;
+};
+const sig2 = (x) => String(Number(x.toPrecision(2)));   // two significant figures: 2.6, 0.04, 218
+
+// A plain description of one signal, built from its row only: a list of parts, each
+// a string or {term, text} (a glossary term the page links). Nothing here is typed
+// per star: every number is read or computed, and a judgement follows from a named
+// constant (planetDepthLimit, ODD_EVEN_SIGMA_FLAG). `cutoff` and `oddEvenSigma` may be
+// missing (NaN or null): then that sentence is left out, never reported as zero.
+export function signalSummary({ rank, nSignals, period, duration, depth, snr, oddEvenSigma, cutoff, cutoffPct }) {
+  const place = rank === 1 ? "the strongest" : `the ${ordinal(rank)} strongest`;
+  const parts = [
+    `This is ${place} of this star's ${nSignals} `, { term: "peak-rank", text: "signals" },
+    `: a `, { term: "transit", text: "dip" }, ` ${sig2(depth * 100)}% deep that lasts ${sig2(duration * 24)} hours and repeats every ${period.toFixed(4)} days, found with an `,
+    { term: "snr", text: "SNR" }, ` of ${snr.toFixed(1)}. `,
+  ];
+  const limit = planetDepthLimit();
+  if (depth > limit) {
+    parts.push(`That is about ${sig2(depth / limit)} times the depth a Jupiter-sized planet makes crossing a Sun-like star, far deeper than a small planet, and is typical of an `,
+      { term: "eclipsing-binary", text: "eclipsing binary" }, ` (two stars passing in front of each other). `);
+  } else {
+    parts.push(`That is within what a planet around a Sun-like star can cause, but the search alone does not show that it is one. `);
+  }
+  if (Number.isFinite(oddEvenSigma) && Math.abs(oddEvenSigma) >= ODD_EVEN_SIGMA_FLAG) {
+    parts.push(`Its `, { term: "odd-even-test", text: "odd and even transits" }, ` differ in depth by ${sig2(Math.abs(oddEvenSigma))} standard errors, which fits a binary with a true period twice this one. `);
+  }
+  if (Number.isFinite(cutoff)) {
+    parts.push(snr > cutoff
+      ? `Its SNR is above the noise cutoff (${cutoff.toFixed(1)}, the ${cutoffPct}th percentile of the strongest peaks found in inverted light curves).`
+      : `Its SNR is not above the noise cutoff (${cutoff.toFixed(1)}), so noise alone can make a peak this strong.`);
+  }
+  return parts;
+}

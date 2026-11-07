@@ -16,7 +16,7 @@ function snapshotBlock(info) {
     { key: "file", label: "File", title: "Path of the file beside the page" },
     { key: "bytes", label: "Bytes", num: true, fmt: (x) => fmt.int(Number(x)), sortValue: (r) => Number(r.bytes) },
     { key: "rows", label: "Rows", num: true, fmt: (x) => (x === "" ? "" : fmt.int(Number(x))), sortValue: (r) => (r.rows === "" ? null : Number(r.rows)) },
-    { key: "sha256", label: "SHA-256", title: "Checksum of the file; the first characters are shown", cell: (r) => el("code", { title: r.sha256 }, r.sha256.slice(0, 12)), sortValue: (r) => r.sha256 },
+    { key: "sha256", label: "SHA-256", term: "checksum", title: "Checksum of the file; the first characters are shown", cell: (r) => el("code", { title: r.sha256 }, r.sha256.slice(0, 12)), sortValue: (r) => r.sha256 },
     { key: "source", label: "Source", title: "The hosted file this one was made from" },
   ];
   return el("div", {},
@@ -39,7 +39,7 @@ export function renderDetails(host, { builtWith }) {
     el("h2", { class: "sr-only" }, "Data origin and versions"),
     keyValue([
       ["Mission data", el("span", {}, gl("tess", "TESS"), " (Transiting Exoplanet Survey Satellite), Quick-Look Pipeline (", gl("qlp", "QLP"), ") light curves from ", gl("mast", "MAST"), " (Mikulski Archive for Space Telescopes)")],
-      ["Sector", String(sector)],
+      [gl("sector", "Sector"), String(sector)],
       ["Data DOI", link(`https://doi.org/${DATA_ORIGIN.doi}`, DATA_ORIGIN.doi)],
       ["QLP light curves", link(DATA_ORIGIN.mast)],
       ["Target list", link(DATA_ORIGIN.targetList)],

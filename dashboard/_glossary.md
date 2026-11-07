@@ -10,11 +10,11 @@
 <div class="tablist" role="tablist" aria-label="Categories">
 <button type="button" class="tab" role="tab" id="gl-1-tab" aria-controls="gl-1-panel" aria-selected="true" tabindex="0">Catalogues and archives <span class="tab-count">17</span></button>
 <button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">11</span></button>
-<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">11</span></button>
+<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">13</span></button>
 <button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">7</span></button>
 <button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">12</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
-<button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">10</span></button>
+<button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">11</span></button>
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-1-panel" aria-labelledby="gl-1-tab">
 <h2 class="panel-title">Catalogues and archives</h2>
@@ -313,6 +313,17 @@
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry" rel="noopener">Wikipedia: Methods of detecting exoplanets, transit photometry</a> &middot; <a href="https://en.wikipedia.org/wiki/Transit_(astronomy)" rel="noopener">Wikipedia: Transit (astronomy)</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-depth">Depth</a>, <a class="gl" href="#term-period">Period</a>, <a class="gl" href="#term-duration">Duration</a>, <a class="gl" href="#term-eclipsing-binary">Eclipsing binary</a></p>
 </article>
+<article class="term" id="term-event">
+<h3><span class="term-name">Event</span> <a class="permalink" href="#term-event" aria-label="Link to Event">#</a></h3>
+<p class="aka">Single transit</p>
+<p class="short">One repeat of a signal: the stretch of the light curve where a single dip should fall.</p>
+<div class="body">
+<p>A signal is a dip that repeats; each repeat is an event. The <a class="gl" href="#term-period">period</a> and <a class="gl" href="#term-epoch-t0">epoch</a> say when each event should happen, and the dashboard measures the <a class="gl" href="#term-depth">depth</a> and <a class="gl" href="#term-snr">SNR</a> of each one on its own. One event has a low SNR; the signal's SNR comes from all of them together.</p>
+<p>An event can fall in a gap with no measurements (see <a class="gl" href="#term-events-with-data">events with data</a>), and its depth can be compared between odd and even events (the <a class="gl" href="#term-odd-even-test">odd-even test</a>).</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry" rel="noopener">Wikipedia: Transit photometry</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-transit">Transit (dip)</a>, <a class="gl" href="#term-events-with-data">Events with data</a>, <a class="gl" href="#term-odd-even-test">Odd-even test</a></p>
+</article>
 <article class="term" id="term-depth">
 <h3><span class="term-name">Depth</span> <a class="permalink" href="#term-depth" aria-label="Link to Depth">#</a></h3>
 <p class="short">How far the flux falls during a transit, as a fraction of normal.</p>
@@ -322,6 +333,17 @@
 <p class="formula-link"><strong>Formula with a worked example:</strong> <a class="gl" href="#term-formula-radius-from-depth">Companion size from depth</a></p>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Transit_(astronomy)" rel="noopener">Wikipedia: Transit (astronomy)</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-transit">Transit (dip)</a>, <a class="gl" href="#term-snr">SNR</a>, <a class="gl" href="#term-solar-radius">Solar radius (R_sun)</a></p>
+</article>
+<article class="term" id="term-ppm">
+<h3><span class="term-name">ppm</span> <a class="permalink" href="#term-ppm" aria-label="Link to ppm">#</a></h3>
+<p class="aka">Parts per million</p>
+<p class="short">A unit for small fractions: one part in a million, so a dip of one percent is ten thousand ppm.</p>
+<div class="body">
+<p>A transit changes a star's brightness by a tiny share, so the dashboard quotes <a class="gl" href="#term-depth">depth</a> in ppm instead of as a fraction: multiply the fraction by one million. A dip of one hundredth of the star's light is ten thousand ppm.</p>
+<p>The same unit gives the scatter of a star's light curve (its noise), which is why a star's noise is also written in ppm.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Parts-per_notation" rel="noopener">Wikipedia: Parts-per notation</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-depth">Depth</a>, <a class="gl" href="#term-transit">Transit (dip)</a>, <a class="gl" href="#term-snr">SNR</a></p>
 </article>
 <article class="term" id="term-period">
 <h3><span class="term-name">Period</span> <a class="permalink" href="#term-period" aria-label="Link to Period">#</a></h3>
@@ -830,6 +852,16 @@
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-7-panel" aria-labelledby="gl-7-tab">
 <h2 class="panel-title">Pipeline and tools</h2>
+<article class="term" id="term-checksum">
+<h3><span class="term-name">Checksum</span> <a class="permalink" href="#term-checksum" aria-label="Link to Checksum">#</a></h3>
+<p class="aka">SHA hash</p>
+<p class="short">A short fingerprint of a file's bytes: change one byte and the fingerprint changes.</p>
+<div class="body">
+<p>A checksum (here a SHA hash, the standard family of such fingerprints) turns any file into a long hexadecimal code. Two files with the same code are, for every practical purpose, the same file. The Details page lists one for each file in the snapshot, and the manifest compares it with the code of the file it was made from.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Checksum" rel="noopener">Wikipedia: Checksum</a> &middot; <a href="https://en.wikipedia.org/wiki/SHA-2" rel="noopener">Wikipedia: SHA-2</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-parquet">Parquet</a>, <a class="gl" href="#term-hugging-face">Hugging Face</a></p>
+</article>
 <article class="term" id="term-targets">
 <h3><span class="term-name">targets</span> <a class="permalink" href="#term-targets" aria-label="Link to targets">#</a></h3>
 <p class="short">An R package that builds a pipeline as a graph of named steps and reruns only the steps whose inputs changed.</p>

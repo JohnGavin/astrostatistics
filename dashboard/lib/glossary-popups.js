@@ -1,5 +1,6 @@
 // Glossary popups. Any link to a glossary term (glossary.html#term-<id>, or
-// #term-<id> on the glossary page and the standalone page) shows a small
+// #term-<id> on the glossary page and the standalone page), and any element with
+// a data-term attribute (a tab button), shows a small
 // interactive popup on hover and on keyboard focus: the term, its one-line
 // definition, a link to the term's entry, and its authoritative links.
 //
@@ -26,10 +27,14 @@
   var showTimer = null;
   var hideTimer = null;
 
-  // The term id a link points at, or null when it is not a glossary link.
+  // The term id an element stands for, or null when it is not a glossary trigger. A
+  // trigger is a link to a glossary entry, or any element carrying data-term (a
+  // tab is a button, and a button cannot hold a link).
   function termId(a) {
-    if (!a || a.nodeType !== 1 || a.tagName !== "A" || a.classList.contains("permalink")) return null;
+    if (!a || a.nodeType !== 1 || a.classList.contains("permalink")) return null;
     if (pop && pop.contains(a)) return null;
+    if (a.hasAttribute("data-term")) return a.getAttribute("data-term");
+    if (a.tagName !== "A") return null;
     var href = a.getAttribute("href") || "";
     var i = href.indexOf("#term-");
     if (i < 0) return null;
@@ -127,6 +132,24 @@
     return true;
   }
 
+  // Is a scrolling or clipping box between the trigger and the page? A popup placed
+  // inside one (a table's scroll area) would be cut off by it.
+  function clipped(anchor) {
+    for (var n = anchor.parentElement; n && n !== document.body; n = n.parentElement) {
+      var o = window.getComputedStyle(n);
+      if (/(auto|scroll|hidden|clip)/.test(o.overflowX + " " + o.overflowY)) return true;
+    }
+    return false;
+  }
+
+  // The popup goes right after its trigger, so Tab moves into its links; inside a
+  // clipping box it goes to the end of the page instead (the trigger is itself a
+  // link to the entry).
+  function attach(anchor) {
+    if (clipped(anchor)) document.body.appendChild(pop);
+    else anchor.insertAdjacentElement("afterend", pop);
+  }
+
   function place(anchor) {
     // measure from the trigger's rectangle so it works wherever the popup sits
     pop.style.left = "0px";
@@ -149,7 +172,7 @@
       if (!id) return;
       ensurePop();
       fill(id);
-      anchor.insertAdjacentElement("afterend", pop);
+      attach(anchor);
       pop.hidden = false;
       current = anchor;
       anchor.setAttribute("aria-describedby", POP_ID);
@@ -158,7 +181,7 @@
       ensurePop();
       pop.textContent = "";
       pop.appendChild(el("p", "gl-pop-short", "The glossary data could not be loaded (" + (e && e.message ? e.message : "error") + ")."));
-      anchor.insertAdjacentElement("afterend", pop);
+      attach(anchor);
       pop.hidden = false;
       current = anchor;
       place(anchor);
@@ -190,7 +213,7 @@
   }
 
   function triggerOf(node) {
-    var a = node && node.closest ? node.closest("a") : null;
+    var a = node && node.closest ? node.closest("a, [data-term]") : null;
     return termId(a) ? a : null;
   }
 

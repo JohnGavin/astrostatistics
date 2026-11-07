@@ -112,6 +112,11 @@ export function gl(id, text) {
   return el("a", { class: "gl", href: links.term(id) }, text);
 }
 
+// Text with glossary links in it: a list of parts, each a string or {term, text}.
+export function glParts(parts) {
+  return parts.map((p) => (typeof p === "string" ? p : gl(p.term, p.text)));
+}
+
 export const fmt = {
   int: (x) => (x === null || x === undefined || Number.isNaN(x) ? "" : Number(x).toLocaleString("en-GB", { maximumFractionDigits: 0 })),
   fixed: (d) => (x) => (x === null || x === undefined || !Number.isFinite(x) ? "" : Number(x).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d })),
@@ -173,15 +178,22 @@ export async function loadCatalogue() {
 
 // ---- small components ---------------------------------------------------------------
 
-// Hero chips: [{label, value, hint, accent}] -> a row of pills.
+// Hero chips: [{label, value, hint, accent, href, term}] -> a row of pills. `term` is
+// the glossary id of the label (the label becomes a link with the hover popup), or
+// `parts` (see glParts) when the label holds two terms; `href` makes the value a
+// link. Two links in one chip, never one link around the other.
 export function chips(items) {
   return el("div", { class: "chips" }, items.map((c) =>
-    el(c.href ? "a" : "span", { class: `chip${c.accent ? " accent" : ""}`, title: c.hint, href: c.href },
-      el("span", { class: "dot", "aria-hidden": "true" }), el("b", {}, c.value), c.label)));
+    el("span", { class: `chip${c.accent ? " accent" : ""}`, title: c.hint },
+      el("span", { class: "dot", "aria-hidden": "true" }),
+      el("b", {}, c.href ? el("a", { href: c.href }, c.value) : c.value),
+      c.parts ? glParts(c.parts) : c.term ? gl(c.term, c.label) : c.label)));
 }
 
 // A sortable, filterable table.
-//   columns: [{key, label, num, fmt, cell(row) -> Node|string, title, sortValue(row)}]
+//   columns: [{key, label, term or parts, num, fmt, cell(row) -> Node|string, title, sortValue(row)}]
+//   `term` is the glossary id of the column head: the label becomes a link with the
+//   hover popup, and the sort control is a separate button beside it.
 //   opts: {sortKey, sortDir ("asc"|"desc"), filter (bool), maxRows, label}
 // Filter box: plain words match any shown cell; `key>12`, `key<3`, `key=abc`
 // compare a column by its key.
@@ -193,8 +205,14 @@ export function dataTable(columns, rows, opts = {}) {
   const info = el("span", { role: "status" });
   const tbody = el("tbody");
   const thead = el("thead", {}, el("tr", {}, columns.map((c) => {
-    const th = el("th", { class: c.num ? "num" : "", scope: "col", title: c.title, "aria-sort": "none" },
-      el("button", { type: "button" }, c.label));
+    // a head with a glossary term: link (the label) + sort button (an arrow, named for screen readers)
+    const linked = c.term || c.parts;
+    const sortBtn = linked
+      ? el("button", { type: "button", class: "sort", "aria-label": `Sort by ${c.label}` })
+      : el("button", { type: "button" }, c.label);
+    // the popup replaces the native hint on a linked head
+    const th = el("th", { class: c.num ? "num" : "", scope: "col", title: linked ? null : c.title, "aria-sort": "none" },
+      c.parts ? glParts(c.parts) : c.term ? gl(c.term, c.label) : null, sortBtn);
     th.querySelector("button").addEventListener("click", () => {
       state.dir = state.key === c.key && state.dir === "asc" ? "desc" : "asc";
       state.key = c.key;
@@ -280,7 +298,7 @@ export function chartPanel(question, r) {
 
 // The one card of a page: a tabset. One chart per tab, the first tab shown,
 // each tab built when first opened. `specs`: [{id, label, question, internal,
-// build: async () => renderer result}]. A link to #<id> opens that tab and
+// term, build: async () => renderer result}]. `term` is the glossary id of the tab label (the popup opens on hover and focus). A link to #<id> opens that tab and
 // scrolls to it (smart anchor) where the fragment is free for tabs (the live
 // site; see configure()). The tab a viewer last chose is remembered per page in
 // localStorage under `storageKey`; a tab named in the address wins over it.
@@ -320,7 +338,7 @@ export function tabset(host, specs, { onFirst = null, storageKey = null } = {}) 
   // public tabs; a page whose tabs are all internal (Calibration) shows them.
   const hideInternal = specs.some((s) => !s.internal);
   for (const s of specs) {
-    const b = el("button", { class: "tab", type: "button", role: "tab", id: `tab-${s.id}`, "data-internal": s.internal && hideInternal ? true : null, "aria-selected": "false" }, s.label);
+    const b = el("button", { class: "tab", type: "button", role: "tab", id: `tab-${s.id}`, "data-term": s.term || null, "data-internal": s.internal && hideInternal ? true : null, "aria-selected": "false" }, s.label);
     b.addEventListener("click", () => open(s.id, { remember: true }));
     b.addEventListener("keydown", (e) => {
       const ids = specs.filter((x) => !(hideInternal && x.internal && document.documentElement.dataset.internals !== "on")).map((x) => x.id);

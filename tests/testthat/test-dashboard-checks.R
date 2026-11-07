@@ -165,3 +165,39 @@ test_that("every page is linked from the nav and rendered; a missing link or pag
   expect_identical(found$check, "page not rendered")
   expect_identical(found$file, "control.html")
 })
+
+# ---- one type scale, no text under 12 pt (16 px) ------------------------------------------------
+test_that("the type scale: the shipped sheet is clean, and each planted fault is named", {
+  css <- paste(readLines(file.path(dash_dir, "css", "dashboard.css"), warn = FALSE), collapse = "\n")
+  art <- paste(readLines(file.path(dash_dir, "css", "artifact.css"), warn = FALSE), collapse = "\n")
+  expect_identical(css_type_scale_problems(paste(css, art, sep = "\n")), character(0))
+
+  # the smallest token under 16 px at the default base
+  small <- sub("--fs-xs: max(16px, 0.64rem);", "--fs-xs: 0.5rem;", css, fixed = TRUE)
+  expect_match(css_type_scale_problems(small), "--fs-xs", all = FALSE)
+  # a literal size beside the tokens
+  lit <- paste0(css, "\n.x { font-size: 0.6875rem; }\n")
+  expect_match(css_type_scale_problems(lit), "font-size: 0.6875rem", all = FALSE, fixed = TRUE)
+  # a size set through the font shorthand
+  sh <- paste0(css, "\n.y { font: 11px sans-serif; }\n")
+  expect_match(css_type_scale_problems(sh), "font: 11px", all = FALSE, fixed = TRUE)
+  # a token the check cannot read is a problem, not a pass
+  odd <- sub("--fs-small: max(16px, 0.8rem);", "--fs-small: calc(1vw + 4px);", css, fixed = TRUE)
+  expect_match(css_type_scale_problems(odd), "--fs-small", all = FALSE)
+  # no base token at all: the scale cannot be evaluated
+  expect_match(css_type_scale_problems(":root { --fs-small: 1rem; }"), "--fs-base", all = FALSE)
+})
+
+test_that("the type scale's floor holds at every base the text-size buttons allow", {
+  css <- paste(readLines(file.path(dash_dir, "css", "dashboard.css"), warn = FALSE), collapse = "\n")
+  js <- paste(readLines(file.path(dash_dir, "lib", "textsize.js"), warn = FALSE), collapse = "\n")
+  lo <- as.numeric(sub("^.*MIN_PX = ([0-9]+);.*$", "\\1", regmatches(js, regexpr("MIN_PX = [0-9]+;", js))))
+  hi <- as.numeric(sub("^.*MAX_PX = ([0-9]+);.*$", "\\1", regmatches(js, regexpr("MAX_PX = [0-9]+;", js))))
+  expect_true(is.finite(lo) && is.finite(hi) && lo < hi)
+  for (base in c(lo, hi)) {
+    expect_identical(css_type_scale_problems(css, base_px = base), character(0), info = paste("base", base))
+  }
+  # a floor-less token fails at the smallest base the buttons allow
+  floorless <- sub("--fs-xs: max(16px, 0.64rem);", "--fs-xs: 0.64rem;", css, fixed = TRUE)
+  expect_match(css_type_scale_problems(floorless, base_px = lo), "--fs-xs", all = FALSE)
+})

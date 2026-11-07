@@ -38,12 +38,11 @@ body::before {
 @keyframes page-fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .page.active { animation: none; } }
 
-/* narrow screens: brand and switches on the first row, the pills scroll sideways on their own row */
+/* narrow screens: brand and switches on the first row, the pills wrap on their own rows (nothing scrolls sideways) */
 @media (max-width: 720px) {
   .shell .brand { order: 1; }
   .shell .toggles { order: 2; margin-left: auto; }
-  .shell .pills { order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--sp-1); }
-  .shell .pill { flex: none; white-space: nowrap; }
+  .shell .pills { order: 3; flex: 1 1 100%; flex-wrap: wrap; padding-bottom: var(--sp-1); }
 }
 
 .used-on { font-size: var(--fs-small); color: var(--ink-2); margin: var(--sp-1) 0; }

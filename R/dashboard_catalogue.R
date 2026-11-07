@@ -4,7 +4,7 @@
 
 DASHBOARD_CATALOGUE_COLUMNS <- c(
   "chart_name", "page", "hierarchy_level", "viz_type", "variables", "title",
-  "tab_label", "internal", "repeats"
+  "tab_label", "tab_term", "internal", "repeats"
 )
 
 # The data hierarchy (plan 0008): one page per level. Transit and cadence pages
@@ -118,6 +118,7 @@ catalogue_problems <- function(cat, renderers, page_text = NULL,
     if (nchar(r$tab_label) > DASHBOARD_TAB_LABEL_MAX) {
       add(who, "tab_label '", r$tab_label, "' is longer than ", DASHBOARD_TAB_LABEL_MAX, " characters")
     }
+    if (!nzchar(trimws(r$tab_term))) add(who, "tab_term is empty: every tab label is a glossary link")
     if (!r$internal %in% c("yes", "no")) add(who, "internal must be yes or no")
     if (!r$repeats %in% c("none", "signal")) add(who, "repeats must be none or signal")
     if (identical(r$repeats, "signal") && !identical(r$page, "star")) {
@@ -148,6 +149,20 @@ catalogue_problems <- function(cat, renderers, page_text = NULL,
   p
 }
 
+# The tab_term of each chart against the glossary's term ids: empty or unknown.
+catalogue_term_problems <- function(cat, term_ids) {
+  p <- character()
+  for (i in seq_len(nrow(cat))) {
+    t <- trimws(cat$tab_term[i])
+    if (!nzchar(t)) {
+      p <- c(p, paste0(cat$chart_name[i], ": tab_term is empty: every tab label is a glossary link"))
+    } else if (!t %in% term_ids) {
+      p <- c(p, paste0(cat$chart_name[i], ": tab_term '", t, "' is not a glossary term"))
+    }
+  }
+  p
+}
+
 # Read the catalogue, the renderers and the pages of a dashboard directory and
 # abort with every problem found.
 validate_dashboard_catalogue <- function(dir) {
@@ -158,6 +173,10 @@ validate_dashboard_catalogue <- function(dir) {
     if (file.exists(path)) paste(readLines(path, warn = FALSE), collapse = "\n") else NULL
   })
   problems <- catalogue_problems(cat, registry_names_from_js(file.path(dir, "lib", "charts.js")), text)
+  glossary <- file.path(dir, "glossary.json")
+  if (file.exists(glossary)) {
+    problems <- unique(c(problems, catalogue_term_problems(cat, names(jsonlite::read_json(glossary)$terms))))
+  }
   if (length(problems) > 0) {
     cli::cli_abort(c("x" = "The dashboard catalogue has {length(problems)} problem{?s}.",
                      stats::setNames(problems, rep("i", length(problems)))))

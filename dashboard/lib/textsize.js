@@ -19,10 +19,10 @@
 
   var SIZE_KEY = "astro-fs";
   var VERSION_KEY = "astro-fs-default-version";
-  var MIN_PX = 13;
-  var MAX_PX = 24;
+  var MIN_PX = 19;           // the old default: A- can go back to it, never below (small tokens keep their 16 px floor)
+  var MAX_PX = 32;
   var STEP_PX = 1;
-  var DEFAULT_VERSION = 1;   // raise it whenever --fs-base in dashboard.css changes
+  var DEFAULT_VERSION = 2;   // raise it whenever --fs-base in dashboard.css changes (2: 19 px -> 25 px)
 
   var root = document.documentElement;
   var listeners = [];

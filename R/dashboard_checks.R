@@ -7,6 +7,8 @@
 #   find_url_registered_tables()  a small table read through registerFileURL
 #   find_external_hosts()     a script or stylesheet from a host that is not allowed
 #   css_token_problems()      a colour outside the tokens, or a token with no dark value
+#   css_type_scale_problems() a text size outside the type scale, or under 12 pt (16 px)
+#   find_unlinked_labels()    a column head, chip or legend entry with no glossary term
 # check_dashboard() runs them over a dashboard directory and its rendered site.
 
 # ---- stacked cards ------------------------------------------------------------------------
@@ -184,12 +186,71 @@ find_typed_numbers_js <- function(lines, allow = no_allow()) {
 
 # ---- glossary links -------------------------------------------------------------------------
 # Every glossary term id a page or script links to: a literal glossary.html#term-<id>
-# (qmd prose) or a gl("<id>", ...) call (lib/*.js: chart captions, the Details page).
+# (qmd prose), a gl("<id>", ...) call or a `term: "<id>"` property (lib/*.js: chart captions, labels, the Details page).
 find_glossary_term_refs <- function(lines) {
   text <- paste(lines, collapse = "\n")
   hrefs <- regmatches(text, gregexpr("glossary(_standalone)?\\.html#term-[a-z0-9-]+", text))[[1]]
   calls <- regmatches(text, gregexpr("(?<![A-Za-z0-9_.])gl\\(\\s*\"[^\"]*\"", text, perl = TRUE))[[1]]
-  c(sub("^.*#term-", "", hrefs), sub("^gl\\(\\s*\"(.*)\"$", "\\1", calls))
+  # a label's term as data: `term: "id"` (chips, column heads, legend entries, sentence parts)
+  props <- regmatches(text, gregexpr("(?<![A-Za-z0-9_])term:\\s*\"[^\"]*\"", text, perl = TRUE))[[1]]
+  c(sub("^.*#term-", "", hrefs), sub("^gl\\(\\s*\"(.*)\"$", "\\1", calls), sub("^term:\\s*\"(.*)\"$", "\\1", props))
+}
+
+# ---- every technical label is a glossary link ----------------------------------------------
+# The labels a page shows are written in lib/*.js as objects (column heads, chips:
+# `label:` beside `key:` or `value:`) and as legend entries (arrays that start with
+# a mark shape). A label is linked when its object carries `term:` (or `parts:`, two
+# terms in one label) and a legend entry when it has a fourth item, the term id. A
+# label with neither must be in the allow list (glossary/label_allow.json), each
+# with its reason. Returns data.frame(line, label); zero rows = every label linked.
+
+# The allow list: a named character vector, label text -> reason.
+read_label_allow <- function(path) {
+  if (!file.exists(path)) {
+    cli::cli_abort(c("x" = "The label allow list {.path {path}} does not exist."))
+  }
+  labels <- jsonlite::read_json(path)$labels
+  reasons <- vapply(labels, function(r) if (is.character(r) && length(r) == 1L) trimws(r) else "", character(1))
+  if (length(labels) == 0L || any(!nzchar(reasons))) {
+    cli::cli_abort(c("x" = "Every label in {.path {path}} needs a reason."))
+  }
+  reasons
+}
+
+find_unlinked_labels <- function(lines, allow = character()) {
+  hits <- list()
+  add <- function(i, label) hits[[length(hits) + 1L]] <<- data.frame(line = i, label = label, stringsAsFactors = FALSE)
+  allowed <- names(allow)
+  for (i in seq_along(lines)) {
+    ln <- lines[i]
+    # objects: column heads and chips
+    m <- gregexpr("label:\\s*(\"[^\"]*\"|`[^`]*`)", ln, perl = TRUE)[[1]]
+    if (m[1] != -1L) {
+      starts <- as.integer(m)
+      lens <- attr(m, "match.length")
+      for (k in seq_along(starts)) {
+        open <- max(c(1L, as.integer(gregexpr("\\{", substr(ln, 1L, starts[k]))[[1]])))
+        end <- if (k < length(starts)) starts[k + 1L] - 1L else nchar(ln)
+        window <- substr(ln, open, end)
+        label <- sub("^label:\\s*[\"`](.*)[\"`]$", "\\1", substr(ln, starts[k], starts[k] + lens[k] - 1L))
+        shown <- grepl("(?<![A-Za-z])(key|value):", window, perl = TRUE)
+        linked <- grepl("(?<![A-Za-z])(term|parts):", window, perl = TRUE)
+        if (shown && !linked && !label %in% allowed) add(i, label)
+      }
+    }
+    # legend entries: ["circle" | "triangle", class, text, term?]
+    e <- regmatches(ln, gregexpr("\\[\\s*\"(?:circle|triangle)\"\\s*,[^\\[\\]]*\\]", ln, perl = TRUE))[[1]]
+    for (entry in e) {
+      items <- trimws(strsplit(gsub("^\\[|\\]$", "", entry), ",")[[1]])
+      if (length(items) >= 4L) next
+      text <- sub("^[\"`](.*)[\"`]$", "\\1", items[length(items)])
+      if (!text %in% allowed) add(i, text)
+    }
+  }
+  if (length(hits) == 0L) {
+    return(data.frame(line = integer(), label = character(), stringsAsFactors = FALSE))
+  }
+  do.call(rbind, hits)
 }
 
 # ---- slow table reads -----------------------------------------------------------------------
@@ -251,6 +312,62 @@ find_unlinked_pages <- function(nav_html, pages) {
                regmatches(nav_html, gregexpr('<a\\b[^>]*href\\s*=\\s*"[^"]+"', nav_html, perl = TRUE))[[1]])
   want <- sub("\\.qmd$", ".html", vapply(pages, function(p) p$file, character(1)))
   unname(want[!want %in% hrefs])
+}
+
+# ---- one type scale, no text under the floor ----------------------------------------------
+# Every size is a --fs-* token on :root, evaluated at the default base (--fs-base,
+# or `base_px`: the text-size buttons' smallest and largest base). A token under
+# `min_px` (12 pt = 16 px), a token the check cannot read, a font-size that is
+# not var(--fs-*) and a font shorthand that sets a size are each a problem. The
+# floor itself is a max(16px, ...) in the token, so it holds at every base.
+css_type_scale_problems <- function(css, min_px = 16, base_px = NULL) {
+  css <- gsub("(?s)/\\*.*?\\*/", "", paste(css, collapse = "\n"), perl = TRUE)
+  decl <- regmatches(css, gregexpr("(?<![-\\w])--fs-[a-z0-9-]+\\s*:\\s*[^;}]+", css, perl = TRUE))[[1]]
+  name <- trimws(sub("\\s*:.*$", "", decl))
+  value <- trimws(sub("^[^:]+:\\s*", "", decl))
+  p <- character()
+  at_base <- which(name == "--fs-base")
+  base <- base_px
+  if (is.null(base)) {
+    base <- if (length(at_base) > 0 && grepl("^[0-9.]+px$", value[at_base[1]])) as.numeric(sub("px$", "", value[at_base[1]])) else NA_real_
+  }
+  if (is.na(base)) {
+    return("--fs-base is missing or is not a px size: the scale cannot be evaluated")
+  }
+  px_of <- function(v) {
+    m <- regmatches(v, regexec("^max\\(\\s*([0-9.]+)px\\s*,\\s*([0-9.]+)rem\\s*\\)$", v))[[1]]
+    if (length(m) == 3L) return(max(as.numeric(m[2]), as.numeric(m[3]) * base))
+    if (grepl("^[0-9.]+rem$", v)) return(as.numeric(sub("rem$", "", v)) * base)
+    if (grepl("^[0-9.]+px$", v)) return(as.numeric(sub("px$", "", v)))
+    NA_real_
+  }
+  tokens <- setdiff(unique(name), "--fs-base")
+  for (t in tokens) {
+    for (v in unique(value[name == t])) {
+      px <- px_of(v)
+      if (is.na(px)) {
+        p <- c(p, sprintf("%s: %s is not a form the check can read (max(Npx, Xrem), Xrem or Npx)", t, v))
+      } else if (px < min_px) {
+        p <- c(p, sprintf("%s: %s is %.1f px at a %g px base, under the %g px floor", t, v, px, base, min_px))
+      }
+    }
+  }
+  sizes <- regmatches(css, gregexpr("(?<![-\\w])font-size\\s*:\\s*[^;}]+", css, perl = TRUE))[[1]]
+  for (s in sizes) {
+    v <- trimws(sub("^font-size\\s*:", "", s))
+    ref <- regmatches(v, regexec("^var\\((--fs-[a-z0-9-]+)\\)$", v))[[1]]
+    if (v == "inherit") next
+    if (length(ref) == 2L) {
+      if (!ref[2] %in% c(tokens, "--fs-base")) p <- c(p, sprintf("%s: no such token", gsub("\\s+", " ", s)))
+    } else {
+      p <- c(p, sprintf("%s: a size that is not a --fs-* token", gsub("\\s+", " ", s)))
+    }
+  }
+  fonts <- regmatches(css, gregexpr("(?<![-\\w])font\\s*:\\s*[^;}]+", css, perl = TRUE))[[1]]
+  for (f in fonts) {
+    if (trimws(sub("^font\\s*:", "", f)) != "inherit") p <- c(p, sprintf("%s: the font shorthand sets a size", gsub("\\s+", " ", f)))
+  }
+  p
 }
 
 # ---- CSS tokens ---------------------------------------------------------------------------
@@ -329,7 +446,11 @@ css_token_problems <- function(css) {
 DASHBOARD_NUMBER_ALLOW <- no_allow()
 
 check_dashboard <- function(dir, site = file.path(dir, "_site"),
-                            allow = DASHBOARD_NUMBER_ALLOW) {
+                            allow = DASHBOARD_NUMBER_ALLOW,
+                            label_allow = {
+                              allow_path <- file.path(dirname(normalizePath(dir)), LABEL_ALLOW_PATH)
+                              if (file.exists(allow_path)) read_label_allow(allow_path) else NULL   # a scratch dashboard folder has none
+                            }) {
   rows <- list()
   add <- function(check, file, detail) {
     rows[[length(rows) + 1L]] <<- data.frame(check = check, file = file, detail = detail,
@@ -346,6 +467,10 @@ check_dashboard <- function(dir, site = file.path(dir, "_site"),
     for (i in seq_len(nrow(h))) add("typed number in a sentence", file.path("lib", f), sprintf("line %d: %s", h$line[i], h$text[i]))
     for (u in find_unpinned_cdn(lines)) add("unpinned CDN version", file.path("lib", f), u)
     for (cl in find_url_registered_tables(lines)) add("table read by URL", file.path("lib", f), gsub("\\s+", " ", cl))
+    if (!is.null(label_allow)) {
+      h <- find_unlinked_labels(lines, label_allow)
+      for (i in seq_len(nrow(h))) add("label without a glossary link", file.path("lib", f), sprintf("line %d: %s", h$line[i], h$label[i]))
+    }
   }
   # a glossary link (prose, script or chart caption) to a term that is not in glossary.json
   gj <- file.path(dir, "glossary.json")
@@ -362,6 +487,11 @@ check_dashboard <- function(dir, site = file.path(dir, "_site"),
   v <- js_versions(read(file.path(dir, "lib", "dash.js")))
   for (nm in names(v)[!grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", v)]) add("unpinned CDN version", "lib/dash.js", paste0("VERSIONS.", nm, " = ", v[[nm]]))
   for (p in css_token_problems(read(file.path(dir, "css", "dashboard.css")))) add("css tokens", "css/dashboard.css", p)
+  css_files <- file.path(dir, "css", c("dashboard.css", "artifact.css"))
+  for (p in css_type_scale_problems(unlist(lapply(css_files[file.exists(css_files)], read)))) add("type scale", "css", p)
+  if (file.exists(file.path(dir, "catalogue.csv")) && file.exists(gj)) {
+    for (p in catalogue_term_problems(read_catalogue(file.path(dir, "catalogue.csv")), names(jsonlite::read_json(gj)$terms))) add("tab label without a glossary term", "catalogue.csv", p)
+  }
   for (p in find_unlinked_pages(read(file.path(dir, "_nav.html")), DASHBOARD_PAGES)) add("page not in the nav", "_nav.html", p)
   if (is.null(site)) {
     # source-only run (no rendered site): the page checks are skipped on purpose

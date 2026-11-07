@@ -28,9 +28,20 @@
   --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  --fs-base: 19px;   /* the default text size; lib/textsize.js reads it and scales every rem from it */
-  --fs-small: 0.8125rem;
-  --fs-chart: 0.75rem;
+  /* The one type scale, for every page and the glossary. --fs-base is the root size
+     (three steps of a 1.1 scale above the old 19 px); every other size is a rem
+     multiple of it, so the A- and A+ buttons (lib/textsize.js) move them together.
+     No text is under 12 pt: each small token has a 16 px floor, so the floor holds
+     whatever base the buttons set. Every font-size below is one of these tokens
+     (css_type_scale_problems() in R/dashboard_checks.R fails the build otherwise). */
+  --fs-base: 25px;
+  --fs-xs: max(16px, 0.64rem);      /* the smallest text: table heads, badges, permalinks */
+  --fs-chart: max(16px, 0.68rem);   /* text drawn inside a chart: ticks, axis labels */
+  --fs-small: max(16px, 0.8rem);    /* captions, table cells, chips, tabs, buttons, popups */
+  --fs-body: 1rem;                  /* running text */
+  --fs-h4: 1.1rem;
+  --fs-h3: 1.2rem;                  /* chart questions, term names, panel titles */
+  --fs-h1: 1.6rem;                  /* page titles */
   --radius: 14px;
   --radius-s: 9px;
   --shadow: 0 1px 2px rgba(16, 22, 42, 0.06), 0 8px 24px rgba(16, 22, 42, 0.06);
@@ -171,7 +182,7 @@ a:hover { text-decoration-thickness: 2px; }
   cursor: pointer;
 }
 .toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
-.toggle.icon { width: 2.25rem; height: 2.25rem; padding: 0; font-size: 1.25rem; line-height: 1; border-radius: 50%; }
+.toggle.icon { width: 2.25rem; height: 2.25rem; padding: 0; font-size: var(--fs-h3); line-height: 1; border-radius: 50%; }
 
 /* text size: A- and A+ buttons (lib/textsize.js changes --fs-base, which scales every rem) */
 .fs-toggle {
@@ -243,7 +254,7 @@ html:not([data-internals="on"]) [data-internal] { display: none !important; }
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  font-size: 1.75rem;
+  font-size: var(--fs-h1);
   margin: var(--sp-4) 0 var(--sp-1);
 }
 .section-head .question {
@@ -272,8 +283,7 @@ html:not([data-internals="on"]) [data-internal] { display: none !important; }
   align-self: center;
 }
 .chip.accent .dot { background: var(--accent); }
-a.chip { text-decoration: none; }
-a.chip:hover { border-color: var(--accent); }
+.chip b a { color: var(--primary-ink); }
 
 /* ---- the one card: a tabset ---- */
 .card {
@@ -302,7 +312,7 @@ a.chip:hover { border-color: var(--accent); }
 .chart h3 {
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 1.25rem;
+  font-size: var(--fs-h3);
   letter-spacing: 0.01em;
   margin: 0 0 var(--sp-2);
 }
@@ -314,6 +324,7 @@ a.chip:hover { border-color: var(--accent); }
   margin-top: var(--sp-2);
 }
 .caption strong { color: var(--ink); }
+.signal-summary { max-width: var(--measure); font-size: var(--fs-body); margin: var(--sp-2) 0 var(--sp-3); }
 .plot-host { overflow-x: auto; }
 .plot-host svg { max-width: 100%; height: auto; }
 
@@ -346,7 +357,7 @@ summary::marker { color: var(--accent); }
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   padding: 5px 10px;
-  min-width: 16rem;
+  min-width: min(16rem, 100%);
 }
 .table-scroll { overflow: auto; max-height: 28rem; border: 1px solid var(--line-2); border-radius: var(--radius-s); }
 table.data { border-collapse: collapse; width: 100%; font-size: var(--fs-small); }
@@ -355,20 +366,22 @@ table.data th {
   background: var(--surface);
   text-align: left;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-3);
   border-bottom: 1px solid var(--line);
   padding: 6px 10px;
-  white-space: nowrap;
 }
 table.data th button {
   font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit;
   background: none; border: 0; padding: 0; cursor: pointer;
 }
 table.data th button::after { content: " \21C5"; color: var(--ink-3); opacity: 0.55; }
+table.data th button.sort { margin-left: var(--sp-1); min-width: 1.4em; min-height: 1.4em; }
+table.data th button.sort::after { content: "\21C5"; }
+table.data th a.gl { color: var(--ink-3); }
 table.data th[aria-sort="ascending"] button::after { content: " \25B2"; color: var(--accent); opacity: 1; }
 table.data th[aria-sort="descending"] button::after { content: " \25BC"; color: var(--accent); opacity: 1; }
 table.data td { padding: 5px 10px; border-bottom: 1px solid var(--line-2); font-family: var(--font-mono); }
@@ -377,7 +390,7 @@ table.data tr:hover td { background: var(--primary-soft); }
 .badge {
   display: inline-block;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--accent-soft);
@@ -391,10 +404,13 @@ table.data tr:hover td { background: var(--primary-soft); }
 
 /* ---- controls: range slider, key-value list, callout ---- */
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: var(--sp-2) 0; font-size: var(--fs-small); color: var(--ink-2); }
-.controls label { display: inline-flex; align-items: center; gap: var(--sp-2); font-family: var(--font-mono); }
-.controls input[type="range"] { accent-color: var(--accent); min-width: 12rem; }
+.controls label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-family: var(--font-mono); max-width: 100%; }
+.controls input[type="range"] { accent-color: var(--accent); min-width: min(12rem, 100%); }
+.controls input[type="text"] { min-width: 0; max-width: 100%; }
+input, select, textarea, button { font-size: var(--fs-small); font-family: inherit; }
 .controls output { font-family: var(--font-mono); color: var(--ink); min-width: 5ch; display: inline-block; }
 dl.kv { display: grid; grid-template-columns: minmax(10rem, max-content) 1fr; gap: var(--sp-1) var(--sp-4); margin: var(--sp-3) 0; }
+@media (max-width: 720px) { dl.kv { grid-template-columns: 1fr; } dl.kv dd { margin-bottom: var(--sp-2); } }
 dl.kv dt { color: var(--ink-3); font-size: var(--fs-small); font-family: var(--font-mono); }
 dl.kv dd { margin: 0; font-family: var(--font-mono); overflow-wrap: anywhere; }
 .callout {
@@ -476,23 +492,25 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 .tab-count { font-family: var(--font-mono); color: var(--ink-3); }
 .tab.is-empty { opacity: 0.6; }
 .gl-panel[hidden] { display: none; }
-.panel-title { font-family: var(--font-display); font-weight: 500; font-size: 1.25rem; margin: 0 0 var(--sp-2); }
+.panel-title { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); margin: 0 0 var(--sp-2); }
 .term { padding: var(--sp-3) 0; border-top: 1px solid var(--line-2); scroll-margin-top: 5rem; }
-.term h3 { font-family: var(--font-display); font-weight: 500; font-size: 1.25rem; letter-spacing: 0.01em; margin: 0; }
+.term h3 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); letter-spacing: 0.01em; margin: 0; }
 .term.is-target { border-left: 4px solid var(--accent); padding-left: var(--sp-3); background: var(--accent-soft); }
 .term .aka { color: var(--ink-3); font-size: var(--fs-small); margin: 0; }
 .term .short { font-weight: 600; max-width: var(--measure); margin: var(--sp-1) 0; }
 .term .body { max-width: var(--measure); }
 .term .body p { margin: var(--sp-2) 0; }
 .term .links, .term .see-also, .term .formula-link { font-size: var(--fs-small); color: var(--ink-2); margin: var(--sp-1) 0; }
-.permalink { font-family: var(--font-mono); font-size: 0.8em; color: var(--ink-3); text-decoration: none; }
+.permalink { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink-3); text-decoration: none; }
 .permalink:hover { color: var(--accent-ink); }
 .formula-eq { overflow-x: auto; padding: var(--sp-2) var(--sp-3); background: var(--primary-soft); border-radius: var(--radius-s); margin: var(--sp-3) 0; }
-.formula-eq math { font-size: 1.15rem; margin: var(--sp-1) 0; }
+.formula-eq math { font-size: var(--fs-h4); margin: var(--sp-1) 0; }
+/* sub- and superscripts shrink by MathML script level; keep every glyph at the floor */
+.formula-eq math * { font-size: inherit; }
 .example { border: 1px solid var(--line-2); border-radius: var(--radius-s); padding: var(--sp-3); margin: var(--sp-3) 0; }
-.example h4 { font-family: var(--font-display); font-weight: 500; font-size: 1.05rem; margin: 0 0 var(--sp-2); }
+.example h4 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h4); margin: 0 0 var(--sp-2); }
 .example ol.steps { margin: var(--sp-3) 0; padding-left: 1.4rem; font-family: var(--font-mono); font-size: var(--fs-small); }
 .example ol.steps li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
-.example .result { font-size: 1rem; margin: var(--sp-2) 0; }
+.example .result { font-size: var(--fs-body); margin: var(--sp-2) 0; }
 .example .check, .example .note { font-size: var(--fs-small); color: var(--ink-2); max-width: var(--measure); margin: var(--sp-1) 0; }
 .num { font-family: var(--font-mono); color: var(--ink); }

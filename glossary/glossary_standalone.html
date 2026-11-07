@@ -37,9 +37,20 @@
   --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  --fs-base: 19px;   /* the default text size; lib/textsize.js reads it and scales every rem from it */
-  --fs-small: 0.8125rem;
-  --fs-chart: 0.75rem;
+  /* The one type scale, for every page and the glossary. --fs-base is the root size
+     (three steps of a 1.1 scale above the old 19 px); every other size is a rem
+     multiple of it, so the A- and A+ buttons (lib/textsize.js) move them together.
+     No text is under 12 pt: each small token has a 16 px floor, so the floor holds
+     whatever base the buttons set. Every font-size below is one of these tokens
+     (css_type_scale_problems() in R/dashboard_checks.R fails the build otherwise). */
+  --fs-base: 25px;
+  --fs-xs: max(16px, 0.64rem);      /* the smallest text: table heads, badges, permalinks */
+  --fs-chart: max(16px, 0.68rem);   /* text drawn inside a chart: ticks, axis labels */
+  --fs-small: max(16px, 0.8rem);    /* captions, table cells, chips, tabs, buttons, popups */
+  --fs-body: 1rem;                  /* running text */
+  --fs-h4: 1.1rem;
+  --fs-h3: 1.2rem;                  /* chart questions, term names, panel titles */
+  --fs-h1: 1.6rem;                  /* page titles */
   --radius: 14px;
   --radius-s: 9px;
   --shadow: 0 1px 2px rgba(16, 22, 42, 0.06), 0 8px 24px rgba(16, 22, 42, 0.06);
@@ -180,7 +191,7 @@ a:hover { text-decoration-thickness: 2px; }
   cursor: pointer;
 }
 .toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
-.toggle.icon { width: 2.25rem; height: 2.25rem; padding: 0; font-size: 1.25rem; line-height: 1; border-radius: 50%; }
+.toggle.icon { width: 2.25rem; height: 2.25rem; padding: 0; font-size: var(--fs-h3); line-height: 1; border-radius: 50%; }
 
 /* text size: A- and A+ buttons (lib/textsize.js changes --fs-base, which scales every rem) */
 .fs-toggle {
@@ -252,7 +263,7 @@ html:not([data-internals="on"]) [data-internal] { display: none !important; }
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  font-size: 1.75rem;
+  font-size: var(--fs-h1);
   margin: var(--sp-4) 0 var(--sp-1);
 }
 .section-head .question {
@@ -281,8 +292,7 @@ html:not([data-internals="on"]) [data-internal] { display: none !important; }
   align-self: center;
 }
 .chip.accent .dot { background: var(--accent); }
-a.chip { text-decoration: none; }
-a.chip:hover { border-color: var(--accent); }
+.chip b a { color: var(--primary-ink); }
 
 /* ---- the one card: a tabset ---- */
 .card {
@@ -311,7 +321,7 @@ a.chip:hover { border-color: var(--accent); }
 .chart h3 {
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 1.25rem;
+  font-size: var(--fs-h3);
   letter-spacing: 0.01em;
   margin: 0 0 var(--sp-2);
 }
@@ -323,6 +333,7 @@ a.chip:hover { border-color: var(--accent); }
   margin-top: var(--sp-2);
 }
 .caption strong { color: var(--ink); }
+.signal-summary { max-width: var(--measure); font-size: var(--fs-body); margin: var(--sp-2) 0 var(--sp-3); }
 .plot-host { overflow-x: auto; }
 .plot-host svg { max-width: 100%; height: auto; }
 
@@ -355,7 +366,7 @@ summary::marker { color: var(--accent); }
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   padding: 5px 10px;
-  min-width: 16rem;
+  min-width: min(16rem, 100%);
 }
 .table-scroll { overflow: auto; max-height: 28rem; border: 1px solid var(--line-2); border-radius: var(--radius-s); }
 table.data { border-collapse: collapse; width: 100%; font-size: var(--fs-small); }
@@ -364,20 +375,22 @@ table.data th {
   background: var(--surface);
   text-align: left;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-3);
   border-bottom: 1px solid var(--line);
   padding: 6px 10px;
-  white-space: nowrap;
 }
 table.data th button {
   font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit;
   background: none; border: 0; padding: 0; cursor: pointer;
 }
 table.data th button::after { content: " \21C5"; color: var(--ink-3); opacity: 0.55; }
+table.data th button.sort { margin-left: var(--sp-1); min-width: 1.4em; min-height: 1.4em; }
+table.data th button.sort::after { content: "\21C5"; }
+table.data th a.gl { color: var(--ink-3); }
 table.data th[aria-sort="ascending"] button::after { content: " \25B2"; color: var(--accent); opacity: 1; }
 table.data th[aria-sort="descending"] button::after { content: " \25BC"; color: var(--accent); opacity: 1; }
 table.data td { padding: 5px 10px; border-bottom: 1px solid var(--line-2); font-family: var(--font-mono); }
@@ -386,7 +399,7 @@ table.data tr:hover td { background: var(--primary-soft); }
 .badge {
   display: inline-block;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--accent-soft);
@@ -400,10 +413,13 @@ table.data tr:hover td { background: var(--primary-soft); }
 
 /* ---- controls: range slider, key-value list, callout ---- */
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: var(--sp-2) 0; font-size: var(--fs-small); color: var(--ink-2); }
-.controls label { display: inline-flex; align-items: center; gap: var(--sp-2); font-family: var(--font-mono); }
-.controls input[type="range"] { accent-color: var(--accent); min-width: 12rem; }
+.controls label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-family: var(--font-mono); max-width: 100%; }
+.controls input[type="range"] { accent-color: var(--accent); min-width: min(12rem, 100%); }
+.controls input[type="text"] { min-width: 0; max-width: 100%; }
+input, select, textarea, button { font-size: var(--fs-small); font-family: inherit; }
 .controls output { font-family: var(--font-mono); color: var(--ink); min-width: 5ch; display: inline-block; }
 dl.kv { display: grid; grid-template-columns: minmax(10rem, max-content) 1fr; gap: var(--sp-1) var(--sp-4); margin: var(--sp-3) 0; }
+@media (max-width: 720px) { dl.kv { grid-template-columns: 1fr; } dl.kv dd { margin-bottom: var(--sp-2); } }
 dl.kv dt { color: var(--ink-3); font-size: var(--fs-small); font-family: var(--font-mono); }
 dl.kv dd { margin: 0; font-family: var(--font-mono); overflow-wrap: anywhere; }
 .callout {
@@ -485,24 +501,26 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 .tab-count { font-family: var(--font-mono); color: var(--ink-3); }
 .tab.is-empty { opacity: 0.6; }
 .gl-panel[hidden] { display: none; }
-.panel-title { font-family: var(--font-display); font-weight: 500; font-size: 1.25rem; margin: 0 0 var(--sp-2); }
+.panel-title { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); margin: 0 0 var(--sp-2); }
 .term { padding: var(--sp-3) 0; border-top: 1px solid var(--line-2); scroll-margin-top: 5rem; }
-.term h3 { font-family: var(--font-display); font-weight: 500; font-size: 1.25rem; letter-spacing: 0.01em; margin: 0; }
+.term h3 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h3); letter-spacing: 0.01em; margin: 0; }
 .term.is-target { border-left: 4px solid var(--accent); padding-left: var(--sp-3); background: var(--accent-soft); }
 .term .aka { color: var(--ink-3); font-size: var(--fs-small); margin: 0; }
 .term .short { font-weight: 600; max-width: var(--measure); margin: var(--sp-1) 0; }
 .term .body { max-width: var(--measure); }
 .term .body p { margin: var(--sp-2) 0; }
 .term .links, .term .see-also, .term .formula-link { font-size: var(--fs-small); color: var(--ink-2); margin: var(--sp-1) 0; }
-.permalink { font-family: var(--font-mono); font-size: 0.8em; color: var(--ink-3); text-decoration: none; }
+.permalink { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink-3); text-decoration: none; }
 .permalink:hover { color: var(--accent-ink); }
 .formula-eq { overflow-x: auto; padding: var(--sp-2) var(--sp-3); background: var(--primary-soft); border-radius: var(--radius-s); margin: var(--sp-3) 0; }
-.formula-eq math { font-size: 1.15rem; margin: var(--sp-1) 0; }
+.formula-eq math { font-size: var(--fs-h4); margin: var(--sp-1) 0; }
+/* sub- and superscripts shrink by MathML script level; keep every glyph at the floor */
+.formula-eq math * { font-size: inherit; }
 .example { border: 1px solid var(--line-2); border-radius: var(--radius-s); padding: var(--sp-3); margin: var(--sp-3) 0; }
-.example h4 { font-family: var(--font-display); font-weight: 500; font-size: 1.05rem; margin: 0 0 var(--sp-2); }
+.example h4 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h4); margin: 0 0 var(--sp-2); }
 .example ol.steps { margin: var(--sp-3) 0; padding-left: 1.4rem; font-family: var(--font-mono); font-size: var(--fs-small); }
 .example ol.steps li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
-.example .result { font-size: 1rem; margin: var(--sp-2) 0; }
+.example .result { font-size: var(--fs-body); margin: var(--sp-2) 0; }
 .example .check, .example .note { font-size: var(--fs-small); color: var(--ink-2); max-width: var(--measure); margin: var(--sp-1) 0; }
 .num { font-family: var(--font-mono); color: var(--ink); }
 .topnav-inner, .wrap {
@@ -523,11 +541,11 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <div class="tablist" role="tablist" aria-label="Categories">
 <button type="button" class="tab" role="tab" id="gl-1-tab" aria-controls="gl-1-panel" aria-selected="true" tabindex="0">Catalogues and archives <span class="tab-count">17</span></button>
 <button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">11</span></button>
-<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">11</span></button>
+<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">13</span></button>
 <button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">7</span></button>
 <button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">12</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
-<button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">10</span></button>
+<button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">11</span></button>
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-1-panel" aria-labelledby="gl-1-tab">
 <h2 class="panel-title">Catalogues and archives</h2>
@@ -826,6 +844,17 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry" rel="noopener">Wikipedia: Methods of detecting exoplanets, transit photometry</a> &middot; <a href="https://en.wikipedia.org/wiki/Transit_(astronomy)" rel="noopener">Wikipedia: Transit (astronomy)</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-depth">Depth</a>, <a class="gl" href="#term-period">Period</a>, <a class="gl" href="#term-duration">Duration</a>, <a class="gl" href="#term-eclipsing-binary">Eclipsing binary</a></p>
 </article>
+<article class="term" id="term-event">
+<h3><span class="term-name">Event</span> <a class="permalink" href="#term-event" aria-label="Link to Event">#</a></h3>
+<p class="aka">Single transit</p>
+<p class="short">One repeat of a signal: the stretch of the light curve where a single dip should fall.</p>
+<div class="body">
+<p>A signal is a dip that repeats; each repeat is an event. The <a class="gl" href="#term-period">period</a> and <a class="gl" href="#term-epoch-t0">epoch</a> say when each event should happen, and the dashboard measures the <a class="gl" href="#term-depth">depth</a> and <a class="gl" href="#term-snr">SNR</a> of each one on its own. One event has a low SNR; the signal's SNR comes from all of them together.</p>
+<p>An event can fall in a gap with no measurements (see <a class="gl" href="#term-events-with-data">events with data</a>), and its depth can be compared between odd and even events (the <a class="gl" href="#term-odd-even-test">odd-even test</a>).</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry" rel="noopener">Wikipedia: Transit photometry</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-transit">Transit (dip)</a>, <a class="gl" href="#term-events-with-data">Events with data</a>, <a class="gl" href="#term-odd-even-test">Odd-even test</a></p>
+</article>
 <article class="term" id="term-depth">
 <h3><span class="term-name">Depth</span> <a class="permalink" href="#term-depth" aria-label="Link to Depth">#</a></h3>
 <p class="short">How far the flux falls during a transit, as a fraction of normal.</p>
@@ -835,6 +864,17 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <p class="formula-link"><strong>Formula with a worked example:</strong> <a class="gl" href="#term-formula-radius-from-depth">Companion size from depth</a></p>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Transit_(astronomy)" rel="noopener">Wikipedia: Transit (astronomy)</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-transit">Transit (dip)</a>, <a class="gl" href="#term-snr">SNR</a>, <a class="gl" href="#term-solar-radius">Solar radius (R_sun)</a></p>
+</article>
+<article class="term" id="term-ppm">
+<h3><span class="term-name">ppm</span> <a class="permalink" href="#term-ppm" aria-label="Link to ppm">#</a></h3>
+<p class="aka">Parts per million</p>
+<p class="short">A unit for small fractions: one part in a million, so a dip of one percent is ten thousand ppm.</p>
+<div class="body">
+<p>A transit changes a star's brightness by a tiny share, so the dashboard quotes <a class="gl" href="#term-depth">depth</a> in ppm instead of as a fraction: multiply the fraction by one million. A dip of one hundredth of the star's light is ten thousand ppm.</p>
+<p>The same unit gives the scatter of a star's light curve (its noise), which is why a star's noise is also written in ppm.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Parts-per_notation" rel="noopener">Wikipedia: Parts-per notation</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-depth">Depth</a>, <a class="gl" href="#term-transit">Transit (dip)</a>, <a class="gl" href="#term-snr">SNR</a></p>
 </article>
 <article class="term" id="term-period">
 <h3><span class="term-name">Period</span> <a class="permalink" href="#term-period" aria-label="Link to Period">#</a></h3>
@@ -1343,6 +1383,16 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-7-panel" aria-labelledby="gl-7-tab">
 <h2 class="panel-title">Pipeline and tools</h2>
+<article class="term" id="term-checksum">
+<h3><span class="term-name">Checksum</span> <a class="permalink" href="#term-checksum" aria-label="Link to Checksum">#</a></h3>
+<p class="aka">SHA hash</p>
+<p class="short">A short fingerprint of a file's bytes: change one byte and the fingerprint changes.</p>
+<div class="body">
+<p>A checksum (here a SHA hash, the standard family of such fingerprints) turns any file into a long hexadecimal code. Two files with the same code are, for every practical purpose, the same file. The Details page lists one for each file in the snapshot, and the manifest compares it with the code of the file it was made from.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Checksum" rel="noopener">Wikipedia: Checksum</a> &middot; <a href="https://en.wikipedia.org/wiki/SHA-2" rel="noopener">Wikipedia: SHA-2</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-parquet">Parquet</a>, <a class="gl" href="#term-hugging-face">Hugging Face</a></p>
+</article>
 <article class="term" id="term-targets">
 <h3><span class="term-name">targets</span> <a class="permalink" href="#term-targets" aria-label="Link to targets">#</a></h3>
 <p class="short">An R package that builds a pipeline as a graph of named steps and reruns only the steps whose inputs changed.</p>
@@ -1818,6 +1868,18 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
         "term": "Companion size from depth"
       }
     },
+    "event": {
+      "term": "Event",
+      "category": "Search method",
+      "short": "One repeat of a signal: the stretch of the light curve where a single dip should fall.",
+      "aka": "Single transit",
+      "links": [
+        {
+          "label": "Wikipedia: Transit photometry",
+          "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        }
+      ]
+    },
     "depth": {
       "term": "Depth",
       "category": "Search method",
@@ -1832,6 +1894,18 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
         "id": "formula-radius-from-depth",
         "term": "Companion size from depth"
       }
+    },
+    "ppm": {
+      "term": "ppm",
+      "category": "Search method",
+      "short": "A unit for small fractions: one part in a million, so a dip of one percent is ten thousand ppm.",
+      "aka": "Parts per million",
+      "links": [
+        {
+          "label": "Wikipedia: Parts-per notation",
+          "url": "https://en.wikipedia.org/wiki/Parts-per_notation"
+        }
+      ]
     },
     "period": {
       "term": "Period",
@@ -2309,6 +2383,22 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
         }
       ]
     },
+    "checksum": {
+      "term": "Checksum",
+      "category": "Pipeline and tools",
+      "short": "A short fingerprint of a file's bytes: change one byte and the fingerprint changes.",
+      "aka": "SHA hash",
+      "links": [
+        {
+          "label": "Wikipedia: Checksum",
+          "url": "https://en.wikipedia.org/wiki/Checksum"
+        },
+        {
+          "label": "Wikipedia: SHA-2",
+          "url": "https://en.wikipedia.org/wiki/SHA-2"
+        }
+      ]
+    },
     "targets": {
       "term": "targets",
       "category": "Pipeline and tools",
@@ -2437,7 +2527,8 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 </script>
 <script>
 // Glossary popups. Any link to a glossary term (glossary.html#term-<id>, or
-// #term-<id> on the glossary page and the standalone page) shows a small
+// #term-<id> on the glossary page and the standalone page), and any element with
+// a data-term attribute (a tab button), shows a small
 // interactive popup on hover and on keyboard focus: the term, its one-line
 // definition, a link to the term's entry, and its authoritative links.
 //
@@ -2464,10 +2555,14 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
   var showTimer = null;
   var hideTimer = null;
 
-  // The term id a link points at, or null when it is not a glossary link.
+  // The term id an element stands for, or null when it is not a glossary trigger. A
+  // trigger is a link to a glossary entry, or any element carrying data-term (a
+  // tab is a button, and a button cannot hold a link).
   function termId(a) {
-    if (!a || a.nodeType !== 1 || a.tagName !== "A" || a.classList.contains("permalink")) return null;
+    if (!a || a.nodeType !== 1 || a.classList.contains("permalink")) return null;
     if (pop && pop.contains(a)) return null;
+    if (a.hasAttribute("data-term")) return a.getAttribute("data-term");
+    if (a.tagName !== "A") return null;
     var href = a.getAttribute("href") || "";
     var i = href.indexOf("#term-");
     if (i < 0) return null;
@@ -2565,6 +2660,24 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
     return true;
   }
 
+  // Is a scrolling or clipping box between the trigger and the page? A popup placed
+  // inside one (a table's scroll area) would be cut off by it.
+  function clipped(anchor) {
+    for (var n = anchor.parentElement; n && n !== document.body; n = n.parentElement) {
+      var o = window.getComputedStyle(n);
+      if (/(auto|scroll|hidden|clip)/.test(o.overflowX + " " + o.overflowY)) return true;
+    }
+    return false;
+  }
+
+  // The popup goes right after its trigger, so Tab moves into its links; inside a
+  // clipping box it goes to the end of the page instead (the trigger is itself a
+  // link to the entry).
+  function attach(anchor) {
+    if (clipped(anchor)) document.body.appendChild(pop);
+    else anchor.insertAdjacentElement("afterend", pop);
+  }
+
   function place(anchor) {
     // measure from the trigger's rectangle so it works wherever the popup sits
     pop.style.left = "0px";
@@ -2587,7 +2700,7 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
       if (!id) return;
       ensurePop();
       fill(id);
-      anchor.insertAdjacentElement("afterend", pop);
+      attach(anchor);
       pop.hidden = false;
       current = anchor;
       anchor.setAttribute("aria-describedby", POP_ID);
@@ -2596,7 +2709,7 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
       ensurePop();
       pop.textContent = "";
       pop.appendChild(el("p", "gl-pop-short", "The glossary data could not be loaded (" + (e && e.message ? e.message : "error") + ")."));
-      anchor.insertAdjacentElement("afterend", pop);
+      attach(anchor);
       pop.hidden = false;
       current = anchor;
       place(anchor);
@@ -2628,7 +2741,7 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
   }
 
   function triggerOf(node) {
-    var a = node && node.closest ? node.closest("a") : null;
+    var a = node && node.closest ? node.closest("a, [data-term]") : null;
     return termId(a) ? a : null;
   }
 
