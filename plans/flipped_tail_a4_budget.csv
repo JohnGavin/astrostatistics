@@ -1,0 +1,2 @@
+"planned","cap","used_at_start_of_this_run","requests_this_run","used_in_total","exhausted","passes","windows_one_attempt","windows_two_attempts","windows_three_or_more","windows_unanswered","probe_failed","filter_sent","dry_run"
+79,100,0,100,100,TRUE,3,58,21,0,42,FALSE,300,FALSE
