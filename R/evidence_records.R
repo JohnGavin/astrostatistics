@@ -194,3 +194,70 @@ rec_variable_flag_tables <- function(paths, six_file, control_tic, cfg) {
   list(baseline = baseline_tbl, prediction = pred, decision = decision, above = above, named = named,
        sides = sides, headline = headline)
 }
+
+# ---- plans/eb_vetting_*.csv: the eclipsing-binary vetting stage and its reproduction of plan 0014 -------------
+# What the former scripts/record_eb_vetting.R computed. No value is typed here.
+#   paths        named list of the parquet files: eb_stars, eb_checks, eb_summary (the stage as the pipeline built
+#                it), and stars, signals, events, vet_signals, flipped_signals, threshold, cadences
+#   old_flags_file  plans/inspect_six_flags.csv, the flags of plan 0014 (its prediction 1)
+#   cfg_inspect, cfg_search  the stage settings the pipeline's eb_* targets used
+#   min_events   the value plan 0014 examined (2), not the one in config.R: the six stars enter the list only
+#                at that value
+# Returns checks, stars, summary (the stage tables) and reproduction (the six stars through the SAME functions,
+# compared with plan 0014). A reproduction that differs stops the pipeline at rec_eb_reproduction_check().
+rec_eb_vetting_tables <- function(paths, old_flags_file, cfg_inspect, cfg_search, min_events) {
+  rd <- function(name, cols = NULL) rec_parquet(paths[[name]], cols)
+  stars_tbl <- rd("eb_stars")
+  keep <- c("kind", "tic_id", "rank", "period_d", "duration_d", "snr", "radius_rsun",
+            "n_events_data", "prep_status", "eb_outcome", "rule_verdict")
+
+  stars <- rd("stars")
+  signals <- rd("signals")
+  events <- rd("events")
+  vsig <- rd("vet_signals")
+  flip <- rd("flipped_signals")
+  threshold <- rd("threshold")
+  vet2 <- vetting_star_table(stars, vsig, flip, min_events)
+  summ2 <- vetting_summary_table(vet2, threshold, min_events)
+  base_cut <- summ2$value[summ2$metric == "cutoff_baseline"]
+  vet_cut <- summ2$value[summ2$metric == "cutoff_vetted"]
+  six <- inspect_candidates(vsig, min_events, vet_cut, base_cut)
+  above2 <- eb_vet_list(vsig, vet2, summ2, min_events)
+  if (!all(six$tic_id %in% above2$tic_id)) {
+    cli::cli_abort(c("x" = "A star of today's plan-0014 band is not above the vetted cutoff at min_events = {min_events}."))
+  }
+  message(sprintf("min_events %d: vetted cutoff %.3f, baseline %.3f; %d stars above the vetted cutoff, %d in the plan-0014 band",
+                  min_events, vet_cut, base_cut, nrow(above2), nrow(six)))
+
+  cad <- rd("cadences", c("tic_id", "time", "flux", "flux_err"))
+  cad <- cad[cad$tic_id %in% six$tic_id, , drop = FALSE]
+  ctx <- eb_vet_context(stars, vsig, events)
+  new <- eb_vet_rows(six[, c("tic_id", "rank")], stars, signals, events, flip, cad, ctx,
+                     cfg_inspect, cfg_search, kind = "sample")
+  old <- utils::read.csv(old_flags_file, stringsAsFactors = FALSE)
+  cmp <- eb_vet_compare_flags(new, old)
+  # stars in today's band that plan 0014 did not list (the stored tables were rebuilt since): reported, not compared
+  extra <- setdiff(six$tic_id, old$tic_id)
+  if (length(extra) > 0L) {
+    message("in today's band but not in plan 0014's list: ", paste(extra, collapse = ", "))
+  }
+  gone <- setdiff(old$tic_id, six$tic_id)
+  if (length(gone) > 0L) {
+    message("in plan 0014's list but not in today's band: ", paste(gone, collapse = ", "))
+  }
+  message(sprintf("reproduction: %d of %d values the same (%d stars)", sum(cmp$same), nrow(cmp),
+                  length(unique(cmp$tic_id))))
+  list(checks = rd("eb_checks"), stars = stars_tbl[, keep], summary = rd("eb_summary"), reproduction = cmp)
+}
+
+# Stops the pipeline when the stage does not reproduce the flags of plan 0014. Reads the written reproduction
+# table (plans/eb_vetting_reproduction.csv, the `same` column), so that the table that lists the differences exists
+# before the stop, as it did when the script wrote it first.
+rec_eb_reproduction_check <- function(reproduction_file) {
+  reproduction <- ev_read(reproduction_file)
+  if (!all(reproduction$same %in% TRUE)) {
+    cli::cli_abort(c("x" = "The stage does not reproduce plan 0014's flags.",
+                     "i" = "{sum(!reproduction$same %in% TRUE)} of {nrow(reproduction)} values differ; {.file {reproduction_file}} lists them."))
+  }
+  invisible(TRUE)
+}

@@ -149,6 +149,10 @@ CONFIG <- list(
   inspect_top_share_max = 0.5, # P2: one event's share of the summed squared SNR
   inspect_duration_factor = 1.5, # P4
   inspect_min_events_planet = 3L, # P1
+  # the reproduction of plan 0014's six stars by the stage (plans/eb_vetting_reproduction.csv): they enter the
+  # list only at the min_events plan 0014 examined (not min_events above), and are compared with its flags
+  eb_repro_min_events = 2L,
+  inspect_six_flags = "plans/inspect_six_flags.csv",
 
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
@@ -308,6 +312,7 @@ CONFIG_STAGES <- list(
                "followup_retry_wait_s", "download_tries", "download_timeout_s"),
   output = "data_dir",
   plans = "plans_dir",
+  eb_reproduction = c("eb_repro_min_events", "inspect_six_flags"),
   # the report of the variable flag against plan 0015 (rec_variable_flag_tables())
   variable_flag_report = c("variable_flag", "variable_flag_tol", "followup_tic_id", "variable_flag_leave",
                            "variable_flag_stay", "variable_flag_n_shuffles", "variable_flag_shuffle_seed",

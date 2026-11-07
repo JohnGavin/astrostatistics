@@ -38,27 +38,28 @@
        [65] "inspect_u_ratio"              "inspect_rjup_max"            
        [67] "inspect_chisq_alpha"          "inspect_top_share_max"       
        [69] "inspect_duration_factor"      "inspect_min_events_planet"   
-       [71] "control_claims_file"          "control_alias_factors"       
-       [73] "control_cutoff_metric"        "control_radius_nsigma"       
-       [75] "tic_api_url"                  "prereg_record_url"           
-       [77] "prereg_file_key"              "prereg_member"               
-       [79] "prereg_radius_record_url"     "prereg_radius_zip_key"       
-       [81] "prereg_radius_member"         "prereg_radius_json_key"      
-       [83] "prereg_radius_max_zip_bytes"  "other_years_provenance"      
-       [85] "followup_tic_id"              "followup_rank"               
-       [87] "gaia_tap_url"                 "gaia_adql_dr3_id"            
-       [89] "gaia_param_columns"           "gaia_adql_params"            
-       [91] "gaia_adql_vari"               "gaia_vari_tables"            
-       [93] "exofop_toi_url"               "exofop_ctoi_url"             
-       [95] "followup_tries"               "followup_retry_wait_s"       
-       [97] "data_dir"                     "run_log_csv"                 
-       [99] "plans_dir"                    "hf_repo"                     
-      [101] "hf_stage_dir"                 "hf_row_group"                
-      [103] "hf_star_columns"              "read_one_star_target_s"      
-      [105] "read_speed_reps"              "metrics_db"                  
-      [107] "metrics_csv"                  "metrics_seconds"             
-      [109] "disk_min_free_gib"            "disk_hard_floor_gib"         
-      [111] "disk_poll_seconds"            "disk_per_star_parents"       
+       [71] "eb_repro_min_events"          "inspect_six_flags"           
+       [73] "control_claims_file"          "control_alias_factors"       
+       [75] "control_cutoff_metric"        "control_radius_nsigma"       
+       [77] "tic_api_url"                  "prereg_record_url"           
+       [79] "prereg_file_key"              "prereg_member"               
+       [81] "prereg_radius_record_url"     "prereg_radius_zip_key"       
+       [83] "prereg_radius_member"         "prereg_radius_json_key"      
+       [85] "prereg_radius_max_zip_bytes"  "other_years_provenance"      
+       [87] "followup_tic_id"              "followup_rank"               
+       [89] "gaia_tap_url"                 "gaia_adql_dr3_id"            
+       [91] "gaia_param_columns"           "gaia_adql_params"            
+       [93] "gaia_adql_vari"               "gaia_vari_tables"            
+       [95] "exofop_toi_url"               "exofop_ctoi_url"             
+       [97] "followup_tries"               "followup_retry_wait_s"       
+       [99] "data_dir"                     "run_log_csv"                 
+      [101] "plans_dir"                    "hf_repo"                     
+      [103] "hf_stage_dir"                 "hf_row_group"                
+      [105] "hf_star_columns"              "read_one_star_target_s"      
+      [107] "read_speed_reps"              "metrics_db"                  
+      [109] "metrics_csv"                  "metrics_seconds"             
+      [111] "disk_min_free_gib"            "disk_hard_floor_gib"         
+      [113] "disk_poll_seconds"            "disk_per_star_parents"       
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -155,6 +156,9 @@
       $plans
       [1] "plans_dir"
       
+      $eb_reproduction
+      [1] "eb_repro_min_events" "inspect_six_flags"  
+      
       $variable_flag_report
        [1] "variable_flag"              "variable_flag_tol"         
        [3] "followup_tic_id"            "variable_flag_leave"       
@@ -174,6 +178,9 @@
       
       $cfg_control
       [1] "CFG_CONTROL"
+      
+      $cfg_eb_reproduction
+      [1] "CFG_EB_REPRODUCTION"
       
       $cfg_fetch
       [1] "CFG_FETCH"

@@ -61,6 +61,7 @@ list(
   tar_target(cfg_other_years, CFG_OTHER_YEARS),
   tar_target(cfg_followup, CFG_FOLLOWUP),
   tar_target(cfg_plans, CFG_PLANS),
+  tar_target(cfg_eb_reproduction, CFG_EB_REPRODUCTION),
   tar_target(cfg_variable_flag_report, CFG_VARIABLE_FLAG_REPORT),
 
   # 1. target list (downloaded into gitignored data/)
@@ -443,6 +444,24 @@ list(
   ),
   rec_out_targets("variable_flag_report", "variable_flag",
                   c("baseline", "prediction", "decision", "above", "named", "sides", "headline")),
+
+  # 10b'. the stage and its reproduction of plan 0014 (plans/eb_vetting_*.csv; it replaces
+  #       scripts/record_eb_vetting.R). The reproduction runs the six stars of plan 0014 through the SAME
+  #       functions at the min_events plan 0014 examined; a difference stops the pipeline at
+  #       eb_reproduction_ok (the tables are written first, so the CSV lists the differences).
+  tar_target(in_inspect_six_flags, cfg_eb_reproduction$inspect_six_flags, format = "file"),
+  tar_target(
+    eb_vetting_tables,
+    rec_eb_vetting_tables(
+      list(eb_stars = eb_stars_file, eb_checks = eb_checks_file, eb_summary = eb_summary_file,
+           stars = stars_file, signals = signals_file, events = events_file,
+           vet_signals = vet_signals_file, flipped_signals = flipped_signals_file,
+           threshold = threshold_file, cadences = cadences_file),
+      in_inspect_six_flags, cfg_inspect, cfg_search, cfg_eb_reproduction$eb_repro_min_events
+    )
+  ),
+  rec_out_targets("eb_vetting_tables", "eb_vetting", c("checks", "stars", "summary", "reproduction")),
+  tar_target(eb_reproduction_ok, rec_eb_reproduction_check(out_eb_vetting_tables_reproduction)),
 
   # 11. stellar radius and verdict for one star (plans/0016, ISSUES.md #17):
   #     TIC row, Gaia DR3 (id, parameters, variability tables) and the ExoFOP

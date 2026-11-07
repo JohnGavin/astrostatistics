@@ -132,3 +132,66 @@ test_that("rec_variable_flag_tables stops, rather than writing, when a stored ta
   w$cfg$inspect_six_n <- 6L
   expect_error(rec_variable_flag_tables(w$paths, w$six, 4206066, w$cfg), "six-star list")
 })
+
+# ---- plans/eb_vetting_*.csv -----------------------------------------------------------------------
+# The stage functions are tested in test-vetting.R and test-eb-vetting.R; here the wiring: which tables are written,
+# which min_events the reproduction runs at, which cadences it reads, and when it stops. The stage functions are
+# replaced by recorders for the call.
+test_that("rec_eb_vetting_tables passes plan 0014's min_events (not the configured one) and only the six stars' cadences", {
+  seen <- new.env()
+  env <- environment()
+  pq <- function(df) as_parquet(df, frame = env)
+  paths <- list(
+    eb_stars = pq(data.frame(kind = "sample", tic_id = 1, rank = 1L, period_d = 2, duration_d = 0.1, snr = 9, radius_rsun = 1,
+                             n_events_data = 3L, prep_status = "ok", eb_outcome = "PASS", rule_verdict = "KEEP", extra = "dropped")),
+    eb_checks = pq(data.frame(tic_id = 1, check = "S1")), eb_summary = pq(data.frame(check = "S1", n = 1L)),
+    stars = pq(data.frame(tic_id = 1:3)), signals = pq(data.frame(tic_id = 1:3)), events = pq(data.frame(tic_id = 1:3)),
+    vet_signals = pq(data.frame(tic_id = 1:3)), flipped_signals = pq(data.frame(tic_id = 1:3)),
+    threshold = pq(data.frame(metric = "m", value = 1)),
+    cadences = pq(data.frame(tic_id = c(1, 1, 2, 3), time = 1:4, flux = 1, flux_err = 0.1, other = 0))
+  )
+  old_file <- withr::local_tempfile(fileext = ".csv")
+  utils::write.csv(data.frame(tic_id = c(1, 5), a = c(TRUE, FALSE)), old_file, row.names = FALSE)
+  local_override("vetting_star_table", function(stars, vsig, flip, min_events) {
+    seen$vet_min <- min_events
+    data.frame(x = 1)
+  })
+  local_override("vetting_summary_table", function(vet, thr, min_events) {
+    seen$sum_min <- min_events
+    data.frame(metric = c("cutoff_baseline", "cutoff_vetted"), value = c(50, 30))
+  })
+  local_override("inspect_candidates", function(vsig, min_events, vetted_cutoff, base_cutoff) {
+    seen$cand <- c(min_events, vetted_cutoff, base_cutoff)
+    data.frame(tic_id = c(1, 2), rank = 1L)
+  })
+  local_override("eb_vet_list", function(vsig, vet, summ, min_events) data.frame(tic_id = c(1, 2, 3)))
+  local_override("eb_vet_context", function(stars, vsig, events) list())
+  local_override("eb_vet_rows", function(sel, stars, signals, events, flipped, cadences, ctx, cfg_i, cfg_s, kind) {
+    seen$cad <- cadences
+    seen$kind <- kind
+    data.frame(tic_id = sel$tic_id)
+  })
+  local_override("eb_vet_compare_flags", function(new, old) data.frame(tic_id = c(1, 2), same = c(TRUE, FALSE)))
+  msgs <- testthat::capture_messages(t <- rec_eb_vetting_tables(paths, old_file, list(), list(), 7L))
+  expect_match(msgs, "min_events 7: vetted cutoff 30", all = FALSE)
+  expect_match(msgs, "reproduction: 1 of 2 values the same", all = FALSE)
+  expect_match(msgs, "in today's band but not in plan 0014's list: 2", all = FALSE)
+  expect_match(msgs, "in plan 0014's list but not in today's band: 5", all = FALSE)
+  expect_identical(c(seen$vet_min, seen$sum_min), c(7L, 7L)) # the argument, never a typed 2 or the configured value
+  expect_identical(seen$cand, c(7, 30, 50))
+  expect_identical(seen$kind, "sample")
+  expect_identical(names(seen$cad), c("tic_id", "time", "flux", "flux_err")) # only the columns the checks read
+  expect_identical(seen$cad$tic_id, c(1, 1, 2)) # star 3 is not one of the six
+  expect_named(t, c("checks", "stars", "summary", "reproduction"))
+  expect_identical(names(t$stars), c("kind", "tic_id", "rank", "period_d", "duration_d", "snr", "radius_rsun",
+                                     "n_events_data", "prep_status", "eb_outcome", "rule_verdict"))
+})
+
+test_that("rec_eb_reproduction_check stops when a value differs, after reading the written table", {
+  ok <- withr::local_tempfile(fileext = ".csv")
+  bad <- withr::local_tempfile(fileext = ".csv")
+  ev_csv(data.frame(tic_id = 1:2, column = "a", same = c(TRUE, TRUE)), ok)
+  ev_csv(data.frame(tic_id = 1:2, column = "a", same = c(TRUE, FALSE)), bad)
+  expect_true(rec_eb_reproduction_check(ok))
+  expect_error(rec_eb_reproduction_check(bad), "does not reproduce")
+})
