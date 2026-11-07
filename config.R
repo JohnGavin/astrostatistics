@@ -326,7 +326,8 @@ CONFIG_STAGES <- list(
                        "quality_flag_consensus_share", "quality_flag_star_frac"),
   eb_reproduction = c("eb_repro_min_events", "inspect_six_flags"),
   # the report of the variable flag against plan 0015 (rec_variable_flag_tables())
-  variable_flag_report = c("variable_flag", "variable_flag_tol", "followup_tic_id", "variable_flag_leave",
+  # (variable_flag and variable_flag_tol come from the vet stage; the target adds them)
+  variable_flag_report = c("followup_tic_id", "variable_flag_leave",
                            "variable_flag_stay", "variable_flag_n_shuffles", "variable_flag_shuffle_seed",
                            "variable_flag_shuffle_prob", "variable_flag_top_n", "inspect_six_list", "inspect_six_n")
 )

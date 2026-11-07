@@ -170,12 +170,11 @@
       [1] "eb_repro_min_events" "inspect_six_flags"  
       
       $variable_flag_report
-       [1] "variable_flag"              "variable_flag_tol"         
-       [3] "followup_tic_id"            "variable_flag_leave"       
-       [5] "variable_flag_stay"         "variable_flag_n_shuffles"  
-       [7] "variable_flag_shuffle_seed" "variable_flag_shuffle_prob"
-       [9] "variable_flag_top_n"        "inspect_six_list"          
-      [11] "inspect_six_n"             
+      [1] "followup_tic_id"            "variable_flag_leave"       
+      [3] "variable_flag_stay"         "variable_flag_n_shuffles"  
+      [5] "variable_flag_shuffle_seed" "variable_flag_shuffle_prob"
+      [7] "variable_flag_top_n"        "inspect_six_list"          
+      [9] "inspect_six_n"             
       
 
 # each cfg_* target reads its own per-stage global, never CONFIG

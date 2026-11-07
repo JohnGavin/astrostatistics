@@ -30,10 +30,11 @@ tar_option_set(
 )
 
 # One file target per table of a list-valued target: out_<parent>_<part> -> <plans_dir>/<stem>_<part>.csv
-rec_out_targets <- function(parent, stem, parts, na = "") {
+# `prefix` names the targets (default out_<parent>_); the stage of eb_* targets keeps its own prefix, as a test requires.
+rec_out_targets <- function(parent, stem, parts, na = "", prefix = paste0("out_", parent, "_")) {
   lapply(parts, function(part) {
     tar_target_raw(
-      paste0("out_", parent, "_", part),
+      paste0(prefix, part),
       bquote(ev_csv(.(as.name(parent))[[.(part)]], rec_path(cfg_plans$plans_dir, .(paste0(stem, "_", part))), na = .(na))),
       format = "file"
     )
@@ -440,7 +441,9 @@ list(
            variable_summary = variable_summary_file, controls = controls_file,
            control_signals = control_signals_file, control_flipped = control_flipped_file,
            control_variable = control_variable_file),
-      in_inspect_six_list, control_claims$tic_id, cfg_variable_flag_report
+      in_inspect_six_list, control_claims$tic_id,
+      # the flag switch and its tolerance have ONE stage, vet (a test keeps it so)
+      c(cfg_variable_flag_report, cfg_vet[c("variable_flag", "variable_flag_tol")])
     )
   ),
   rec_out_targets("variable_flag_report", "variable_flag",
@@ -461,8 +464,9 @@ list(
       in_inspect_six_flags, cfg_inspect, cfg_search, cfg_eb_reproduction$eb_repro_min_events
     )
   ),
-  rec_out_targets("eb_vetting_tables", "eb_vetting", c("checks", "stars", "summary", "reproduction")),
-  tar_target(eb_reproduction_ok, rec_eb_reproduction_check(out_eb_vetting_tables_reproduction)),
+  rec_out_targets("eb_vetting_tables", "eb_vetting", c("checks", "stars", "summary", "reproduction"),
+                  prefix = "eb_out_"),
+  tar_target(eb_reproduction_ok, rec_eb_reproduction_check(eb_out_reproduction)),
 
   # 10c. cross-star findings on the undocumented QUALITY bits (plans/quality_flag_findings.csv and
   #      plans/quality_flag_by_camera.csv; they replace scripts/flag_findings.R). Reads the stored quality
