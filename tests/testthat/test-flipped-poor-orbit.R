@@ -136,6 +136,14 @@ test_that("po_decide: the rule on synthetic counts", {
   expect_gte(mid$excess, 0.10)
   expect_lt(mid$p, 0.05)
   expect_equal(mid$verdict, "INDETERMINATE")
+  # excess 0.133 (8 of 60 against 0 of 60) is above the refute bar of 0.10: INDETERMINATE, not REFUTED
+  # (red if the refute bar were 0.15), and exactly 0.10 is not below it
+  low <- po_decide(8, 60, 0, 60, n_u_asked = 60L, n_c_asked = 60L, superset_share = 1, filter_live = TRUE, probe_failed = FALSE)
+  expect_lt(low$p, 0.05)
+  expect_equal(low$verdict, "INDETERMINATE")
+  on_bar <- po_decide(6, 60, 0, 60, n_u_asked = 60L, n_c_asked = 60L, superset_share = 1, filter_live = TRUE, probe_failed = FALSE)
+  expect_equal(on_bar$excess, 0.1)
+  expect_equal(on_bar$verdict, "INDETERMINATE")
   # the bar of 0.25 is inclusive at the edge (excess exactly 0.25 with p < 0.05)
   edge <- po_decide(10, 40, 0, 40, n_u_asked = 40L, n_c_asked = 40L, superset_share = 1, filter_live = TRUE, probe_failed = FALSE)
   expect_equal(edge$excess, 0.25)
