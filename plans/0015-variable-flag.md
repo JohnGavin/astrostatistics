@@ -3,7 +3,7 @@
 Status: prediction and decision rule written and committed before any code or
 run (stage `1c-int`, run labels `variable-flag-*`). Tables between `BEGIN`/`END`
 markers are filled by `scripts/render_plan_0015.R` from the CSVs that
-the pipeline target `variable_flag_report` writes under `plans/variable_flag_*.csv` after
+`scripts/record_variable_flag.R` writes under `plans/variable_flag_*.csv` after
 the run; none is typed. Issue: ISSUES.md #16; follows plans/0013-min-events.md
 and plans/0014-inspect-six.md.
 
@@ -374,3 +374,12 @@ so no Hugging Face upload and no dashboard rebuild is needed.
   falls, and by how much, is the thing to predict.
 - Look by eye at the three stars that enter (24521521, 121504484, 124773254)
   before any rule is adopted.
+
+## Note (2026-11-07): `scripts/record_variable_flag.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The
+`plans/variable_flag_*.csv` tables are now written by the target
+`variable_flag_report` (`rec_variable_flag_tables()`, `R/evidence_records.R`)
+and its file targets. The star ids, shuffle count, seed, percentile and top-N
+the script typed are settings in `config.R`. `scripts/render_plan_0015.R` still
+fills the tables above from those CSVs.

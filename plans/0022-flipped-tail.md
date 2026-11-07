@@ -145,7 +145,7 @@ at CCD scale is documented instead.
 ## Reproduce
 
     Rscript --vanilla scripts/diagnose_flipped_tail.R <store of ccd_search>   # needs the hosted files; writes plans/flipped_tail_*.csv
-    Rscript --vanilla scripts/run_pipeline.R --project=flipped_tail            # post hoc table below: target out_posthoc_tracks
+    Rscript --vanilla scripts/posthoc_flipped_tail_tracks.R                   # post hoc, below
 
 ## Results (run of 2026-11-04, 5.5 minutes for 300 stars)
 
@@ -185,7 +185,7 @@ The sorted TOP table showed stripes of nearly constant declination whose event t
 for example four stars at declination 14.2 with events at BTJD 4023.7, 4016.1, 4014.3 and 4012.5 for right ascension
 81.98, 83.76, 84.19 and 84.58 degrees. A single event per star, at the time a straight line through the sky reaches the
 star, is what an object moving across the field would give (a minor planet, an asteroid, passing through each star's
-aperture; camera 1 looks near the ecliptic). the target `out_posthoc_tracks` (`ev_posthoc_tracks()`) groups the TOP stars by declination
+aperture; camera 1 looks near the ecliptic). `scripts/posthoc_flipped_tail_tracks.R` groups the TOP stars by declination
 (groups split at a 0.15 deg gap) and fits event time against right ascension, with a permutation p-value; the same grouping
 on 100 CTRL stars is the scale (`plans/flipped_tail_posthoc_tracks.csv`):
 
@@ -1095,3 +1095,12 @@ Amendment 3's combined share is 0.515 against the bar of 0.8; whether a cadence 
 | probe requests made | 5 | flipped_tail_a4_probe_decision.csv: requests_made |
 | probe request cap | 5 | flipped_tail_a4_probe_decision.csv: request_cap |
 <!-- END conclusion -->
+
+## Note (2026-11-07): `scripts/posthoc_flipped_tail_tracks.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The post hoc table
+`plans/flipped_tail_posthoc_tracks.csv` is now built by `ev_posthoc_tracks()`
+(`R/flipped_evidence.R`) and written by the file target `out_posthoc_tracks` in
+`_targets_flipped_tail.R`; its path lives in `ft_files$posthoc_tracks`. A test
+rebuilds the committed CSV byte for byte. Reproduce it with
+`Rscript --vanilla scripts/run_pipeline.R --project=flipped_tail`.

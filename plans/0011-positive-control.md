@@ -768,7 +768,7 @@ says a source might still be read; DROPPED says the claim is out of the control.
   prints the number: it shows a row "Number of tests the article reports", article column
   "not shown", our column DROPPED with the reason. A hosted controls table that lacks the
   new columns shows INDETERMINATE with that reason, never a silent DROPPED.
-- `claims_check_status()` (R/evidence_records.R, the target `claims_check_status_value`) does not count a DROPPED row as checked.
+- `scripts/record_claims_check.R` does not count a DROPPED row as checked.
 
 ### What was run
 
@@ -794,3 +794,13 @@ second amendment of 2026-11-03), and `n_tests` is DROPPED. No claim is left NOT 
 for want of a search. This meets the condition "the control's remaining claims are all
 checked or dropped"; closing #9 is the owner's call, as the other-years verdict is
 INDETERMINATE, not AGREES.
+
+## Note (2026-11-07): `scripts/record_claims_check.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The claims-check CSV
+is now written by the target `claims_check_csv` (`rec_claims_check_csv()`,
+`R/evidence_records.R`), and the status by `claims_check_status_value`
+(`claims_check_status()`). It still does not count a DROPPED row, or the
+variant row, as checked. One behaviour change: the script exited non-zero when
+a claim disagreed; the target records the verdict in the CSV and does not stop
+the pipeline.
