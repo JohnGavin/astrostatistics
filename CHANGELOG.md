@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-07 (afternoon: merges of `flipped-close` and `dashboard-type`)
+
+### Completed
+- Merged `flipped-close` (#24 close-out: every parameter in `CONFIG_FLIPPED_TAIL`, `_targets_flipped_tail.R`, the four amendment scripts replaced by targets) and `dashboard-type` (one larger type scale, glossary popups on every label, signal sentence derived from the data) into main at 8ae33d6, on the owner's "merge". The GitHub Actions `tests` run 42375411248 on 8ae33d6 passed.
+- Resolved one merge conflict in the append-only `plans/run_log.csv` by keeping both sides' rows; the file reads back as 1030 rows with no conflict markers.
+
+### Failed Approaches
+- The first full suite on merged main failed one test (`test-dashboard-artifact.R:213`, 101 problems). Cause: the main checkout's gitignored `dashboard/_artifact/` build dated from 5 Nov, before the type-scale change, and the check now applies the new font floor. On the branch the test had skipped because no build existed. Fix: rebuild with `scripts/build_dashboard_artifact.R`; that test file then gave FAILED 0, PASS 75.
+
+### Accuracy / Metrics
+- Full suite on merged main before the rebuild: FAILED 1 ERR 0 SKIP 107 PASS 5228 (dashboard-timing excluded). After the rebuild, only `test-dashboard-artifact.R` was rerun.
+
+### Known Limitations
+- The full suite was not rerun after the rebuild, and the 107 skips (5 on the branch) have not been explained.
+- Nine roborev reviews remain open above the medium threshold (15315 to 15322, 15341, 15343; 15317 is high), all on this session's now-merged branches; 0 crashes, 0 quota.
+- The merged worktrees (`eb-vetting` 1.4 GB, `flipped-a3`, `flipped-a4`, `flipped-close`, `dashboard-type`) still exist, waiting for the owner's OK to delete.
+
 ## 2026-11-07 (session end, covering 2026-11-06 and 2026-11-07)
 
 ### Completed
