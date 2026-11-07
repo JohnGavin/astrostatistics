@@ -1,0 +1,7 @@
+"check","value"
+"filter live (new responses hold an error above 120, old ones none)","FALSE"
+"max error in the old responses (arcsec)","22.716"
+"max error in the new responses (arcsec)","22.716"
+"windows whose new response holds every old object / answered","37 / 37"
+"windows answered / asked","37 / 79"
+"probe failed","FALSE"

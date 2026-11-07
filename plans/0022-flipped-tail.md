@@ -957,3 +957,48 @@ band edges of the match are those of Amendment 2; the control draw is the same f
 object is missing; the filter-live check fails when no object has an error above 120; the decision gives SUPPORTED, REFUTED, INDETERMINATE and the three
 INDETERMINATE reasons on synthetic counts, and a case with a large excess but p above 0.05 is not SUPPORTED; the budget refuses the 101st request; the combined share
 is 0.80 at `n_new_U` = 29 and below it at 28. Results go into the plan with the verdict, the counts, the request count read from the counter and any failed request.
+
+### Amendment 4: results (run of 2026-11-07; the text of Amendment 4 above is unchanged)
+
+Evidence, all written by `scripts/amendment4_poor_orbit.R` (committed before it ran; it had offline dry runs first with a stub fetch): `plans/flipped_tail_a4_windows.csv`
+(one row per window), `_counts.csv`, `_decision.csv`, `_checks.csv`, `_share.csv`, `_budget.csv`, `_setup.csv`. Tests: `tests/testthat/test-flipped-poor-orbit.R`, the `filter`
+cases of the same file for `sb_request_url()`. Setup as pre-registered: U 48 windows, 31 answered by SkyBoT (U_T), 17 by JPL (not requested), 83 eligible CTRL2 windows, 48 drawn
+(seed 24101); the script stops if these counts differ, and they did not.
+
+**Requests, read from the counter.** SkyBoT **100 of the cap 100** (planned 79; the cap was reached, the 101st was never sent). 3 passes: 58 windows needed one attempt,
+21 windows two. No JPL request and no other host. Of the 100 requests 37 gave a usable answer (0.37 per request; Amendment 2 had about 0.7). Every failure is
+"HTTP 200 but the body was not usable"; the bodies of failed requests are not stored, so I cannot say whether each was the intermittent "epoch not spanned" answer of
+Amendment 1 or something to do with the value 300. The probe did not fire (the first 5 requests contained answers).
+
+| Set | Asked | Answered | Failed (INDETERMINATE windows) | Windows with a new object | Windows with a new match |
+|---|---|---|---|---|---|
+| U_T | 31 | 15 | 16 | 0 | 0 |
+| C_T | 48 | 22 | 26 | 0 | 0 |
+
+**Checks on the data.** Answered: 15 of 31 (0.48) and 22 of 48 (0.46) against the 0.80 required: **not met**. Superset: the new response held every old object in 37 of 37
+answered windows (met). Filter live: **not met**: the largest error in the new responses is 22.716 arcseconds, the same as in the old ones; no object with an error above 120
+came back in any of the 37 windows, so either the value 300 changed nothing that came back or these 37 cones hold no such object. From here the two cannot be told apart.
+
+**Verdict by the pre-registered rule: INDETERMINATE (service)** (fewer than 80 percent of a set answered). The filter check would also have ended INDETERMINATE (filter). It is not
+REFUTED and I do not call it so: 42 of the 79 windows, including 16 of the 31 testable U windows, have no answer, and a failure is never read as "no match". The 37 answered windows had
+0 new matches in U_T (0 of 15) and in C_T (0 of 22); the excess, the p value and the one-sided test are not reported as a verdict because the rule does not reach them.
+
+**Combined share and the mask.** `n_new_U` = 0, so (51 + 0) / 99 = **0.515**, against 0.80 (29 new U windows needed, of at most 31 testable). **The mask is not justified. Phase C
+did not run**: nothing was built, no `config.R` setting, and the Phase C criteria were not written because the threshold was not met.
+
+**Reading, with the limits.** H9 is **not tested**. This run cannot say poor orbits are not the cause: it answered under half of the windows and returned no object above the
+old error filter anywhere. What it does show is that the request with `-filter=300` is not a reliable way to test it at the 100-request budget: 37 usable answers in 100 requests.
+What is left for the owner (decisions, not made here): (1) a further request budget, which this amendment's cap forbids me to spend; (2) first finding out what the unusable
+200 responses say (store the body of a failed response in the next run), and whether the service accepts the value 300, which one request on a window that already has an
+answer can show; (3) the 17 JPL U windows remain outside any SkyBoT test. The cutoff 95.4 is unchanged from Amendment 3's reading.
+
+### Amendment 4: checks made to fail once on purpose
+
+Unit tests (`tests/testthat/test-flipped-poor-orbit.R`, 103 expectations after the added refute-bar cases; the full suite with NOT_CRAN=true: 5073 expectations, 0 failed, 0 errors, 5 skipped): written first and red (the functions absent: 15 errors), then green.
+Then 20 mutations of `R/skybot.R` and `R/flipped_poor_orbit.R`, each run against the test files and restored: URL always 120 (2 expectations red), filter 0 allowed (1), key
+ignored (2), name-only key (1), magnitude and radius dropped (3), superset reversed (3), filter-live always TRUE (4), seed ignored (1), probe off (2), the cap checked before the cache
+(1), the cap ignored (4), p not used for REFUTED (1), p not used for SUPPORTED (1), refute bar 0.15 (0 at first: it survived; two cases were added, 8 of 60 against 0 of 60 and
+exactly 0.10, and the same mutation then turned 2 red), support bar 0.20 (1), answered bar 0.70 (2), superset bar 0.80 (1), cap 101 (3), floor instead of ceiling (2), filter check off
+(1). Script level: the dry run with a stub fetch gave SUPPORTED when a poor-orbit object was injected only into the U_T windows, REFUTED when it was injected into every third
+window of both sets, and INDETERMINATE (filter) when none was injected; with a 25 percent stub failure the passes and the cap behaved as in the unit tests. The real run, on the other hand,
+failed the data checks above, which is the pre-registered outcome for it.
