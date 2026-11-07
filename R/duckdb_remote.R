@@ -12,11 +12,26 @@ is_remote_location <- function(x) {
   grepl("(^|[^A-Za-z0-9])(https?|hf)://", as.character(x))
 }
 
-# Install (a no-op when already installed) and load httpfs on `con`. Returns
-# `con` invisibly. Raises an error that says httpfs could not be installed or
-# loaded, and why. INSTALL downloads from extensions.duckdb.org the first time.
+# Load httpfs on `con`. Returns `con` invisibly. Raises an error that says httpfs
+# could not be installed or loaded, and why.
+#
+# Inside the project Nix shell, httpfs is a pinned, hash-checked file (default.R,
+# nix/duckdb-extensions.nix) and the shell exports its directory as
+# ASTRO_DUCKDB_EXTENSION_DIR. When that variable is set, DuckDB is pointed at the
+# directory and httpfs is only LOADed: no INSTALL, no download, no write to HOME.
+# A set variable whose file is missing is an error, never a quiet fall back to a
+# download, because the pin would then mean nothing. The file keeps the official
+# signature, so allow_unsigned_extensions stays off.
+# When the variable is unset (outside Nix), INSTALL then LOAD as before; INSTALL
+# downloads from extensions.duckdb.org the first time.
 duckdb_enable_httpfs <- function(con) {
-  for (stmt in c("INSTALL httpfs", "LOAD httpfs")) {
+  pinned <- Sys.getenv("ASTRO_DUCKDB_EXTENSION_DIR")
+  stmts <- c("INSTALL httpfs", "LOAD httpfs")
+  if (nzchar(pinned)) {
+    stmts <- c(sprintf("SET extension_directory = '%s'", gsub("'", "''", pinned, fixed = TRUE)),
+               "LOAD httpfs")
+  }
+  for (stmt in stmts) {
     err <- tryCatch({
       DBI::dbExecute(con, stmt)
       NULL
@@ -25,6 +40,7 @@ duckdb_enable_httpfs <- function(con) {
       cli::cli_abort(c(
         "x" = "The DuckDB httpfs extension could not be installed or loaded (step {.code {stmt}}).",
         "i" = "Remote reads cannot be made, so the data was not inspected.",
+        if (nzchar(pinned)) c("i" = "The pinned directory ASTRO_DUCKDB_EXTENSION_DIR is {.path {pinned}}."),
         "i" = "DuckDB said: {strsplit(err, '\n', fixed = TRUE)[[1]][1]}"
       ))
     }
