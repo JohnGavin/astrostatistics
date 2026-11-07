@@ -6,7 +6,7 @@ testthat::local_edition(3)
 # stands in for the real build; artifact_problems() (tested on its own) is stubbed
 # to "no problems" so each test isolates the check it names.
 
-no_problems <- function(dir) data.frame(check = character(), file = character(), detail = character(), stringsAsFactors = FALSE)
+no_problems <- function(dir, allow_path) data.frame(check = character(), file = character(), detail = character(), stringsAsFactors = FALSE)
 
 # A project root holding a tiny built folder: index.html, a script, a table, packed
 # light-curve chunks (the real packer, tiny budget -> several chunks) and lc_index.json.
@@ -124,7 +124,7 @@ test_that("a file over 16 MB, or more than 255 files, fails; the limits are the 
 
 test_that("artifact_problems() findings fail the stage and are listed", {
   fx <- make_publish_fixture()
-  one <- function(dir) data.frame(check = "link", file = "index.html", detail = "a planted link fault", stringsAsFactors = FALSE)
+  one <- function(dir, allow_path) data.frame(check = "link", file = "index.html", detail = "a planted link fault", stringsAsFactors = FALSE)
   r <- stage_artifact_publish(fx$root, fx$dest, folder = fx$folder, record_csv = fx$record, problems_fn = one, quiet = TRUE)
   expect_identical(r$status, 1L)
   expect_match(paste(r$problems, collapse = "\n"), "a planted link fault")

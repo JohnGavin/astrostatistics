@@ -294,7 +294,7 @@ export function signalSummary({ rank, nSignals, period, duration, depth, snr, od
   }
   if (Number.isFinite(cutoff)) {
     parts.push(snr > cutoff
-      ? `Its SNR is above the noise cutoff (${cutoff.toFixed(1)}, the ${cutoffPct}th percentile of the strongest peaks found in inverted light curves).`
+      ? `Its SNR is above the noise cutoff (${cutoff.toFixed(1)}, the ${ordinal(cutoffPct)} percentile of the strongest peaks found in inverted light curves).`
       : `Its SNR is not above the noise cutoff (${cutoff.toFixed(1)}), so noise alone can make a peak this strong.`);
   }
   return parts;

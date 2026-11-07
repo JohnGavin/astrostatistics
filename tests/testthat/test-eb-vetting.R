@@ -219,6 +219,41 @@ test_that("the long table has one row per star and check, and the summary counts
   expect_equal(c(e1$n_flag, e1$n_pass), c(1L, 1L))
 })
 
+test_that("a check with two conditions names both, so its reason cannot contradict its outcome (roborev 15321)", {
+  th <- inspect_thresholds(cfg_i())
+  w <- eb_run(eb_tables("eb"))
+  # E2: the secondary is 5 sigma (>= secondary_sigma) but only 10% of the primary
+  # (< secondary_frac): PASS, and the reason must say why, not just "5 vs 3".
+  w$secondary_sigma <- 5
+  w$secondary_over_primary <- 0.1
+  w$E2_secondary <- FALSE
+  # P2: the chi-squared p passes but one event holds 95% of the SNR (> top_share_max): FLAG.
+  w$events_chisq_p <- 0.5
+  w$top_event_snr_share <- 0.95
+  w$P2_depths_agree <- FALSE
+  # S3: 4 same-camera stars (>= same_camera_min) but the shifted-epoch null has 4 too: PASS.
+  w$shared_same_camera <- 4L
+  w$shared_null_same_camera <- 4L
+  w$S3_other_stars <- FALSE
+  # S1: p is below alpha but only one event is near the edge (< min_near): PASS.
+  w$near_edge_p <- 0.001
+  w$near_edge_n <- 1L
+  w$S1_edge <- FALSE
+  long <- eb_vet_long(w, cfg_i())
+  reason_of <- function(ck) long$reason[long$check == ck]
+  expect_identical(outcome_of(long, "E2_secondary"), "PASS")
+  expect_match(reason_of("E2_secondary"), "also needs a secondary at least")
+  expect_match(reason_of("E2_secondary"), "(here 0.1)", fixed = TRUE)
+  expect_match(reason_of("E2_secondary"), eb_num(th$secondary_frac), fixed = TRUE)
+  expect_identical(outcome_of(long, "P2_depths_agree"), "FLAG")
+  expect_match(reason_of("P2_depths_agree"), "(here 0.95)", fixed = TRUE)
+  expect_identical(outcome_of(long, "S3_other_stars"), "PASS")
+  expect_match(reason_of("S3_other_stars"), "excess over the shifted-epoch null of at least")
+  expect_match(reason_of("S3_other_stars"), "(here 0)", fixed = TRUE)
+  expect_identical(outcome_of(long, "S1_edge"), "PASS")
+  expect_match(reason_of("S1_edge"), sprintf("also needs at least %s near", eb_num(th$min_near)))
+})
+
 # ---- which stars --------------------------------------------------------------------------
 
 test_that("eb_vet_list takes the passing signal of each star above the vetted cutoff", {

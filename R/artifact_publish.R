@@ -214,7 +214,7 @@ stage_artifact_publish <- function(root, dest, folder = file.path(root, ARTIFACT
   }
 
   # the checks that can fail
-  found <- problems_fn(folder)
+  found <- problems_fn(folder, allow_path = file.path(root, LABEL_ALLOW_PATH))
   problems <- c(
     if (nrow(found) > 0) sprintf("%s | %s | %s", found$check, found$file, found$detail),
     artifact_extension_problems(folder), artifact_chunk_problems(folder), artifact_limit_problems(folder, limits))

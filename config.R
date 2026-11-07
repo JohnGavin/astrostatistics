@@ -302,6 +302,19 @@ CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
                            "disk_min_free_gib", "disk_hard_floor_gib",
                            "disk_poll_seconds", "disk_per_star_parents")
 
+# R/followup.R and R/glossary.R read the planet-size limit and the duration
+# factor as INSPECT$rjup_max and INSPECT$duration_factor. They are the same two
+# values as inspect_rjup_max and inspect_duration_factor above, derived here and
+# not a second home; only those two, so that editing any other inspect_
+# threshold does not outdate the follow-up targets. Built here, not in R/:
+# no file in R/ may read CONFIG (tests/testthat/test-config-deps.R), and the
+# scripts that source R/ alone (storage_1c.R, check_single_reader.R) then still
+# source cleanly.
+INSPECT <- list(
+  rjup_max = CONFIG$inspect_rjup_max,
+  duration_factor = CONFIG$inspect_duration_factor
+)
+
 # ---- the one-detector slice (plans/0019-ccd-slice.md, ISSUES.md #7) --------------
 # A SEPARATE targets project (_targets_ccd.R, store _targets_ccd) that fetches,
 # reduces and stages 5,000 random stars of ONE camera/CCD, with no search, to

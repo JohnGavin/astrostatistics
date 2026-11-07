@@ -58,6 +58,7 @@ const sizeText = readFileSync(path.join(DIR, "lib", "textsize.js"), "utf8");
 const DEFAULT_PX = Number(/--fs-base:\s*([0-9.]+)px/.exec(pageText)[1]);
 const MIN_PX = Number(/MIN_PX = ([0-9]+)/.exec(sizeText)[1]);
 const MAX_PX = Number(/MAX_PX = ([0-9]+)/.exec(sizeText)[1]);
+const DEFAULT_VERSION = Number(/DEFAULT_VERSION = ([0-9]+)/.exec(sizeText)[1]); // a saved size counts only with this version
 const LABEL_ALLOW = Object.keys(JSON.parse(readFileSync(path.resolve(import.meta.dirname, "..", "glossary", "label_allow.json"), "utf8")).labels);
 
 const b = await launch();
@@ -158,7 +159,7 @@ try {
   await cdp.eval("for (let i = 0; i < 20; i++) document.getElementById('fs-inc').click()");
   const ceil = await fontPx();
   record("A+ stops at the maximum", "sector", ceil === MAX_PX && await cdp.eval("document.getElementById('fs-inc').disabled") ? "PASS" : "FAIL", `${ceil}px`);
-  await cdp.eval("localStorage.setItem('astro-fs', '28'); localStorage.setItem('astro-fs-default-version', '1')");
+  await cdp.eval(`localStorage.setItem('astro-fs', '28'); localStorage.setItem('astro-fs-default-version', '${DEFAULT_VERSION - 1}')`);
   await open("#sector");
   const stale = await fontPx();
   record("a size saved against an older default is replaced by the default", "sector", stale === DEFAULT_PX ? "PASS" : "FAIL", `${stale}px`);
@@ -185,8 +186,10 @@ try {
   for (const [name, hash] of pages) {
     for (const size of [null, MAX_PX]) {
       await cdp.eval("localStorage.clear()");
-      if (size) await cdp.eval(`localStorage.setItem('astro-fs', '${size}'); localStorage.setItem('astro-fs-default-version', '1')`);
+      if (size) await cdp.eval(`localStorage.setItem('astro-fs', '${size}'); localStorage.setItem('astro-fs-default-version', '${DEFAULT_VERSION}')`);
       await open(hash, 400);
+      // the largest-size run must really be at the largest size, or it only repeats the default run
+      if (size) record("the saved largest size is applied", name, (await fontPx()) === size ? "PASS" : "FAIL", `${await fontPx()}px, wanted ${size}px, stored ${await storedSize()}`);
       await settle();
       const w = await cdp.eval("({ scroll: document.documentElement.scrollWidth, body: document.body.scrollWidth, inner: innerWidth })");
       record(`no horizontal scroll at 400 px${size ? ` with ${size} px text` : ""}`, name, w.scroll <= 400 && w.body <= 400 ? "PASS" : "FAIL", JSON.stringify(w));

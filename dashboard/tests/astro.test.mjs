@@ -232,3 +232,12 @@ test("the odd-even flag uses the named threshold, not a number typed in the sent
   assert.doesNotMatch(justBelow, /odd and even/i);
   assert.match(atFlag, /odd and even/i);
 });
+
+test("the percentile of the cutoff has the right ordinal suffix (92nd, not 92th)", () => {
+  const pct = (p) => text(signalSummary({ ...sig, cutoffPct: p }));
+  assert.match(pct(91), /the 91st percentile/);
+  assert.match(pct(92), /the 92nd percentile/);
+  assert.match(pct(93), /the 93rd percentile/);
+  assert.match(pct(99), /the 99th percentile/);
+  assert.match(pct(111), /the 111th percentile/);
+});

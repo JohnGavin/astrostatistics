@@ -207,7 +207,7 @@ build_glossary_examples <- function(followup, controls, threshold, search_summar
       gl_input("depth", "BLS depth, after any dilution correction", followup$depth_used, "fraction",
                "followup$depth_used", 4L),
       gl_input("Rₚ,max", "largest companion radius called planet-sized", rjmax, "R♃",
-               "INSPECT$rjup_max in R/inspect.R", 2L),
+               "inspect_rjup_max in config.R (read as INSPECT$rjup_max)", 2L),
       gl_input("R♃ / R☉", "Jupiter radius in solar radii", RJUP_IN_RSUN, "",
                "RJUP_IN_RSUN = R_JUP_M / R_SUN_M in R/followup.R (IAU 2015 nominal equatorial radii)", 5L)
     ),

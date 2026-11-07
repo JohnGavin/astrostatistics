@@ -31,7 +31,7 @@ if (!file.exists(file.path(stage, "MANIFEST.csv"))) {
 
 manifest <- build_dashboard_artifact(".", stage_dir = stage, repo = CONFIG$hf_repo, bin_minutes = CONFIG$bin_minutes, hub = !"--no-hub" %in% args)
 out <- file.path(root, ARTIFACT_DIR)
-found <- artifact_problems(out)
+found <- artifact_problems(out, file.path(root, LABEL_ALLOW_PATH))
 lc_problems <- artifact_lightcurve_problems(file.path(stage, paste0(ARTIFACT_LC_BIN_SOURCE, ".parquet")), file.path(out, "data"))
 if (length(lc_problems) > 0) found <- rbind(found, data.frame(check = "light curves", file = "data", detail = lc_problems))
 if (nrow(found) > 0) {

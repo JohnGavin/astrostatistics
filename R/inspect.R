@@ -33,15 +33,9 @@ inspect_thresholds <- function(cfg) {
   out
 }
 
-# R/followup.R and R/glossary.R read the planet-size limit and the duration
-# factor as INSPECT$rjup_max and INSPECT$duration_factor. They are the same
-# two values as inspect_rjup_max and inspect_duration_factor, derived here, not
-# a second home; only those two, so that editing any other threshold does not
-# outdate the follow-up targets.
-INSPECT <- list(
-  rjup_max = CONFIG$inspect_rjup_max,
-  duration_factor = CONFIG$inspect_duration_factor
-)
+# R/followup.R and R/glossary.R read two of the thresholds (the planet-size
+# limit and the duration factor) through the global INSPECT, which config.R
+# derives from inspect_rjup_max and inspect_duration_factor (not a second home).
 
 # RJUP_IN_RSUN (Jupiter radii in solar radii) is derived from the IAU 2015
 # nominal radii in R/followup.R, where the other solar constants live.

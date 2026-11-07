@@ -304,11 +304,20 @@ eb_reason <- function(row, check, outcome, value, threshold, th) {
     return(sprintf("no flipped peak at this period, or at half or double it; FLAG when one has SNR at least %s",
                    eb_num(threshold)))
   }
+  # A check with more than one condition names every condition, so the value
+  # shown first cannot contradict the outcome (S1, S2, E2, S3 and P2 need two).
   extra <- switch(check,
-    S1_edge = sprintf("; %s of %s events with data near a segment edge", eb_num(row$near_edge_n),
-                      eb_num(row$n_events_data)),
-    S2_gap = sprintf("; %s of %s events with data near a gap", eb_num(row$near_gap_n),
-                     eb_num(row$n_events_data)),
+    S1_edge = sprintf("; %s of %s events with data near a segment edge; also needs at least %s near",
+                      eb_num(row$near_edge_n), eb_num(row$n_events_data), eb_num(th$min_near)),
+    S2_gap = sprintf("; %s of %s events with data near a gap; also needs at least %s near",
+                     eb_num(row$near_gap_n), eb_num(row$n_events_data), eb_num(th$min_near)),
+    S3_other_stars = sprintf("; also needs an excess over the shifted-epoch null of at least %s (here %s)",
+                             eb_num(th$null_excess_min),
+                             eb_num(row$shared_same_camera - row$shared_null_same_camera)),
+    E2_secondary = sprintf("; also needs a secondary at least %s of the primary depth (here %s)",
+                           eb_num(th$secondary_frac), eb_num(row$secondary_over_primary)),
+    P2_depths_agree = sprintf("; also needs the largest event's share of the SNR at most %s (here %s)",
+                              eb_num(th$top_share_max), eb_num(row$top_event_snr_share)),
     ""
   )
   sprintf("%s = %s; %s when %s %s%s", spec$what, eb_num(value), when, spec$rule,
