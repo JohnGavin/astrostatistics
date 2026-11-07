@@ -1,5 +1,5 @@
 # Fill the generated tables of plans/0015-variable-flag.md from the CSVs
-# plans/variable_flag_<name>.csv (written by scripts/record_variable_flag.R after the
+# plans/variable_flag_<name>.csv (written by the pipeline target variable_flag_report after the
 # run). A marker whose CSV does not exist yet is filled with "Not yet run."
 # Idempotent. Usage (any working directory):
 #   Rscript --vanilla scripts/render_plan_0015.R

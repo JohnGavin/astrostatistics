@@ -3,7 +3,7 @@
 Status: prediction and decision rule written and committed before any code or
 run (stage `1c-int`, run labels `variable-flag-*`). Tables between `BEGIN`/`END`
 markers are filled by `scripts/render_plan_0015.R` from the CSVs that
-`scripts/record_variable_flag.R` writes under `plans/variable_flag_*.csv` after
+the pipeline target `variable_flag_report` writes under `plans/variable_flag_*.csv` after
 the run; none is typed. Issue: ISSUES.md #16; follows plans/0013-min-events.md
 and plans/0014-inspect-six.md.
 

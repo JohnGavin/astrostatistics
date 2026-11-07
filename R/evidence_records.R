@@ -50,3 +50,147 @@ claims_check_status <- function(claims_check) {
     "AGREES"
   }
 }
+
+# ---- plans/variable_flag_*.csv: the variable-star flag judged against plans/0015-variable-flag.md -------------
+# What the former scripts/record_variable_flag.R computed, from the parquet tables of the pipeline.
+#   paths        named list of the parquet files: stars, signals, threshold, flipped_signals, variable_flags,
+#                variable_summary, controls, control_signals, control_flipped, control_variable
+#   six_file     plans/inspect_six_list.csv, the six stars of plan 0014 (one is the star of `cfg$followup_tic_id`)
+#   control_tic  the positive control's TIC id (the controls table of the pipeline names it)
+#   cfg          the settings: variable_flag, variable_flag_tol, followup_tic_id (the star of V6), variable_flag_leave,
+#                variable_flag_stay, variable_flag_n_shuffles, variable_flag_shuffle_seed, variable_flag_shuffle_prob,
+#                variable_flag_top_n, inspect_six_n
+# The flag is recomputed ON and OFF from the same stored tables, so the prediction is always judged with the
+# rule on, whatever config.R says after the decision. Returns the seven tables as a named list.
+rec_variable_flag_tables <- function(paths, six_file, control_tic, cfg) {
+  rd <- function(name) rec_parquet(paths[[name]])
+  must <- function(ok, msg) if (!isTRUE(ok)) cli::cli_abort(c("x" = msg))
+  hero <- cfg$followup_tic_id
+  leave <- cfg$variable_flag_leave
+  stay <- cfg$variable_flag_stay
+  stars <- rd("stars")
+  signals <- rd("signals")
+  threshold <- rd("threshold")
+  flip <- rd("flipped_signals")
+  tol <- cfg$variable_flag_tol
+  six <- utils::read.csv(six_file, check.names = FALSE)
+  five <- setdiff(six$tic_id, hero)
+  must(length(five) == cfg$inspect_six_n - 1L && hero %in% six$tic_id,
+       "the six-star list must hold the star of the follow-up and five others")
+
+  flags <- variable_flag_table(signals, flip, tol)
+  # the pipeline's own tables must equal this recomputation
+  must(isTRUE(all.equal(as.data.frame(flags), rd("variable_flags"))),
+       "the stored variable_flags table is not what the stored signals give")
+  vv_on <- variable_vetting_table(stars, flags, TRUE)
+  vv_off <- variable_vetting_table(stars, flags, FALSE)
+  s_on <- variable_summary_table(vv_on, threshold, TRUE)
+  s_off <- variable_summary_table(vv_off, threshold, FALSE)
+  s_cfg <- rd("variable_summary")
+  must(isTRUE(all.equal(s_cfg$value, if (isTRUE(cfg$variable_flag)) s_on$value else s_off$value)),
+       "the stored variable_summary table is not what the stored tables give with the configured flag")
+  base_cut <- metric_value(s_on, "cutoff_baseline")
+  new_cut <- metric_value(s_on, "cutoff_flagged")
+
+  # the control, judged with the flag on, from the pipeline's own control tables
+  ctl_all <- control_variable_check(rd("controls"), rd("control_signals"), rd("control_flipped"), tol, TRUE)
+  must(isTRUE(all.equal(rd("control_variable")$flagged, control_variable_check(
+    rd("controls"), rd("control_signals"), rd("control_flipped"), tol, cfg$variable_flag)$flagged)),
+    "the stored control_variable table is not what the stored control tables give")
+  ctl <- ctl_all[ctl_all$tic_id == control_tic, , drop = FALSE]
+  must(nrow(ctl) == 1L, "the positive control must be one row of the control tables")
+
+  # baseline: the stars above the unflagged cutoff, with their period
+  base <- above_cutoff_table(stars, signals, base_cut)
+  baseline_tbl <- base[, c("tic_id", "best_snr", "period_d")]
+  baseline_tbl$flagged <- flags$flagged[match(baseline_tbl$tic_id, flags$tic_id)]
+  # the stars named as leaving / staying must be the ones above the baseline cutoff
+  must(setequal(c(leave, stay), base$tic_id), "the stars the plan names are not those above the baseline cutoff")
+
+  pred <- variable_prediction_table(s_on, s_off, vv_on, flags, ctl, five = five, leave = leave, stay = stay, hero = hero)
+  hero_flagged <- flags$flagged[match(hero, flags$tic_id)]
+  decision <- variable_flag_decision(pred, s_on, hero_flagged)
+
+  # before and after, star by star: everything above either cutoff
+  above_new <- !is.na(vv_on$best_snr_kept) & vv_on$best_snr_kept > new_cut
+  above_old <- !is.na(vv_on$best_snr) & vv_on$best_snr > base_cut
+  ab <- vv_on[above_new | above_old, c("tic_id", "best_snr", "flagged")]
+  ab$period_d <- flags$period[match(ab$tic_id, flags$tic_id)]
+  ab$above_baseline <- ab$tic_id %in% vv_on$tic_id[above_old]
+  ab$above_new <- ab$tic_id %in% vv_on$tic_id[above_new]
+  ab$change <- ifelse(ab$above_baseline & ab$above_new, "stays", ifelse(ab$above_baseline, "leaves", "enters"))
+  above <- ab[order(-ab$best_snr), ]
+
+  # the named stars and the control
+  named_row <- function(what, tic) {
+    k <- match(tic, flags$tic_id)
+    tibble::tibble(
+      what = what, tic_id = tic, flagged = flags$flagged[k], period = flags$period[k],
+      snr = flags$snr[k], flipped_period = flags$flipped_period[k],
+      flipped_snr = flags$flipped_snr[k], match_factor = flags$match_factor[k],
+      above_baseline = tic %in% vv_on$tic_id[above_old],
+      above_new = tic %in% vv_on$tic_id[above_new]
+    )
+  }
+  named <- dplyr::bind_rows(
+    named_row("above the baseline, predicted to leave", leave),
+    named_row("above the baseline, predicted to stay", stay),
+    named_row("plan 0014 variable, predicted flagged", five),
+    named_row("plan 0014 real-looking dip", hero)
+  )
+  named <- dplyr::bind_rows(named, tibble::tibble(
+    what = "positive control (rank-1 peak)", tic_id = ctl$tic_id, flagged = ctl$flagged,
+    period = ctl$period, snr = ctl$snr, flipped_period = ctl$flipped_period,
+    flipped_snr = ctl$flipped_snr, match_factor = ctl$match_factor,
+    above_baseline = ctl$snr > base_cut, above_new = ctl$snr > new_cut
+  ))
+
+  # how the rule acts on the two sides, and how many flags chance alone gives: the flipped periods shuffled
+  # across stars (the pairs no longer belong to one star) and matched again
+  ok <- flags[flags$tic_id %in% stars$tic_id[stars$search_status %in% "ok"], ]
+  have <- is.finite(ok$flipped_period)
+  n_shuffle <- cfg$variable_flag_n_shuffles
+  shuffled <- withr::with_seed(cfg$variable_flag_shuffle_seed, vapply(seq_len(n_shuffle), function(i) {
+    fp <- ok$flipped_period
+    fp[have] <- sample(fp[have])
+    sum(!is.na(variable_match_factor(ok$period, fp, tol)))
+  }, numeric(1)), .rng_kind = "Mersenne-Twister", .rng_normal_kind = "Inversion", .rng_sample_kind = "Rejection")
+  top_n <- cfg$variable_flag_top_n
+  top <- order(-vv_on$flipped_best_snr)[seq_len(top_n)]
+  prob_pct <- cfg$variable_flag_shuffle_prob * 100
+  sides <- tibble::tibble(
+    quantity = c("searched stars", "flagged (real rank-1 peak removed)",
+                 "flagged (flipped rank-1 peak removed)",
+                 sprintf("flagged by chance, flipped periods shuffled across stars (mean of %d)", n_shuffle),
+                 sprintf("flagged by chance, %.0fth percentile of the %d shuffles", prob_pct, n_shuffle),
+                 "flagged with real period under 1 d", "flagged with real period 1 d or over",
+                 sprintf("flagged among the %d highest flipped rank-1 SNRs", top_n),
+                 "flagged among the stars above the baseline cutoff"),
+    value = c(metric_value(s_on, "n_searched"),
+              metric_value(s_on, "n_removed_real_side"),
+              metric_value(s_on, "n_removed_flipped_side"),
+              mean(shuffled), unname(stats::quantile(shuffled, cfg$variable_flag_shuffle_prob, type = 7)),
+              sum(ok$flagged & ok$period < 1), sum(ok$flagged & ok$period >= 1),
+              sum(vv_on$flagged[top]), sum(baseline_tbl$flagged))
+  )
+
+  headline <- tibble::tibble(
+    quantity = c("variable_flag in config.R after the decision", "tolerance (relative)",
+                 "baseline cutoff (flipped q99)", "new cutoff (flipped q99, flagged stars removed)",
+                 "searched stars", "stars flagged (each side)",
+                 "stars above the baseline cutoff", "stars above the new cutoff",
+                 "stars above the baseline cutoff with the flag on the real side only",
+                 "stars that leave the list", "stars that enter the list",
+                 "switched-off cutoff (variable_flag = FALSE)", "switched-off stars above",
+                 sprintf("TIC %.0f best SNR", hero)),
+    value = c(as.numeric(cfg$variable_flag), tol, base_cut, new_cut,
+              metric_value(s_on, "n_searched"), metric_value(s_on, "n_flagged"),
+              metric_value(s_on, "n_above_baseline"), metric_value(s_on, "n_above_flagged"),
+              metric_value(s_on, "n_above_rule_on_real_only"),
+              metric_value(s_on, "n_left_list"), metric_value(s_on, "n_entered_list"),
+              metric_value(s_off, "cutoff_flagged"), metric_value(s_off, "n_above_flagged"),
+              vv_on$best_snr[match(hero, vv_on$tic_id)])
+  )
+  list(baseline = baseline_tbl, prediction = pred, decision = decision, above = above, named = named,
+       sides = sides, headline = headline)
+}

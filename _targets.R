@@ -29,6 +29,17 @@ tar_option_set(
   )
 )
 
+# One file target per table of a list-valued target: out_<parent>_<part> -> <plans_dir>/<stem>_<part>.csv
+rec_out_targets <- function(parent, stem, parts) {
+  lapply(parts, function(part) {
+    tar_target_raw(
+      paste0("out_", parent, "_", part),
+      bquote(ev_csv(.(as.name(parent))[[.(part)]], rec_path(cfg_plans$plans_dir, .(paste0(stem, "_", part))), na = "")),
+      format = "file"
+    )
+  })
+}
+
 list(
   # 0. settings, one small target per stage. These are the ONLY targets that
   #    read CONFIG; every other target gets a stage's list as an argument, so
@@ -50,6 +61,7 @@ list(
   tar_target(cfg_other_years, CFG_OTHER_YEARS),
   tar_target(cfg_followup, CFG_FOLLOWUP),
   tar_target(cfg_plans, CFG_PLANS),
+  tar_target(cfg_variable_flag_report, CFG_VARIABLE_FLAG_REPORT),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -412,6 +424,25 @@ list(
   tar_target(eb_summary_file,
              write_parquet_file(eb_summary, "eb_summary.parquet", cfg_output$data_dir),
              format = "file"),
+
+  # 10a. the report of the variable flag against plan 0015 (plans/variable_flag_*.csv; it replaces
+  #      scripts/record_variable_flag.R): reads the tables above back from their parquet files, recomputes the
+  #      flag ON and OFF, and writes the plan's seven tables. A stored table that is not what the stored
+  #      signals give stops it (never a silent difference).
+  tar_target(in_inspect_six_list, cfg_variable_flag_report$inspect_six_list, format = "file"),
+  tar_target(
+    variable_flag_report,
+    rec_variable_flag_tables(
+      list(stars = stars_file, signals = signals_file, threshold = threshold_file,
+           flipped_signals = flipped_signals_file, variable_flags = variable_flags_file,
+           variable_summary = variable_summary_file, controls = controls_file,
+           control_signals = control_signals_file, control_flipped = control_flipped_file,
+           control_variable = control_variable_file),
+      in_inspect_six_list, control_claims$tic_id, cfg_variable_flag_report
+    )
+  ),
+  rec_out_targets("variable_flag_report", "variable_flag",
+                  c("baseline", "prediction", "decision", "above", "named", "sides", "headline")),
 
   # 11. stellar radius and verdict for one star (plans/0016, ISSUES.md #17):
   #     TIC row, Gaia DR3 (id, parameters, variability tables) and the ExoFOP

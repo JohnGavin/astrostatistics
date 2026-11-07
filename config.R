@@ -108,6 +108,17 @@ CONFIG <- list(
   # not adopt, so the setting stays FALSE; plan 0015 proposes the follow-up.
   variable_flag = FALSE,
   variable_flag_tol = 0.01, # relative; fixed before the run, not tuned after it
+  # The report of that run (R/evidence_records.R, plans/variable_flag_*.csv). The star of the real-looking dip (V6)
+  # is followup_tic_id; the positive control is the one of controls/article_claims.csv.
+  # MANUAL: no source (the prediction lists of plans/0015-variable-flag.md, V7: the nine stars above the baseline cutoff)
+  variable_flag_leave = c(180977390, 140899863, 201370911, 766107955), # predicted to leave the list
+  variable_flag_stay = c(32829837, 358108279, 199754469, 38707720, 139670098), # predicted to stay
+  variable_flag_n_shuffles = 200L, # flipped periods shuffled across stars: draws of the chance count
+  variable_flag_shuffle_seed = 1L,
+  variable_flag_shuffle_prob = 0.95, # the percentile of the shuffles reported
+  variable_flag_top_n = 10L, # the highest flipped rank-1 SNRs whose flags are counted
+  inspect_six_list = "plans/inspect_six_list.csv", # the six stars of plan 0014 (committed)
+  inspect_six_n = 6L, # how many it holds
 
   # --- eclipsing-binary vetting stage (plans/0014-inspect-six.md wrote the
   #     criteria, plans/0023-eb-vetting.md made them a pipeline stage) ---
@@ -296,7 +307,11 @@ CONFIG_STAGES <- list(
                "gaia_vari_tables", "exofop_toi_url", "exofop_ctoi_url", "followup_tries",
                "followup_retry_wait_s", "download_tries", "download_timeout_s"),
   output = "data_dir",
-  plans = "plans_dir"
+  plans = "plans_dir",
+  # the report of the variable flag against plan 0015 (rec_variable_flag_tables())
+  variable_flag_report = c("variable_flag", "variable_flag_tol", "followup_tic_id", "variable_flag_leave",
+                           "variable_flag_stay", "variable_flag_n_shuffles", "variable_flag_shuffle_seed",
+                           "variable_flag_shuffle_prob", "variable_flag_top_n", "inspect_six_list", "inspect_six_n")
 )
 # Settings no target uses (controller size, labels, the run-log path).
 CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
