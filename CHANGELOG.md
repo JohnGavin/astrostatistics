@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-07 (evening: nine roborev reviews fixed and closed; skips explained; scripts inventory)
+
+### Completed
+- Merged `rr-flipped` (3bdb1f3; roborev 15316–15319, 15343, 15317) and `rr-eb-dash` (2eb8d94; roborev 15315, 15321, 15322, 15341) on the owner's "merge"; main pushed at 2eb8d94.
+  - Flipped tail: the A4 probe refuses to rerun over a completed run; P3 liveness compares with P2 (on the saved bodies P3 did show the filter's effect, so ACCEPTED-NO-EFFECT stands); fetch-record flags stored as TRUE/FALSE (record regenerated offline, 2 lines); the conclusion target now depends on `in_thr_ccd`; note cut and bad-filter test restored.
+  - EB vetting and dashboard: reasons name every condition; `INSPECT` is built in `config.R` (no CONFIG read in R/); the 400 px browser check applies the largest size; a missing label allow list is a problem row; label windows bounded by braces; ordinal percentile suffix.
+  - Plan-text findings on already-run pre-registrations became dated post-hoc notes in plans/0022 and plans/0023; no pre-registered text edited.
+- Closed the nine reviews with the merge SHA. Removed the merged worktrees `rr-flipped`, `rr-eb-dash` and two empty agent worktrees.
+- Inventory of `scripts/` (88 files): 18 to move into targets (2 partial), 32 retire candidates, 36 keep outside, 2 wrappers. Moving waits on the owner's "go".
+
+### Failed Approaches
+- The 107 skips in the earlier full run were all `skip_on_cran()`: `testthat::test_dir()` does not set `NOT_CRAN=true` the way `devtools::test()` does. Always run the suite with `NOT_CRAN=true`.
+
+### Accuracy / Metrics
+- Full suite on main after both merges, with the dashboard folder rebuilt and `NOT_CRAN=true`: FAILED 0 ERR 0 SKIP 0 PASS 5402 (dashboard-timing excluded). Before the merges: PASS 5357, SKIP 0.
+
+### Known Limitations
+- `plans/eb_vetting_checks.csv` keeps the old reason text until the pipeline and `scripts/record_eb_vetting.R` are rerun.
+- roborev 15391 (low, verdict Pass): allow-list row lost when index.html is also missing; brace matching can be fooled by braces in JS strings or comments.
+- `fix/roborev-14850-evidence-tables` and `fix/roborev-high-findings-20261104` (issues/0001–0003) are still unmerged and now conflict with main; both bugs remain on main.
+- `scripts/run_pipeline.R` header lists only 4 of 8 projects.
+
 ## 2026-11-07 (afternoon: merges of `flipped-close` and `dashboard-type`)
 
 ### Completed
