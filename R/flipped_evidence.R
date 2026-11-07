@@ -568,7 +568,7 @@ ev_a4 <- function(windows_a2_file, thr_main_file, cache_a2, cache_a4, rec, svc, 
   g <- function(s, col) cnt[[col]][cnt$set == s]
   superset_share <- if (any(res$answered)) mean(res$superset[res$answered]) else NA_real_
   live <- po_filter_live(pool_new_err, pool_old_err, svc$pos_err_filter_arcsec)
-  probe_failed <- identical(ev_record(rec, "a4_run", "run", "probe_failed", "FALSE"), "TRUE")
+  probe_failed <- ev_flag(rec, "probe_failed")
   dec <- po_decide(g("U_T", "n_new_match"), g("U_T", "n_answered"), g("C_T", "n_new_match"), g("C_T", "n_answered"),
                    g("U_T", "n_asked"), g("C_T", "n_asked"), superset_share, live, probe_failed, a4, bars)
   max_fin <- function(x) suppressWarnings(max(c(-Inf, x[is.finite(x)])))
@@ -600,11 +600,18 @@ ev_a4 <- function(windows_a2_file, thr_main_file, cache_a2, cache_a4, rec, svc, 
     passes = as.integer(ev_record(rec, "a4_run", "run", "passes", NA)),
     windows_one_attempt = sum(attempts == 1L), windows_two_attempts = sum(attempts == 2L), windows_three_or_more = sum(attempts >= 3L),
     windows_unanswered = sum(!answered), probe_failed = probe_failed, filter_sent = a4$filter_arcsec,
-    dry_run = identical(ev_record(rec, "a4_run", "run", "dry_run", "FALSE"), "TRUE"))
+    dry_run = ev_flag(rec, "dry_run"))
   list(windows = res, counts = cnt, decision = dec, checks = checks, share = sh, budget = budget, setup = setup)
 }
 
 # ---- the fetch record ---------------------------------------------------------------------------------------------
+
+# A logical flag of the Amendment 4 run, read from the fetch record: TRUE for "TRUE" and for "1" (an older record
+# stored the flags as 0/1), FALSE for "FALSE", "0" or a missing row.
+ev_flag <- function(rec, field) {
+  v <- ev_record(rec, "a4_run", "run", field, "FALSE")
+  v %in% c("TRUE", "1")
+}
 
 # The facts of the fetch runs that no cache holds, as one long table (scope, key, field, value), made from the
 # tables the runs committed: why a window got no answer (Amendment 2), the attempts and the note per window and the
@@ -620,7 +627,8 @@ ev_make_fetch_record <- function(a2_windows, a2_budget, a4_windows, a4_budget) {
   a4_note <- one("a4_window", k4[has_note], "note", a4_windows$note[has_note])
   b <- a4_budget
   a4_run <- one("a4_run", "run", c("used_at_start", "requests_this_run", "passes", "probe_failed", "dry_run"),
-                c(b$used_at_start_of_this_run, b$requests_this_run, b$passes, b$probe_failed, b$dry_run))
+                # one value at a time: c() would turn the two logical flags into 0/1 (roborev 15343)
+                vapply(list(b$used_at_start_of_this_run, b$requests_this_run, b$passes, b$probe_failed, b$dry_run), as.character, character(1)))
   dplyr::bind_rows(a2_notes, a2_used, a4_att, a4_note, a4_run)
 }
 
@@ -630,9 +638,11 @@ ev_make_fetch_record <- function(a2_windows, a2_budget, a4_windows, a4_budget) {
 # Every number is read from a file; none is typed. `files`: ft_files of config.R (names of the inputs);
 # `paths`: the written evidence tables (a list of file paths: a2_windows, a2_decision, a3_verdicts, a4_decision,
 # probe_decision); `concl`: ft_conclusion of config.R.
-ev_conclusion <- function(files, paths, concl) {
+ev_conclusion <- function(files, paths, concl, thr_ccd_file) {
   num <- function(x) format(signif(x, concl$cutoff_digits), trim = TRUE)
-  cutoff <- ev_metric(ev_read(files$thr_ccd), "flipped_q99")
+  # `thr_ccd_file`: the in_thr_ccd file target, so that a changed cutoff file rebuilds the conclusion (`files$thr_ccd`
+  # is only the name printed in the source column)
+  cutoff <- ev_metric(ev_read(thr_ccd_file), "flipped_q99")
   w <- ev_read(paths$a2_windows)
   answered <- sum(w$condition == "TOP" & w$query_ok %in% TRUE)
   hits <- sum(w$condition == "TOP" & w$query_ok %in% TRUE & w$hit %in% TRUE)

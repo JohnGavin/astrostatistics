@@ -40,6 +40,26 @@ test_that("ev_make_fetch_record keeps the notes, attempts and run counters, one 
   expect_identical(ev_record(r, "a4_window", "U_T:7", "note"), "refused")
   expect_identical(ev_record(r, "a4_run", "run", "passes"), "3")
   expect_identical(ev_record(r, "a2_budget", "jpl", "used_at_start"), "4")
+  expect_identical(ev_record(r, "a4_run", "run", "probe_failed"), "FALSE")
+})
+
+test_that("the run flags survive the fetch record as TRUE, and an older 0/1 record reads the same (roborev 15343)", {
+  a2 <- data.frame(condition = "TOP", tic_id = 1, usable = TRUE, query_ok = TRUE, note = "", stringsAsFactors = FALSE)
+  a2b <- data.frame(used_at_start_of_this_run = c(3, 4))
+  a4 <- data.frame(set = "U_T", tic_id = 7, attempts = 2L, note = "", stringsAsFactors = FALSE)
+  a4b <- list(used_at_start_of_this_run = 1, requests_this_run = 2, passes = 3, probe_failed = TRUE, dry_run = TRUE)
+  r <- ev_make_fetch_record(a2, a2b, a4, a4b)
+  # red if c() were used again: the flags would be "1" and the passes "3" still, but "TRUE" would be lost
+  expect_identical(ev_record(r, "a4_run", "run", "probe_failed"), "TRUE")
+  expect_identical(ev_record(r, "a4_run", "run", "dry_run"), "TRUE")
+  expect_true(ev_flag(r, "probe_failed"))
+  expect_true(ev_flag(r, "dry_run"))
+  old <- r
+  old$value[old$field %in% c("probe_failed", "dry_run")] <- "1"
+  expect_true(ev_flag(old, "probe_failed"))
+  old$value[old$field == "probe_failed"] <- "0"
+  expect_false(ev_flag(old, "probe_failed"))
+  expect_false(ev_flag(r[r$field != "dry_run", ], "dry_run")) # absent row: FALSE
 })
 
 test_that("ev_conclusion_text states the share against the bar and carries every fact in the table", {

@@ -97,6 +97,8 @@ test_that("jpl_parse_ident: the real response; no match is an answer; garbage an
   e <- jpl_parse_ident("{\"code\":\"400\",\"message\":\"bad observer\"}")
   expect_false(e$ok)
   expect_match(e$note, "bad observer")
+  longj <- paste0("{\"code\":\"400\",\"message\":\"", strrep("m", 500), "\"}")
+  expect_identical(nchar(jpl_parse_ident(longj, note_max = 50L)$note), 50L) # cut (roborev 15317)
   # a table without the rate columns is a failure, not silently rate-less
   j <- jsonlite::fromJSON(fx_text("sb_ident_response.json"), simplifyVector = FALSE)
   j$fields_second <- j$fields_second[1:7]

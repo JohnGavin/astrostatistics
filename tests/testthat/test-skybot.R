@@ -91,6 +91,10 @@ test_that("sb_parse_response: documented fields; empty is no object; garbage is 
   }
   # a list whose rows lack the required fields is also a failure
   expect_false(sb_parse_response("[{\"Name\": \"x\"}]")$ok)
+  # a service message is cut to note_max (roborev 15317); uncut by default; red if the cut were removed
+  long <- as.character(jsonlite::toJSON(list(flag = -1, message = strrep("m", 500)), auto_unbox = TRUE))
+  expect_identical(nchar(sb_parse_response(long, note_max = 50L)$note), 50L)
+  expect_gt(nchar(sb_parse_response(long)$note), 500L)
 })
 
 star_ra <- 82

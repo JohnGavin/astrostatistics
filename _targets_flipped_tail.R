@@ -92,7 +92,7 @@ list(
   tar_target(conclusion, ev_conclusion(cfg_conclusion$ft_files,
                                        list(a2_windows = out_a2_windows, a2_decision = out_a2_decision, a3_verdicts = out_a3_verdicts, a3_share = out_a3_share,
                                             a4_decision = out_a4_decision, probe_decision = in_probe_decision),
-                                       cfg_conclusion$ft_conclusion)),
+                                       cfg_conclusion$ft_conclusion, in_thr_ccd)),
   tar_target(out_conclusion, ev_csv(conclusion, ev_out(cfg_files$ft_files$plans_dir, "conclusion")), format = "file"),
   tar_target(out_conclusion_md, ev_lines(ev_conclusion_text(conclusion, cfg_conclusion$ft_conclusion),
                                          file.path(cfg_files$ft_files$plans_dir, "flipped_tail_conclusion.md")), format = "file")
