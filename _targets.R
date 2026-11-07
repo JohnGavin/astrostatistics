@@ -42,6 +42,7 @@ list(
   tar_target(cfg_calibrate, CFG_CALIBRATE),
   tar_target(cfg_threshold, CFG_THRESHOLD),
   tar_target(cfg_vet, CFG_VET),
+  tar_target(cfg_inspect, CFG_INSPECT),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -369,6 +370,40 @@ list(
   tar_target(control_variable_file,
              write_parquet_file(control_variable, "control_variable.parquet",
                                 cfg_output$data_dir),
+             format = "file"),
+
+  # 10b. eclipsing-binary vetting (plans/0023-eb-vetting.md): the checks of
+  #      plan 0014 (S1 to S4, E1 to E4, P1 to P5; R/inspect.R) on every star
+  #      above the vetted cutoff and on the positive control, one outcome per
+  #      star and check (PASS, FLAG or INDETERMINATE, with its reason). Thresholds
+  #      come from cfg_inspect (config.R, group `inspect`); the light curve is
+  #      prepared as the search prepared it (cfg_search). Nothing upstream reads
+  #      these targets, so editing a threshold outdates only them.
+  tar_target(
+    eb_list, eb_vet_list(vet_signals, vetting, vetting_summary, cfg_vet$min_events)
+  ),
+  tar_target(
+    eb_sample,
+    eb_vet_sample(eb_list, stars, signals, events, flipped_signals, vet_signals,
+                  cadences, cfg_inspect, cfg_search)
+  ),
+  tar_target(
+    eb_control,
+    eb_vet_control(controls, control_tables$control_signals, control_tables$control_events,
+                   control_fetched, control_flipped, stars, vet_signals, events,
+                   cfg_inspect, cfg_search)
+  ),
+  tar_target(eb_stars, dplyr::bind_rows(eb_sample, eb_control)),
+  tar_target(eb_checks, eb_vet_long(eb_stars, cfg_inspect)),
+  tar_target(eb_summary, eb_vet_summary(eb_checks)),
+  tar_target(eb_stars_file,
+             write_parquet_file(eb_stars, "eb_stars.parquet", cfg_output$data_dir),
+             format = "file"),
+  tar_target(eb_checks_file,
+             write_parquet_file(eb_checks, "eb_checks.parquet", cfg_output$data_dir),
+             format = "file"),
+  tar_target(eb_summary_file,
+             write_parquet_file(eb_summary, "eb_summary.parquet", cfg_output$data_dir),
              format = "file"),
 
   # 11. stellar radius and verdict for one star (plans/0016, ISSUES.md #17):
