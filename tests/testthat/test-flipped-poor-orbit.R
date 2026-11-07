@@ -28,6 +28,10 @@ test_that("sb_request_url: the filter is an argument and nothing else changes wi
   expect_false(grepl(paste0("-filter=", FT_SVC$pos_err_filter_arcsec), u3, fixed = TRUE))
   # nothing else changes: swapping the value back gives the old URL byte for byte (red if another parameter moved)
   expect_identical(sub(paste0("-filter=", FT$ft_a4$filter_arcsec), paste0("-filter=", FT_SVC$pos_err_filter_arcsec), u3, fixed = TRUE), u0)
+  # a filter that is not one positive finite number is refused (roborev 15317; red if the validation were removed)
+  for (bad in list(0, -5, NA, "x", c(1, 2), Inf)) {
+    expect_error(mk(bad), "filter", info = deparse(bad))
+  }
 })
 
 test_that("po_object_key: number and name together; an unnumbered object is keyed by its name", {

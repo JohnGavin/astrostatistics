@@ -3,7 +3,8 @@
 # an error above 120. The design, the rule for the fifth request and the outcomes were committed before this ran.
 #
 # Requests: SkyBoT only, at most ft_probe$n_requests_max (5), counted in code and logged under the probe's cache
-# directory (gitignored; the log is read back, so a rerun continues the count and can never exceed the cap), at
+# directory (gitignored; the log is read back, so the count can never exceed the cap; a real run refuses to start over
+# an earlier real run: fp_guard_fresh()), at
 # most one per second. No JPL request, no other host. Every raw body and HTTP status is saved, failures included.
 # Reads the cached Amendment 4 responses (data/ephemeris/a4/tess/) to choose the two windows by the rule of the plan.
 # Writes plans/flipped_tail_a4_probe_requests.csv and plans/flipped_tail_a4_probe_decision.csv.
@@ -32,6 +33,8 @@ cache_old <- file.path(FL$cache_a4, "tess")
 cache_dir <- if (DRY) paste0(FL$cache_probe, "_dry") else FL$cache_probe
 out_dir <- if (DRY) file.path(cache_dir, "out") else FL$plans_dir
 if (DRY) unlink(cache_dir, recursive = TRUE)
+# a real run over an earlier real run would resend requests or overwrite their saved status and the plans/ CSVs
+if (!DRY) fp_guard_fresh(cache_dir, file.path(cache_dir, "requests.csv"))
 dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 read_body <- function(path) if (file.size(path) == 0L) "" else paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
@@ -123,9 +126,12 @@ same_as_cached <- vapply(seq_len(nrow(res)), function(i) {
   isTRUE(res$usable[i]) && identical(res$radius[i], SV$cone_radius_arcsec) && fp_same_objects(cached_body(w), res$body[i])
 }, logical(1))
 res$same_objects_as_cached <- ifelse(res$radius == SV$cone_radius_arcsec & res$filter == A4$filter_arcsec, same_as_cached, NA)
+p2 <- res[res$label == "P2", ]
 p3 <- res[res$label == "P3", ]
-live <- if (nrow(p3) == 1L) {
-  fp_liveness(old_of(y), if (isTRUE(p3$usable)) sb_parse_response(p3$body)$objects else old_of(y)[0, ], PR$filter_tight_arcsec, p3$usable)
+live <- if (nrow(p3) == 1L && nrow(p2) == 1L) {
+  # P3 is compared with P2 (same window, the looser filter, made in this probe), not with the cached body
+  p2_obj <- if (isTRUE(p2$usable)) sb_parse_response(p2$body)$objects else old_of(y)[0, ]
+  fp_liveness(p2_obj, if (isTRUE(p3$usable)) sb_parse_response(p3$body)$objects else p2_obj[0, ], PR$filter_tight_arcsec, p3$usable, p2$usable)
 } else {
   NA
 }

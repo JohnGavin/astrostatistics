@@ -73,7 +73,7 @@ fp_classify <- function(status, body, error, par, note_max) {
     return(none(paste0("HTTP ", status, if (!is.na(body)) paste0(": ", body) else "")))
   }
   b <- if (identical(as.integer(status), par$http_empty)) "" else body
-  p <- sb_parse_response(b)
+  p <- sb_parse_response(b, note_max)
   if (!isTRUE(p$ok)) {
     j <- tryCatch(jsonlite::fromJSON(b, simplifyVector = FALSE), error = function(e) NULL)
     full <- if (is.list(j) && !is.null(names(j)) && is.character(j$message) && length(j$message) == 1L) j$message else ""
@@ -114,11 +114,29 @@ fp_same_objects <- function(a, b) {
   isTRUE(pa$ok) && isTRUE(pb$ok) && setequal(po_object_key(pa$objects), po_object_key(pb$objects))
 }
 
-# Is the tight filter live? `old`: the objects of the same window at the looser filter; `new`: its response at
-# the tight filter. Live when an object with an error above `tight` is in `old` and absent from `new`, and every
-# object of `new` is at or below `tight`. NA when `new` is not usable.
-fp_liveness <- function(old, new, tight, usable) {
-  if (!isTRUE(usable)) return(NA)
+# Is the tight filter live? `old`: the objects of P2 (same window, the looser filter, made in this probe);
+# `new`: P3, its response at the tight filter. Live when an object with an error above `tight` is in `old` and
+# absent from `new`, and every object of `new` is at or below `tight`. NA (not shown) when `new` is not usable,
+# when P2 is not usable (`old_usable`), or when P2 holds no object with an error above `tight`: then the absence
+# of such an object at P3 says nothing about the filter.
+fp_liveness <- function(old, new, tight, usable, old_usable = TRUE) {
+  if (!isTRUE(usable) || !isTRUE(old_usable)) return(NA)
+  if (!any(old$err_arcsec > tight, na.rm = TRUE)) return(NA)
   dropped <- old$err_arcsec > tight & !(po_object_key(old) %in% po_object_key(new))
   any(dropped, na.rm = TRUE) && all(new$err_arcsec <= tight, na.rm = TRUE)
+}
+
+# Refuse to run the probe over an earlier run. `cache_dir`: the probe's cache directory; `log`: its request log
+# (a header line, then one line per request). An earlier run left a logged request or a saved status: the probe's
+# requests are made once, so a second run would send them again or overwrite the only copy of what the first one
+# received. Returns TRUE invisibly when there is no earlier run; aborts, having written nothing, otherwise.
+fp_guard_fresh <- function(cache_dir, log) {
+  status <- list.files(cache_dir, pattern = "[.]status[.]txt$", full.names = TRUE)
+  logged <- if (file.exists(log)) max(0L, length(readLines(log, warn = FALSE)) - 1L) else 0L
+  if (length(status) > 0L || logged > 0L) {
+    cli::cli_abort(c("x" = "An earlier probe run is in {.path {cache_dir}}: {length(status)} saved status file(s), {logged} logged request(s).",
+                     "i" = "The probe's requests are made once. Nothing was requested and no file was written.",
+                     "i" = "A repeat needs a new pre-registered amendment."))
+  }
+  invisible(TRUE)
 }

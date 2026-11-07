@@ -86,12 +86,13 @@ SB_DEC_KEYS <- c("DEC (deg)", "DEC (dms)")
 
 # One response body (output = basic, mime = json). Returns list(ok, objects, note). An empty body or
 # an empty list is "no object" (ok, zero rows). Anything else that is not a list of objects with
-# the documented fields is a failure (ok = FALSE, a note), never "no object".
-sb_parse_response <- function(body) {
+# the documented fields is a failure (ok = FALSE, a note), never "no object". A failure note is cut to
+# `note_max` characters (ft_service$note_max_chars of config.R; Inf = uncut).
+sb_parse_response <- function(body, note_max = Inf) {
   empty <- tibble::tibble(num = character(), name = character(), ra_deg = numeric(), dec_deg = numeric(),
                           class = character(), vmag = numeric(), err_arcsec = numeric(),
                           dra_arcsec_h = numeric(), ddec_arcsec_h = numeric())
-  fail <- function(note) list(ok = FALSE, objects = empty, note = note)
+  fail <- function(note) list(ok = FALSE, objects = empty, note = if (is.finite(note_max)) substr(note, 1L, note_max) else note)
   if (length(body) != 1L || is.na(body)) return(fail("no body"))
   if (!nzchar(trimws(body))) return(list(ok = TRUE, objects = empty, note = ""))
   j <- tryCatch(jsonlite::fromJSON(body, simplifyVector = FALSE), error = function(e) e)

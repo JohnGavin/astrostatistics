@@ -126,6 +126,43 @@ test_that("two bodies hold the same objects or not; the tight filter is live onl
   expect_true(is.na(fp_liveness(old, new_live, tight, FALSE)))
 })
 
+test_that("fp_liveness is NA unless P2 is usable and holds an object above the tight filter (roborev 15318, 15316)", {
+  tight <- PR$filter_tight_arcsec
+  p2 <- sb_parse_response(body_of(obj("a", 3, "1"), obj("b", 30, "2")))$objects
+  p3 <- sb_parse_response(body_of(obj("a", 3, "1")))$objects
+  expect_true(fp_liveness(p2, p3, tight, TRUE, old_usable = TRUE))
+  # P2 unusable: the absence at P3 says nothing (red if old_usable were ignored: it would be TRUE)
+  expect_true(is.na(fp_liveness(p2, p3, tight, TRUE, old_usable = FALSE)))
+  # P2 reproduces no object above the tight filter: nothing to drop, so not shown, not FALSE and not TRUE
+  low <- sb_parse_response(body_of(obj("a", 3, "1")))$objects
+  expect_true(is.na(fp_liveness(low, low[0, ], tight, TRUE, old_usable = TRUE)))
+})
+
+test_that("fp_guard_fresh refuses a second run and writes nothing (roborev 15318)", {
+  d <- withr::local_tempdir()
+  log <- file.path(d, "requests.csv")
+  expect_true(fp_guard_fresh(d, log))
+  # one logged request is an earlier run
+  writeLines(c("timestamp_utc", "2026-11-05T10:00:00Z"), log)
+  expect_error(fp_guard_fresh(d, log), "earlier probe run")
+  # a header line alone is not a request
+  writeLines("timestamp_utc", log)
+  expect_true(fp_guard_fresh(d, log))
+  # a saved status alone is an earlier run
+  writeLines("200", file.path(d, "P1.status.txt"))
+  before <- sort(list.files(d))
+  expect_error(fp_guard_fresh(d, log), "earlier probe run")
+  expect_identical(sort(list.files(d)), before)
+  expect_identical(readLines(file.path(d, "P1.status.txt")), "200")
+})
+
+test_that("fp_classify cuts a service error note to note_max (roborev 15317)", {
+  long <- paste(rep("x", 500), collapse = "")
+  body <- as.character(jsonlite::toJSON(list(flag = -1, message = long), auto_unbox = TRUE))
+  r <- fp_classify(SV$http_ok, body, "", SV, 50L)
+  expect_identical(nchar(r$message), 50L)
+})
+
 test_that("the budget refuses the sixth request even across runs, and never calls the fetch", {
   log <- withr::local_tempfile(fileext = ".csv")
   calls <- 0L

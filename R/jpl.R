@@ -93,11 +93,11 @@ jpl_ident_url <- function(jd, ra, dec, state, hwidth, base, vmag_lim) {
 # One sb_ident response (second pass). Returns list(ok, objects, note) with the columns of
 # sb_parse_response() (err_arcsec is NA: the service gives none). "no matching records" is an answer
 # (zero objects); anything that is not a result with the documented fields is a failure.
-jpl_parse_ident <- function(body) {
+jpl_parse_ident <- function(body, note_max = Inf) {
   empty <- tibble::tibble(num = character(), name = character(), ra_deg = numeric(), dec_deg = numeric(),
                           class = character(), vmag = numeric(), err_arcsec = numeric(),
                           dra_arcsec_h = numeric(), ddec_arcsec_h = numeric())
-  fail <- function(note) list(ok = FALSE, objects = empty, note = note)
+  fail <- function(note) list(ok = FALSE, objects = empty, note = if (is.finite(note_max)) substr(note, 1L, note_max) else note)
   if (length(body) != 1L || is.na(body) || !nzchar(trimws(body))) return(fail("no body"))
   j <- tryCatch(jsonlite::fromJSON(body, simplifyVector = FALSE), error = function(e) e)
   if (inherits(j, "error") || !is.list(j) || is.null(names(j))) return(fail("body is not JSON"))
