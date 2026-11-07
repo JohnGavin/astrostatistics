@@ -61,17 +61,18 @@ fp_fifth <- function(plan, usable, x, par) {
 # One response, classified. `status`: HTTP status (NA when the request itself failed); `body`: the raw body
 # (NA when none); `error`: the transport error message or "". Returns one row: usable, filter_error (a service
 # error whose message names the filter), n_objects, max_err, message (what the service or the transport said,
-# cut to `note_max` characters; empty for a usable body).
+# cut to `note_max` characters; empty for a usable body). `par`: ft_service of config.R (the two HTTP statuses that
+# carry an answer).
 fp_classify <- function(status, body, error, par, note_max) {
   none <- function(msg, filter_error = FALSE) {
     tibble::tibble(usable = FALSE, filter_error = filter_error, n_objects = NA_integer_, max_err = NA_real_,
                    message = substr(msg, 1L, note_max))
   }
   if (nzchar(error)) return(none(paste("request failed:", error)))
-  if (is.na(status) || !status %in% c(par$status_ok, par$status_empty)) {
+  if (is.na(status) || !status %in% c(par$http_ok, par$http_empty)) {
     return(none(paste0("HTTP ", status, if (!is.na(body)) paste0(": ", body) else "")))
   }
-  b <- if (identical(as.integer(status), par$status_empty)) "" else body
+  b <- if (identical(as.integer(status), par$http_empty)) "" else body
   p <- sb_parse_response(b)
   if (!isTRUE(p$ok)) {
     j <- tryCatch(jsonlite::fromJSON(b, simplifyVector = FALSE), error = function(e) NULL)

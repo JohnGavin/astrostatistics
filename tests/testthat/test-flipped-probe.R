@@ -12,7 +12,7 @@ obj <- function(name, err, num = "") {
        `VMag (mag)` = 15, `Err (arcsec)` = err, `dRA (arcsec/h)` = 1, `dDEC (arcsec/h)` = 1)
 }
 body_of <- function(...) as.character(jsonlite::toJSON(list(...), auto_unbox = TRUE))
-classify <- function(status, body, error = "") fp_classify(status, body, error, PR, SV$note_max_chars)
+classify <- function(status, body, error = "") fp_classify(status, body, error, SV, SV$note_max_chars)
 
 test_that("the windows are chosen by the rule: most objects, then the error spread, ties to the lower tic_id", {
   win <- tibble::tibble(tic_id = c(30, 10, 20, 5), ra = 1, dec = 1, jd = 1, n_response = c(3L, 3L, 2L, 2L))
@@ -53,18 +53,18 @@ test_that("the first four requests and the fifth follow the rule, and there is n
 })
 
 test_that("a response is classified: usable, filter error, other service error, HTTP error, transport error", {
-  ok <- classify(PR$status_ok, body_of(obj("a", 3), obj("b", 150)))
+  ok <- classify(SV$http_ok, body_of(obj("a", 3), obj("b", 150)))
   expect_true(ok$usable)
   expect_identical(ok$n_objects, 2L)
   expect_equal(ok$max_err, 150)
   expect_false(ok$filter_error)
-  empty <- classify(PR$status_empty, "")
+  empty <- classify(SV$http_empty, "")
   expect_true(empty$usable)
   expect_identical(empty$n_objects, 0L)
-  fe <- classify(PR$status_ok, '{"flag":-1,"message":"The value of the parameter -filter is not valid"}')
+  fe <- classify(SV$http_ok, '{"flag":-1,"message":"The value of the parameter -filter is not valid"}')
   expect_false(fe$usable)
   expect_true(fe$filter_error)
-  ns <- classify(PR$status_ok, '{"flag":-1,"message":"Epoch 2461040.5 not spanned by SkyBoT database"}')
+  ns <- classify(SV$http_ok, '{"flag":-1,"message":"Epoch 2461040.5 not spanned by SkyBoT database"}')
   expect_false(ns$usable)
   expect_false(ns$filter_error) # not every service error names the filter
   expect_match(ns$message, "not spanned")
@@ -78,13 +78,13 @@ test_that("a response is classified: usable, filter error, other service error, 
   expect_false(tr$filter_error)
   expect_match(tr$message, "Timeout")
   # the message is cut
-  long <- classify(PR$status_ok, paste0('{"flag":-1,"message":"', strrep("x", SV$note_max_chars + 50L), '"}'))
+  long <- classify(SV$http_ok, paste0('{"flag":-1,"message":"', strrep("x", SV$note_max_chars + 50L), '"}'))
   expect_lte(nchar(long$message), SV$note_max_chars)
 })
 
 test_that("a long service message that names the filter after the cut is still a filter error", {
   m <- paste0(strrep("x", SV$note_max_chars + 20L), " filter")
-  r <- classify(PR$status_ok, paste0('{"flag":-1,"message":"', m, '"}'))
+  r <- classify(SV$http_ok, paste0('{"flag":-1,"message":"', m, '"}'))
   expect_true(r$filter_error)
 })
 

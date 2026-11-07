@@ -1057,3 +1057,37 @@ Reported next to the outcome, not part of it: P3's liveness (the object with `Er
 The probe ran once, as designed above, with the committed code (`scripts/amendment4_probe.R`) and no other change. The five requests, their URLs, HTTP statuses, the outcome, the liveness check of P3, whether P1 and P2 reproduce the cached bodies, and the request count read from the counter are in `plans/flipped_tail_a4_probe_requests.csv` and `plans/flipped_tail_a4_probe_decision.csv`; the raw bodies and statuses of every request, the failed one included, are under the gitignored `data/ephemeris/a4_probe/`. Those two files are the only home of the numbers: the conclusion table of this plan (`plans/flipped_tail_conclusion.md`, generated from them) quotes them, and this paragraph does not.
 
 What the pre-registered rules make of it: no request with the looser filter came back as a filter error, and every request with the looser filter that was answered gave a usable body, so the outcome is not REJECTED. No usable body, at any filter or cone radius, held an object with a position error above the bar, so the outcome is not ACCEPTED-AND-WORKS. The outcome is therefore ACCEPTED-NO-EFFECT, as recorded in the decision file. Three things the outcome does not say. (1) The fifth request, the very large filter, came back as a service error that names the epoch ("not spanned by SkyBoT database"), not the filter, for the same epoch that two earlier requests had answered; by the rule fixed above it is not a filter error, it is quoted as it came, and the very large filter is untested. (2) The tight filter of P3 was live: it dropped the object that P2 returned above it, so the parameter is read by the service; a value of 300 that returns nothing above the bar is a statement about those fields, not about an ignored parameter. (3) The probe does not reopen Amendment 4, whose verdict stays INDETERMINATE (service), and a usable answer is not a statement about poor orbits in the unanswered windows.
+
+## Conclusion of #24 (owner decision 2026-11-07: stop here)
+
+The owner closed #24 at this point. The statement is: the flipped-search cutoff is noise; known asteroids at or brighter than the physical limit explain at least half of the top windows; the rest stays unexplained. The block below is generated, not written: `scripts/render_plan_0022.R` copies `plans/flipped_tail_conclusion.md` into it, and that file is a target of the project `_targets_flipped_tail.R` (run with `Rscript --vanilla scripts/flipped_tail_evidence.R`), which reads every number from the evidence tables `plans/flipped_tail_a2_*.csv`, `a3_*.csv`, `a4_*.csv`, the probe tables and the cutoff table named in its last column. Every setting of the work lives in `config.R` (`CONFIG_FLIPPED_TAIL`); a test fails when one reappears as a literal in `R/` or `scripts/`. Nothing in the block can be edited by hand without the next render undoing it.
+
+What the block does not settle, stated without numbers: Amendment 4 stays INDETERMINATE (service) whatever the probe returned, because the probe asked about the service and did not reopen the test; the unexplained windows are unexplained, not shown to be anything; no hypothesis tested on them is supported; and the cutoff is a property of the flipped search on this detector, not a statement about any single star.
+
+<!-- BEGIN conclusion -->
+The flipped-search cutoff of the detector search is a signal-to-noise ratio of 95.4: the flipped tail at or below it is noise.
+Known minor planets at or brighter than the physical brightness limit explain 51 of the 99 answered top windows (share 0.515), which is at least the bar of 0.5.
+The other 48 windows are unexplained. The three hypotheses tested on them ended H8a REFUTED, H8b REFUTED, H8c REFUTED; the poor-orbit test (Amendment 4) ended INDETERMINATE (service) (fewer than 80 percent of a set answered); the probe of the filter (5 of at most 5 requests) ended ACCEPTED-NO-EFFECT.
+Amendment 3's combined share is 0.515 against the bar of 0.8; whether a cadence mask is justified: FALSE.
+
+| Fact | Value | Read from |
+|---|---|---|
+| noise cutoff (flipped search SNR, detector-wide 99th percentile) | 95.4 | plans/ccd_search_threshold.csv: flipped_q99 |
+| top windows answered | 99 | flipped_tail_a2_windows.csv: condition TOP, query_ok |
+| top windows explained by an asteroid at or brighter than the limit | 51 | flipped_tail_a2_windows.csv: condition TOP, hit |
+| share of the answered top windows explained | 0.515 | derived: the two rows above |
+| bar of the share the statement tests | 0.5 | config.R: ft_conclusion$explained_bar |
+| top windows left unexplained | 48 | derived: answered minus explained |
+| Amendment 2 verdict | INDETERMINATE (separation) | flipped_tail_a2_decision.csv: verdict |
+| Amendment 3 H8a verdict | REFUTED | flipped_tail_a3_verdicts.csv: verdict |
+| Amendment 3 H8b verdict | REFUTED | flipped_tail_a3_verdicts.csv: verdict |
+| Amendment 3 H8c verdict | REFUTED | flipped_tail_a3_verdicts.csv: verdict |
+| Amendment 3 combined share (hits plus newly explained, over answered) | 0.515 | flipped_tail_a3_share.csv: combined share |
+| Amendment 3 mask bar | 0.8 | flipped_tail_a3_share.csv: threshold |
+| Amendment 3 cadence mask justified | FALSE | flipped_tail_a3_share.csv: mask justified |
+| Amendment 4 verdict | INDETERMINATE (service) | flipped_tail_a4_decision.csv: verdict |
+| Amendment 4 reason | fewer than 80 percent of a set answered | flipped_tail_a4_decision.csv: reason |
+| probe outcome | ACCEPTED-NO-EFFECT | flipped_tail_a4_probe_decision.csv: outcome |
+| probe requests made | 5 | flipped_tail_a4_probe_decision.csv: requests_made |
+| probe request cap | 5 | flipped_tail_a4_probe_decision.csv: request_cap |
+<!-- END conclusion -->

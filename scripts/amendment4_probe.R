@@ -64,7 +64,7 @@ dry_fetch <- function() {
     num <- function(key) as.numeric(sub(sprintf(".*-%s=([^&]+).*", key), "\\1", url))
     flt <- num("filter")
     if (STUB == "reject" && flt == A4$filter_arcsec) {
-      return(list(status = 200L, body = '{"flag":-1,"message":"The value of the parameter -filter is not valid"}'))
+      return(list(status = SV$http_ok, body = '{"flag":-1,"message":"The value of the parameter -filter is not valid"}'))
     }
     i <- which.min(abs(win$ra - num("ra")) + abs(win$dec - num("dec")))
     objs <- jsonlite::fromJSON(read_body(old_path[i]), simplifyVector = FALSE)
@@ -74,7 +74,7 @@ dry_fetch <- function() {
                                         Class = "MB>Middle", `VMag (mag)` = 15, `Err (arcsec)` = SV$pos_err_filter_arcsec + 80,
                                         `dRA (arcsec/h)` = 1, `dDEC (arcsec/h)` = 1)
     }
-    list(status = 200L, body = as.character(jsonlite::toJSON(objs, auto_unbox = TRUE)))
+    list(status = SV$http_ok, body = as.character(jsonlite::toJSON(objs, auto_unbox = TRUE)))
   }
 }
 raw_fetch <- if (DRY) dry_fetch() else sb_make_fetch(SV$connect_timeout_s, SV$timeout_s, SV$user_agent)
@@ -101,7 +101,7 @@ do_request <- function(r) {
   if (!is.na(res$body)) writeLines(res$body, paste0(stem, ".body.txt"), useBytes = TRUE)
   writeLines(as.character(res$status), paste0(stem, ".status.txt"))
   if (nzchar(res$error)) writeLines(res$error, paste0(stem, ".error.txt"))
-  cl <- fp_classify(res$status, res$body, res$error, PR, SV$note_max_chars)
+  cl <- fp_classify(res$status, res$body, res$error, SV, SV$note_max_chars)
   tibble::tibble(label = r$label, window = r$window, tic_id = r$tic_id, jd = r$jd, ra = r$ra, dec = r$dec, filter = r$filter,
                  radius = r$radius, url = url, http_status = res$status, usable = cl$usable, filter_error = cl$filter_error,
                  n_objects = cl$n_objects, max_err = cl$max_err, message = cl$message, body = res$body)

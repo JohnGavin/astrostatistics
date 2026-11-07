@@ -3,7 +3,7 @@
 # are read from the HOSTED per-star files (one range request each, cached in data/flipped_tail/, as in
 # scripts/diagnose_flipped_tail.R; nothing is uploaded), and the flipped search is re-run exactly as in
 # the first diagnosis to find each star's dominant flipped event. No ephemeris is read here.
-# Writes plans/flipped_tail_a2_stars.csv (one row per star) and plans/flipped_tail_a2_gate.csv.
+# Writes plans/flipped_tail_a2_stars.csv (one row per star); the gate table is a target of _targets_flipped_tail.R.
 #
 # Usage: Rscript --vanilla scripts/amendment2_windows.R
 # Exit: 0 done, 3 INDETERMINATE (the read-and-reproduce gate of the plan failed).
@@ -16,12 +16,18 @@ for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 suppressMessages(library(dplyr))
 msg <- function(...) message("PROGRESS: ", ...)
 
-SKIP <- 100L # the first 100 by flipped SNR are the cohort of Amendment 1
-N_TOP <- 100L
-N_CTRL <- 200L
-SEED <- 24099L # the first controls used 24098
+# every setting comes from config.R (CONFIG_FLIPPED_TAIL); nothing is typed here
+P <- CONFIG_FLIPPED_TAIL
+CORE <- P$ft_core
+SVC <- P$ft_service
+A2 <- P$ft_a2
+FL <- P$ft_files
+SKIP <- A2$skip # the first ones by flipped SNR are the cohort of Amendment 1
+N_TOP <- A2$n_top
+N_CTRL <- A2$n_ctrl
+SEED <- A2$seed # the first controls used the seed of the first diagnosis
 
-cfg <- CONFIG_CCD_SEARCH
+cfg <- P
 cfg_search <- stage_cfg(cfg, SEARCH_KEYS)
 cfg_source <- stage_cfg(cfg, CONFIG_STAGES_CCD_SEARCH$source)
 cfg_results <- cfg_source
@@ -31,33 +37,33 @@ msg("reading the hosted results, stars and index tables")
 results <- read_hosted_table(cfg_results, "results.parquet")
 stars <- read_hosted_table(cfg_source, "stars.parquet")
 index <- read_hosted_index(cfg_source)
-stopifnot(nrow(results) == 35039L, anyDuplicated(results$tic_id) == 0L)
+stopifnot(nrow(results) == CORE$expect_results_rows, anyDuplicated(results$tic_id) == 0L)
 
-first <- utils::read.csv("plans/flipped_tail_stars.csv", stringsAsFactors = FALSE)
+first <- utils::read.csv(FL$stars_first, stringsAsFactors = FALSE)
 coh <- ab_cohorts(results, skip = SKIP, n_top = N_TOP, n_ctrl = N_CTRL, seed = SEED, exclude = first$tic_id)
 rank_all <- integer(nrow(results))
 rank_all[order(-results$flipped_best_snr, results$tic_id)] <- seq_len(nrow(results)) # ties: lower tic_id first
 coh$rank <- ifelse(coh$cohort == "TOP", rank_all[match(coh$tic_id, results$tic_id)], NA_integer_)
-stopifnot(!any(coh$tic_id %in% first$tic_id), min(coh$rank[coh$cohort == "TOP"]) >= 101L)
+stopifnot(!any(coh$tic_id %in% first$tic_id), min(coh$rank[coh$cohort == "TOP"]) > SKIP)
 top_max <- max(coh$rank[coh$cohort == "TOP"])
-n_skipped <- sum(first$tic_id[first$cohort == "CTRL"] %in% results$tic_id[rank_all >= 101L & rank_all <= top_max])
+n_skipped <- sum(first$tic_id[first$cohort == "CTRL"] %in% results$tic_id[rank_all > SKIP & rank_all <= top_max])
 msg("TOP2 ranks 101 to ", top_max, "; stars of the first controls skipped (note 2a): ", n_skipped)
 
-cache_dir <- file.path("data", "flipped_tail")
+cache_dir <- FL$cadences
 dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
 base <- ccd_search_base(cfg_source)
 get_cadences <- function(tic) {
   p <- file.path(cache_dir, sprintf("cad_%.0f.rds", tic))
   if (file.exists(p)) return(readRDS(p))
   last <- NULL
-  for (k in 1:6) {
+  for (k in seq_len(SVC$hosted_read_tries)) {
     d <- tryCatch(read_shard_star(base, tic, index), error = function(e) e)
     if (!inherits(d, "error")) {
       saveRDS(d, p)
       return(d)
     }
     last <- d
-    Sys.sleep(5 * 2^(k - 1))
+    Sys.sleep(SVC$hosted_read_wait_s * 2^(k - 1))
   }
   last
 }
@@ -75,7 +81,7 @@ one_star <- function(tic, cohort, rank) {
   cad <- cad[order(cad$time), , drop = FALSE]
   b <- ft_prepare(cad, cfg_search)$binned
   fl <- ft_flipped_events(b, cfg_search)
-  rep <- ft_reproduces(r$flipped_best_snr, r$flipped_best_period, fl$peak$snr, fl$peak$period)
+  rep <- ft_reproduces(r$flipped_best_snr, r$flipped_best_period, fl$peak$snr, fl$peak$period, CORE$reproduce_tol)
   d <- fl$dominant
   ev <- fl$events
   centre <- if (is.na(d)) NA_real_ else ev$time[d]
@@ -105,18 +111,18 @@ n_top <- sum(good & rows$cohort == "TOP")
 n_ctrl <- sum(good & rows$cohort == "CTRL")
 gate <- tibble::tibble(item = c("TOP2 read and reproduced", "TOP2 needed", "CTRL2 read and reproduced", "CTRL2 needed",
                                 "largest relative SNR difference among reproduced", "stars not read"),
-                       value = c(n_top, 95, n_ctrl, 190, max(rows$rel_diff_snr[good], na.rm = TRUE), sum(!rows$read_ok)))
-gate_ok <- n_top >= 95 && n_ctrl >= 190
+                       value = c(n_top, CORE$gate_top_min, n_ctrl, CORE$gate_ctrl_min, max(rows$rel_diff_snr[good], na.rm = TRUE), sum(!rows$read_ok)))
+gate_ok <- n_top >= CORE$gate_top_min && n_ctrl >= CORE$gate_ctrl_min
 print(as.data.frame(gate))
-utils::write.csv(rows, "plans/flipped_tail_a2_stars.csv", row.names = FALSE, na = "")
-utils::write.csv(gate, "plans/flipped_tail_a2_gate.csv", row.names = FALSE, na = "")
+utils::write.csv(rows, FL$stars_a2, row.names = FALSE, na = "")
+# plans/flipped_tail_a2_gate.csv is a target of _targets_flipped_tail.R (ev_a2_gate), computed from the table above
 
 secs <- proc.time()[["elapsed"]] - t_start
 cache_files <- list.files(cache_dir, pattern = "^cad_.*\\.rds$", full.names = TRUE)
 cache_files <- cache_files[sub("^cad_([0-9]+)\\.rds$", "\\1", basename(cache_files)) %in% sprintf("%.0f", coh$tic_id)]
 append_run_log(run_log_row("flipped-a2", paste0("a2-windows-", format(Sys.time(), "%Y%m%dT%H%M%S", tz = "UTC")), "read_and_flipped_search",
                            nrow(coh), 1L, secs, bytes_in = sum(file.size(cache_files)),
-                           bytes_out = file.size("plans/flipped_tail_a2_stars.csv"),
+                           bytes_out = file.size(FL$stars_a2),
                            timestamp_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
                            git_sha = substr(system2("git", c("rev-parse", "HEAD"), stdout = TRUE), 1, 12)),
                CONFIG$run_log_csv, CONFIG$data_dir)

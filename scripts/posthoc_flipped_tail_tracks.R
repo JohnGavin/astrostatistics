@@ -10,19 +10,22 @@ root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) 
 setwd(root)
 source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
-x <- utils::read.csv("plans/flipped_tail_stars.csv", stringsAsFactors = FALSE)
+CORE <- CONFIG_FLIPPED_TAIL$ft_core # every setting comes from config.R; nothing is typed here
+FL <- CONFIG_FLIPPED_TAIL$ft_files
+x <- utils::read.csv(FL$stars_first, stringsAsFactors = FALSE)
 top <- x[x$cohort == "TOP" & x$reproduced %in% TRUE, ]
 ctrl <- x[x$cohort == "CTRL" & x$reproduced %in% TRUE & is.finite(x$dom_time), ]
-tr <- ft_track_fit(top$ra, top$dec, top$dom_time, gap = 0.15, min_n = 5L, n_perm = 2000L, seed = 24098L)
+tr <- ft_track_fit(top$ra, top$dec, top$dom_time, gap = CORE$track_gap_deg, min_n = CORE$track_min_n, n_perm = CORE$track_n_perm, seed = CORE$seed)
 # the same grouping on 100 random CTRL stars, for scale
-set.seed(1)
-tr_ctrl <- ft_track_fit(ctrl$ra[1:100], ctrl$dec[1:100], ctrl$dom_time[1:100], gap = 0.15, min_n = 5L,
-                        n_perm = 2000L, seed = 24098L)
+set.seed(CORE$track_rng_seed)
+k <- seq_len(CORE$track_ctrl_n)
+tr_ctrl <- ft_track_fit(ctrl$ra[k], ctrl$dec[k], ctrl$dom_time[k], gap = CORE$track_gap_deg, min_n = CORE$track_min_n,
+                        n_perm = CORE$track_n_perm, seed = CORE$seed)
 tr$cohort <- "TOP"
 if (nrow(tr_ctrl) > 0L) tr_ctrl$cohort <- "CTRL"
 out <- rbind(tr, tr_ctrl)
 print(as.data.frame(out), digits = 4)
-utils::write.csv(out, "plans/flipped_tail_posthoc_tracks.csv", row.names = FALSE, na = "")
+utils::write.csv(out, FL$posthoc_tracks, row.names = FALSE, na = "")
 # stars in groups with R squared >= 0.5 and p < 0.01
-good <- tr$group[tr$r_squared >= 0.5 & tr$p_perm < 0.01]
+good <- tr$group[tr$r_squared >= CORE$track_r2_report & tr$p_perm < CORE$track_p_report]
 cat("TOP stars in track-like groups:", "see csv; groups:", length(good), "of", nrow(tr), "\n")

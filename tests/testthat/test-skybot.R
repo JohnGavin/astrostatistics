@@ -10,7 +10,7 @@ mk_url <- function(jd, ra, dec, radius = SV$cone_radius_arcsec, observer = SV$ob
                  obj_filter = SV$obj_filter, refsys = SV$refsys, from = SV$from)
 }
 fetch_c <- function(url, path, fetch_fn, sleep_fn, accept = function(b) TRUE) {
-  sb_fetch_cached(url, path, fetch_fn, waits = SV$retry_waits_s, note_max = SV$note_max_chars, sleep_fn = sleep_fn, accept = accept)
+  sb_fetch_cached(url, path, fetch_fn, waits = SV$retry_waits_s, note_max = SV$note_max_chars, http_ok = SV$http_ok, http_empty = SV$http_empty, sleep_fn = sleep_fn, accept = accept)
 }
 
 sb_fixture_body <- function(rows) {

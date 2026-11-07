@@ -402,6 +402,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     stars_a2 = "plans/flipped_tail_a2_stars.csv", # Amendment 2 cohorts (hosted reads)
     asteroids_windows = "plans/flipped_tail_asteroids_combined_windows.csv", # Amendment 1 windows (service per window)
     posthoc_tracks = "plans/flipped_tail_posthoc_tracks.csv",
+    probe_decision = "plans/flipped_tail_a4_probe_decision.csv", # the Amendment 4 probe's outcome
     fetch_record = "plans/flipped_tail_fetch_record.csv", # facts of the fetch runs that no cache holds
     plans_dir = "plans",
     cache_root = "data/ephemeris", # Amendment 1 answers in tess/ and jpl/, Amendment 2's in a2/, Amendment 4's in a4/
@@ -435,9 +436,11 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     user_agent = "flipcheck (research, polite)",
     retry_waits_s = c(5, 15), # waits between the attempts of one request (was sb_fetch_cached waits)
     jpl_retry_waits_s = 5,
+    hosted_read_tries = 6L, hosted_read_wait_s = 5, # a hosted per-star read: tries, first wait (doubles)
     min_gap_s = 1, # at most one request per second
     horizons_step = "1 h",
     horizons_pad_days = 1, # the Horizons span is padded by this many days each side
+    http_ok = 200L, http_empty = 204L, # the HTTP statuses that carry an answer (204: no object in the cone)
     note_max_chars = 200L # a service message is cut to this many characters
   ),
   # the first diagnosis (plan 0022, "Design") and its post hoc track fit
@@ -455,6 +458,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     nn_null_prob = 0.05, # the lower percentile of the nearest-neighbour null
     reproduce_tol = 1e-6, # a stored and a re-run flipped result agree within this relative difference
     gate_top_min = 95L, gate_ctrl_min = 190L, # read-and-reproduce gate of the plan and of Amendment 2
+    expect_results_rows = 35039L, # rows of the hosted results table the diagnosis was written for
     harmonic_min_events = 3L, # "repeating": a harmonic real and flipped period with at least this many events
     crowd_min = 10, # H1 per-star accounting: stars in a time cell
     # the decision rule of the plan (ft_decide(), ft_overall())
@@ -488,7 +492,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     probe_n = 20L, probe_fail_max = 10L, geocentre_observer = "500", geocentre_match_radius = 600,
     gate_n = 30L, gate_min_agree = 26L, jpl_cap = 250L,
     report_top_objects = 8L, # objects listed in the "most frequent" row
-    on_track_r2 = 0.9
+    vpred_margin_mag = 2 # secondary row: matches with V at most this far above the predicted V
   ),
   # Amendment 2: the limit from the physics and the confirmatory windows
   ft_a2 = list(
@@ -519,8 +523,12 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
   ft_probe = list(
     n_requests_max = 5L,
     filter_tight_arcsec = 5, filter_large_arcsec = 1000,
-    radius_wide_arcsec = 1800,
-    status_ok = 200L, status_empty = 204L # the HTTP statuses that can carry an answer (204: no object)
+    radius_wide_arcsec = 1800
+  ),
+  # the conclusion of #24 (the owner's closing statement, plan 0022): how it is rendered
+  ft_conclusion = list(
+    cutoff_digits = 3L, # significant digits of the noise cutoff in the text
+    explained_bar = 0.5 # asteroids "explain at least half" of the answered top windows: the share the statement tests
   )
 ))
 # Which settings each stage of the flipped-tail project uses (the same idea as CONFIG_STAGES: a
@@ -528,14 +536,14 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
 CONFIG_STAGES_FLIPPED_TAIL <- list(
   files = "ft_files",
   a2_limits = c("ft_service", "ft_a2", "bin_minutes"),
-  a2_windows = c("ft_service", "ft_core", "ft_a2", "bin_minutes"),
+  a2_windows = c("ft_service", "ft_core", "ft_a1", "ft_a2", "bin_minutes"),
   a3 = c("ft_service", "ft_core", "ft_bars", "ft_a3", SEARCH_KEYS),
   a4 = c("ft_service", "ft_bars", "ft_a4", "bin_minutes"),
-  conclusion = c("ft_core", "ft_bars", "ft_a2", "ft_a3", "ft_a4")
+  conclusion = c("ft_files", "ft_conclusion")
 )
-# Settings no target of the flipped-tail project uses: the services' request parameters of the fetch
-# scripts and the probe, which are never run inside a target.
-CONFIG_FLIPPED_TAIL_NOT_IN_TARGETS <- c("ft_a1", "ft_probe")
+# Settings no target of the flipped-tail project uses: the probe's request parameters (scripts/amendment4_probe.R
+# is the only script that requests; no target does).
+CONFIG_FLIPPED_TAIL_NOT_IN_TARGETS <- c("ft_probe")
 
 # The pipeline projects scripts/run_pipeline.R can run: targets script, store and
 # the name of the config object each reads. The sharded projects share one

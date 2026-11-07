@@ -13,8 +13,11 @@
 # TT - UTC (`tt_minus_utc_s`, seconds). The barycentric light-time correction (up to 8.3 min) is not applied
 # (see the plan).
 sb_btjd_to_jd <- function(btjd, tt_minus_utc_s) {
-  btjd + 2457000 - tt_minus_utc_s / 86400
+  sb_bjd_of_btjd(btjd) - tt_minus_utc_s / 86400
 }
+
+# The Julian date (BJD_TDB) of a BTJD time: the definition of the BTJD time system, the only place that holds its offset.
+sb_bjd_of_btjd <- function(btjd) btjd + 2457000
 
 # ---- magnitude rule ---------------------------------------------------------------------------
 
@@ -155,11 +158,11 @@ sb_window_match <- function(objects, star_ra, star_dec, half_hours, v_lim, radiu
 # `waits` seconds between them; an attempt succeeds when the status is 200 and `accept(body)` is
 # TRUE. Only a success is written to `path`. A transport error message is cut to `note_max` characters.
 # Returns list(ok, status, body, from_cache, attempts, note).
-sb_fetch_cached <- function(url, path, fetch_fn, waits, note_max, sleep_fn = Sys.sleep,
+sb_fetch_cached <- function(url, path, fetch_fn, waits, note_max, http_ok, http_empty, sleep_fn = Sys.sleep,
                             accept = function(body) TRUE) {
   if (file.exists(path)) {
     body <- if (file.size(path) == 0L) "" else paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-    return(list(ok = TRUE, status = 200L, body = body, from_cache = TRUE, attempts = 0L, note = ""))
+    return(list(ok = TRUE, status = as.integer(http_ok), body = body, from_cache = TRUE, attempts = 0L, note = ""))
   }
   status <- NA_integer_
   note <- ""
@@ -171,13 +174,13 @@ sb_fetch_cached <- function(url, path, fetch_fn, waits, note_max, sleep_fn = Sys
     } else {
       status <- as.integer(r$status)
       # HTTP 204 (no content) is how the service says "no object in the cone": an answer, an empty body
-      body <- if (identical(status, 204L)) "" else r$body
-      if (status %in% c(200L, 204L) && isTRUE(accept(body))) {
+      body <- if (identical(status, as.integer(http_empty))) "" else r$body
+      if (status %in% c(http_ok, http_empty) && isTRUE(accept(body))) {
         dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
         writeLines(body, path, useBytes = TRUE)
         return(list(ok = TRUE, status = status, body = body, from_cache = FALSE, attempts = k, note = ""))
       }
-      note <- if (identical(status, 200L)) "HTTP 200 but the body was not usable" else paste("HTTP", status)
+      note <- if (identical(status, as.integer(http_ok))) paste("HTTP", http_ok, "but the body was not usable") else paste("HTTP", status)
     }
     if (k <= length(waits)) sleep_fn(waits[k])
   }

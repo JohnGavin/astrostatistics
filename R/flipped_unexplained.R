@@ -3,7 +3,7 @@
 # H8b (a brightening shared with other stars at the same time) and H8c (single-point or edge
 # artefacts), their decision rule and the combined share that would justify a cadence mask.
 # Every threshold below is fixed in the plan before any number was computed; none is tuned.
-# No function here reads the network: scripts/amendment3_unexplained.R supplies cached tables.
+# No function here reads the network: R/flipped_evidence.R (ev_a3) supplies cached tables.
 
 # Every number (the band, the spike and gap bars, the alphas, the excess bars, the mask bar, the null percentile and
 # the numerical tolerance) arrives as an argument from CONFIG_FLIPPED_TAIL (config.R): this file holds none.
