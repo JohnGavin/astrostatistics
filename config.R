@@ -216,6 +216,9 @@ CONFIG <- list(
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
   run_log_csv = "plans/run_log.csv",
+  # the committed evidence tables the pipeline rebuilds (plans/claims_check.csv, plans/tic_<id>_*.csv, ...;
+  # R/evidence_records.R)
+  plans_dir = "plans",
 
   # --- hosting on Hugging Face (scripts/stage_hf.R, upload_hf.sh, verify_hf.R) ---
   hf_repo = "JohnGavin/tess-qlp-s0098-prototype", # scripts/upload_hf.sh repeats it; a test keeps them equal
@@ -292,7 +295,8 @@ CONFIG_STAGES <- list(
                "gaia_adql_dr3_id", "gaia_param_columns", "gaia_adql_params", "gaia_adql_vari",
                "gaia_vari_tables", "exofop_toi_url", "exofop_ctoi_url", "followup_tries",
                "followup_retry_wait_s", "download_tries", "download_timeout_s"),
-  output = "data_dir"
+  output = "data_dir",
+  plans = "plans_dir"
 )
 # Settings no target uses (controller size, labels, the run-log path).
 CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",

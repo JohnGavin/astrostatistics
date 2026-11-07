@@ -48,13 +48,13 @@
        [85] "exofop_toi_url"               "exofop_ctoi_url"             
        [87] "followup_tries"               "followup_retry_wait_s"       
        [89] "data_dir"                     "run_log_csv"                 
-       [91] "hf_repo"                      "hf_stage_dir"                
-       [93] "hf_row_group"                 "hf_star_columns"             
-       [95] "read_one_star_target_s"       "read_speed_reps"             
-       [97] "metrics_db"                   "metrics_csv"                 
-       [99] "metrics_seconds"              "disk_min_free_gib"           
-      [101] "disk_hard_floor_gib"          "disk_poll_seconds"           
-      [103] "disk_per_star_parents"       
+       [91] "plans_dir"                    "hf_repo"                     
+       [93] "hf_stage_dir"                 "hf_row_group"                
+       [95] "hf_star_columns"              "read_one_star_target_s"      
+       [97] "read_speed_reps"              "metrics_db"                  
+       [99] "metrics_csv"                  "metrics_seconds"             
+      [101] "disk_min_free_gib"            "disk_hard_floor_gib"         
+      [103] "disk_poll_seconds"            "disk_per_star_parents"       
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -148,6 +148,9 @@
       $output
       [1] "data_dir"
       
+      $plans
+      [1] "plans_dir"
+      
 
 # each cfg_* target reads its own per-stage global, never CONFIG
 
@@ -180,6 +183,9 @@
       
       $cfg_output
       [1] "CFG_OUTPUT"
+      
+      $cfg_plans
+      [1] "CFG_PLANS"
       
       $cfg_prereg
       [1] "CFG_PREREG"

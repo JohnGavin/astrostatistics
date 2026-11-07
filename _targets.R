@@ -49,6 +49,7 @@ list(
   tar_target(cfg_prereg_radius, CFG_PREREG_RADIUS),
   tar_target(cfg_other_years, CFG_OTHER_YEARS),
   tar_target(cfg_followup, CFG_FOLLOWUP),
+  tar_target(cfg_plans, CFG_PLANS),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -277,6 +278,12 @@ list(
              write_parquet_file(claims_check, "claims_check.parquet",
                                 cfg_output$data_dir),
              format = "file"),
+  # the committed copy of the table (plans/claims_check.csv); it replaces scripts/record_claims_check.R
+  tar_target(claims_check_csv,
+             rec_claims_check_csv(claims_check_file, cfg_plans$plans_dir),
+             format = "file"),
+  # the one-word status of the table (AGREES, DISAGREES, INDETERMINATE); the verdict rows are in the CSV
+  tar_target(claims_check_status_value, claims_check_status(rec_parquet(claims_check_file))),
   tar_target(control_tic, control_claims$tic_id),
   tar_target(
     control_fetched, fetch_reduce_star(control_tic, cfg_fetch),
@@ -441,6 +448,13 @@ list(
   tar_target(followup_queries_file,
              write_parquet_file(followup_queries, "followup_queries.parquet",
                                 cfg_output$data_dir),
+             format = "file"),
+
+  # the committed copies of the follow-up tables (plans/tic_<id>_*.csv); they replace
+  # scripts/record_followup.R
+  tar_target(followup_csvs,
+             rec_followup_csvs(followup_file, followup_queries_file, cfg_plans$plans_dir,
+                               cfg_followup$followup_tic_id),
              format = "file"),
 
   # 12. glossary worked examples (ISSUES.md #19): each formula of glossary/terms.yml

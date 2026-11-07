@@ -464,3 +464,25 @@ test_that("no sample, calibration, threshold or control target depends on a foll
   expect_true(any(grepl("^followup_", up)))
   expect_true("signals" %in% up)
 })
+
+# ---- the committed copies of the tables (plans/tic_<id>_*.csv, R/evidence_records.R) -------------
+test_that("rec_followup_csvs writes the result, verdict and queries tables of the star, and refuses another star", {
+  r <- row_of()
+  q <- data.frame(purpose = c("a", "b"), url = c("u1", "u2"), http_status = c(200L, 503L), status = c("ok", "failed"),
+                  n_rows = c(1L, NA), message = c("", "busy"), extra = c("x", "y"), stringsAsFactors = FALSE)
+  pr <- withr::local_tempfile(fileext = ".parquet")
+  pq <- withr::local_tempfile(fileext = ".parquet")
+  nanoparquet::write_parquet(as.data.frame(r), pr)
+  nanoparquet::write_parquet(q, pq)
+  out_dir <- withr::local_tempdir()
+  paths <- rec_followup_csvs(pr, pq, out_dir, r$tic_id)
+  stem <- file.path(out_dir, sprintf("tic_%.0f", r$tic_id))
+  expect_identical(paths, paste0(stem, c("_result.csv", "_verdict.csv", "_queries.csv")))
+  tmp <- withr::local_tempfile(fileext = ".csv")
+  utils::write.csv(followup_result_long(rec_parquet(pr)), tmp, row.names = FALSE, na = "")
+  expect_identical(readLines(paths[1]), readLines(tmp))
+  expect_identical(utils::read.csv(paths[2], stringsAsFactors = FALSE)$verdict, r$verdict)
+  expect_identical(names(utils::read.csv(paths[3])), c("purpose", "url", "http_status", "status", "n_rows", "message"))
+  expect_true(is.na(utils::read.csv(paths[3])$n_rows[2])) # an empty cell reads back as missing
+  expect_error(rec_followup_csvs(pr, pq, out_dir, r$tic_id + 1), "not those of TIC")
+})

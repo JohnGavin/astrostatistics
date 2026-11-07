@@ -1,5 +1,5 @@
 # Fill the tables of plans/0016-tic-713222452.md from the CSVs that
-# scripts/record_followup.R wrote (plans/tic_<id>_*.csv). Nothing between a
+# the pipeline target followup_csvs wrote (plans/tic_<id>_*.csv). Nothing between a
 # BEGIN/END marker is typed. Idempotent.
 # Usage (any working directory):  Rscript --vanilla scripts/render_plan_0016.R
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
@@ -14,7 +14,7 @@ dir.create(dir_tmp, showWarnings = FALSE)
 for (suffix in c("queries", "result", "verdict")) {
   src <- file.path("plans", paste0(stem, "_", suffix, ".csv"))
   if (!file.exists(src)) {
-    cli::cli_abort("{.file {src}} is missing; run scripts/record_followup.R first.")
+    cli::cli_abort("{.file {src}} is missing; run the pipeline (target followup_csvs) first.")
   }
   file.copy(src, file.path(dir_tmp, paste0(suffix, ".csv")), overwrite = TRUE)
 }

@@ -768,7 +768,7 @@ says a source might still be read; DROPPED says the claim is out of the control.
   prints the number: it shows a row "Number of tests the article reports", article column
   "not shown", our column DROPPED with the reason. A hosted controls table that lacks the
   new columns shows INDETERMINATE with that reason, never a silent DROPPED.
-- `scripts/record_claims_check.R` does not count a DROPPED row as checked.
+- `claims_check_status()` (R/evidence_records.R, the target `claims_check_status_value`) does not count a DROPPED row as checked.
 
 ### What was run
 
