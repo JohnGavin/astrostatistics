@@ -65,6 +65,15 @@ CONFIG <- list(
 
   # --- quality accounting ---
   orbit_gap_days = 1, # only used when a FITS file has no ORBITID column
+  # Cross-star findings on the undocumented QUALITY bits (plans/0007; rec_quality_flag_tables(),
+  # plans/quality_flag_*.csv): measurements only, never what a bit means.
+  quality_flag_bits = c(29L, 30L, 11L), # the bits studied
+  quality_flag_share_probs = c(0.1, 0.5, 0.9), # quantiles of the share of stars flagged on a flagged cadence
+  quality_flag_share_thresholds = c(0.5, 0.9, 0.99), # a cadence counts when at least this share of stars is flagged
+  quality_flag_group_thresholds = c(0.9, 0.99), # the same, within one camera / camera and ccd
+  quality_flag_run_prob = 0.9, # quantile of the run length
+  quality_flag_consensus_share = 0.5, # a consensus cadence: at least this share of stars flagged
+  quality_flag_star_frac = 0.5, # stars whose own flagged fraction is above this
 
   # --- calibration: stage 1a controls ---
   inj_period = 3.18, # days
@@ -312,6 +321,9 @@ CONFIG_STAGES <- list(
                "followup_retry_wait_s", "download_tries", "download_timeout_s"),
   output = "data_dir",
   plans = "plans_dir",
+  quality_findings = c("quality_flag_bits", "quality_flag_share_probs", "quality_flag_share_thresholds",
+                       "quality_flag_group_thresholds", "quality_flag_run_prob",
+                       "quality_flag_consensus_share", "quality_flag_star_frac"),
   eb_reproduction = c("eb_repro_min_events", "inspect_six_flags"),
   # the report of the variable flag against plan 0015 (rec_variable_flag_tables())
   variable_flag_report = c("variable_flag", "variable_flag_tol", "followup_tic_id", "variable_flag_leave",

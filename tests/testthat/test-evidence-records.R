@@ -195,3 +195,70 @@ test_that("rec_eb_reproduction_check stops when a value differs, after reading t
   expect_true(rec_eb_reproduction_check(ok))
   expect_error(rec_eb_reproduction_check(bad), "does not reproduce")
 })
+
+# ---- plans/quality_flag_*.csv ---------------------------------------------------------------------
+# 4 stars (camera/ccd 1/1, 1/2, 2/1, 2/1) x 40 cadences in two orbits. Bit 29 on cadences 5 to 7 of every star (a
+# shared flag), bit 30 on cadences 10 to 12 of star 1 only, bit 11 on cadences 30 and 31 of stars 1 and 2, and one
+# non-finite row with QUALITY 0 (star 4, cadence 20).
+qf_world <- function(bits_ok = TRUE, frame = parent.frame()) {
+  qc <- expand.grid(cadenceno = 1:40, tic_id = 1:4)
+  qc$orbit <- ifelse(qc$cadenceno <= 20, 1L, 2L)
+  qc$time <- qc$cadenceno * (20 / 1440)
+  qc$quality <- 0
+  qc$quality[qc$cadenceno %in% 5:7] <- 2^29
+  qc$quality[qc$tic_id == 1 & qc$cadenceno %in% 10:12] <- 2^30
+  qc$quality[qc$tic_id %in% 1:2 & qc$cadenceno %in% 30:31] <- 2^11
+  qc$finite <- !(qc$tic_id == 4 & qc$cadenceno == 20)
+  stars <- data.frame(tic_id = 1:4, camera = c(1L, 1L, 2L, 2L), ccd = c(1L, 2L, 1L, 1L))
+  bits <- data.frame(kind = c("bit", "bit", "bit", "nonfinite_dropped"), bit = c(29L, 30L, 11L, NA),
+                     n_rows_with = c(12L, 3L, 4L, 1L) + if (bits_ok) 0L else 1L)
+  list(paths = list(quality_cadences = as_parquet(qc, frame), stars = as_parquet(stars, frame),
+                    quality_bits = as_parquet(bits, frame)))
+}
+qf_cfg <- function(...) {
+  utils::modifyList(list(quality_flag_bits = c(29L, 30L, 11L), quality_flag_share_probs = c(0.1, 0.5, 0.9),
+                         quality_flag_share_thresholds = c(0.5, 0.9, 0.99), quality_flag_group_thresholds = c(0.9, 0.99),
+                         quality_flag_run_prob = 0.9, quality_flag_consensus_share = 0.5, quality_flag_star_frac = 0.5), list(...))
+}
+qf_value <- function(t, item, metric) t$findings$value[t$findings$item == item & t$findings$metric == metric]
+
+test_that("rec_quality_flag_tables measures the shared and the single-star flag", {
+  w <- qf_world()
+  t <- rec_quality_flag_tables(w$paths, qf_cfg())
+  expect_named(t, c("findings", "by_camera"))
+  expect_setequal(unique(t$findings$item), c("bit29", "bit30", "bit11", "nonfinite_q0"))
+  expect_identical(qf_value(t, "bit29", "rows_flagged"), 12)
+  expect_identical(qf_value(t, "bit29", "stars_with_any"), 4)
+  expect_identical(qf_value(t, "bit29", "cadences_flagged_any"), 3)
+  expect_identical(qf_value(t, "bit29", "cadences_share_ge_0.99"), 3) # cadences 5 to 7 carry it on every star
+  expect_identical(qf_value(t, "bit29", "runs_total"), 4) # one run per star
+  expect_identical(qf_value(t, "bit29", "run_length_cadences_median"), 3)
+  expect_identical(qf_value(t, "bit29", "consensus_run_length_cadences_max"), 3)
+  expect_identical(qf_value(t, "bit30", "stars_with_any"), 1)
+  expect_equal(qf_value(t, "bit30", "cadences_share_ge_0.50"), 0) # one star in four is never half
+  expect_identical(qf_value(t, "nonfinite_q0", "rows_flagged"), 1)
+  # the independent per-bit accounting agrees (0), and a disagreement shows as a nonzero difference
+  expect_identical(qf_value(t, "bit29", "rows_flagged_minus_quality_bits"), 0)
+  bad <- rec_quality_flag_tables(qf_world(bits_ok = FALSE)$paths, qf_cfg())
+  expect_identical(qf_value(bad, "bit29", "rows_flagged_minus_quality_bits"), -1)
+  # per item, one row per camera and ccd
+  expect_identical(nrow(t$by_camera), 4L * 3L)
+  expect_named(t$by_camera, c("item", "camera", "ccd", "n_stars", "mean_frac", "min_frac", "max_frac"))
+})
+
+test_that("rec_quality_flag_tables takes its bits, quantiles, thresholds and metric names from the settings", {
+  w <- qf_world()
+  cfg <- qf_cfg(quality_flag_bits = 29L, quality_flag_share_probs = c(0.25, 0.75), quality_flag_share_thresholds = c(0.5, 1),
+                quality_flag_group_thresholds = 1, quality_flag_run_prob = 0.5, quality_flag_consensus_share = 0.75,
+                quality_flag_star_frac = 0.25)
+  t <- rec_quality_flag_tables(w$paths, cfg)
+  expect_setequal(unique(t$findings$item), c("bit29", "nonfinite_q0"))
+  m <- t$findings$metric
+  expect_true(all(c("share_among_flagged_cadences_q25", "share_among_flagged_cadences_q75", "cadences_share_ge_1.00",
+                    "camera_frac_flagged_rows_on_cadences_share_ge_1.00", "run_length_cadences_q50",
+                    "runs_where_share_ge_0.75", "stars_with_frac_gt_0.25") %in% m))
+  expect_false(any(c("share_among_flagged_cadences_q10", "cadences_share_ge_0.99", "run_length_cadences_q90",
+                     "runs_where_share_ge_0.50", "stars_with_frac_gt_0.5") %in% m))
+  # the single non-finite row is on one star in four: no consensus cadence, so no consensus length rows
+  expect_false("consensus_run_length_cadences_max" %in% m[t$findings$item == "nonfinite_q0"])
+})

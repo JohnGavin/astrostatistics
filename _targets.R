@@ -30,11 +30,11 @@ tar_option_set(
 )
 
 # One file target per table of a list-valued target: out_<parent>_<part> -> <plans_dir>/<stem>_<part>.csv
-rec_out_targets <- function(parent, stem, parts) {
+rec_out_targets <- function(parent, stem, parts, na = "") {
   lapply(parts, function(part) {
     tar_target_raw(
       paste0("out_", parent, "_", part),
-      bquote(ev_csv(.(as.name(parent))[[.(part)]], rec_path(cfg_plans$plans_dir, .(paste0(stem, "_", part))), na = "")),
+      bquote(ev_csv(.(as.name(parent))[[.(part)]], rec_path(cfg_plans$plans_dir, .(paste0(stem, "_", part))), na = .(na))),
       format = "file"
     )
   })
@@ -61,6 +61,7 @@ list(
   tar_target(cfg_other_years, CFG_OTHER_YEARS),
   tar_target(cfg_followup, CFG_FOLLOWUP),
   tar_target(cfg_plans, CFG_PLANS),
+  tar_target(cfg_quality_findings, CFG_QUALITY_FINDINGS),
   tar_target(cfg_eb_reproduction, CFG_EB_REPRODUCTION),
   tar_target(cfg_variable_flag_report, CFG_VARIABLE_FLAG_REPORT),
 
@@ -462,6 +463,18 @@ list(
   ),
   rec_out_targets("eb_vetting_tables", "eb_vetting", c("checks", "stars", "summary", "reproduction")),
   tar_target(eb_reproduction_ok, rec_eb_reproduction_check(out_eb_vetting_tables_reproduction)),
+
+  # 10c. cross-star findings on the undocumented QUALITY bits (plans/quality_flag_findings.csv and
+  #      plans/quality_flag_by_camera.csv; they replace scripts/flag_findings.R). Reads the stored quality
+  #      cadences, stars and per-bit accounting; written with NA as the text "NA", as before.
+  tar_target(
+    quality_flag_findings,
+    rec_quality_flag_tables(
+      list(quality_cadences = quality_cadences_file, stars = stars_file, quality_bits = quality_bits_file),
+      cfg_quality_findings
+    )
+  ),
+  rec_out_targets("quality_flag_findings", "quality_flag", c("findings", "by_camera"), na = "NA"),
 
   # 11. stellar radius and verdict for one star (plans/0016, ISSUES.md #17):
   #     TIC row, Gaia DR3 (id, parameters, variability tables) and the ExoFOP

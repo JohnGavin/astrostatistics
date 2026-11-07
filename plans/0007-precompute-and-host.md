@@ -552,7 +552,8 @@ New target `quality_cadences` (`data/quality_cadences.parquet`, 2,416,335 rows,
 header (cameras 1 to 4 hold 26, 23, 29 and 22 of the 100 stars). Row counts
 flagged per item equal the independent per-bit accounting made at fetch time
 (`quality_bits`) in all four cases (difference 0). Code: `R/flag_analysis.R`
-(sharing and runs, tested on synthetic data), `scripts/flag_findings.R`; tables
+(sharing and runs, tested on synthetic data), `rec_quality_flag_tables()` (`R/evidence_records.R`, target
+`quality_flag_findings`); tables
 `plans/quality_flag_findings.csv` and `plans/quality_flag_by_camera.csv`.
 
 "Share" of a cadence = stars with the flag / stars that have a row at that
