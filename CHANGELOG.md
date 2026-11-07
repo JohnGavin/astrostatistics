@@ -33,8 +33,10 @@
   has no effect (5 requests, bodies saved). The #24 conclusion is rendered
   from CSVs. Every #24 parameter is in `config.R` (`CONFIG_FLIPPED_TAIL`).
   `_targets_flipped_tail.R` reproduces the A2 to A4 CSVs byte for byte. A
-  single-source test was added. Main is merged into it without conflicts; a
-  full-suite run was still going at session end.
+  single-source test was added. Main is merged into it without conflicts.
+  Full suite on the merged branch: 0 failed, 0 errors, 5 skipped (need
+  `tar_make()`), 5235 passed; `dashboard-timing` was excluded because it
+  needs Chrome.
 
 ### Failed Approaches
 - A looser SkyBoT position-error filter cannot show poorly determined
