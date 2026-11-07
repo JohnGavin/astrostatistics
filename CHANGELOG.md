@@ -15,7 +15,7 @@
 ### Known Limitations
 - The full suite was not rerun after the rebuild, and the 107 skips (5 on the branch) have not been explained.
 - Nine roborev reviews remain open above the medium threshold (15315 to 15322, 15341, 15343; 15317 is high), all on this session's now-merged branches; 0 crashes, 0 quota.
-- The merged worktrees (`eb-vetting` 1.4 GB, `flipped-a3`, `flipped-a4`, `flipped-close`, `dashboard-type`) still exist, waiting for the owner's OK to delete.
+- On the owner's "delete", the merged worktrees `eb-vetting`, `flipped-a3`, `flipped-a4`, `flipped-close` and `dashboard-type` and their local branches were removed (`git branch -d` confirmed each fully merged). Before removal, the fetched SkyBoT responses under `data/ephemeris/a4`, `a4_dry`, `a4_probe` and `a4_probe_dry` were copied into main's gitignored `data/` (no overwrite; every file then compared equal). Not kept: targets stores, `eb_*` parquet, built dashboard folders (all rebuildable), agent scratch logs, and each worktree's own `run_log.parquet` / `metrics.duckdb`.
 
 ## 2026-11-07 (session end, covering 2026-11-06 and 2026-11-07)
 
