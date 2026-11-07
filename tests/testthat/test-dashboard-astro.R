@@ -43,3 +43,12 @@ test_that("the pure module exports what the pages use", {
   expect_gt(length(names_used), 5)
   expect_true(all(names_used %in% exports), info = paste(setdiff(names_used, exports), collapse = ", "))
 })
+
+test_that("the radii the page's sentence uses are the pipeline's own (one value, two languages)", {
+  js <- paste(readLines(astro_js, warn = FALSE), collapse = "\n")
+  num <- function(name) as.numeric(sub(sprintf("^.*export const %s = ([0-9.e+-]+);.*$", name), "\\1", regmatches(js, regexpr(sprintf("export const %s = [0-9.e+-]+;", name), js))))
+  expect_identical(num("R_SUN_M"), R_SUN_M)
+  expect_identical(num("R_JUP_M"), R_JUP_M)
+  # and the check can fail: a changed radius is not equal
+  expect_false(identical(num("R_JUP_M") * 1.01, R_JUP_M))
+})

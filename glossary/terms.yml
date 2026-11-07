@@ -376,6 +376,19 @@ terms:
     see_also: [depth, period, duration, eclipsing-binary]
     formula: formula-radius-from-depth
 
+  - id: event
+    term: Event
+    aka: Single transit
+    category: Search method
+    short: "One repeat of a signal: the stretch of the light curve where a single dip should fall."
+    body: |
+      A signal is a dip that repeats; each repeat is an event. The [period](#term-period) and [epoch](#term-epoch-t0) say when each event should happen, and the dashboard measures the [depth](#term-depth) and [SNR](#term-snr) of each one on its own. One event has a low SNR; the signal's SNR comes from all of them together.
+
+      An event can fall in a gap with no measurements (see [events with data](#term-events-with-data)), and its depth can be compared between odd and even events (the [odd-even test](#term-odd-even-test)).
+    links:
+      - {label: "Wikipedia: Transit photometry", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"}
+    see_also: [transit, events-with-data, odd-even-test]
+
   - id: depth
     term: Depth
     category: Search method
@@ -386,6 +399,19 @@ terms:
       - {label: "Wikipedia: Transit (astronomy)", url: "https://en.wikipedia.org/wiki/Transit_(astronomy)"}
     see_also: [transit, snr, solar-radius]
     formula: formula-radius-from-depth
+
+  - id: ppm
+    term: ppm
+    aka: Parts per million
+    category: Search method
+    short: "A unit for small fractions: one part in a million, so a dip of one percent is ten thousand ppm."
+    body: |
+      A transit changes a star's brightness by a tiny share, so the dashboard quotes [depth](#term-depth) in ppm instead of as a fraction: multiply the fraction by one million. A dip of one hundredth of the star's light is ten thousand ppm.
+
+      The same unit gives the scatter of a star's light curve (its noise), which is why a star's noise is also written in ppm.
+    links:
+      - {label: "Wikipedia: Parts-per notation", url: "https://en.wikipedia.org/wiki/Parts-per_notation"}
+    see_also: [depth, transit, snr]
 
   - id: period
     term: Period
@@ -802,6 +828,18 @@ terms:
     see_also: [formula-radius-from-depth, formula-stefan-boltzmann, formula-luminosity, formula-distance-from-parallax]
 
   # ---------------------------------------------------------------- Pipeline and tools
+  - id: checksum
+    term: Checksum
+    aka: SHA hash
+    category: Pipeline and tools
+    short: "A short fingerprint of a file's bytes: change one byte and the fingerprint changes."
+    body: |
+      A checksum (here a SHA hash, the standard family of such fingerprints) turns any file into a long hexadecimal code. Two files with the same code are, for every practical purpose, the same file. The Details page lists one for each file in the snapshot, and the manifest compares it with the code of the file it was made from.
+    links:
+      - {label: "Wikipedia: Checksum", url: "https://en.wikipedia.org/wiki/Checksum"}
+      - {label: "Wikipedia: SHA-2", url: "https://en.wikipedia.org/wiki/SHA-2"}
+    see_also: [parquet, hugging-face]
+
   - id: targets
     term: targets
     category: Pipeline and tools

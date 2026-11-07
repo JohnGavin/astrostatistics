@@ -11,6 +11,7 @@
 # stale output. No function here reads the global CONFIG.
 
 GLOSSARY_TERMS_PATH <- "glossary/terms.yml"
+LABEL_ALLOW_PATH <- "glossary/label_allow.json" # labels shown without a glossary link, each with its reason
 GLOSSARY_JSON_PATH <- "dashboard/glossary.json"
 GLOSSARY_PAGE_PATH <- "dashboard/_glossary.md"
 GLOSSARY_STANDALONE_PATH <- "glossary/glossary_standalone.html"

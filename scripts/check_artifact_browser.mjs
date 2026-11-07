@@ -6,13 +6,20 @@
 // or table from the snapshot; a glossary link lands on its term; A+ and A- change
 // the computed font size and the size survives a reload; the default size is used
 // when the saved one is from an older default; no horizontal scroll at 400 px; no
-// request to any host but the allowed ones.
+// request to any host but the allowed ones; and, from what the engine computed on
+// every page and every tab, at 1280 and 400 px: no text under 12 pt (16 px), every
+// technical label a glossary link whose hover popup opens, and text contrast in the
+// light and the dark theme (scripts/artifact_page_probes.mjs).
+// Env: PLANT_OVERFLOW=1 adds a 1200 px block, PLANT_SMALL_FONT=1 sets one caption
+// to 11 px, PLANT_LOW_CONTRAST=1 gives the captions a low-contrast colour: each
+// shows its check can fail.
 // Usage: node scripts/check_artifact_browser.mjs [--dir DIR] [--csv FILE]
 // Exit codes: 0 every check passed, 1 a check failed, 3 INDETERMINATE (no Chrome).
 import { createServer } from "node:http";
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Cdp, CHROME, launch, sleep, stopChrome } from "./cdp_client.mjs";
+import { FONT_PROBE, CONTRAST_PROBE, labelProbe, MIN_FONT_PX } from "./artifact_page_probes.mjs";
 
 const argv = process.argv.slice(2);
 const opt = (name, dflt) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : dflt);
@@ -31,7 +38,8 @@ if (!existsSync(path.join(DIR, "index.html"))) { console.error(`no ${DIR}/index.
 
 // The host wraps the page content in a document skeleton; this stands in for it.
 // PLANT_OVERFLOW=1 adds a 1200 px wide block, to show the 400 px check can fail.
-const hostPage = (content) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>${content}${process.env.PLANT_OVERFLOW ? '<div style="width:1200px;height:5px"></div>' : ""}</body></html>`;
+const PLANTED_CSS = (process.env.PLANT_SMALL_FONT ? ".caption{font-size:11px !important}" : "") + (process.env.PLANT_LOW_CONTRAST ? ".caption{color:#bbbbbb !important}" : "");
+const hostPage = (content) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${PLANTED_CSS ? `<style>${PLANTED_CSS}</style>` : ""}</head><body>${content}${process.env.PLANT_OVERFLOW ? '<div style="width:1200px;height:5px"></div>' : ""}</body></html>`;
 const server = createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
   const file = path.join(DIR, rel);
@@ -43,6 +51,14 @@ const server = createServer((req, res) => {
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
+// The default size, and the smallest and largest the buttons allow, are read from the
+// shipped files (dashboard.css token, textsize.js), not typed again here.
+const pageText = readFileSync(path.join(DIR, "index.html"), "utf8");
+const sizeText = readFileSync(path.join(DIR, "lib", "textsize.js"), "utf8");
+const DEFAULT_PX = Number(/--fs-base:\s*([0-9.]+)px/.exec(pageText)[1]);
+const MIN_PX = Number(/MIN_PX = ([0-9]+)/.exec(sizeText)[1]);
+const MAX_PX = Number(/MAX_PX = ([0-9]+)/.exec(sizeText)[1]);
+const LABEL_ALLOW = Object.keys(JSON.parse(readFileSync(path.resolve(import.meta.dirname, "..", "glossary", "label_allow.json"), "utf8")).labels);
 
 const b = await launch();
 const cdp = await Cdp.open(b.ws);
@@ -126,7 +142,7 @@ try {
   await cdp.eval("localStorage.clear()");
   await open("#sector");
   const base = await fontPx();
-  record("default text size", "sector", base === 19 ? "PASS" : "FAIL", `${base}px`);
+  record("default text size", "sector", base === DEFAULT_PX ? "PASS" : "FAIL", `${base}px, the stylesheet token says ${DEFAULT_PX}px`);
   await cdp.eval("document.getElementById('fs-inc').click()");
   const up = await fontPx();
   record("A+ makes the text one step larger", "sector", up === base + 1 ? "PASS" : "FAIL", `${base} -> ${up}`);
@@ -138,14 +154,14 @@ try {
   record("A- makes the text smaller", "sector", down === up - 2 ? "PASS" : "FAIL", `${up} -> ${down}`);
   await cdp.eval("for (let i = 0; i < 20; i++) document.getElementById('fs-dec').click()");
   const floor = await fontPx();
-  record("A- stops at the minimum", "sector", floor === 13 && await cdp.eval("document.getElementById('fs-dec').disabled") ? "PASS" : "FAIL", `${floor}px`);
+  record("A- stops at the minimum", "sector", floor === MIN_PX && await cdp.eval("document.getElementById('fs-dec').disabled") ? "PASS" : "FAIL", `${floor}px`);
   await cdp.eval("for (let i = 0; i < 20; i++) document.getElementById('fs-inc').click()");
   const ceil = await fontPx();
-  record("A+ stops at the maximum", "sector", ceil === 24 && await cdp.eval("document.getElementById('fs-inc').disabled") ? "PASS" : "FAIL", `${ceil}px`);
-  await cdp.eval("localStorage.setItem('astro-fs', '15'); localStorage.setItem('astro-fs-default-version', '0')");
+  record("A+ stops at the maximum", "sector", ceil === MAX_PX && await cdp.eval("document.getElementById('fs-inc').disabled") ? "PASS" : "FAIL", `${ceil}px`);
+  await cdp.eval("localStorage.setItem('astro-fs', '28'); localStorage.setItem('astro-fs-default-version', '1')");
   await open("#sector");
   const stale = await fontPx();
-  record("a size saved against an older default is replaced by the default", "sector", stale === 19 ? "PASS" : "FAIL", `${stale}px`);
+  record("a size saved against an older default is replaced by the default", "sector", stale === DEFAULT_PX ? "PASS" : "FAIL", `${stale}px`);
   // text in a chart follows the setting
   await cdp.eval("localStorage.clear()");
   await open("#star"); await settle();
@@ -154,6 +170,7 @@ try {
   await cdp.eval("for (let i = 0; i < 5; i++) document.getElementById('fs-inc').click()");
   const t24 = await chartText();
   record("chart text follows the text size", "star", t24 > t19 ? "PASS" : "FAIL", `${t19}px -> ${t24}px`);
+  record("chart text is at least 16 px at the default size", "star", t19 >= MIN_FONT_PX ? "PASS" : "FAIL", `${t19}px`);
 
   // ---- remembered tab
   await cdp.eval("localStorage.clear()");
@@ -166,7 +183,7 @@ try {
 
   // ---- no horizontal scroll at phone width, at the default and the largest size
   for (const [name, hash] of pages) {
-    for (const size of [null, 24]) {
+    for (const size of [null, MAX_PX]) {
       await cdp.eval("localStorage.clear()");
       if (size) await cdp.eval(`localStorage.setItem('astro-fs', '${size}'); localStorage.setItem('astro-fs-default-version', '1')`);
       await open(hash, 400);
@@ -175,6 +192,112 @@ try {
       record(`no horizontal scroll at 400 px${size ? ` with ${size} px text` : ""}`, name, w.scroll <= 400 && w.body <= 400 ? "PASS" : "FAIL", JSON.stringify(w));
     }
   }
+
+  // ---- what the engine computed on every page and tab: text size, glossary labels, contrast
+  const idle = async () => {
+    for (let i = 0; i < 600; i++) {
+      if (!(await cdp.eval("!!document.querySelector('.page.active .loading')"))) {
+        await sleep(300);
+        if (!(await cdp.eval("!!document.querySelector('.page.active .loading')"))) return;
+      }
+      await sleep(100);
+    }
+  };
+  const tabIds = () => cdp.eval("Array.from(document.querySelectorAll('.page.active [role=tab]')).filter((t) => t.getClientRects().length > 0).map((t) => t.id)");
+  const POPUP_STATE = `(() => { const p = document.querySelector('.gl-pop:not([hidden])'); if (!p) return null; const r = p.getBoundingClientRect();
+    return { term: (p.querySelector('.gl-pop-term') || {}).textContent || null, links: p.querySelectorAll('a[href]').length, left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: innerWidth, h: innerHeight }; })()`;
+  // Move the pointer over the first element matching `sel` and wait for a glossary popup.
+  const hover = async (sel) => {
+    const pt = await cdp.eval(`(() => { const el = Array.from(document.querySelectorAll(${JSON.stringify(sel)})).find((e) => e.getClientRects().length > 0); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (!pt) return { missing: true };
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    await sleep(450);                                   // a popup left open from before closes
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
+    for (let i = 0; i < 40; i++) { await sleep(100); const p = await cdp.eval(POPUP_STATE); if (p) return p; }
+    return { missing: false, none: true };
+  };
+  const popupOk = (p) => p && !p.missing && !p.none && p.term && p.links >= 2 && p.left >= 0 && p.right <= p.w && p.bottom > p.top;
+
+  const minOverall = { px: Infinity, where: null };
+  for (const width of [1280, 400]) {
+    for (const [name, hash] of pages) {
+      await cdp.eval("localStorage.clear()");
+      await open(hash, width);
+      await settle();
+      await idle();
+      let min = { px: Infinity }, n = 0, wide = 0;
+      const missing = new Set(), failing = new Map();
+      let seen = 0, weakest = { ratio: Infinity };
+      const measure = async (view) => {
+        await cdp.eval("document.querySelectorAll('.page.active details').forEach((d) => { d.open = true; })");
+        await sleep(150);
+        const f = await cdp.eval(FONT_PROBE);
+        n += f.n;
+        if (f.min !== null && f.min < min.px) min = { px: f.min, what: f.what, text: f.text, view };
+        wide = Math.max(wide, await cdp.eval("document.documentElement.scrollWidth"));
+        if (width !== 1280) return;
+        const l = name === "glossary" ? { seen: 0, missing: [] } : await cdp.eval(labelProbe(LABEL_ALLOW));   // the glossary page is the glossary: its own tabs and tables are not labels to define
+        seen += l.seen;
+        for (const m of l.missing) missing.add(m);
+        for (const theme of ["light", "dark"]) {
+          await cdp.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+          const c = await cdp.eval(CONTRAST_PROBE);
+          if (c.worst && c.worst.ratio / c.worst.need < weakest.ratio / (weakest.need || 1)) weakest = { ...c.worst, theme, view };
+          for (const x of c.failing) failing.set(`${theme}: ${x}`, view);
+        }
+        await cdp.eval("delete document.documentElement.dataset.theme");
+      };
+      const ids = await tabIds();
+      await measure("first view");
+      for (const id of ids) {
+        await cdp.eval(`document.getElementById(${JSON.stringify(id)}).click()`);
+        await sleep(200);
+        await idle();
+        await measure(id);
+      }
+      // a glossary popup and a chart tooltip are text too
+      const pop = await hover(".page.active a.gl, .page.active [data-term]");
+      if (popupOk(pop)) await measure("popup");
+      const tip = await hover(".page.active figure svg");
+      void tip;
+      const f = await cdp.eval(FONT_PROBE);
+      if (f.min !== null && f.min < min.px) min = { px: f.min, what: f.what, text: f.text, view: "tooltip" };
+      if (min.px < minOverall.px) minOverall.px = min.px, minOverall.where = `${name} at ${width} px (${min.what} "${min.text}")`;
+      record(`no text under ${MIN_FONT_PX} px (12 pt), computed, at ${width} px width`, name, min.px >= MIN_FONT_PX ? "PASS" : "FAIL",
+        `smallest ${min.px}px in ${min.what} "${min.text}" (${min.view}); ${n} text items over ${ids.length + 1} views`);
+      if (width === 400) record("no horizontal scroll at 400 px on any tab or popup", name, wide <= 400 ? "PASS" : "FAIL", `widest scrollWidth ${wide}`);
+      if (width === 1280) {
+        record("every technical label (chip, table head, legend, tab) is a glossary link or allowed", name, missing.size === 0 ? "PASS" : "FAIL",
+          `${seen} labels seen; unlinked: ${[...missing].join("; ") || "none"}`);
+        record("a glossary popup opens, with its entry link and reference links", name, popupOk(pop) ? "PASS" : "FAIL", JSON.stringify(pop));
+        for (const theme of ["light", "dark"]) {
+          const bad = [...failing.keys()].filter((k) => k.startsWith(`${theme}:`));
+          record(`text contrast meets WCAG AA in the ${theme} theme`, name, bad.length === 0 ? "PASS" : "FAIL",
+            `weakest ${weakest.ratio === Infinity ? "n/a" : `${weakest.ratio.toFixed(2)} (needs ${weakest.need}) in ${weakest.what} "${weakest.text}" [${weakest.theme}]`}; ${bad.length} failing: ${bad.slice(0, 4).join(" | ")}`);
+        }
+      }
+    }
+  }
+  record("smallest computed text on any page, tab, popup and tooltip, at 1280 and 400 px", "all", minOverall.px >= MIN_FONT_PX ? "PASS" : "FAIL", `${minOverall.px}px at ${minOverall.where}`);
+
+  // ---- the owner's Top-signals labels each open a popup with links (the signal page, by label)
+  await cdp.eval("localStorage.clear()");
+  await open(`#signal-${tic}-1`, 1280);
+  await settle();
+  await idle();
+  const nChips = await cdp.eval("document.querySelectorAll('#chips-signal .chips > .chip').length");
+  const labels = [];
+  for (let i = 1; i <= nChips; i++) {
+    const text = await cdp.eval(`(() => { const c = document.querySelector('#chips-signal .chips > .chip:nth-child(${i})'); const g = c && c.querySelector('a.gl'); return g ? g.textContent : null; })()`);
+    const pop = await hover(`#chips-signal .chips > .chip:nth-child(${i}) a.gl`);
+    labels.push({ text, ok: popupOk(pop), term: pop && pop.term });
+  }
+  record("each Top-signals chip label opens a glossary popup with links", "signal", nChips >= 6 && labels.every((l) => l.ok) ? "PASS" : "FAIL", labels.map((l) => `${l.text}=>${l.term}${l.ok ? "" : " (NO POPUP)"}`).join("; "));
+  const tabPop = await hover("#page-signal [role=tab]");
+  record("a tab label opens a glossary popup with links", "signal", popupOk(tabPop) ? "PASS" : "FAIL", JSON.stringify(tabPop));
+  const summary = await cdp.eval("(document.querySelector('#chips-signal .signal-summary') || {}).textContent || null");
+  record("the signal card says in a sentence what it shows", "signal", summary && /strongest of this star's [0-9]+ signals/.test(summary) ? "PASS" : "FAIL", summary);
 
   // ---- only allowed hosts were requested
   const bad = [...hosts].filter((h) => !ALLOWED_HOSTS.includes(h));

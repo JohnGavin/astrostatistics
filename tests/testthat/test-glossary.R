@@ -338,3 +338,73 @@ test_that("the glossary page and scripts pass the dashboard's own build checks",
   found <- check_dashboard(file.path(gl_root, "dashboard"), site = NULL)
   expect_identical(found$check, character(0))
 })
+
+# ---- every technical label is a glossary link ---------------------------------------------------
+label_allow <- function(...) {
+  x <- c(...)
+  stats::setNames(rep("a plain word, for the test", length(x)), x)
+}
+
+test_that("a label with no term is found; one with a term, an allowed one and a non-label object are not", {
+  js <- c(
+    '{ key: "period", label: "Period d", term: "period", num: true },',
+    '{ key: "snr", label: "SNR", num: true },',
+    '{ key: "metric", label: "Metric" },',
+    '{ label: "star", value: fmt.id(tic) },',
+    '{ label: "rank", term: "peak-rank", value: 1 },',
+    '{ parts: [{ term: "depth", text: "depth" }, " "], label: "depth ppm", value: 3 },',
+    'dataTable(cols, rows, { sortKey: "rank", label: "stars" });',
+    '{ key: "n", label: "n", num: true }')
+  hits <- find_unlinked_labels(js, label_allow("Metric", "n"))
+  expect_identical(hits$label, c("SNR", "star"))
+  expect_identical(hits$line, c(2L, 4L))
+})
+
+test_that("a legend entry needs a term (a fourth item) unless its text is allowed", {
+  js <- c('legend([["circle", "s-primary", "odd transits (binned)", "odd-even-test"], ["triangle", "s-secondary", "even transits (binned)"]]),',
+          'legend([["circle", above ? "s-accent" : "s-primary", "this signal"], ["circle", "s-muted", `above the ${CUT.pct}% cutoff`]])')
+  hits <- find_unlinked_labels(js, label_allow("this signal"))
+  expect_identical(hits$label, c("even transits (binned)", "above the ${CUT.pct}% cutoff"))
+})
+
+test_that("the allow file needs a reason for every label", {
+  d <- withr::local_tempdir()
+  path <- file.path(d, "allow.json")
+  writeLines('{"schema": 1, "labels": {"Metric": "a plain word", "Value": ""}}', path)
+  expect_error(read_label_allow(path), "reason")
+  writeLines('{"schema": 1, "labels": {"Metric": "a plain word"}}', path)
+  expect_identical(names(read_label_allow(path)), "Metric")
+  expect_error(read_label_allow(file.path(d, "missing.json")), "does not exist")
+})
+
+test_that("every label in the shipped scripts is linked or allowed; removing a term or an allow entry is caught", {
+  allow <- read_label_allow(file.path(gl_root, LABEL_ALLOW_PATH))
+  libs <- list.files(file.path(gl_root, "dashboard", "lib"), pattern = "\\.js$", full.names = TRUE)
+  for (f in libs) {
+    hits <- find_unlinked_labels(readLines(f, warn = FALSE, encoding = "UTF-8"), allow)
+    expect_identical(nrow(hits), 0L, info = paste(basename(f), paste(hits$label, collapse = ", ")))
+  }
+  charts <- readLines(file.path(gl_root, "dashboard", "lib", "charts.js"), warn = FALSE, encoding = "UTF-8")
+  # planted fault 1: one column head loses its term
+  broken <- sub('label: "Period d", term: "period"', 'label: "Period d"', charts, fixed = TRUE)
+  expect_false(identical(broken, charts))
+  expect_true("Period d" %in% find_unlinked_labels(broken, allow)$label)
+  # planted fault 2: an allow entry is removed
+  expect_true("Metric" %in% find_unlinked_labels(charts, allow[setdiff(names(allow), "Metric")])$label)
+  # every term a label names is in the glossary
+  ids <- unique(unlist(lapply(libs, function(f) find_glossary_term_refs(readLines(f, warn = FALSE, encoding = "UTF-8")))))
+  expect_identical(setdiff(ids, gl_ids), character(0))
+})
+
+test_that("the owner's list of Top-signals labels each has a glossary term in the new glossary", {
+  need <- c("tic", "peak-rank", "period", "depth", "ppm", "duration", "snr", "phase-fold", "odd-even-test", "noise-cutoff", "flipped-light-curve", "event")
+  expect_identical(setdiff(need, gl_ids), character(0))
+  # the signal page's chips and tab labels use them
+  charts <- rd_lines("dashboard/lib/charts.js")
+  for (id in c("tic", "peak-rank", "period", "depth", "ppm", "duration", "snr")) {
+    expect_true(grepl(sprintf('term: "%s"', id), charts, fixed = TRUE), info = id)
+  }
+  cat <- read_catalogue(file.path(gl_root, "dashboard", "catalogue.csv"))
+  sig <- cat[cat$page == "signal", ]
+  expect_identical(sig$tab_term, c("phase-fold", "odd-even-test", "noise-cutoff", "event"))
+})

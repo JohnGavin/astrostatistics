@@ -608,6 +608,8 @@ artifact_manifest_problems <- function(dir) {
 # check_dashboard(); zero rows = clean. `root` is the project root (for the
 # catalogue and the term list).
 artifact_problems <- function(dir) {
+  allow_path <- file.path(dirname(dirname(normalizePath(dir, mustWork = FALSE))), LABEL_ALLOW_PATH)   # the project's glossary/label_allow.json
+  label_allow <- if (file.exists(allow_path)) read_label_allow(allow_path) else NULL
   rows <- list()
   add <- function(check, file, detail) {
     for (d in detail) rows[[length(rows) + 1L]] <<- data.frame(check = check, file = file, detail = d, stringsAsFactors = FALSE)
@@ -629,6 +631,7 @@ artifact_problems <- function(dir) {
   css <- artifact_page_css(html)
   add("css tokens", "index.html", css_token_problems(css))
   add("px font size", "index.html", find_px_font_sizes(css))
+  add("type scale", "index.html", css_type_scale_problems(css))
   vis <- sub("(?s)^.*<main>(.*)</main>.*$", "\\1", html, perl = TRUE)
   # the glossary's worked examples hold computed numbers; every other page must have none typed
   parts <- strsplit(vis, '<section class="page" id="page-', fixed = TRUE)[[1]]
@@ -646,6 +649,10 @@ artifact_problems <- function(dir) {
       sprintf("line %d: %s", h$line, h$text)
     })
     add("glossary term", file.path("lib", f), setdiff(unique(find_glossary_term_refs(js[[f]])), terms))
+    if (!is.null(label_allow)) {
+      h <- find_unlinked_labels(js[[f]], label_allow)
+      add("label without a glossary link", file.path("lib", f), sprintf("line %d: %s", h$line, h$label))
+    }
     code <- gsub("(?m)(?<![:\"'\\w])//.*$", " ", paste(js[[f]], collapse = "\n"), perl = TRUE)   # comments may name it
     if (!f %in% ARTIFACT_STORAGE_FILES && grepl("localStorage", code, fixed = TRUE)) {
       add("storage", file.path("lib", f), "localStorage is used outside the guarded modules")

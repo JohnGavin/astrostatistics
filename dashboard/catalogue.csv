@@ -1,16 +1,16 @@
-chart_name,page,hierarchy_level,viz_type,variables,title,tab_label,internal,repeats
-sector_stars_table,sector,sector,table,tic_id;tessmag;teff;camera;noise_ppm;best_snr;flipped_best_snr;n_signals;search_status,Which stars have the strongest signals?,Stars,no,none
-sector_snr_dots,sector,sector,dot,best_snr;flipped_best_snr;tic_id,Which stars rise above the noise the search itself makes?,Noise cutoff,no,none
-star_lightcurve,star,star,point,time;flux,What does this star's light curve look like?,Light curve,no,none
-star_folded,star,star,point,time;flux;period;t0;duration,Does the dip repeat at this signal's period?,Fold,no,signal
-star_signals,star,star,table,rank;period;depth;duration;snr;odd_even_sigma,What signals did the search find?,Signals,no,none
-signal_folded,signal,signal,point,time;flux;period;t0;duration,Is there a repeating dip at this period?,Folded,no,none
-signal_odd_even,signal,signal,dot,time;depth;depth_odd;depth_even,Are odd and even transits equally deep?,Odd vs even,no,none
-signal_snr,signal,signal,dot,snr;flipped_best_snr,Is this signal stronger than the noise the search makes?,Versus noise,no,none
-signal_events,signal,signal,dot,time;snr;depth;n_in,Which single transits make up this signal?,Events,no,none
-calibration_recovery,calibration,sector,dot,inj_depth;recovered,How often does the search recover a planted transit?,Recovery,yes,none
-calibration_noise,calibration,sector,line,best_snr;flipped_best_snr,How strong are the peaks the search finds in noise?,Noise,yes,none
-control_verdict,control,star,table,tic_id;claimed_period_days;period;verdict;snr;cutoff_snr;claimed_radius_earth;implied_radius_earth,Does our pipeline find the signal the article reports?,Verdict,no,none
-control_folded,control,star,point,time;flux;period;t0;duration,Does the light curve dip at the period our pipeline found?,Fold,no,none
-control_events,control,star,dot,time;snr;depth;n_in;edge_distance_days,Which single transits make up the signal?,Transits,no,none
-control_snr,control,star,dot,snr;flipped_best_snr;cutoff_snr,Is the signal stronger than the noise the search makes?,Versus noise,no,none
+chart_name,page,hierarchy_level,viz_type,variables,title,tab_label,tab_term,internal,repeats
+sector_stars_table,sector,sector,table,tic_id;tessmag;teff;camera;noise_ppm;best_snr;flipped_best_snr;n_signals;search_status,Which stars have the strongest signals?,Stars,tic,no,none
+sector_snr_dots,sector,sector,dot,best_snr;flipped_best_snr;tic_id,Which stars rise above the noise the search itself makes?,Noise cutoff,noise-cutoff,no,none
+star_lightcurve,star,star,point,time;flux,What does this star's light curve look like?,Light curve,light-curve,no,none
+star_folded,star,star,point,time;flux;period;t0;duration,Does the dip repeat at this signal's period?,Fold,phase-fold,no,signal
+star_signals,star,star,table,rank;period;depth;duration;snr;odd_even_sigma,What signals did the search find?,Signals,peak-rank,no,none
+signal_folded,signal,signal,point,time;flux;period;t0;duration,Is there a repeating dip at this period?,Folded,phase-fold,no,none
+signal_odd_even,signal,signal,dot,time;depth;depth_odd;depth_even,Are odd and even transits equally deep?,Odd vs even,odd-even-test,no,none
+signal_snr,signal,signal,dot,snr;flipped_best_snr,Is this signal stronger than the noise the search makes?,Versus noise,noise-cutoff,no,none
+signal_events,signal,signal,dot,time;snr;depth;n_in,Which single transits make up this signal?,Events,event,no,none
+calibration_recovery,calibration,sector,dot,inj_depth;recovered,How often does the search recover a planted transit?,Recovery,injection-recovery,yes,none
+calibration_noise,calibration,sector,line,best_snr;flipped_best_snr,How strong are the peaks the search finds in noise?,Noise,flipped-light-curve,yes,none
+control_verdict,control,star,table,tic_id;claimed_period_days;period;verdict;snr;cutoff_snr;claimed_radius_earth;implied_radius_earth,Does our pipeline find the signal the article reports?,Verdict,positive-control,no,none
+control_folded,control,star,point,time;flux;period;t0;duration,Does the light curve dip at the period our pipeline found?,Fold,phase-fold,no,none
+control_events,control,star,dot,time;snr;depth;n_in;edge_distance_days,Which single transits make up the signal?,Transits,transit,no,none
+control_snr,control,star,dot,snr;flipped_best_snr;cutoff_snr,Is the signal stronger than the noise the search makes?,Versus noise,noise-cutoff,no,none

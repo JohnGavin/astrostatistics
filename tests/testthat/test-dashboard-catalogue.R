@@ -11,6 +11,7 @@ good_catalogue <- function() {
     variables = c("best_snr;tic_id", "time;flux"),
     title = c("Which stars stand out?", "What does the light curve look like?"),
     tab_label = c("Stars", "Light curve"),
+    tab_term = c("tic", "light-curve"),
     internal = c("no", "no"),
     repeats = c("none", "none"),
     stringsAsFactors = FALSE
@@ -85,4 +86,21 @@ test_that("the dataset id and the library version have one home each", {
   timing <- readLines(file.path(project_root, "browser", "read_timing.html"), warn = FALSE)
   ver <- sub('^.*DUCKDB_WASM_VERSION\\s*=\\s*"([^"]+)".*$', "\\1", grep("^const DUCKDB_WASM_VERSION", timing, value = TRUE))
   expect_identical(unname(js_versions(dash_js)["duckdbWasm"]), ver)
+})
+
+test_that("every tab label names a glossary term, and an empty or unknown one is reported", {
+  ok <- good_catalogue()
+  ids <- c("tic", "light-curve", "snr")
+  expect_identical(catalogue_term_problems(ok, ids), character(0))
+  empty <- good_catalogue()
+  empty$tab_term[1] <- ""
+  expect_match(catalogue_term_problems(empty, ids), "sector_a: tab_term is empty", all = FALSE)
+  unknown <- good_catalogue()
+  unknown$tab_term[2] <- "no-such-term"
+  expect_match(catalogue_term_problems(unknown, ids), "star_b: tab_term 'no-such-term' is not a glossary term", all = FALSE)
+  expect_match(catalogue_problems(empty, c("sector_a", "star_b")), "tab_term is empty", all = FALSE)
+  # the shipped catalogue against the shipped glossary
+  cat <- read_catalogue(file.path(dash_dir, "catalogue.csv"))
+  g <- jsonlite::read_json(file.path(dash_dir, "glossary.json"))
+  expect_identical(catalogue_term_problems(cat, names(g$terms)), character(0))
 })

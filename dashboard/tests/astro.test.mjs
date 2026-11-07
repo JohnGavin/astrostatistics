@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   median, phaseDays, epochOf, fold, binMeans, thin, sliceRange, parityDepth,
   histogram, wilson, sectorFromRepo, parseId, parseCsv, normalise, jitter, plainNumber, resultRows,
+  signalSummary, planetDepthLimit, ODD_EVEN_SIGMA_FLAG, R_SUN_M, R_JUP_M,
 } from "../lib/astro.js";
 
 const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
@@ -182,4 +183,52 @@ test("resultRows gives Numbers for INTEGER and BIGINT columns, null stays null",
   assert.ok(Number.isNaN(rows[2].flux));
   // formatting that a BigInt breaks (toLocaleString works, Math does not)
   assert.equal(Math.max(rows[0].cad_offset, rows[1].cad_offset), 81_000_000_000);
+});
+
+// ---- what a signal means, in words (derived from the row, nothing typed per star)
+const text = (parts) => parts.map((p) => (typeof p === "string" ? p : p.text)).join("");
+const termsOf = (parts) => parts.filter((p) => typeof p !== "string").map((p) => p.term);
+const sig = { rank: 1, nSignals: 3, period: 1.4687, duration: 0.12, depth: 0.0258, snr: 218.8, oddEvenSigma: 5.26, cutoff: 52.04, cutoffPct: 99 };
+
+test("the planet depth limit is the Jupiter-over-Sun radius ratio squared, about one percent", () => {
+  near(planetDepthLimit(), (R_JUP_M / R_SUN_M) ** 2, 1e-15);
+  assert.ok(planetDepthLimit() > 0.009 && planetDepthLimit() < 0.012);
+});
+
+test("a deep, strong, odd-even-different signal is called eclipsing-binary-like, with the numbers from the row", () => {
+  const t = text(signalSummary(sig));
+  assert.match(t, /strongest of this star's 3 signals/);
+  assert.match(t, /2\.6% deep/);
+  assert.match(t, /every 1\.4687 days/);
+  assert.match(t, /2\.9 hours/);
+  assert.match(t, /SNR of 218\.8/);
+  assert.match(t, /2\.4 times/);                      // 0.0258 / 0.01056
+  assert.match(t, /eclipsing binary/);
+  assert.match(t, /odd and even/i);
+  assert.match(t, /above the noise cutoff/);
+  assert.deepEqual(termsOf(signalSummary(sig)).includes("eclipsing-binary"), true);
+});
+
+test("a shallow signal below the cutoff is not called a binary, and says what it does not show", () => {
+  const t = text(signalSummary({ ...sig, rank: 2, depth: 0.0004, snr: 6.1, oddEvenSigma: 0.4 }));
+  assert.match(t, /2nd strongest of this star's 3 signals/);
+  assert.match(t, /0\.04% deep/);
+  assert.doesNotMatch(t, /eclipsing binary/);
+  assert.match(t, /within what a planet/);
+  assert.match(t, /not above the noise cutoff/);
+  assert.match(t, /does not show/);
+});
+
+test("a missing odd-even difference or cutoff is left out, not reported as zero", () => {
+  const t = text(signalSummary({ ...sig, depth: 0.0004, oddEvenSigma: NaN, cutoff: NaN }));
+  assert.doesNotMatch(t, /odd and even/i);
+  assert.doesNotMatch(t, /noise cutoff/);
+  assert.doesNotMatch(t, /NaN/);
+});
+
+test("the odd-even flag uses the named threshold, not a number typed in the sentence", () => {
+  const justBelow = text(signalSummary({ ...sig, depth: 0.0004, oddEvenSigma: ODD_EVEN_SIGMA_FLAG - 0.01 }));
+  const atFlag = text(signalSummary({ ...sig, depth: 0.0004, oddEvenSigma: ODD_EVEN_SIGMA_FLAG }));
+  assert.doesNotMatch(justBelow, /odd and even/i);
+  assert.match(atFlag, /odd and even/i);
 });
