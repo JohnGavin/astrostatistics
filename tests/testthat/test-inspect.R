@@ -3,6 +3,9 @@ testthat::local_edition(3)
 # PNG signature (8 bytes)
 png_magic <- as.raw(c(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))
 
+# The thresholds of the checks, from their one home (config.R).
+th <- function() inspect_thresholds(stage_cfg(CONFIG, CONFIG_STAGES$inspect))
+
 # ---- geometry ----------------------------------------------------------------
 
 test_that("nearest_distance is the distance to the closest value, either side", {
@@ -72,7 +75,7 @@ test_that("shape_ratio separates a flat-bottomed dip from a pointed one", {
   ru <- shape_ratio(u$time, u$flux, 2, 0, 0.12, 0.08)
   rv <- shape_ratio(v$time, v$flux, 2, 0, 0.12, 0.08)
   expect_equal(ru, 1)
-  expect_gt(rv, INSPECT$v_ratio)
+  expect_gt(rv, th()$v_ratio)
   # a box narrower than the minimum cannot be judged
   expect_true(is.na(shape_ratio(u$time, u$flux, 2, 0, 0.05, 0.08)))
   # a dip only in the inner half: infinite ratio, not NA
@@ -292,7 +295,7 @@ synthetic_inp <- function(depth = 2e-3, radius = 1, camera = 1L) {
 }
 
 test_that("a clean periodic box dip on a solar-radius star comes out planet-like", {
-  row <- inspect_star_checks(synthetic_inp())
+  row <- inspect_star_checks(synthetic_inp(), th())
   expect_equal(row$rule_verdict, "planet-like")
   expect_true(row$P1_repeats && row$P2_depths_agree && row$P3_not_v &&
                 row$P4_duration && row$P5_size)
@@ -309,22 +312,22 @@ test_that("a clean periodic box dip on a solar-radius star comes out planet-like
 
 test_that("each class can be provoked on the synthetic star", {
   # a giant: the same dip implies a larger body (E4) and a longer expected duration
-  big <- inspect_star_checks(synthetic_inp(depth = 0.2, radius = 3))
+  big <- inspect_star_checks(synthetic_inp(depth = 0.2, radius = 3), th())
   expect_true(big$E4_too_large)
   expect_equal(big$rule_verdict, "eclipsing-binary-like")
   # no stellar radius: cannot be planet-like
-  noradius <- inspect_star_checks(synthetic_inp(radius = NA_real_))
+  noradius <- inspect_star_checks(synthetic_inp(radius = NA_real_), th())
   expect_true(is.na(noradius$P4_duration))
   expect_equal(noradius$rule_verdict, "inconclusive")
   # the flipped search finds the same period with a similar SNR: systematic
   inp <- synthetic_inp()
   inp$flipped <- tibble::tibble(tic_id = 99, rank = 1L, period = 3.181, snr = 15)
-  flipped <- inspect_star_checks(inp)
+  flipped <- inspect_star_checks(inp, th())
   expect_true(flipped$S4_flipped)
   expect_equal(flipped$rule_verdict, "systematic")
   # ... and a weak flipped peak at that period does not
   inp$flipped$snr <- 2
-  expect_false(inspect_star_checks(inp)$S4_flipped)
+  expect_false(inspect_star_checks(inp, th())$S4_flipped)
   # three other stars on the same camera with the same period and event times
   inp3 <- synthetic_inp()
   ev <- inp3$events[inp3$events$n_in > 0, ]
@@ -332,13 +335,13 @@ test_that("each class can be provoked on the synthetic star", {
   inp3$events_all <- tibble::tibble(tic_id = rep(101:103, each = nrow(ev)),
                                     rank = 1L, time = rep(ev$time, 3))
   inp3$stars <- data.frame(tic_id = c(99, 101:103), camera = 1L, ccd = 1:4)
-  shared <- inspect_star_checks(inp3)
+  shared <- inspect_star_checks(inp3, th())
   expect_equal(shared$shared_same_camera, 3L)
   expect_equal(shared$shared_null_same_camera, 0L)
   expect_true(shared$S3_other_stars)
   # the same three stars on another camera: not counted
   inp3$stars$camera <- c(1L, 2L, 2L, 2L)
-  expect_false(inspect_star_checks(inp3)$S3_other_stars)
+  expect_false(inspect_star_checks(inp3, th())$S3_other_stars)
 })
 
 test_that("events piled at a segment edge are flagged and spread ones are not", {
@@ -353,12 +356,12 @@ test_that("events piled at a segment edge are flagged and spread ones are not", 
   starts <- tt[seq(1, 17, by = 4)]
   edgy <- inp
   edgy$bounds <- tibble::tibble(segment = 1:5, start = starts, end = starts + 3 * 3.18)
-  r <- inspect_star_checks(edgy)
+  r <- inspect_star_checks(edgy, th())
   expect_true(r$S1_edge)
   expect_gte(r$near_edge_share, 0.5)
   expect_lt(r$near_edge_expected, 0.3)
   # the unedged star is not flagged (one segment, the events spread over it)
-  expect_false(isTRUE(inspect_star_checks(inp)$S1_edge))
+  expect_false(isTRUE(inspect_star_checks(inp, th())$S1_edge))
 })
 
 # ---- preparation and figures ------------------------------------------------------------------

@@ -1221,3 +1221,18 @@ matter are those that would make our pipeline's own candidates credible.
 
 Done when: each row has an outcome (done, deferred with a reason, or out of
 scope), and item 1 is either run or scheduled with its release date.
+
+Status (2026-11-07):
+- Item 2 done: branch `eb-vetting` merged (`7e83d50`); plan 0023; the
+  eclipsing-binary checks are a targets stage with thresholds in `config.R`.
+  The control passes all 13 checks; of the 9 sample stars above the cutoff,
+  5 FLAG, 2 INDETERMINATE, 2 PASS.
+- **Reminder for item 1 (owner, 2026-11-07): get Sector 110 when it is
+  public.** Observing ends 2026-11-26. From early December, check MAST for
+  Sector 110 (the TESS-SPOC 2-minute light curve of TIC 4206066 first, QLP
+  later) about weekly. When it is there: pre-register the scoring against
+  `ephemeris_final.json` (Zenodo 23175179), then run the unchanged pipeline.
+- Item 5 (pixel and false-positive checks): owner agreed to pixel checks in R
+  later and to skip TRICERATOPS for now. Checked 2026-11-07: no R port on
+  r-universe; not in the project's pinned nixpkgs (2026-02-02), where
+  `astroquery` is but `triceratops` and `lightkurve` are not.

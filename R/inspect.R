@@ -3,31 +3,44 @@
 # the criteria below are the ones written in the plan before any plot was made.
 # scripts/inspect_stars.R reads the stored tables and writes the CSVs and PNGs.
 
-# Thresholds of the plan, in one place (not CONFIG: no target uses them).
+# The thresholds of the plan are in config.R (the `inspect_*` keys, stage group
+# `inspect`), their one home; the checks take them as an argument `cfg`:
+# inspect_thresholds(stage_cfg(CONFIG, CONFIG_STAGES$inspect)), or in a targets
+# stage the cfg_inspect target through the same function. Not CONFIG here: no
+# function in R/ may read it (tests/testthat/test-config-deps.R).
+INSPECT_THRESHOLD_NAMES <- c(
+  "edge_window_d", "gap_window_d", "gap_min_d", "binom_alpha", "min_near",
+  "period_tol", "share_min", "share_min_events", "same_camera_min",
+  "null_excess_min", "flipped_snr_frac", "odd_even_sigma", "secondary_sigma",
+  "secondary_frac", "secondary_min_bins", "shape_min_duration_d", "v_ratio",
+  "u_ratio", "rjup_max", "chisq_alpha", "top_share_max", "duration_factor",
+  "min_events_planet"
+)
+
+# The `inspect_*` settings of a config list with the prefix removed, in the
+# names the checks use. Fails when a threshold is missing (a missing one would
+# otherwise be NULL and turn a check into an NA without a word).
+inspect_thresholds <- function(cfg) {
+  keys <- names(cfg)[startsWith(names(cfg), "inspect_")]
+  out <- stats::setNames(cfg[keys], sub("^inspect_", "", keys))
+  absent <- setdiff(INSPECT_THRESHOLD_NAMES, names(out))
+  if (length(absent) > 0L) {
+    cli::cli_abort(c(
+      "x" = "Missing inspect threshold{?s}: {absent}.",
+      "i" = "They live in config.R as inspect_* (stage group `inspect`)."
+    ))
+  }
+  out
+}
+
+# R/followup.R and R/glossary.R read the planet-size limit and the duration
+# factor as INSPECT$rjup_max and INSPECT$duration_factor. They are the same
+# two values as inspect_rjup_max and inspect_duration_factor, derived here, not
+# a second home; only those two, so that editing any other threshold does not
+# outdate the follow-up targets.
 INSPECT <- list(
-  edge_window_d = 1.0, # S1: event centre this close to a segment edge (before the trim)
-  gap_window_d = 0.25, # S2: event centre this close to a gap boundary
-  gap_min_d = 0.1, # S2: a gap in the kept cadences is longer than this
-  binom_alpha = 0.05, # S1, S2: one-sided binomial probability
-  min_near = 2L, # S1, S2: at least this many events near the feature
-  period_tol = 0.01, # S3, S4: relative period agreement
-  share_min = 0.5, # S3: share of this star's events with data matched
-  share_min_events = 2L, # S3: and at least this many
-  same_camera_min = 2L, # S3: other stars on the same camera
-  null_excess_min = 2L, # S3: count above the shifted-epoch null
-  flipped_snr_frac = 0.5, # S4: flipped peak SNR over the real SNR
-  odd_even_sigma = 3, # E1
-  secondary_sigma = 3, # E2
-  secondary_frac = 0.25, # E2: secondary depth over primary depth
-  secondary_min_bins = 5L, # E2
-  shape_min_duration_d = 0.08, # E3 needs about 5 bins across the box
-  v_ratio = 2, # E3: inner over outer half depth, V at or above
-  u_ratio = 1.5, # P3: U at or below
-  rjup_max = 2, # E4: implied radius in Jupiter radii
-  chisq_alpha = 0.01, # P2
-  top_share_max = 0.5, # P2: one event's share of the summed squared SNR
-  duration_factor = 1.5, # P4
-  min_events_planet = 3L # P1
+  rjup_max = CONFIG$inspect_rjup_max,
+  duration_factor = CONFIG$inspect_duration_factor
 )
 
 # RJUP_IN_RSUN (Jupiter radii in solar radii) is derived from the IAU 2015
@@ -295,6 +308,7 @@ flipped_match_snr <- function(flipped, period, period_tol) {
 
 # ---- one star's checks ----------------------------------------------------
 
+# cfg: inspect_thresholds(...) (the thresholds of config.R).
 # inp: list(
 #   star      one-row data frame: tic_id, camera, ccd, tessmag, radius, teff
 #   signal    one-row data frame: rank, period, t0, duration, snr, depth,
@@ -308,7 +322,14 @@ flipped_match_snr <- function(flipped, period, period_tol) {
 #   signals   all other-star signals (tic_id, rank, period)
 #   events_all  all events with data (tic_id, rank, time)
 # )
-inspect_star_checks <- function(inp, cfg = INSPECT) {
+inspect_star_checks <- function(inp, cfg) {
+  absent <- setdiff(INSPECT_THRESHOLD_NAMES, names(cfg))
+  if (length(absent) > 0L) {
+    cli::cli_abort(c(
+      "x" = "inspect_star_checks() lacks threshold{?s}: {absent}.",
+      "i" = "Pass inspect_thresholds(cfg_inspect)."
+    ))
+  }
   sig <- inp$signal
   P <- sig$period
   D <- sig$duration
@@ -413,7 +434,11 @@ inspect_star_checks <- function(inp, cfg = INSPECT) {
     P1_repeats = p1, P2_depths_agree = p2, P3_not_v = p3,
     expected_duration_d = tdur,
     duration_over_expected = if (is.na(tdur)) NA_real_ else D / tdur,
-    P4_duration = p4, P5_size = p5
+    P4_duration = p4, P5_size = p5,
+    # what the eb vetting stage (R/eb_vetting.R) needs to say why a check is
+    # unknown; appended, so the columns above are unchanged
+    primary_depth_ppm = prim * 1e6, primary_n_bins = fd$primary$n,
+    secondary_n_bins = sec$n
   )
   out$rule_verdict <- inspect_rule_verdict(out)
   out

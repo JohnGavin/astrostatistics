@@ -109,6 +109,36 @@ CONFIG <- list(
   variable_flag = FALSE,
   variable_flag_tol = 0.01, # relative; fixed before the run, not tuned after it
 
+  # --- eclipsing-binary vetting stage (plans/0014-inspect-six.md wrote the
+  #     criteria, plans/0023-eb-vetting.md made them a pipeline stage) ---
+  # The thresholds of the checks S1 to S4 (systematic), E1 to E4 (eclipsing
+  # binary) and P1 to P5 (planet requirements) in R/inspect.R. Their one home;
+  # the values are the ones written in plan 0014 before any plot was made and
+  # are not tuned. R/inspect.R strips the inspect_ prefix.
+  inspect_edge_window_d = 1.0, # S1: event centre this close to a segment edge (before the trim)
+  inspect_gap_window_d = 0.25, # S2: event centre this close to a gap boundary
+  inspect_gap_min_d = 0.1, # S2: a gap in the kept cadences is longer than this
+  inspect_binom_alpha = 0.05, # S1, S2: one-sided binomial probability
+  inspect_min_near = 2L, # S1, S2: at least this many events near the feature
+  inspect_period_tol = 0.01, # S3, S4: relative period agreement
+  inspect_share_min = 0.5, # S3: share of this star's events with data matched
+  inspect_share_min_events = 2L, # S3: and at least this many
+  inspect_same_camera_min = 2L, # S3: other stars on the same camera
+  inspect_null_excess_min = 2L, # S3: count above the shifted-epoch null
+  inspect_flipped_snr_frac = 0.5, # S4: flipped peak SNR over the real SNR
+  inspect_odd_even_sigma = 3, # E1
+  inspect_secondary_sigma = 3, # E2
+  inspect_secondary_frac = 0.25, # E2: secondary depth over primary depth
+  inspect_secondary_min_bins = 5L, # E2
+  inspect_shape_min_duration_d = 0.08, # E3 needs about 5 bins across the box
+  inspect_v_ratio = 2, # E3: inner over outer half depth, V at or above
+  inspect_u_ratio = 1.5, # P3: U at or below
+  inspect_rjup_max = 2, # E4: implied radius in Jupiter radii
+  inspect_chisq_alpha = 0.01, # P2
+  inspect_top_share_max = 0.5, # P2: one event's share of the summed squared SNR
+  inspect_duration_factor = 1.5, # P4
+  inspect_min_events_planet = 3L, # P1
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -238,6 +268,17 @@ CONFIG_STAGES <- list(
                 "inj_period_range"),
   threshold = "threshold_probs",
   vet = c("min_events", "variable_flag", "variable_flag_tol"),
+  # the eclipsing-binary checks (plans/0023): the stage also reads the search
+  # settings (its light curve is the search's) and `vet` (min_events), as
+  # arguments, so editing an inspect_ value outdates this stage only
+  inspect = c("inspect_edge_window_d", "inspect_gap_window_d", "inspect_gap_min_d",
+              "inspect_binom_alpha", "inspect_min_near", "inspect_period_tol",
+              "inspect_share_min", "inspect_share_min_events", "inspect_same_camera_min",
+              "inspect_null_excess_min", "inspect_flipped_snr_frac", "inspect_odd_even_sigma",
+              "inspect_secondary_sigma", "inspect_secondary_frac", "inspect_secondary_min_bins",
+              "inspect_shape_min_duration_d", "inspect_v_ratio", "inspect_u_ratio",
+              "inspect_rjup_max", "inspect_chisq_alpha", "inspect_top_share_max",
+              "inspect_duration_factor", "inspect_min_events_planet"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
