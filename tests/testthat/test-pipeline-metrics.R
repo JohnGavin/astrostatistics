@@ -393,3 +393,12 @@ test_that("a pipeline that cannot start is a failed run, not an ok one with no r
   expect_match(runs$stop_reason, "script is broken")
   expect_equal(runs$n_built, 0L)
 })
+
+test_that("the usage line in the header of scripts/run_pipeline.R lists every project of PIPELINE_PROJECTS", {
+  hdr <- readLines(file.path(project_root, "scripts", "run_pipeline.R"), n = 30L)
+  usage <- grep("--project=", hdr, value = TRUE, fixed = TRUE)[1]
+  listed <- strsplit(sub("^.*--project=([^]]*)].*$", "\\1", usage), "|", fixed = TRUE)[[1]]
+  expect_setequal(listed, names(PIPELINE_PROJECTS))
+  # the check can fail: a line that lacks a project is not equal to the list
+  expect_false(setequal(c("main", "ccd"), names(PIPELINE_PROJECTS)))
+})

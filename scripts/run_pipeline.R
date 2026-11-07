@@ -1,12 +1,14 @@
 # Run the pipeline: guarded against filling the disk, and recorded.
 # Use this instead of calling tar_make() directly.
-#   Rscript --vanilla scripts/run_pipeline.R [stage] [--project=main|ccd|ccd_full|ccd_full_smoke]
+#   Rscript --vanilla scripts/run_pipeline.R [stage] [--project=main|ccd|ccd_full|ccd_full_smoke|ccd_full_resume|ccd_search|ccd_search_smoke|flipped_tail]
 # stage defaults to the project's config stage (the label of the run in the
 # metrics tables). --project picks the targets project from PIPELINE_PROJECTS in
 # config.R: main (default: _targets.R, store _targets, CONFIG), ccd (the
 # one-detector slice: _targets_ccd.R, store _targets_ccd, CONFIG_CCD), ccd_full (the
 # whole detector in shards, plans/0020: _targets_ccd_full.R) or ccd_full_smoke (the
-# same script on 2 shards of 50 stars).
+# same script on 2 shards of 50 stars); ccd_full_resume, ccd_search, ccd_search_smoke
+# and flipped_tail are the other entries of PIPELINE_PROJECTS (a test keeps the usage
+# line equal to that list).
 #
 # 1. refuses to start when free disk minus the run's projected growth would be
 #    below the config's disk_min_free_gib (exit 1), or when free space cannot be
