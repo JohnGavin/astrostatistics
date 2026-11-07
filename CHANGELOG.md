@@ -1,5 +1,66 @@
 # Changelog
 
+## 2026-11-07 (session end, covering 2026-11-06 and 2026-11-07)
+
+### Completed
+- #25: httpfs is pinned in the Nix shell by checksum (`default.R` is its one
+  home, and it generates `nix/duckdb-extensions.nix`). No test downloads it.
+  Linux CI is green: run 42232924059. Merged `7f2bdd1`, and #25 was closed by
+  the owner.
+- #24, Amendment 3 (merged `32404e9`): H8a fainter asteroids, H8b shared
+  brightening and H8c single-cadence or edge artefacts were all REFUTED.
+  Share explained stays 51/99, so no mask.
+- #24, Amendment 4 (merged `8955ed3`): poorly determined orbits, with SkyBoT
+  `-filter=300`, are INDETERMINATE (service). 100 of 100 requests were used,
+  and only 37 of 79 windows got usable answers.
+- #26 opened: gaps against the published vetting of TIC 4206066, with their
+  tests grouped A to K against ours. Row D was corrected the same day, because
+  the eclipsing-binary checks already existed in `R/inspect.R`.
+- #26 item 2 (merged `7e83d50`, plan 0023): the eclipsing-binary checks are now
+  a targets stage (`eb_*`), with 23 thresholds in `config.R`.
+  - The control passes all 13 checks.
+  - Of the 9 sample stars above the cutoff: 5 FLAG, 2 INDETERMINATE, 2 PASS.
+  - The plan 0014 flags were reproduced: 84 of 84 values.
+- Sector 110 reminder added to #26: check MAST from early December.
+
+### Not yet merged (branches waiting on the owner's "merge")
+- `dashboard-type`: one type scale with a 25 px base and nothing under 16 px
+  on any page or the glossary. Every label has a glossary popup, and a test
+  fails when one is missing. Signal cards say in words what the signal is,
+  and the rank shows as "N of M". Published as artifact version 3
+  (`1794050022-452c`) and recorded on the branch.
+- `flipped-close`: the Amendment 4 probe found the 300 filter is accepted but
+  has no effect (5 requests, bodies saved). The #24 conclusion is rendered
+  from CSVs. Every #24 parameter is in `config.R` (`CONFIG_FLIPPED_TAIL`).
+  `_targets_flipped_tail.R` reproduces the A2 to A4 CSVs byte for byte. A
+  single-source test was added. Main is merged into it without conflicts; a
+  full-suite run was still going at session end.
+
+### Failed Approaches
+- A looser SkyBoT position-error filter cannot show poorly determined
+  asteroids: the service accepts `-filter=300` but returns no object with an
+  error above 120 arcsec. Do not spend more requests on it.
+- My resume message to the Amendment 4 agent wrongly said nothing had been
+  committed. Its pre-registration was already in `a0f8885`, and the agent
+  noticed. Check `git log` before briefing a resumed agent.
+- The first version of #26 said we had no odd/even or secondary-eclipse checks;
+  they were in `R/inspect.R`. Grep the code before claiming a gap.
+
+### Accuracy / Metrics
+- Full suite: 5073 (after A4), 5198 (after eb-vetting) passing, 0 failing,
+  as reported by the agents. My own reruns of the targeted files had no failures.
+
+### Known Limitations
+- #24 stays open: 48 of the 99 answered top windows are unexplained.
+- roborev: 9 open reviews above threshold, all on this session's branches. The
+  high (15317) and medium findings on `flipped-close` are fixed at its tip.
+  Low ones are left: `sb_parse_response` no longer truncates notes, and a deleted test
+  for `sb_request_url` filter validation.
+- The merged worktree `eb-vetting` holds 1.4 GB of copied store and data; it
+  waits on the owner's OK to delete.
+- Proposed, not started: move the remaining evidence scripts into targets
+  (inventory first), after `flipped-close` merges.
+
 ## 2026-11-05 (session end)
 
 ### Completed
