@@ -10,32 +10,21 @@
 # This is a bound: it takes all the object's light into the aperture for the whole event, so an object
 # fainter than V_lim cannot make an event of that SNR, and a brighter one can.
 #
-# Constants without a machine-readable source available to this project (marked MANUAL, with the reason,
-# so a later source can replace them; the plan records the same):
-AB_PIXEL_ARCSEC <- 21 # MANUAL: no source (see #24); TESS pixel scale, instrument handbook (a PDF, not machine readable)
-AB_RADIUS_ARCSEC <- 2 * AB_PIXEL_ARCSEC # the aperture radius of Amendment 1 (2 pixels); same value as before
-AB_V_MINUS_T <- 0.7 # MANUAL: no source (see #24); V minus TESS magnitude of a Sun-coloured object. Amendment 1 gave 0.6 to 1.0;
-# 0.7 is the solar value to the precision the reasoning allows. A machine-readable source (the solar
-# colours of Willmer 2018 on VizieR, J/ApJS/236/47) was not retrievable inside this task's scope.
-AB_VMAG_CAP <- 20 # the faintest magnitude the two ephemeris services list (vmag-lim = 20 at JPL)
-
-# Thresholds of the confirmatory test, from the first plan's logic (Amendment 1 predicted TOP at least
-# 0.60 and CTRL and SHIFT at most 0.10); fixed in the plan before any new window was read.
-AB_TOP_MIN <- 0.60
-AB_CTRL_MAX <- 0.10
-AB_SHIFT_MAX <- 0.10
+# The constants without a machine-readable source (the TESS pixel scale and the Sun-coloured V minus T, both
+# marked MANUAL with the reason in config.R), the cap, the thresholds of the confirmatory test and every other
+# number arrive as arguments from CONFIG_FLIPPED_TAIL (config.R): this file holds none.
 
 # ---- one event ----------------------------------------------------------------------------------
 
 # Days an object moving `rate` arcsec per hour takes to cross the aperture (diameter 2 * radius).
 # A stationary object never leaves (Inf); a missing rate stays missing.
-ab_crossing_days <- function(rate, radius = AB_RADIUS_ARCSEC) {
+ab_crossing_days <- function(rate, radius) {
   ifelse(is.na(rate), NA_real_, ifelse(rate > 0, 2 * radius / rate / 24, Inf))
 }
 
 # Binned points inside the event: the crossing time, cut at the search box (the search cannot see more
 # than the box), at least one point. An object without a rate fills the box.
-ab_event_points <- function(rate, box_days, bin_minutes, radius = AB_RADIUS_ARCSEC) {
+ab_event_points <- function(rate, box_days, bin_minutes, radius) {
   d <- ab_crossing_days(rate, radius)
   d <- ifelse(is.na(d), box_days, pmin(d, box_days))
   pmax(1, d / (bin_minutes / 1440))
@@ -44,7 +33,7 @@ ab_event_points <- function(rate, box_days, bin_minutes, radius = AB_RADIUS_ARCS
 # V_lim of the header. `sigma`: per-point relative noise of the star; `n_in`: points in the event;
 # `snr`: the signal-to-noise ratio to be reached. An input that is not a positive number gives NA
 # (an unknown limit is never read as "no limit" or as a bright one); the result never exceeds `cap`.
-ab_limit_vmag <- function(tessmag, sigma, n_in, snr, v_minus_t = AB_V_MINUS_T, cap = AB_VMAG_CAP) {
+ab_limit_vmag <- function(tessmag, sigma, n_in, snr, v_minus_t, cap) {
   n <- max(length(tessmag), length(sigma), length(n_in), length(snr))
   tessmag <- rep_len(tessmag, n)
   sigma <- rep_len(sigma, n)
@@ -59,8 +48,7 @@ ab_limit_vmag <- function(tessmag, sigma, n_in, snr, v_minus_t = AB_V_MINUS_T, c
 # ---- the objects of one response --------------------------------------------------------------------
 
 # One limit per object, each from its own rate of motion (columns dra_arcsec_h, ddec_arcsec_h).
-ab_object_limits <- function(objects, tessmag, sigma, box_days, bin_minutes, snr,
-                             v_minus_t = AB_V_MINUS_T, cap = AB_VMAG_CAP, radius = AB_RADIUS_ARCSEC) {
+ab_object_limits <- function(objects, tessmag, sigma, box_days, bin_minutes, snr, v_minus_t, cap, radius) {
   if (nrow(objects) == 0L) return(numeric())
   rate <- sqrt(objects$dra_arcsec_h^2 + objects$ddec_arcsec_h^2)
   n_in <- ab_event_points(rate, box_days, bin_minutes, radius)
@@ -69,8 +57,7 @@ ab_object_limits <- function(objects, tessmag, sigma, box_days, bin_minutes, snr
 
 # sb_window_match() with each object's own limit. Adds the column `v_lim`. An object with an unknown
 # limit (NA) is not bright enough, so it is never a hit.
-ab_window_match <- function(objects, star_ra, star_dec, box_days, tessmag, sigma, bin_minutes, snr,
-                            v_minus_t = AB_V_MINUS_T, cap = AB_VMAG_CAP, radius = AB_RADIUS_ARCSEC) {
+ab_window_match <- function(objects, star_ra, star_dec, box_days, tessmag, sigma, bin_minutes, snr, v_minus_t, cap, radius) {
   v_lim <- ab_object_limits(objects, tessmag, sigma, box_days, bin_minutes, snr, v_minus_t, cap, radius)
   out <- sb_window_match(objects, star_ra, star_dec, box_days / 2 * 24, v_lim, radius)
   dplyr::mutate(out, v_lim = v_lim, hit = hit & !is.na(v_lim))
@@ -149,7 +136,7 @@ ab_touch <- function(env) {
 # `fetch_fn(url)` wrapped so that every call takes one request from the budget first, at most one
 # request per `min_gap` seconds. With the budget spent it stops (an error) WITHOUT calling `fetch_fn`;
 # sb_fetch_cached() turns that error into a failed request.
-ab_budgeted_fetch <- function(fetch_fn, budget, min_gap = 1, sleep_fn = Sys.sleep) {
+ab_budgeted_fetch <- function(fetch_fn, budget, min_gap, sleep_fn = Sys.sleep) {
   last <- new.env(parent = emptyenv())
   last$t <- -Inf
   function(url) {
@@ -163,10 +150,11 @@ ab_budgeted_fetch <- function(fetch_fn, budget, min_gap = 1, sleep_fn = Sys.slee
 
 # ---- decision -------------------------------------------------------------------------------------------
 
-# The decision rule of Amendment 2: the rule of Amendment 1 with the thresholds above. SUPPORTED,
-# REFUTED, INDETERMINATE (separation) or INDETERMINATE (service).
-ab_decide <- function(counts) {
-  d <- sb_decide(counts, top_min = AB_TOP_MIN, ctrl_max = AB_CTRL_MAX, shift_max = AB_SHIFT_MAX)
+# The decision rule of Amendment 2: the rule of Amendment 1 (`par_a1`, ft_a1 of config.R) with the bars of
+# Amendment 2 (`par_a2`: top_min, ctrl_max, shift_max). SUPPORTED, REFUTED, INDETERMINATE (separation) or
+# INDETERMINATE (service).
+ab_decide <- function(counts, par_a1, par_a2) {
+  d <- sb_decide(counts, utils::modifyList(par_a1, par_a2[c("top_min", "ctrl_max", "shift_max")]))
   d$verdict <- switch(d$verdict, PASS = "SUPPORTED", FAIL = "REFUTED", d$verdict)
   d
 }

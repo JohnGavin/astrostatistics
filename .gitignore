@@ -20,6 +20,7 @@ _targets_ccd_full_smoke/
 _targets_ccd_full_resume/
 _targets_ccd_search/
 _targets_ccd_search_smoke/
+_targets_flipped_tail/
 _pipeline/
 .Rhistory
 .RData

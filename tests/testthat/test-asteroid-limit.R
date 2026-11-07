@@ -5,8 +5,8 @@ test_that("ab_crossing_days: the time an object takes to cross the aperture", {
   # 42 arcsec radius, so 84 arcsec across; at 42 arcsec per hour that is 2 hours
   expect_equal(ab_crossing_days(42, radius = 42), 2 / 24)
   expect_equal(ab_crossing_days(c(42, 84), radius = 42), c(2, 1) / 24)
-  expect_equal(ab_crossing_days(0), Inf) # a stationary object never leaves
-  expect_true(is.na(ab_crossing_days(NA_real_)))
+  expect_equal(ab_crossing_days(0, radius = 42), Inf) # a stationary object never leaves
+  expect_true(is.na(ab_crossing_days(NA_real_, radius = 42)))
   # red when the radius is used instead of the diameter: that would give 1 hour
   expect_false(isTRUE(all.equal(ab_crossing_days(42, radius = 42), 1 / 24)))
 })
@@ -34,10 +34,10 @@ test_that("ab_limit_vmag: the faintest object that reaches the signal-to-noise r
   expect_lt(ab_limit_vmag(12, 0.01, 100, 200, 0, 99), ab_limit_vmag(12, 0.01, 100, 100, 0, 99))
   # capped, and an unusable input gives NA (not the cap, and not a bright limit)
   expect_equal(ab_limit_vmag(12, 1e-6, 100, 100, 0, cap = 20), 20)
-  expect_true(is.na(ab_limit_vmag(12, NA_real_, 100, 100)))
-  expect_true(is.na(ab_limit_vmag(12, 0, 100, 100)))
-  expect_true(is.na(ab_limit_vmag(12, 0.01, 0, 100)))
-  expect_true(is.na(ab_limit_vmag(NA_real_, 0.01, 100, 100)))
+  expect_true(is.na(ab_limit_vmag(12, NA_real_, 100, 100, 0, 99)))
+  expect_true(is.na(ab_limit_vmag(12, 0, 100, 100, 0, 99)))
+  expect_true(is.na(ab_limit_vmag(12, 0.01, 0, 100, 0, 99)))
+  expect_true(is.na(ab_limit_vmag(NA_real_, 0.01, 100, 100, 0, 99)))
   # red if n_in were used where sqrt(n_in) belongs: 2.5 log10(10) = 2.5 magnitudes of difference
   expect_gt(abs(ab_limit_vmag(12, 0.01, 100, 100, 0, 99) - (12 - 2.5 * log10(100 * 0.01 / 100))), 2)
 })
@@ -76,7 +76,7 @@ test_that("ab_object_limits: one limit per object, from its own rate", {
   expect_gt(v[2], v[1])
   expect_equal(v[1], ab_limit_vmag(12, 0.01, 12, 100, 0, 99))
   expect_equal(v[3], ab_limit_vmag(12, 0.01, 0.5 * 144, 100, 0, 99)) # no rate: the box
-  expect_length(ab_object_limits(ob[0, ], 12, 0.01, 0.5, 10, 100), 0)
+  expect_length(ab_object_limits(ob[0, ], 12, 0.01, 0.5, 10, 100, 0, 99, 42), 0)
 })
 
 ab_obj <- function(ra, dec, vmag, dra = 30, ddec = 0) {
@@ -101,13 +101,13 @@ test_that("ab_window_match: near and bright enough by the object's own limit", {
 
 test_that("jpl_window_match takes one limit per object", {
   ob <- dplyr::bind_rows(ab_obj(80, 14, 15), ab_obj(80, 14, 15), ab_obj(80, 14, 15, dra = NA_real_, ddec = NA_real_))
-  r <- jpl_window_match(ob, 80, 14, half_hours = 1, v_lim = c(14, 16, 16), radius = 42)
+  r <- jpl_window_match(ob, 80, 14, half_hours = 1, v_lim = c(14, 16, 16), radius = 42, radius_no_rates = FT_SVC$no_rates_radius_arcsec)
   expect_equal(nrow(r), 3L)
   expect_equal(r$hit[!r$no_rates], c(FALSE, TRUE)) # 15 against limits 14 and 16, in the objects' order
   expect_equal(r$hit[r$no_rates], TRUE) # 15 is brighter than 16
   expect_equal(r$v_lim, c(14, 16, 16)) # the limit each row was tested against, in the returned order
   # a scalar limit still works as before
-  r2 <- jpl_window_match(ob, 80, 14, half_hours = 1, v_lim = 20, radius = 42)
+  r2 <- jpl_window_match(ob, 80, 14, half_hours = 1, v_lim = 20, radius = 42, radius_no_rates = FT_SVC$no_rates_radius_arcsec)
   expect_true(all(r2$hit))
 })
 
@@ -190,23 +190,25 @@ test_that("ab_decide: SUPPORTED, REFUTED, INDETERMINATE (separation), INDETERMIN
     tibble::tibble(condition = c("TOP", "CTRL", "SHIFT"), n_requests = c(n, 2 * n, n),
                    n_failed = c(fail_top, fail_ctrl, 0), n_hit = c(top, ctrl, shift))
   }
-  expect_equal(ab_decide(cnt(75, 8, 3))$verdict, "SUPPORTED")
-  expect_equal(ab_decide(cnt(10, 8, 3))$verdict, "REFUTED") # q_TOP < 0.25
+  ab_decide_c <- function(counts) ab_decide(counts, FT$ft_a1, FT$ft_a2)
+  sb_decide_c <- function(counts) sb_decide(counts, FT$ft_a1)
+  expect_equal(ab_decide_c(cnt(75, 8, 3))$verdict, "SUPPORTED")
+  expect_equal(ab_decide_c(cnt(10, 8, 3))$verdict, "REFUTED") # q_TOP < 0.25
   # q_CTRL 0.11 is above the Amendment 2 limit of 0.10: not SUPPORTED, though it would pass at 0.15
-  d <- ab_decide(cnt(75, 22, 3))
+  d <- ab_decide_c(cnt(75, 22, 3))
   expect_equal(d$verdict, "INDETERMINATE (separation)")
-  expect_equal(sb_decide(cnt(75, 22, 3))$verdict, "PASS")
+  expect_equal(sb_decide_c(cnt(75, 22, 3))$verdict, "PASS")
   # q_TOP 0.55 is under the Amendment 2 bar of 0.60 but over the earlier 0.50
-  expect_equal(ab_decide(cnt(55, 8, 3))$verdict, "INDETERMINATE (separation)")
-  expect_equal(sb_decide(cnt(55, 8, 3))$verdict, "PASS")
+  expect_equal(ab_decide_c(cnt(55, 8, 3))$verdict, "INDETERMINATE (separation)")
+  expect_equal(sb_decide_c(cnt(55, 8, 3))$verdict, "PASS")
   # more than 10 percent failed
-  expect_equal(ab_decide(cnt(75, 8, 3, fail_top = 20))$verdict, "INDETERMINATE (service)")
-  expect_equal(ab_decide(cnt(75, 8, 3, fail_ctrl = 60))$verdict, "INDETERMINATE (service)")
+  expect_equal(ab_decide_c(cnt(75, 8, 3, fail_top = 20))$verdict, "INDETERMINATE (service)")
+  expect_equal(ab_decide_c(cnt(75, 8, 3, fail_ctrl = 60))$verdict, "INDETERMINATE (service)")
 })
 
-test_that("sb_decide keeps its thresholds as defaults and takes others by argument", {
+test_that("sb_decide reads its thresholds from the settings and takes others by argument", {
   cnt <- tibble::tibble(condition = c("TOP", "CTRL", "SHIFT"), n_requests = c(100, 200, 100),
                         n_failed = c(0, 1, 0), n_hit = c(83, 30, 0)) # 30 of 199 = 0.1508
-  expect_equal(sb_decide(cnt)$verdict, "INDETERMINATE (separation)") # the recorded Amendment 1 result
-  expect_equal(sb_decide(cnt, ctrl_max = 0.16)$verdict, "PASS")
+  expect_equal(sb_decide(cnt, FT$ft_a1)$verdict, "INDETERMINATE (separation)") # the recorded Amendment 1 result
+  expect_equal(sb_decide(cnt, utils::modifyList(FT$ft_a1, list(ctrl_max = 0.16)))$verdict, "PASS")
 })

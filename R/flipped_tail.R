@@ -2,9 +2,9 @@
 # Pure functions: cohorts, the flipped event of one star, cross-star overlap, the standardised
 # in-window deviation, edge distances, sky and population statistics, and the decision rule of
 # the plan. No function here reads CONFIG, the network or the targets store; the script
-# scripts/diagnose_flipped_tail.R supplies tables and light curves.
-
-FT_CELL_DAYS <- 0.25 # width of a time cell for the overlap count (plan 0022, measurement 6)
+# scripts/diagnose_flipped_tail.R supplies tables and light curves. Every number (cell width, tolerances,
+# numbers of null draws, seeds, percentiles, gates and the thresholds of the rule) is an argument from
+# CONFIG_FLIPPED_TAIL$ft_core (config.R): this file holds none.
 
 # ---- cohorts ------------------------------------------------------------------------------
 
@@ -69,7 +69,7 @@ ft_dominant_share <- function(events, dominant) {
 
 # Do the stored and the re-run flipped results agree? Relative differences of SNR and period,
 # and TRUE when both are at most `tol`.
-ft_reproduces <- function(stored_snr, stored_period, new_snr, new_period, tol = 1e-6) {
+ft_reproduces <- function(stored_snr, stored_period, new_snr, new_period, tol) {
   rel <- function(a, b) abs(a - b) / pmax(abs(a), .Machine$double.eps)
   d_snr <- rel(stored_snr, new_snr)
   d_per <- rel(stored_period, new_period)
@@ -100,7 +100,7 @@ ft_window_z <- function(b, start, end) {
 
 # c_w of the plan: for each window, the median over the stars in `ctrl_curves` (a list of
 # binned curves) of the standardised deviation; NA when fewer than `min_stars` have data.
-ft_cross_deviation <- function(ctrl_curves, start, end, min_stars = 50L) {
+ft_cross_deviation <- function(ctrl_curves, start, end, min_stars) {
   z <- vapply(ctrl_curves, function(b) ft_window_z(b, start, end), numeric(length(start)))
   if (length(start) == 1L) z <- matrix(z, nrow = 1L)
   apply(z, 1, function(v) if (sum(is.finite(v)) >= min_stars) stats::median(v, na.rm = TRUE) else NA_real_)
@@ -124,7 +124,7 @@ ft_random_windows <- function(ctrl_curves, widths, n, seed) {
 
 # For each cell of width `cell` from `origin` for `n_cells` cells, the number of windows
 # (start, end) that overlap the cell.
-ft_overlap_counts <- function(start, end, origin, n_cells, cell = FT_CELL_DAYS) {
+ft_overlap_counts <- function(start, end, origin, n_cells, cell) {
   lo <- origin + (seq_len(n_cells) - 1L) * cell
   vapply(lo, function(x) sum(start < x + cell & end > x), numeric(1))
 }
@@ -132,7 +132,7 @@ ft_overlap_counts <- function(start, end, origin, n_cells, cell = FT_CELL_DAYS) 
 # Overlap statistic of a set of windows and its permutation p-value. `curves`: the binned
 # curve of each window's star (same order); the null moves each window to a random binned
 # time of its own star (same width). Returns list(S, p, counts, origin, null_S).
-ft_overlap_test <- function(start, end, curves, n_null = 2000L, seed = 1L, cell = FT_CELL_DAYS) {
+ft_overlap_test <- function(start, end, curves, n_null, seed, cell) {
   origin <- floor(min(start) / cell) * cell
   top <- max(end)
   rng_lo <- min(vapply(curves, function(b) min(b$time), numeric(1)))
@@ -153,7 +153,7 @@ ft_overlap_test <- function(start, end, curves, n_null = 2000L, seed = 1L, cell 
 }
 
 # Per window, the largest overlap count over the cells it covers (how crowded its own time is).
-ft_window_crowding <- function(start, end, counts, origin, cell = FT_CELL_DAYS) {
+ft_window_crowding <- function(start, end, counts, origin, cell) {
   vapply(seq_along(start), function(i) {
     ix <- which(origin + (seq_along(counts) - 1L) * cell < end[i] & origin + seq_along(counts) * cell > start[i])
     if (length(ix) == 0L) NA_real_ else max(counts[ix])
@@ -190,8 +190,9 @@ ft_nn_median <- function(ra, dec) {
 }
 
 # Lower-tail permutation test of ft_nn_median(): `n_null` random sets of the same size from
-# all stars. Returns list(observed, null_q05, p) with p = (1 + #null <= observed) / (1 + n_null).
-ft_nn_test <- function(ra_all, dec_all, idx, n_null = 1000L, seed = 1L) {
+# all stars. Returns list(observed, null_q05, p) with p = (1 + #null <= observed) / (1 + n_null); `null_q05`
+# is the lower percentile `q_prob` of the null.
+ft_nn_test <- function(ra_all, dec_all, idx, n_null, seed, q_prob) {
   obs <- ft_nn_median(ra_all[idx], dec_all[idx])
   null <- withr::with_seed(seed, {
     vapply(seq_len(n_null), function(i) {
@@ -199,7 +200,7 @@ ft_nn_test <- function(ra_all, dec_all, idx, n_null = 1000L, seed = 1L) {
       ft_nn_median(ra_all[j], dec_all[j])
     }, numeric(1))
   }, .rng_kind = "Mersenne-Twister", .rng_normal_kind = "Inversion", .rng_sample_kind = "Rejection")
-  list(observed = obs, null_q05 = unname(stats::quantile(null, 0.05)), p = (1 + sum(null <= obs)) / (1 + n_null))
+  list(observed = obs, null_q05 = unname(stats::quantile(null, q_prob)), p = (1 + sum(null <= obs)) / (1 + n_null))
 }
 
 # Number of stars of the table within `radius` degrees of each of its stars (itself excluded),
@@ -218,20 +219,21 @@ ft_local_density <- function(ra, dec, radius) {
 
 # Number of distinct shards among the tail stars, and its lower-tail permutation p-value when
 # the flipped column is relabelled over stars. `shard`, `value`: one entry per star.
-ft_shard_concentration <- function(shard, value, cut, n_null = 1000L, seed = 1L) {
+ft_shard_concentration <- function(shard, value, cut, n_null, seed, q_prob) {
   tail_ix <- which(value > cut)
   obs <- length(unique(shard[tail_ix]))
   null <- withr::with_seed(seed, {
     vapply(seq_len(n_null), function(i) length(unique(shard[sample.int(length(shard), length(tail_ix))])), numeric(1))
   }, .rng_kind = "Mersenne-Twister", .rng_normal_kind = "Inversion", .rng_sample_kind = "Rejection")
   list(n_tail = length(tail_ix), n_shards = obs, null_median = stats::median(null),
-       null_q05 = unname(stats::quantile(null, 0.05)), p = (1 + sum(null <= obs)) / (1 + n_null))
+       null_q05 = unname(stats::quantile(null, q_prob)), p = (1 + sum(null <= obs)) / (1 + n_null))
 }
 
-# Share of tail stars (value > cut) in the densest and the sparsest decile of `density`, and
-# their ratio (Inf when the sparsest decile has none and the densest has some; NA for none).
-ft_density_ratio <- function(density, value, cut) {
-  q <- stats::quantile(density, c(0.1, 0.9), names = FALSE)
+# Share of tail stars (value > cut) in the densest and the sparsest decile of `density` (`probs`: the two
+# percentiles that bound them), and their ratio (Inf when the sparsest decile has none and the densest has some;
+# NA for none).
+ft_density_ratio <- function(density, value, cut, probs) {
+  q <- stats::quantile(density, probs, names = FALSE)
   lo <- density <= q[1]
   hi <- density >= q[2]
   s_lo <- mean(value[lo] > cut)
@@ -246,38 +248,40 @@ ft_density_ratio <- function(density, value, cut) {
 #   n_top_read, n_ctrl_read (stars read and reproduced), S_top, p_overlap, frac_c,
 #   edge_share, edge_p (binomial), edge_expected, harmonic_share (harmonic and >= 3 events),
 #   nn_below_q05 (logical), p_tessmag, p_density, density_ratio.
+# `par`: ft_core of config.R (gate_top_min, gate_ctrl_min and the `rule` list of thresholds).
 # Returns one row per hypothesis: hypothesis, verdict (SUPPORTED / REFUTED / INDETERMINATE).
-# The gate (95 of 100 TOP, 190 of 200 CTRL) makes every verdict INDETERMINATE.
-ft_decide <- function(m) {
+# The gate makes every verdict INDETERMINATE.
+ft_decide <- function(m, par) {
   need <- c("n_top_read", "n_ctrl_read", "S_top", "p_overlap", "frac_c", "edge_share", "edge_p",
             "edge_expected", "harmonic_share", "nn_below_q05", "p_tessmag", "p_density", "density_ratio")
   absent <- setdiff(need, names(m))
   if (length(absent) > 0L) cli::cli_abort("The decision rule lacks measurement{?s} {.field {absent}}.")
   hyp <- c("H1", "H2", "H3", "H5", "H6")
-  if (m$n_top_read < 95 || m$n_ctrl_read < 190) {
+  if (m$n_top_read < par$gate_top_min || m$n_ctrl_read < par$gate_ctrl_min) {
     return(tibble::tibble(hypothesis = hyp, verdict = "INDETERMINATE"))
   }
+  r <- par$rule
   # a missing number cannot support anything
   isT <- function(x) isTRUE(x)
-  v1 <- if (isT(m$S_top >= 10 && m$p_overlap < 0.01 && m$frac_c >= 0.30)) "SUPPORTED"
-        else if (isT(m$p_overlap >= 0.05 || m$frac_c <= 0.05)) "REFUTED" else "INDETERMINATE"
-  v2 <- if (isT(m$harmonic_share >= 0.70 && m$p_overlap >= 0.05 && m$edge_share < 0.30)) "SUPPORTED"
-        else if (isT(m$harmonic_share < 0.30)) "REFUTED" else "INDETERMINATE"
-  v3 <- if (isT(m$edge_share >= 0.50 && m$edge_p < 0.01)) "SUPPORTED"
-        else if (isT(m$edge_share <= m$edge_expected + 0.10)) "REFUTED" else "INDETERMINATE"
-  v5 <- if (isT(m$S_top >= 5 && m$p_overlap < 0.01 && m$frac_c <= 0.10 && m$nn_below_q05)) "SUPPORTED"
-        else if (isT(m$p_overlap >= 0.05)) "REFUTED" else "INDETERMINATE"
-  v6 <- if (isT((m$p_tessmag < 0.01 || m$p_density < 0.01) && m$density_ratio >= 3)) "SUPPORTED"
-        else if (isT(m$p_tessmag >= 0.05 && m$p_density >= 0.05)) "REFUTED" else "INDETERMINATE"
+  v1 <- if (isT(m$S_top >= r$h1_s_top_min && m$p_overlap < r$p_support && m$frac_c >= r$h1_frac_c_support)) "SUPPORTED"
+        else if (isT(m$p_overlap >= r$p_refute || m$frac_c <= r$h1_frac_c_refute)) "REFUTED" else "INDETERMINATE"
+  v2 <- if (isT(m$harmonic_share >= r$h2_harmonic_support && m$p_overlap >= r$p_refute && m$edge_share < r$h2_edge_max)) "SUPPORTED"
+        else if (isT(m$harmonic_share < r$h2_harmonic_refute)) "REFUTED" else "INDETERMINATE"
+  v3 <- if (isT(m$edge_share >= r$h3_edge_support && m$edge_p < r$p_support)) "SUPPORTED"
+        else if (isT(m$edge_share <= m$edge_expected + r$h3_refute_margin)) "REFUTED" else "INDETERMINATE"
+  v5 <- if (isT(m$S_top >= r$h5_s_top_min && m$p_overlap < r$p_support && m$frac_c <= r$h5_frac_c_max && m$nn_below_q05)) "SUPPORTED"
+        else if (isT(m$p_overlap >= r$p_refute)) "REFUTED" else "INDETERMINATE"
+  v6 <- if (isT((m$p_tessmag < r$p_support || m$p_density < r$p_support) && m$density_ratio >= r$h6_density_ratio_min)) "SUPPORTED"
+        else if (isT(m$p_tessmag >= r$p_refute && m$p_density >= r$p_refute)) "REFUTED" else "INDETERMINATE"
   tibble::tibble(hypothesis = hyp, verdict = c(v1, v2, v3, v5, v6))
 }
 
 # The overall diagnosis of the plan from the per-hypothesis verdicts and the share of the TOP
-# stars explained by a supported hypothesis: PASS, FAIL or INDETERMINATE.
-ft_overall <- function(verdicts, explained_share, gate_ok) {
+# stars explained by a supported hypothesis (`explained_min`: the bar): PASS, FAIL or INDETERMINATE.
+ft_overall <- function(verdicts, explained_share, gate_ok, explained_min) {
   if (!gate_ok) return("INDETERMINATE")
   sup <- verdicts$verdict == "SUPPORTED"
-  if (any(sup) && isTRUE(explained_share >= 0.70)) return("PASS")
+  if (any(sup) && isTRUE(explained_share >= explained_min)) return("PASS")
   if (!any(sup) && any(verdicts$verdict == "INDETERMINATE")) return("INDETERMINATE")
   "FAIL"
 }
@@ -288,7 +292,7 @@ ft_overall <- function(verdicts, explained_share, gate_ok) {
 # the sorted declinations starts a new group), and for each group of at least `min_n` stars the
 # straight-line fit of event time on right ascension: slope (days per degree), R squared, and a
 # permutation p-value (times shuffled within the group, `n_perm` draws). One row per group.
-ft_track_fit <- function(ra, dec, time, gap = 0.15, min_n = 5L, n_perm = 2000L, seed = 1L) {
+ft_track_fit <- function(ra, dec, time, gap, min_n, n_perm, seed) {
   ok <- is.finite(ra) & is.finite(dec) & is.finite(time)
   ra <- ra[ok]
   dec <- dec[ok]
