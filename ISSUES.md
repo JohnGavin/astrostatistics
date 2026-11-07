@@ -33,6 +33,7 @@ issues stay in numeric order underneath it.
 | — | #21 — the shared glossary page is a hand-edited copy, not a build output — CLOSED 2026-11-03 | Output | — | Small |
 | — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants — CLOSED 2026-11-03 | Data | — | Small |
 | — | #23 — `measure_read_speed.R` overwrites its evidence files — CLOSED 2026-11-03 | Tooling | — | Small |
+| — | #26 — gaps against the published vetting of TIC 4206066 (Sector 110 test, eclipsing-binary checks, transit timing) | Search | Sector 110 release | Medium |
 
 ## Groups by similarity, in priority order (2026-11-04, after `ccd-search`)
 
@@ -1158,3 +1159,61 @@ Ubuntu runner. Done when: CI is green on main without weakening the test.
 Diagnosis (2026-11-06): reproduced locally by running the hf-verify tests with an empty HOME (same 2 failures, 107 pass). The duckdb R package 1.4.4 has `autoinstall_known_extensions` FALSE, so a read_parquet over http(s) fails with "Extension Autoloading Error ... httpfs ... not found". The verifier then cannot read the hosted stars table, picks no star and makes no range request. It passed on the Mac only because httpfs was installed by hand earlier, outside Nix: a reproducibility defect, not just a CI one. Fix: load httpfs explicitly through one helper wherever duckdb reads a remote URL.
 
 Status (2026-11-06): branch `httpfs-explicit` merged (`184f615`). `R/duckdb_remote.R` installs and loads httpfs explicitly before any remote duckdb read; a failure to load it is INDETERMINATE. With an empty HOME the hf-verify and duckdb-remote tests pass (126, 0 failures). CI on GitHub is green (run 42216989490, https://github.com/JohnGavin/astrostatistics/actions/runs/42216989490). The test was not weakened. "Done when" is met; left open until the owner closes it. Owner option: pin httpfs in the Nix environment so no test downloads it.
+
+---
+
+## 26. Gaps against the published vetting of TIC 4206066 (our positive control)
+
+Opened 2026-11-07. Sources, read only (nothing copied): the Gizmodo article of
+2026-10-09, the author's X thread of 2026-10-07, Zenodo 22999133 (supporting
+data and code: README read) and Zenodo 23175179 (Sector 110 pre-registration:
+README and `ephemeris_final.json` read under #9). The article says the author
+"ran a total of seventy-four tests" (Gizmodo); `n_tests` is DROPPED in
+`plans/claims_check.csv` because no machine-readable source lists them.
+
+Our project and theirs answer different questions. Theirs vets one star as a
+planet candidate. Ours builds a reusable search and asks whether its cutoff is
+valid at scale, with the star as a positive control (#1, #9). So the gaps that
+matter are those that would make our pipeline's own candidates credible.
+
+### Their tests, grouped, against ours
+
+| Group | Their tests (from the Zenodo 22999133 README and the thread) | Ours | Gap |
+|---|---|---|---|
+| A. Detection | Search of Sector 98; search recount; LEO-Vetter re-run | BLS (box least squares) search of a 1,000-star sample and a whole CCD of Sector 98 (plans 0018-0021); control RECOVERED at rank 2 | None for detection; we do not run LEO-Vetter (an automated vetting tool) |
+| B. Other years | Epoch search in Sectors 6 and 32; hold-out test (hide one year, predict its dips from the other two: 3 of 3) | 2020 (Sector 32) RECOVERED; 2018 (Sector 6) outranked, folded, noise-only false-alarm rate INDETERMINATE (plan 0011, `plans/null_fap_*.csv`) | **Hold-out timing prediction not done** |
+| C. Timing | Per-transit times (22 timed), ephemeris fit, injection error calibration | None per transit | **No per-transit times or ephemeris fit** |
+| D. Shape and depth | Per-transit and per-sector depths; shape fit (impact parameter, stellar density); V-shape test; secondary eclipse at phase 0.5; sector-dropping sensitivity | Depth and SNR (signal-to-noise ratio) per signal; two-pass and period-grid checks (plans 0018, twopass) | **No secondary-eclipse, odd/even, V-shape or shape-fit tests** (the standard eclipsing-binary checks) |
+| E. Where the signal comes from | Pixel-level localisation (difference images); PRF (point response function) check; aperture re-check; neighbour census | None: we read QLP light curves, not pixels | **No pixel-level check; no Gaia neighbour census** |
+| F. False-positive probability | TRICERATOPS FPP/NFPP (false-positive and nearby-false-positive probability), split by companion mass; companion limits from Gaia (XP overluminosity, BP/RP excess, RV, RUWE) | None | **No FPP or companion limits** |
+| G. Star | Stellar parameters (Mann relations), radius, insolation, temperature | Radius claim checked against their JSON (AGREES); planet radius from TIC star radius | Minor |
+| H. Second signal | 11.13 d signal: existence, depth, chronology, archival recovery | 11.12 d appears as the top Sector 6 peak in the post hoc variant (#9); not pursued | **11.13 d not tested** |
+| I. Independent rebuild | Whole analysis rebuilt from new code and fresh data, 364 numbers recomputed | Determinism checks (`plans/ccd_search_determinism.csv`), Nix + targets rebuilds, CI | Comparable, different kind |
+| J. Prior discovery | 30+ sources, 550+ searches, 340k+ automatic alerts | ExoFOP TOI and CTOI tables: no row (#9) | Small |
+| K. Out-of-sample test | Pre-registered Sector 110 times (9 for A, 3 for B), four outcomes, frozen code | Their period and window AGREE with our claims file | **Sector 110 not yet run through our pipeline** |
+
+### Where ours goes further (no counterpart in their list)
+- Noise cutoff from flipped light curves, at sample and CCD scale, with its
+  heavy tail diagnosed (#16, #24, amendments 1-4 of plan 0022).
+- Injection recovery at three depths (39, 84, 91 of 100) and alias counts.
+- Asteroid contamination of the noise tail (SkyBoT and JPL, #24).
+- Edge, single-event, variable-star and minimum-event rules, each
+  pre-registered (plans 0009, 0010, 0013, 0015).
+
+### Proposed, in priority order
+1. **K: run Sector 110 through the unchanged pipeline when it is public**
+   (data end 2026-11-26; QLP and SPOC release some weeks later). Pre-register
+   first, scoring their 9 + 3 predicted times by their own four-outcome rule,
+   read from `ephemeris_final.json`. This is the one truly independent test,
+   and it tests our pipeline as well as their signal.
+2. **D: eclipsing-binary checks** (odd/even depths, secondary eclipse at phase
+   0.5, V- versus U-shape) as a reusable vetting stage for every candidate
+   above the cutoff, not only the control. Light-curve-only, cheap.
+3. **B + C: per-transit times and a hold-out prediction** across Sectors 6,
+   32 and 98, again as a reusable stage.
+4. **H: the 11.13 d signal**, pre-registered, once 1-3 exist.
+5. **E, F:** pixel-level and FPP checks need target pixel files and
+   TRICERATOPS (Python). Defer; record as out of scope unless #1 widens.
+
+Done when: each row has an outcome (done, deferred with a reason, or out of
+scope), and item 1 is either run or scheduled with its release date.
