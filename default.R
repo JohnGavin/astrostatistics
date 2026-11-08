@@ -17,9 +17,9 @@ library(rix)
 # and add the hash (nix base32) below. Platforms: osx_arm64 (Apple Silicon Mac),
 # linux_amd64 (CI, ubuntu-24.04).
 httpfs_pins <- list(
-  "1.4.4" = c(
-    osx_arm64   = "1a1y6zyhv1ca4gp4bxl7wl6rs055j62xyclcf30q20vscgx263h6",
-    linux_amd64 = "0wn699bglmdwxmxxlfj2bnamlbrslfs6mrss1y5vaclcrmk77dzm"
+  "1.5.6" = c(
+    osx_arm64   = "1m5aii6j0wr2klmhm6drxk44rvhqwph718v6cq6sh4yrcj7cmydr",
+    linux_amd64 = "1w7m3nd975md4zmn1qlvpcr1xishwbp4pjgrjry4hid86ilr1rhr"
   )
 )
 pin_lines <- unlist(lapply(names(httpfs_pins), function(v) {
@@ -71,7 +71,7 @@ rix(
     py_pkgs = c("numpy", "astropy")
   ),
   ide = "none",
-  date = "2026-02-02",
+  date = "2026-10-13",
   project_path = ".",
   overwrite = TRUE,
   # Closure-rebuild: discard R_LIBS_SITE inherited from an outer nix shell,

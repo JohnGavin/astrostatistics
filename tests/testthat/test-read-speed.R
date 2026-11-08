@@ -103,7 +103,7 @@ test_that("hf_set_option fails when the setting did not take", {
   con <- DBI::dbConnect(duckdb::duckdb())
   withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
   expect_true(hf_set_option(con, "enable_http_metadata_cache", "true"))
-  expect_error(hf_set_option(con, "threads", "0"), "Setting|Invalid|Out of Range")
+  expect_error(hf_set_option(con, "threads", "0"), "Setting|Invalid|Out of Range|at least 1 thread")
 })
 
 # ---- summarising ----------------------------------------------------------------
