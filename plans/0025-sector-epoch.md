@@ -331,7 +331,17 @@ pipeline target `plan_0025` (`plan_0025_text()` in `R/plan_render.R`) from
 
 <!-- BEGIN table:stacks -->
 
-Not yet run.
+| variant | sector | entry | n_timed | stack_status | n_windows | k_ref | centre | mid | delta | dchi2 | sigma_d | bias_d | n_accept | null_n | null_share |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| real | 6 | stacked | 1 | stacked | 4 | 2 | 1476.90 | 1476.89 | 0.00 | 26 | 0.09 | 0.00 | 69 | 67 | 0.72 |
+| real | 32 | per_transit | 5 | not needed |  |  |  |  |  |  |  |  |  |  |  |
+| real | 98 | per_transit | 7 | not needed |  |  |  |  |  |  |  |  |  |  |  |
+| flipped | 6 | stacked | 1 | stacked | 4 | 2 | 1476.90 | 1477.24 | 0.34 | 19 | 0.01 | 0.00 | 45 | 71 | 0 |
+| flipped | 32 | per_transit | 3 | not needed |  |  |  |  |  |  |  |  |  |  |  |
+| flipped | 98 | per_transit | 5 | not needed |  |  |  |  |  |  |  |  |  |  |  |
+| shifted | 6 | stacked | 3 | stacked | 4 | 2 | 1478.47 | 1478.55 | 0.08 | 27 | 0.01 | 0.00 | 77 | 96 | 0.45 |
+| shifted | 32 | per_transit | 1 | not needed |  |  |  |  |  |  |  |  |  |  |  |
+| shifted | 98 | per_transit | 3 | not needed |  |  |  |  |  |  |  |  |  |  |  |
 
 <!-- END table:stacks -->
 
@@ -339,13 +349,18 @@ Not yet run.
 
 <!-- BEGIN table:ephemeris -->
 
-Not yet run.
+| fit | fit_sectors | n_times | period | period_err | alias_spacing | settled | t0_err | chi2_red | n_hyp | n_alias | dchi2_second | dchi2_second_scaled | reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| all | 6;32;98 | 13 | 3.177 | 0.004 | 0.004 | no | 0.05 | 43 | 171 | 1 | 16 | 0.38 |  |
+| holdout_s6 | 32;98 | 12 | 3.177 | 0.005 | 0.005 | no | 0.03 | 38 | 15 | 1 | 13 | 0.34 |  |
+| holdout_s32 | 6;98 | 8 | 3.180 | 0.004 | 0.004 | no | 0.2 | 4.4 | 19 | 2 | 0.67 | 0.15 |  |
+| holdout_s98 | 6;32 | 6 | 3.16 | 0.01 | 0.01 | no | 0.7 | 67 | 9 | 1 | 32 | 0.48 |  |
 
 <!-- END table:ephemeris -->
 
 <!-- BEGIN table:ephemeris_note -->
 
-Not yet run.
+Epoch 0 is the first entry time of the earliest fitted sector; errors are scaled by the square root of chi2_red when it exceeds 1; they are conditional on the chosen cycle count. settled is the plan's Rule 4 (the next cycle count is at least epoch_settle_dchi2 away after dividing by max(1, chi2_red)). Where settled is no, period_err is the alias spacing (P squared over the span of the fitted mid-times), not the formal error, and the period is shown to the same decimal.
 
 <!-- END table:ephemeris_note -->
 
@@ -353,13 +368,19 @@ Not yet run.
 
 <!-- BEGIN table:holdout -->
 
-Not yet run.
+| held_sector | fit_sectors | held_entry | n_fit_times | n_held_times | n_alias | settled | n_matched | chance_p | outcome | reason |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 6 | 32;98 | stacked | 12 | 1 | 1 | no | 0 | 1.0 | INDETERMINATE | 0 of 1 matched; the cycle count is not settled, so the chosen one may be the wrong alias |
+| 32 | 6;98 | per_transit | 8 | 5 | 2 | no | 0 | 1.0 | INDETERMINATE | 0 of 5 matched; the cycle count is not settled, so the chosen one may be the wrong alias |
+| 98 | 6;32 | per_transit | 6 | 7 | 1 | no | 7 | 1.0 | INDETERMINATE | 7 of 7 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 1) |
 
 <!-- END table:holdout -->
 
 <!-- BEGIN table:verdict_sentence -->
 
-Not yet run.
+Real light curves, 3 hold-outs: 0 PASS, 0 FAIL, 3 INDETERMINATE. The pre-registered statement 'at least 1 of 3 hold-outs PASS' did not hold.
+
+Reasons given by the rule: 0 of 1 matched; the cycle count is not settled, so the chosen one may be the wrong alias (1); 0 of 5 matched; the cycle count is not settled, so the chosen one may be the wrong alias (1); 7 of 7 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 1) (1).
 
 <!-- END table:verdict_sentence -->
 
@@ -367,13 +388,20 @@ Not yet run.
 
 <!-- BEGIN table:negative -->
 
-Not yet run.
+| variant | held_sector | fit_sectors | held_entry | n_placebo_times | n_required | reached | n_matched | chance_p | outcome | reason |
+|---|---|---|---|---|---|---|---|---|---|---|
+| flipped | 6 | 32;98 | stacked | 1 | 1 | TRUE | 0 | 1.0 | INDETERMINATE | 0 of 1 matched; the cycle count is not settled, so the chosen one may be the wrong alias |
+| flipped | 32 | 6;98 | per_transit | 6 | 2 | TRUE | 0 | 1.0 | INDETERMINATE | 0 of 6 matched; the cycle count is not settled, so the chosen one may be the wrong alias |
+| flipped | 98 | 6;32 | per_transit | 8 | 2 | TRUE | 8 | 1.0 | INDETERMINATE | 8 of 8 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 1) |
+| shifted | 6 | 32;98 | stacked | 1 | 1 | TRUE | 0 | 1.0 | INDETERMINATE | 0 of 1 matched; the cycle count is not settled, so the chosen one may be the wrong alias |
+| shifted | 32 | 6;98 | per_transit | 6 | 2 | TRUE | 5 | 0.86 | INDETERMINATE | 5 of 6 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 0.856) |
+| shifted | 98 | 6;32 | per_transit | 7 | 2 | TRUE | 7 | 1.0 | INDETERMINATE | 7 of 7 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 1) |
 
 <!-- END table:negative -->
 
 <!-- BEGIN table:negative_sentence -->
 
-Not yet run.
+Negative control (flipped and shifted variants scored against the real ephemeris), 6 placebo hold-outs: 0 PASS, 0 FAIL, 6 INDETERMINATE; 6 of them reached the scoring step. The check that every one is scored: PASS (all were scored). The rule 'no placebo hold-out PASSes' held.
 
 <!-- END table:negative_sentence -->
 
@@ -381,7 +409,15 @@ Not yet run.
 
 <!-- BEGIN table:predictions -->
 
-Not yet run.
+| prediction | observed | held |
+|---|---|---|
+| 1. Sector 6 enters as a stacked epoch; Sectors 32 and 98 stay per_transit | Sector 6 stacked, Sector 32 per_transit, Sector 98 per_transit | held |
+| 2. no negative-variant stack passes its gate | 2 | did not hold |
+| 3. the negative control is scored in all 6 placebo hold-outs | 6 of 6 (check PASS) | held |
+| 3. no placebo hold-out PASSes | 0 | held |
+| 4. the three-sector real ephemeris is fitted and its period is within the claim's tolerance | settled no, period 3.177 ± 0.004 d | held |
+| 5. no real hold-out FAILs | 0 | held |
+| 6. at least 1 of the 3 real hold-outs PASS | 0 | did not hold |
 
 <!-- END table:predictions -->
 
@@ -389,6 +425,22 @@ Not yet run.
 
 <!-- BEGIN table:findings -->
 
-Not yet run.
+- Real entries: Sector 6 stacked, Sector 32 per_transit, Sector 98 per_transit.
+- Sector 6 stack: status stacked, 4 covered transits, delta chi-squared 26.
+- Diagnostic added after the first computation (not a rule): with no box injected, the Sector 6 stack of the real light curve at 67 random phases where no signal is predicted reaches the stack gate (delta chi-squared of at least 16) in 72% of them, against 0% for the same stack of the flipped and 45% of the shifted light curve at their own random phases; the stack at the predicted phase has delta chi-squared 26.
+- The three-sector fit: chi-squared per degree of freedom 43; the next cycle count is 16 chi-squared away (0.38 once the errors are scaled); settled: no.
+- Settled cycle counts in the 3 real hold-out fits: 0.
+- Where the cycle count is not settled the period is shown with the alias spacing as its uncertainty, not the formal error.
 
 <!-- END table:findings -->
+
+## Note (2026-11-08): how the first results were computed, one bug fixed and one diagnostic added
+
+Added after the sections above; nothing above was edited. The Results above were written by running the stage's functions (`timing_epoch_run()` and `plan_0025_text()`) read only on main's stored inputs (the prepared sectors from `control_fetched` and `other_fetched`, and plan 0024's committed `plans/transit_times.csv` as the per-transit times); no target was built and nothing was fetched. **The pipeline run on main (`tar_make()` through `scripts/run_pipeline.R`, after the merge) is what makes these CSVs final**; that run reads plan 0024's times from its own `timing_result`, which should equal the committed table.
+
+Two things changed between the first computation of the stage and the one shown, neither a rule or a threshold:
+
+- A bug: the `span_d` column of the ephemeris table (the span of the fitted mid-times, which sets the alias spacing shown with the period) was empty in the first computation, because a column of the same name as a function argument masked it inside `tibble()`. It affected only the displayed period uncertainty. A test now checks the span.
+- A diagnostic, not a rule: `null_n` and `null_share` of the stacks table. They were added after the first computation had shown that the stack gate was cleared by the real Sector 6 and by both negative variants (predictions 2 and 6 did not hold, as the tables say). `null_share` is the share of random-phase stacks of the sector's own light curve, with no box injected, that reach the gate; it gates and rescales nothing, and no prediction uses it. It was written into the stage (with a test) so that it is reproducible and not a hand computation.
+
+What the tables say, without changing any outcome above (the numbers are in the stacks table and the Findings, not repeated here). The Sector 6 stack at its predicted phase clears the gate, but a stack of the real light curve at random phases with no box injected clears it in most of the phases tried, the flipped light curve in none of its own and the shifted one in a large share. So the real Sector 6 flux has dip-like structure at many phases that its own mirror image does not, and its stacked epoch is not distinguishable by the gate from that structure. A PASS of the Sector 6 epoch would not have been evidence even with a sharp prediction. Predictions 2 and 6 are reported as not held. A gate that takes this share into account (for example a stack must beat the sector's own null) would be a different rule and needs a new plan; none was applied here. The cycle count between 2020 and 2026 stays unsettled, so the period is shown with its alias spacing as its uncertainty.

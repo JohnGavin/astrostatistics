@@ -1,0 +1,4 @@
+"held_sector","fit_sectors","held_entry","n_fit_times","n_held_times","n_alias","settled","outcome","reason","n_matched","matched_share","chance_p"
+6,"32;98","stacked",12,1,1,FALSE,"INDETERMINATE","0 of 1 matched; the cycle count is not settled, so the chosen one may be the wrong alias",0,0,1
+32,"6;98","per_transit",8,5,2,FALSE,"INDETERMINATE","0 of 5 matched; the cycle count is not settled, so the chosen one may be the wrong alias",0,0,1
+98,"6;32","per_transit",6,7,1,FALSE,"INDETERMINATE","7 of 7 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 1)",7,1,1.00000000000159

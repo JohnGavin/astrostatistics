@@ -1,0 +1,7 @@
+"variant","held_sector","fit_sectors","held_entry","real_ephemeris","n_placebo_times","n_required","reached","n_matched","chance_p","outcome","reason"
+"flipped",6,"32;98","stacked",TRUE,1,1,TRUE,0,1,"INDETERMINATE","0 of 1 matched; the cycle count is not settled, so the chosen one may be the wrong alias"
+"flipped",32,"6;98","per_transit",TRUE,6,2,TRUE,0,1,"INDETERMINATE","0 of 6 matched; the cycle count is not settled, so the chosen one may be the wrong alias"
+"flipped",98,"6;32","per_transit",TRUE,8,2,TRUE,8,1.00000000000182,"INDETERMINATE","8 of 8 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 1)"
+"shifted",6,"32;98","stacked",TRUE,1,1,TRUE,0,1,"INDETERMINATE","0 of 1 matched; the cycle count is not settled, so the chosen one may be the wrong alias"
+"shifted",32,"6;98","per_transit",TRUE,6,2,TRUE,5,0.855671623172863,"INDETERMINATE","5 of 6 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 0.856)"
+"shifted",98,"6;32","per_transit",TRUE,7,2,TRUE,7,1.00000000000159,"INDETERMINATE","7 of 7 matched, but chance is not excluded (at least 2 matched and chance probability at most 0.01 needed; got 1)"

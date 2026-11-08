@@ -1,0 +1,10 @@
+"variant","sector","entry","n_timed","stack_status","n_windows","k_ref","centre","mid","delta","dchi2","sigma_d","bias_d","n_accept","null_n","null_share"
+"real",6,"stacked",1,"stacked",4,2,1476.89557127369,1476.89262361546,-0.00294765822886541,25.8468825392918,0.0899264990109766,0.000338499363945477,69,67,0.716417910447761
+"real",32,"per_transit",5,"not needed",,,,,,,,,,,
+"real",98,"per_transit",7,"not needed",,,,,,,,,,,
+"flipped",6,"stacked",1,"stacked",4,2,1476.89557127369,1477.2397484139,0.344177140211793,19.4932373215858,0.01,3.28753805939053e-05,45,71,0
+"flipped",32,"per_transit",3,"not needed",,,,,,,,,,,
+"flipped",98,"per_transit",5,"not needed",,,,,,,,,,,
+"shifted",6,"stacked",3,"stacked",4,2,1478.47416641374,1478.55347883138,0.0793124176403779,26.7233877472715,0.01,-0.000621476986045227,77,96,0.447916666666667
+"shifted",32,"per_transit",1,"not needed",,,,,,,,,,,
+"shifted",98,"per_transit",3,"not needed",,,,,,,,,,,
