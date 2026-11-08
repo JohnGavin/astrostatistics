@@ -163,6 +163,28 @@ CONFIG <- list(
   eb_repro_min_events = 2L,
   inspect_six_flags = "plans/inspect_six_flags.csv",
 
+  # --- per-transit timing, linear ephemeris and hold-out (plans/0024-transit-timing.md, ISSUES.md #26) ---
+  # Values written in the plan before any time was measured; not tuned. The claim's relative
+  # period tolerance is inj_tolerance (the stage reads it too).
+  timing_window_d = 0.4, # half-width of the window of one transit (days)
+  timing_step_d = 0.005, # grid step of the trial mid-time (days)
+  timing_min_window_cover = 0.8, # share of the window covered by data
+  timing_min_box_cover = 0.8, # share of the box covered by data
+  timing_min_dchi2 = 4, # delta chi-squared of the dip against no dip
+  timing_n_inject = 100L, # injection trials per transit (the uncertainty)
+  timing_min_inject_accept = 30L, # accepted trials needed
+  timing_inject_seed = 26098L, # seed of the injection stream
+  timing_sigma_min_d = 0.01, # floor of the uncertainty (days)
+  timing_sigma_max_d = 0.1, # largest uncertainty of a timed transit (days)
+  timing_min_sector_times = 3L, # timed transits needed in each fitted sector
+  timing_min_holdout_times = 2L, # timed transits needed in the held-out sector
+  timing_alias_dchi2 = 4, # cycle counts within this chi-squared of the best are aliases
+  timing_match_k = 3, # a predicted time is matched within k combined sigma
+  timing_pass_frac = 0.5, # share of matched transits for PASS
+  timing_min_matched = 2L, # matched transits needed for PASS
+  timing_chance_alpha = 0.01, # PASS needs the chance probability at most this
+  timing_neg_shift_phase = 0.5, # phase shift of the `shifted` negative control (of a period)
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -306,6 +328,13 @@ CONFIG_STAGES <- list(
               "inspect_shape_min_duration_d", "inspect_v_ratio", "inspect_u_ratio",
               "inspect_rjup_max", "inspect_chisq_alpha", "inspect_top_share_max",
               "inspect_duration_factor", "inspect_min_events_planet"),
+  # per-transit timing (plans/0024): the stage also reads the search settings (the light curve is
+  # the search's) as an argument, and the claimed period from the claims file
+  timing = c("timing_window_d", "timing_step_d", "timing_min_window_cover", "timing_min_box_cover",
+             "timing_min_dchi2", "timing_n_inject", "timing_min_inject_accept", "timing_inject_seed",
+             "timing_sigma_min_d", "timing_sigma_max_d", "timing_min_sector_times",
+             "timing_min_holdout_times", "timing_alias_dchi2", "timing_match_k", "timing_pass_frac",
+             "timing_min_matched", "timing_chance_alpha", "timing_neg_shift_phase", "inj_tolerance"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),

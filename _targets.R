@@ -55,6 +55,7 @@ list(
   tar_target(cfg_threshold, CFG_THRESHOLD),
   tar_target(cfg_vet, CFG_VET),
   tar_target(cfg_inspect, CFG_INSPECT),
+  tar_target(cfg_timing, CFG_TIMING),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -470,6 +471,23 @@ list(
   rec_out_targets("eb_vetting_tables", "eb_vetting", c("checks", "stars", "summary", "reproduction"),
                   prefix = "eb_out_"),
   tar_target(eb_reproduction_ok, rec_eb_reproduction_check(eb_out_reproduction)),
+
+  # 10e. per-transit timing, a linear ephemeris and a hold-out prediction (plans/0024-transit-timing.md,
+  #      ISSUES.md #26 rows B and C). Reads the light curves the control and other-years targets already
+  #      hold (no fetch), prepares them as the search does, and writes plans/transit_{times,ephemeris,
+  #      holdout,matches}.csv. Thresholds come from cfg_timing (config.R, group `timing`); nothing
+  #      upstream reads these targets, so editing a threshold outdates them only.
+  tar_target(
+    timing_prepared,
+    timing_prepare_all(control_fetched, control_claims, other_fetched, other_plan, cfg_search)
+  ),
+  tar_target(
+    timing_result,
+    timing_run(timing_prepared, control_claims$claimed_period_days, cfg_timing$inj_tolerance, cfg_timing)
+  ),
+  # TRUE when neither negative-control variant has a PASS (plan 0024 step 7); a FALSE is reported, not an error
+  tar_target(timing_negative_ok, timing_negative_control_ok(timing_result$holdout)),
+  rec_out_targets("timing_result", "transit", c("times", "ephemeris", "holdout", "matches")),
 
   # 10c. cross-star findings on the undocumented QUALITY bits (plans/quality_flag_findings.csv and
   #      plans/quality_flag_by_camera.csv; they replace scripts/flag_findings.R). Reads the stored quality
