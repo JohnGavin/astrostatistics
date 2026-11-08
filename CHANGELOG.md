@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-11-08 (six merges: evidence scripts into targets, archive, offline runs, transit timing)
+
+### Completed
+- Merged on the owner's "merge": `fix/roborev-high-findings-20261104` and `fix/roborev-14850-evidence-tables` (both rebased first; issues 0001-0003 now await the owner's close), `targets-evidence`, `upkeep-20261108`, `targets-evidence-2`, `transit-timing`.
+- Into the pipelines: `posthoc_flipped_tail_tracks`, `record_claims_check`, `record_followup`, `record_variable_flag`, `record_eb_vetting`, `flag_findings`, `record_min_events`, and the renderers of plans 0011, 0013, 0015, 0016, 0022, 0023 (they rewrite only the text between BEGIN/END markers; a test fails on any other byte). Their typed constants moved to `config.R`.
+- 32 retired scripts moved to `scripts/archive/` with a README (plan served, reason); nothing live runs them.
+- `scripts/run_pipeline.R --names=a,b --offline`: subset runs; `--offline` refuses a run that would reach a target in `PIPELINE_NETWORK_TARGETS` (config.R).
+- roborev 15391 fixed (allow-list row kept when index.html is missing; braces in JS strings and comments ignored).
+- Plan 0024 (#26 B + C), pre-registered before any time was measured: per-transit times, linear ephemeris, hold-out. Verdict INDETERMINATE: Sector 6 gave 1 timed transit. Sector 32 + 98 period about 3.177 d, uncertain at the alias spacing (about 0.005 d) because the cycle count is not settled. Plan figures are now shown to the precision their uncertainty supports.
+- Issues regrouped in `ISSUES.md` (2026-11-08 groups).
+
+### Failed Approaches
+- An agent rewrote script names inside pre-registered plan text (plan 0015 status line) and an earlier note (plan 0023, with a wrong target name). Reverted; dated notes appended instead. Dispatches now state the plan-file rule explicitly.
+- A byte-for-byte test of a floating-point CSV passed on macOS and failed on Linux CI (15th significant digit). Now compared to 1e-10, header exact.
+- Running two full suites at once made `test-hf-verify.R:362` fail once (4 ranged reads, 2 expected); it passed alone. Run suites one at a time.
+
+### Accuracy / Metrics
+- Main suite after all merges: FAILED 0, SKIP 0, PASS 12201 (`NOT_CRAN=true`). Of these, 6,272 are per-line checks in `test-archive.R`.
+
+### Known Limitations
+- Committed CSVs older than the data (eb_vetting_checks, variable_flag, quality_flag, min_events) and four plan tables (0011, 0013, 0015, 0023) change at the next pipeline run. Offline refresh: `run_pipeline.R --offline --names=...` (command in the upkeep report); the other-years and claims targets need 2 MAST downloads and a request plan.
+- The 0024 stage's outputs come from `scripts/run_transit_timing.R` (same functions, stored inputs) until a pipeline run; `scripts/render_plan_0024.R` is still a script and re-types the plan's prediction thresholds (MANUAL).
+- The 0024 negative control reached no scoring step, so it could not have failed.
+
 ## 2026-11-07 (evening: nine roborev reviews fixed and closed; skips explained; scripts inventory)
 
 ### Completed

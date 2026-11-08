@@ -1251,3 +1251,21 @@ Status (2026-11-07):
   later and to skip TRICERATOPS for now. Checked 2026-11-07: no R port on
   r-universe; not in the project's pinned nixpkgs (2026-02-02), where
   `astroquery` is but `triceratops` and `lightkurve` are not.
+
+Status (2026-11-08):
+- Item 3 (rows B + C) built: branch `transit-timing` merged; plan
+  `plans/0024-transit-timing.md`, pre-registered (commit 1ac19b9) before any
+  transit time was measured. The stage times each predicted transit with a
+  fixed box fit, calibrates the error by injection, fits a linear ephemeris
+  with the cycle count between sectors searched, and holds out each sector in
+  turn.
+- Result for TIC 4206066 (branch run on main's stored inputs; the CSVs become
+  final at the next pipeline run): Sector 98 gave 7 timed transits, Sector 32
+  gave 5, Sector 6 gave 1. All three hold-outs are INDETERMINATE: no
+  ephemeris could use a sector with one timed transit. The Sector 32 + 98 fit
+  gives a period of about 3.177 d; the cycle count linking 2020 and 2026 is
+  not settled (the times scatter about 6 times more than their calibrated
+  errors), so its uncertainty is the alias spacing, about 0.005 d (plan 0024,
+  ephemeris table). The negative control could not be scored this run.
+- Rows B and C stay open. A rule that lets Sector 6 contribute is a new rule
+  and needs a new plan (0025).
