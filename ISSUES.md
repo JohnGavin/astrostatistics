@@ -36,7 +36,22 @@ issues stay in numeric order underneath it.
 | — | #25 — CI on Linux: the HF-verify HTTP-path test fails — CLOSED 2026-11-07 | Tooling | — | Small |
 | — | #26 — gaps against the published vetting of TIC 4206066 (Sector 110 test, eclipsing-binary checks, transit timing) | Search | Sector 110 release | Medium |
 
-## Groups by similarity, in priority order (2026-11-04, after `ccd-search`)
+## Groups by similarity, in priority order (2026-11-08)
+
+Open issues: #1, #2, #3, #4, #5, #6, #7, #24, #26 and local issues 0001-0003
+(`issues/INDEX.md`).
+
+| Group | Theme | Issues | Next step | Why this rank |
+|---|---|---|---|---|
+| 1 | Evidence on main matches the code | issues/0001-0003 (merged 2026-11-08), roborev 15391, CSVs older than the data (plans/eb_vetting_checks.csv, plans/variable_flag_*.csv, plans/quality_flag_*.csv) | Offline subset run on main (branch upkeep-20261108); network targets wait on a request plan | Reproducibility: committed evidence must be what the code gives |
+| 2 | Positive-control timing | #26 items 3 (B + C: per-transit times, hold-out prediction) | Pre-registered stage (branch transit-timing) | Next of #26's list not blocked by a release; unblocks item 4 (11.13 d) |
+| 3 | Out-of-sample test | #26 item 1 (Sector 110) | Check MAST weekly from early December | Blocked by the data release |
+| 4 | Noise cutoff at CCD scale | #24 | Concluded (plan 0022, owner decision 2026-11-07: stop); awaiting owner close | No work left |
+| 5 | Scale to a whole sector | #7, #3, #4 | Owner decision on Hub storage before the sector run | Blocked by an owner decision |
+| 6 | Dashboard hosting | #5 | Waits on the repo going public and the 0.1.0 bump | Blocked by an owner decision |
+| 7 | Scope and reference | #1, #2, #6 | Reference; #6 is the owner's private notes | No code |
+
+## Groups by similarity, in priority order (2026-11-04, after `ccd-search`, superseded)
 
 Open issues only: #1, #2, #3, #4, #5, #6, #7, #9, #24.
 
