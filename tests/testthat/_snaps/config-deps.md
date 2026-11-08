@@ -58,13 +58,14 @@
       [105] "exofop_toi_url"                "exofop_ctoi_url"              
       [107] "followup_tries"                "followup_retry_wait_s"        
       [109] "data_dir"                      "run_log_csv"                  
-      [111] "plans_dir"                     "hf_repo"                      
-      [113] "hf_stage_dir"                  "hf_row_group"                 
-      [115] "hf_star_columns"               "read_one_star_target_s"       
-      [117] "read_speed_reps"               "metrics_db"                   
-      [119] "metrics_csv"                   "metrics_seconds"              
-      [121] "disk_min_free_gib"             "disk_hard_floor_gib"          
-      [123] "disk_poll_seconds"             "disk_per_star_parents"        
+      [111] "plans_dir"                     "plan_files"                   
+      [113] "hf_repo"                       "hf_stage_dir"                 
+      [115] "hf_row_group"                  "hf_star_columns"              
+      [117] "read_one_star_target_s"        "read_speed_reps"              
+      [119] "metrics_db"                    "metrics_csv"                  
+      [121] "metrics_seconds"               "disk_min_free_gib"            
+      [123] "disk_hard_floor_gib"           "disk_poll_seconds"            
+      [125] "disk_per_star_parents"        
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -161,6 +162,12 @@
       $plans
       [1] "plans_dir"
       
+      $plan_files
+      [1] "plan_files"
+      
+      $plan_run_log
+      [1] "run_log_csv" "stage"      
+      
       $quality_findings
       [1] "quality_flag_bits"             "quality_flag_share_probs"     
       [3] "quality_flag_share_thresholds" "quality_flag_group_thresholds"
@@ -218,6 +225,12 @@
       
       $cfg_output
       [1] "CFG_OUTPUT"
+      
+      $cfg_plan_files
+      [1] "CFG_PLAN_FILES"
+      
+      $cfg_plan_run_log
+      [1] "CFG_PLAN_RUN_LOG"
       
       $cfg_plans
       [1] "CFG_PLANS"

@@ -66,6 +66,8 @@ list(
   tar_target(cfg_eb_reproduction, CFG_EB_REPRODUCTION),
   tar_target(cfg_variable_flag_report, CFG_VARIABLE_FLAG_REPORT),
   tar_target(cfg_min_events_report, CFG_MIN_EVENTS_REPORT),
+  tar_target(cfg_plan_files, CFG_PLAN_FILES),
+  tar_target(cfg_plan_run_log, CFG_PLAN_RUN_LOG),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -564,5 +566,63 @@ list(
     glossary_examples_file,
     write_glossary_examples(glossary_examples, GLOSSARY_EXAMPLES_PATH),
     format = "file", deployment = "main"
+  ),
+
+  # 13. the generated tables of the plans (plans/*.md; they replace scripts/render_plan_0011.R, _0013.R, _0015.R,
+  #     _0016.R and _0023.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from
+  #     the file targets above; every other byte of the plan is written back unchanged (test-plan-render.R). Plan 0022
+  #     is rewritten by _targets_flipped_tail.R. The CSVs of the positive control are written outside the pipeline
+  #     (scripts/record_control.R, record_other_years.R), so they are input file targets here. Nothing upstream
+  #     reads these targets.
+  tar_target(in_control_csv_result, rec_path(cfg_plans$plans_dir, "control_result"), format = "file"),
+  tar_target(in_control_csv_signals, rec_path(cfg_plans$plans_dir, "control_signals"), format = "file"),
+  tar_target(in_control_csv_events, rec_path(cfg_plans$plans_dir, "control_events"), format = "file"),
+  tar_target(in_control_csv_isolation, rec_path(cfg_plans$plans_dir, "control_isolation"), format = "file"),
+  tar_target(in_control_csv_other_years, rec_path(cfg_plans$plans_dir, "control_other_years"), format = "file"),
+  tar_target(in_run_log, cfg_plan_run_log$run_log_csv, format = "file"),
+  tar_target(
+    plan_0011,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["positive_control"]],
+      tables = list(result = in_control_csv_result, signals = in_control_csv_signals, events = in_control_csv_events,
+                    isolation = in_control_csv_isolation, other_years = in_control_csv_other_years),
+      text = plan_0011_text(control_claims, cfg_control, cfg_search$bls_top_n, threshold_file, in_control_csv_result,
+                            in_run_log, cfg_plan_run_log$stage)
+    ),
+    format = "file"
+  ),
+  tar_target(
+    plan_0013,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["min_events"]],
+      plan_table_paths(c(out_min_events_report_prediction, out_min_events_report_decision, out_min_events_report_baseline,
+                         out_min_events_report_above, out_min_events_report_named, out_min_events_report_sides,
+                         out_min_events_report_headline), "min_events_")
+    ),
+    format = "file"
+  ),
+  tar_target(
+    plan_0015,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["variable_flag"]],
+      plan_table_paths(c(out_variable_flag_report_baseline, out_variable_flag_report_prediction,
+                         out_variable_flag_report_decision, out_variable_flag_report_above, out_variable_flag_report_named,
+                         out_variable_flag_report_sides, out_variable_flag_report_headline), "variable_flag_")
+    ),
+    format = "file"
+  ),
+  tar_target(
+    plan_0016,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["followup"]],
+      plan_table_paths(followup_csvs, sprintf("tic_%.0f_", cfg_followup$followup_tic_id))
+    ),
+    format = "file"
+  ),
+  tar_target(
+    plan_0023,
+    render_plan_eb_vetting(cfg_plan_files$plan_files[["eb_vetting"]], eb_out_stars, eb_out_checks, eb_out_summary,
+                           eb_out_reproduction),
+    format = "file"
   )
 )

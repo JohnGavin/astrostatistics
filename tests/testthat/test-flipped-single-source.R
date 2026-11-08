@@ -7,7 +7,7 @@ testthat::local_edition(3)
 scanned_files <- function() {
   scripts <- c("amendment2_windows.R", "amendment4_probe.R", "check_flipped_asteroids.R", "check_flipped_asteroids_jpl.R",
                "diagnose_flipped_tail.R", "make_flipped_fetch_record.R",
-               "flipped_tail_evidence.R", "render_plan_0022.R")
+               "flipped_tail_evidence.R")
   c(file.path("R", list.files(file.path(project_root, "R"), pattern = "^(flipped_.*|skybot|jpl|asteroid_limit)\\.R$")),
     file.path("scripts", scripts), "_targets_flipped_tail.R")
 }

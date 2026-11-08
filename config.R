@@ -250,6 +250,15 @@ CONFIG <- list(
   # the committed evidence tables the pipeline rebuilds (plans/claims_check.csv, plans/tic_<id>_*.csv, ...;
   # R/evidence_records.R)
   plans_dir = "plans",
+  # The plans whose generated tables the pipeline rewrites (R/plan_render.R; only the lines between the BEGIN/END
+  # markers). The plan of the flipped tail is ft_files$plan (CONFIG_FLIPPED_TAIL).
+  plan_files = c(
+    positive_control = "plans/0011-positive-control.md",
+    min_events = "plans/0013-min-events.md",
+    variable_flag = "plans/0015-variable-flag.md",
+    followup = "plans/0016-tic-713222452.md",
+    eb_vetting = "plans/0023-eb-vetting.md"
+  ),
 
   # --- hosting on Hugging Face (scripts/stage_hf.R, upload_hf.sh, verify_hf.R) ---
   hf_repo = "JohnGavin/tess-qlp-s0098-prototype", # scripts/upload_hf.sh repeats it; a test keeps them equal
@@ -328,6 +337,9 @@ CONFIG_STAGES <- list(
                "followup_retry_wait_s", "download_tries", "download_timeout_s"),
   output = "data_dir",
   plans = "plans_dir",
+  plan_files = "plan_files",
+  # the run log whose stage rows plans/0011 shows
+  plan_run_log = c("run_log_csv", "stage"),
   quality_findings = c("quality_flag_bits", "quality_flag_share_probs", "quality_flag_share_thresholds",
                        "quality_flag_group_thresholds", "quality_flag_run_prob",
                        "quality_flag_consensus_share", "quality_flag_star_frac"),
@@ -340,8 +352,8 @@ CONFIG_STAGES <- list(
                            "variable_flag_stay", "variable_flag_n_shuffles", "variable_flag_shuffle_seed",
                            "variable_flag_shuffle_prob", "variable_flag_top_n", "inspect_six_list", "inspect_six_n")
 )
-# Settings no target uses (controller size, labels, the run-log path).
-CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
+# Settings no target uses (controller size, labels).
+CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
                            "hf_stage_dir", "hf_row_group", "hf_star_columns",
                            "read_one_star_target_s", "read_speed_reps",
                            "metrics_db", "metrics_csv", "metrics_seconds",
@@ -505,6 +517,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     probe_decision = "plans/flipped_tail_a4_probe_decision.csv", # the Amendment 4 probe's outcome
     fetch_record = "plans/flipped_tail_fetch_record.csv", # facts of the fetch runs that no cache holds
     plans_dir = "plans",
+    plan = "plans/0022-flipped-tail.md", # the plan whose conclusion block the pipeline rewrites (render_plan_block())
     cache_root = "data/ephemeris", # Amendment 1 answers in tess/ and jpl/, Amendment 2's in a2/, Amendment 4's in a4/
     cache_a2 = "data/ephemeris/a2",
     cache_a4 = "data/ephemeris/a4",

@@ -1104,3 +1104,7 @@ Added after the sections above; nothing above was edited. The post hoc table
 `_targets_flipped_tail.R`; its path lives in `ft_files$posthoc_tracks`. A test
 rebuilds the committed CSV byte for byte. Reproduce it with
 `Rscript --vanilla scripts/run_pipeline.R --project=flipped_tail`.
+
+## Note (2026-11-08): `scripts/render_plan_0022.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The conclusion block is now filled by the file target `plan_0022` in `_targets_flipped_tail.R` (`render_plan_block()`, `R/plan_render.R`) from `plans/flipped_tail_conclusion.md`; its path is `ft_files$plan`. It replaces only the lines between `<!-- BEGIN conclusion -->` and `<!-- END conclusion -->`; rendering the committed conclusion gives this file byte for byte (a test).

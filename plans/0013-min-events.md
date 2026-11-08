@@ -316,3 +316,7 @@ are unchanged; only the committed CSVs were regenerated.
 No prediction (P1 to P10) or the decision depends on either table, so the
 decision is unchanged. Code: `vetting_above_table()` and
 `control_named_signals()` in `R/vetting_report.R`, with tests.
+
+## Note (2026-11-08): `scripts/record_min_events.R` and `scripts/render_plan_0013.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The `plans/min_events_*.csv` tables are now written by the target `min_events_report` (`rec_min_events_tables()`, `R/evidence_records.R`) and its file targets `out_min_events_report_<table>`. The proposed value of `min_events` and the stars the prediction names are settings in `config.R` (`min_events_proposed`, `min_events_single`, `min_events_stays`). The tables of this plan are filled by the file target `plan_0013` (`render_plan_tables()`, `R/plan_render.R`), which replaces only the lines between the BEGIN/END table markers. On the data of 2026-11-08 the old script and the new function wrote the same seven CSVs byte for byte.
