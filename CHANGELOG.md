@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-08 (main: offline pipeline run after the merges)
+
+### Completed
+- Run `20261108T201334Z-23ea48de95c1` (`scripts/run_pipeline.R --offline`, main `23ea48d`): 58 built, 0 errored, no network target.
+- Issue 0005: the 1b files have the same sha256 as before the run; the new `plans/quality_flag_*_1c.csv` give `nonfinite_q0` `rows_flagged_minus_quality_bits` 0 at 1,000 stars (was 5,481,797). Awaiting owner close.
+- roborev 15458: plan 0011's run-log table now holds only the control run's rows, and plans 0011 and 0013 agree on the control's signals (rank 3 at 5.304 d, SNR 6.96). The control stays RECOVERED; its reported numbers moved slightly with the current code (period 3.1822 d, depth 389 ppm, radius 1.40 Earth radii, CONSISTENT).
+- Plan 0025's CSVs, now from the pipeline: values differ from the read-only computation only in the 10th digit or beyond; no outcome changed.
+
+### Failed Approaches
+- The "missing totals line" in earlier suite logs was never testthat's: some of the orchestrator's own commands appended a `cat()` of the totals and some did not. Branch `test-runner` adds `scripts/run_tests.R`, which always prints `TOTALS`.
+
 ## 2026-11-08 (branch finite-at-write: roborev 15458, plan 0011 run-log stage and control CSVs as targets)
 
 ### Completed
