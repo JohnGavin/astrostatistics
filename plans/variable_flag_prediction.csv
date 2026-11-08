@@ -1,11 +1,11 @@
 "id","prediction","observed","held"
 "V1","switched off, the cutoff and the count of stars above it equal the baseline","cutoff 52.038 vs 52.038; above 9 vs 9",TRUE
-"V2","45 flagged stars among those searched (25 to 80)","66 of 821 flagged",TRUE
+"V2","45 flagged stars among those searched (25 to 80)","65 of 821 flagged",TRUE
 "V3","the five variables of plan 0014 are all flagged (5 stars)","5 of 5 flagged",TRUE
-"V4","the new cutoff is 40 (33 to 48), below the baseline","new cutoff 30.88 vs baseline 52.038",FALSE
+"V4","the new cutoff is 40 (33 to 48), below the baseline","new cutoff 30.872 vs baseline 52.038",FALSE
 "V5","at least 5 of the 10 highest flipped rank-1 SNRs belong to flagged stars","4 of the 10 highest are flagged",FALSE
-"V6","TIC 713222452 is not flagged and is above the new cutoff","flagged: yes; SNR 46.786 vs cutoff 30.88",FALSE
+"V6","TIC 713222452 is not flagged and is above the new cutoff","flagged: yes; SNR 46.786 vs cutoff 30.872",FALSE
 "V7","the four short-period stars above the baseline leave (flagged); the other five stay above the new cutoff","3 of 4 flagged, 1 still above; 4 of 5 stay above, 1 flagged",FALSE
-"V8","8 unflagged stars above the new cutoff (6 to 12)","8 stars above 30.88",TRUE
+"V8","8 unflagged stars above the new cutoff (6 to 12)","8 stars above 30.872",TRUE
 "V9","the positive control is not flagged and stays RECOVERED","flagged: no; verdict RECOVERED",TRUE
-"V10","fewer than 10% of searched stars are flagged","66 of 821 (8.039%)",TRUE
+"V10","fewer than 10% of searched stars are flagged","65 of 821 (7.9172%)",TRUE

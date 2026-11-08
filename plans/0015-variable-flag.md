@@ -90,15 +90,15 @@ From the committed results of plans 0010, 0013 and 0014: the cutoff
 
 | tic_id | best_snr | period_d | flagged |
 |---|---|---|---|
-| 32829837 | 218.80 | 1.4690 | TRUE |
+| 32829837 | 218.8 | 1.469 | TRUE |
 | 180977390 | 97.51 | 0.8501 | FALSE |
-| 358108279 | 71.78 | 7.2000 | FALSE |
-| 199754469 | 65.44 | 12.3600 | FALSE |
+| 358108279 | 71.78 | 7.2 | FALSE |
+| 199754469 | 65.44 | 12.36 | FALSE |
 | 140899863 | 62.34 | 0.5628 | TRUE |
 | 201370911 | 59.96 | 0.6373 | TRUE |
 | 766107955 | 54.48 | 0.6585 | TRUE |
-| 38707720 | 53.72 | 3.3480 | FALSE |
-| 139670098 | 52.17 | 14.2000 | FALSE |
+| 38707720 | 53.72 | 3.348 | FALSE |
+| 139670098 | 52.17 | 14.2 | FALSE |
 
 <!-- END table:baseline -->
 
@@ -180,19 +180,19 @@ the staged files), so no Hugging Face upload follows.
 
 | quantity | value |
 |---|---|
-| variable_flag in config.R after the decision | 0.00 |
+| variable_flag in config.R after the decision | 0 |
 | tolerance (relative) | 0.01 |
 | baseline cutoff (flipped q99) | 52.04 |
-| new cutoff (flipped q99, flagged stars removed) | 30.88 |
-| searched stars | 821.00 |
-| stars flagged (each side) | 66.00 |
-| stars above the baseline cutoff | 9.00 |
-| stars above the new cutoff | 8.00 |
-| stars above the baseline cutoff with the flag on the real side only | 5.00 |
-| stars that leave the list | 4.00 |
-| stars that enter the list | 3.00 |
+| new cutoff (flipped q99, flagged stars removed) | 30.87 |
+| searched stars | 821 |
+| stars flagged (each side) | 65 |
+| stars above the baseline cutoff | 9 |
+| stars above the new cutoff | 8 |
+| stars above the baseline cutoff with the flag on the real side only | 5 |
+| stars that leave the list | 4 |
+| stars that enter the list | 3 |
 | switched-off cutoff (variable_flag = FALSE) | 52.04 |
-| switched-off stars above | 9.00 |
+| switched-off stars above | 9 |
 | TIC 713222452 best SNR | 46.79 |
 
 <!-- END table:headline -->
@@ -204,15 +204,15 @@ the staged files), so no Hugging Face upload follows.
 | id | prediction | observed | held |
 |---|---|---|---|
 | V1 | switched off, the cutoff and the count of stars above it equal the baseline | cutoff 52.038 vs 52.038; above 9 vs 9 | TRUE |
-| V2 | 45 flagged stars among those searched (25 to 80) | 66 of 821 flagged | TRUE |
+| V2 | 45 flagged stars among those searched (25 to 80) | 65 of 821 flagged | TRUE |
 | V3 | the five variables of plan 0014 are all flagged (5 stars) | 5 of 5 flagged | TRUE |
-| V4 | the new cutoff is 40 (33 to 48), below the baseline | new cutoff 30.88 vs baseline 52.038 | FALSE |
+| V4 | the new cutoff is 40 (33 to 48), below the baseline | new cutoff 30.872 vs baseline 52.038 | FALSE |
 | V5 | at least 5 of the 10 highest flipped rank-1 SNRs belong to flagged stars | 4 of the 10 highest are flagged | FALSE |
-| V6 | TIC 713222452 is not flagged and is above the new cutoff | flagged: yes; SNR 46.786 vs cutoff 30.88 | FALSE |
+| V6 | TIC 713222452 is not flagged and is above the new cutoff | flagged: yes; SNR 46.786 vs cutoff 30.872 | FALSE |
 | V7 | the four short-period stars above the baseline leave (flagged); the other five stay above the new cutoff | 3 of 4 flagged, 1 still above; 4 of 5 stay above, 1 flagged | FALSE |
-| V8 | 8 unflagged stars above the new cutoff (6 to 12) | 8 stars above 30.88 | TRUE |
+| V8 | 8 unflagged stars above the new cutoff (6 to 12) | 8 stars above 30.872 | TRUE |
 | V9 | the positive control is not flagged and stays RECOVERED | flagged: no; verdict RECOVERED | TRUE |
-| V10 | fewer than 10% of searched stars are flagged | 66 of 821 (8.039%) | TRUE |
+| V10 | fewer than 10% of searched stars are flagged | 65 of 821 (7.9172%) | TRUE |
 
 <!-- END table:prediction -->
 
@@ -232,18 +232,18 @@ the staged files), so no Hugging Face upload follows.
 
 | tic_id | best_snr | flagged | period_d | above_baseline | above_new | change |
 |---|---|---|---|---|---|---|
-| 32829837 | 218.80 | TRUE | 1.4690 | TRUE | FALSE | leaves |
+| 32829837 | 218.8 | TRUE | 1.469 | TRUE | FALSE | leaves |
 | 180977390 | 97.51 | FALSE | 0.8501 | TRUE | TRUE | stays |
-| 358108279 | 71.78 | FALSE | 7.2000 | TRUE | TRUE | stays |
-| 199754469 | 65.44 | FALSE | 12.3600 | TRUE | TRUE | stays |
+| 358108279 | 71.78 | FALSE | 7.2 | TRUE | TRUE | stays |
+| 199754469 | 65.44 | FALSE | 12.36 | TRUE | TRUE | stays |
 | 140899863 | 62.34 | TRUE | 0.5628 | TRUE | FALSE | leaves |
 | 201370911 | 59.96 | TRUE | 0.6373 | TRUE | FALSE | leaves |
 | 766107955 | 54.48 | TRUE | 0.6585 | TRUE | FALSE | leaves |
-| 38707720 | 53.72 | FALSE | 3.3480 | TRUE | TRUE | stays |
-| 139670098 | 52.17 | FALSE | 14.2000 | TRUE | TRUE | stays |
-| 24521521 | 50.27 | FALSE | 14.1900 | FALSE | TRUE | enters |
-| 121504484 | 34.45 | FALSE | 15.8100 | FALSE | TRUE | enters |
-| 124773254 | 32.22 | FALSE | 7.2020 | FALSE | TRUE | enters |
+| 38707720 | 53.72 | FALSE | 3.348 | TRUE | TRUE | stays |
+| 139670098 | 52.17 | FALSE | 14.2 | TRUE | TRUE | stays |
+| 24521521 | 50.27 | FALSE | 14.19 | FALSE | TRUE | enters |
+| 121504484 | 34.45 | FALSE | 14.4 | FALSE | TRUE | enters |
+| 124773254 | 32.22 | FALSE | 7.202 | FALSE | TRUE | enters |
 
 <!-- END table:above -->
 
@@ -253,22 +253,22 @@ the staged files), so no Hugging Face upload follows.
 
 | what | tic_id | flagged | period | snr | flipped_period | flipped_snr | match_factor | above_baseline | above_new |
 |---|---|---|---|---|---|---|---|---|---|
-| above the baseline, predicted to leave | 180977390 | FALSE | 0.8501 | 97.51 | 0.5667 | 26.870 |  | TRUE | TRUE |
-| above the baseline, predicted to leave | 140899863 | TRUE | 0.5628 | 62.34 | 0.5628 | 75.010 | 1.0 | TRUE | FALSE |
-| above the baseline, predicted to leave | 201370911 | TRUE | 0.6373 | 59.96 | 0.6377 | 65.710 | 1.0 | TRUE | FALSE |
-| above the baseline, predicted to leave | 766107955 | TRUE | 0.6585 | 54.48 | 0.6586 | 39.430 | 1.0 | TRUE | FALSE |
-| above the baseline, predicted to stay | 32829837 | TRUE | 1.4690 | 218.80 | 0.7338 | 50.090 | 0.5 | TRUE | FALSE |
-| above the baseline, predicted to stay | 358108279 | FALSE | 7.2000 | 71.78 | 27.6500 | 56.270 |  | TRUE | TRUE |
-| above the baseline, predicted to stay | 199754469 | FALSE | 12.3600 | 65.44 | 20.7600 | 6.182 |  | TRUE | TRUE |
-| above the baseline, predicted to stay | 38707720 | FALSE | 3.3480 | 53.72 | 0.5602 | 9.893 |  | TRUE | TRUE |
-| above the baseline, predicted to stay | 139670098 | FALSE | 14.2000 | 52.17 | 17.7800 | 15.700 |  | TRUE | TRUE |
-| plan 0014 variable, predicted flagged | 317480955 | TRUE | 0.5350 | 49.62 | 0.5350 | 52.520 | 1.0 | FALSE | FALSE |
-| plan 0014 variable, predicted flagged | 192853284 | TRUE | 0.9278 | 46.99 | 0.9273 | 43.190 | 1.0 | FALSE | FALSE |
-| plan 0014 variable, predicted flagged | 382266319 | TRUE | 0.5164 | 46.26 | 0.5164 | 38.450 | 1.0 | FALSE | FALSE |
-| plan 0014 variable, predicted flagged | 271642504 | TRUE | 0.8524 | 39.68 | 0.8525 | 38.420 | 1.0 | FALSE | FALSE |
-| plan 0014 variable, predicted flagged | 248614881 | TRUE | 0.7087 | 39.32 | 0.7087 | 37.490 | 1.0 | FALSE | FALSE |
-| plan 0014 real-looking dip | 713222452 | TRUE | 2.5260 | 46.79 | 2.5280 | 13.980 | 1.0 | FALSE | FALSE |
-| positive control (rank-1 peak) | 4206066 | FALSE | 11.1300 | 8.66 | 21.4800 | 4.893 |  | FALSE | FALSE |
+| above the baseline, predicted to leave | 180977390 | FALSE | 0.8501 | 97.51 | 0.5667 | 26.87 |  | TRUE | TRUE |
+| above the baseline, predicted to leave | 140899863 | TRUE | 0.5628 | 62.34 | 0.5628 | 75.01 | 1 | TRUE | FALSE |
+| above the baseline, predicted to leave | 201370911 | TRUE | 0.6373 | 59.96 | 0.6377 | 65.71 | 1 | TRUE | FALSE |
+| above the baseline, predicted to leave | 766107955 | TRUE | 0.6585 | 54.48 | 0.6586 | 39.43 | 1 | TRUE | FALSE |
+| above the baseline, predicted to stay | 32829837 | TRUE | 1.469 | 218.8 | 0.7338 | 50.09 | 0.5 | TRUE | FALSE |
+| above the baseline, predicted to stay | 358108279 | FALSE | 7.2 | 71.78 | 27.65 | 56.27 |  | TRUE | TRUE |
+| above the baseline, predicted to stay | 199754469 | FALSE | 12.36 | 65.44 | 20.76 | 6.182 |  | TRUE | TRUE |
+| above the baseline, predicted to stay | 38707720 | FALSE | 3.348 | 53.72 | 0.5602 | 9.893 |  | TRUE | TRUE |
+| above the baseline, predicted to stay | 139670098 | FALSE | 14.2 | 52.17 | 17.78 | 15.7 |  | TRUE | TRUE |
+| plan 0014 variable, predicted flagged | 317480955 | TRUE | 0.535 | 49.62 | 0.535 | 52.52 | 1 | FALSE | FALSE |
+| plan 0014 variable, predicted flagged | 192853284 | TRUE | 0.9278 | 46.99 | 0.9273 | 43.19 | 1 | FALSE | FALSE |
+| plan 0014 variable, predicted flagged | 382266319 | TRUE | 0.5164 | 46.26 | 0.5164 | 38.45 | 1 | FALSE | FALSE |
+| plan 0014 variable, predicted flagged | 271642504 | TRUE | 0.8524 | 39.68 | 0.8525 | 38.42 | 1 | FALSE | FALSE |
+| plan 0014 variable, predicted flagged | 248614881 | TRUE | 0.7087 | 39.32 | 0.7087 | 37.49 | 1 | FALSE | FALSE |
+| plan 0014 real-looking dip | 713222452 | TRUE | 2.526 | 46.79 | 2.528 | 13.98 | 1 | FALSE | FALSE |
+| positive control (rank-1 peak) | 4206066 | FALSE | 11.13 | 8.66 | 21.48 | 4.893 |  | FALSE | FALSE |
 
 <!-- END table:named -->
 
@@ -278,15 +278,15 @@ the staged files), so no Hugging Face upload follows.
 
 | quantity | value |
 |---|---|
-| searched stars | 821.0 |
-| flagged (real rank-1 peak removed) | 66.0 |
-| flagged (flipped rank-1 peak removed) | 66.0 |
-| flagged by chance, flipped periods shuffled across stars (mean of 200) | 11.1 |
-| flagged by chance, 95th percentile of the 200 shuffles | 16.0 |
-| flagged with real period under 1 d | 44.0 |
-| flagged with real period 1 d or over | 22.0 |
-| flagged among the 10 highest flipped rank-1 SNRs | 4.0 |
-| flagged among the stars above the baseline cutoff | 4.0 |
+| searched stars | 821 |
+| flagged (real rank-1 peak removed) | 65 |
+| flagged (flipped rank-1 peak removed) | 65 |
+| flagged by chance, flipped periods shuffled across stars (mean of 200) | 11.46 |
+| flagged by chance, 95th percentile of the 200 shuffles | 17 |
+| flagged with real period under 1 d | 44 |
+| flagged with real period 1 d or over | 21 |
+| flagged among the 10 highest flipped rank-1 SNRs | 4 |
+| flagged among the stars above the baseline cutoff | 4 |
 
 <!-- END table:sides -->
 
@@ -387,3 +387,11 @@ fills the tables above from those CSVs.
 ## Note (2026-11-08): `scripts/render_plan_0015.R` moved into the pipeline
 
 Added after the sections above; nothing above was edited. The tables above are now filled by the file target `plan_0015` (`render_plan_tables()`, `R/plan_render.R`) from the `plans/variable_flag_*.csv` file targets of `variable_flag_report`. It replaces only the lines between the BEGIN/END table markers; a test checks that every other byte of the plan is written back unchanged.
+
+## Note (2026-11-08): the tables above re-rendered on the current stored data
+
+Added after the sections above; nothing above was edited. The pipeline run
+of 2026-11-08 (run `20261108T125000Z-20c27bddf3a5`) rebuilt
+`plans/variable_flag_*.csv` from the current stored tables: 65 stars flagged
+(66 before) and a new cutoff of 30.87 (30.88 before). Every prediction keeps
+its outcome (held or not held), and the decision is unchanged.

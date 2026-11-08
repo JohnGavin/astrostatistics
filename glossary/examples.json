@@ -122,7 +122,7 @@
               "quantity": "largest companion radius called planet-sized",
               "value": 2,
               "unit": "R♃",
-              "source": "INSPECT$rjup_max in R/inspect.R",
+              "source": "inspect_rjup_max in config.R (read as INSPECT$rjup_max)",
               "shown": "2"
             },
             {
