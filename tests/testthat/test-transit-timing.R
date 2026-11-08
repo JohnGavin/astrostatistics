@@ -205,3 +205,33 @@ test_that("the timing settings have one home: config.R, in the stage `timing`", 
   # and every key is read somewhere
   expect_true(all(keys %in% sub("^cfg\\$", "", used)))
 })
+
+test_that("display precision follows the uncertainty, and the alias spacing when the cycle count is unsettled", {
+  # an unambiguous fit keeps its formal precision
+  d <- timing_period_display(3.17726028, 6.88e-05, 0.0046, FALSE)
+  expect_equal(d$period, "3.17726")
+  expect_equal(d$err, "0.00007")
+  expect_false(d$alias_limited)
+  # the real-shaped ambiguous fit: P 3.17726, formal error 0.00007, span about 2200 d
+  sp <- timing_alias_spacing(3.17726028, c(2175, 2175 + 2200))
+  expect_equal(sp, 3.17726028^2 / 2200)
+  a <- timing_period_display(3.17726028, 6.88e-05, sp, TRUE)
+  expect_equal(a$period, "3.177")
+  expect_equal(a$err, "0.005")
+  expect_true(a$alias_limited)
+  # an alias spacing below the formal error never shrinks the uncertainty
+  expect_equal(timing_period_display(3.17726, 0.01, 0.001, TRUE)$err, "0.01")
+  # NA stays NA
+  expect_true(is.na(timing_period_display(NA_real_, NA_real_, NA_real_, NA)$period))
+  # ambiguity uses the stage's threshold from config, on the scaled value
+  expect_equal(timing_cycle_ambiguous(c(13.16, 13.16, NA), c(38.3, 2, 5), CONFIG),
+               c(TRUE, FALSE, FALSE))
+  # significant figures and rounding up to the next power of ten
+  expect_equal(timing_sig(c(38.2588, 0.34, 1234.6), 2L), c("38", "0.34", "1235"))
+  expect_equal(timing_sig(0.096, 1L), "0.1")
+  expect_equal(timing_at_err(1473.73698, 0.0161), "1473.74")
+})
+
+test_that("a value that rounds to zero is shown without a minus sign", {
+  expect_equal(timing_at_err(-0.0004, 0.01), "0.00")
+})

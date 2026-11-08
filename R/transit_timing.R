@@ -467,3 +467,63 @@ timing_negative_control_ok <- function(holdout) {
   }
   !any(neg$outcome == "PASS")
 }
+
+# ---- display precision --------------------------------------------------------------------
+# Text for the plan: each number is shown to the precision its uncertainty supports. The CSVs keep
+# full precision; only the prose and tables use these.
+
+# Spacing of neighbouring cycle counts in the period: one extra cycle over the span of the fitted
+# mid-times shifts the period by about P^2 / span (days).
+timing_alias_spacing <- function(period, mids) {
+  mids <- mids[!is.na(mids)]
+  if (length(mids) < 2L || is.na(period) || diff(range(mids)) <= 0) return(NA_real_)
+  period^2 / diff(range(mids))
+}
+
+# Is the cycle count unsettled? TRUE when the next cycle count is within `cfg$timing_alias_dchi2`
+# of the best once the errors are scaled by chi2_red (as the plan's column dchi2_second_scaled).
+# NA (no second hypothesis, no fit) is not ambiguous.
+timing_cycle_ambiguous <- function(dchi2_second, chi2_red, cfg) {
+  scaled <- dchi2_second / chi2_red
+  !is.na(scaled) & scaled < cfg$timing_alias_dchi2
+}
+
+# Decimals that keep `sig` significant figures of x (at least 0).
+timing_decimals <- function(x, sig = 1L) {
+  ok <- !is.na(x) & x != 0
+  d <- rep(0L, length(x))
+  if (!any(ok)) return(d)
+  d[ok] <- pmax(0L, as.integer(sig - 1L - floor(log10(abs(x[ok])))))
+  # rounding up to the next power of ten (0.096 -> 0.1) loses a decimal
+  r <- round(x[ok], d[ok])
+  d[ok] <- pmax(0L, as.integer(sig - 1L - floor(log10(abs(r) + (abs(r) == 0)))))
+  d
+}
+
+timing_fixed <- function(x, decimals) {
+  out <- rep(NA_character_, length(x))
+  ok <- !is.na(x)
+  decimals <- rep_len(decimals, length(x))
+  out[ok] <- vapply(which(ok), function(i) {
+    r <- round(x[i], decimals[i])
+    formatC(if (r == 0) 0 else r, format = "f", digits = decimals[i]) # no "-0.00"
+  },
+                    character(1))
+  out
+}
+
+# x to `sig` significant figures, as text.
+timing_sig <- function(x, sig = 2L) timing_fixed(x, timing_decimals(x, sig))
+
+# x at the decimal of the leading digit of its uncertainty `err` (same length or length 1).
+timing_at_err <- function(x, err) timing_fixed(x, timing_decimals(rep_len(err, length(x)), 1L))
+
+# The period and its effective uncertainty as text. The effective uncertainty is the alias spacing
+# when the cycle count is ambiguous (and larger than the formal error), else the formal error;
+# shown to one significant figure, the period at the same decimal.
+timing_period_display <- function(period, period_err, alias_spacing, ambiguous) {
+  use_alias <- !is.na(ambiguous) & ambiguous & !is.na(alias_spacing) & alias_spacing > period_err
+  eff <- ifelse(use_alias, alias_spacing, period_err)
+  list(period = timing_at_err(period, eff), err = timing_sig(eff, 1L), eff_err = eff,
+       alias_limited = use_alias)
+}

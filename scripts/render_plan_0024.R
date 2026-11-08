@@ -31,17 +31,32 @@ counts <- counts[order(match(counts$variant, TIMING_VARIANTS), counts$sector), ]
 fx <- function(x, d) ifelse(is.na(x), NA_character_, formatC(x, format = "f", digits = d))
 real_timed <- times[times$variant == "real" & times$status == "timed",
                     c("sector", "k", "centre", "mid", "sigma_d", "dchi2", "bias_d", "n_accept")]
-for (cn in c("centre", "mid")) real_timed[[cn]] <- fx(real_timed[[cn]], 3L)
-for (cn in c("sigma_d", "bias_d")) real_timed[[cn]] <- fx(real_timed[[cn]], 4L)
-real_timed$dchi2 <- fx(real_timed$dchi2, 1L)
+# times and the bias at the decimal of their own uncertainty's leading digit; sigma_d to 1
+# significant figure, dchi2 to 2 (display only; the CSV keeps full precision)
+sg <- real_timed$sigma_d
+for (cn in c("centre", "mid", "bias_d")) real_timed[[cn]] <- timing_at_err(real_timed[[cn]], sg)
+real_timed$sigma_d <- timing_sig(sg, 1L)
+real_timed$dchi2 <- timing_sig(real_timed$dchi2, 2L)
 
 e <- eph
 e$dchi2_second_scaled <- e$dchi2_second / e$chi2_red
-e <- e[, c("variant", "fit", "fit_sectors", "n_times", "period", "period_err", "t0_err", "chi2_red",
-           "n_hyp", "n_alias", "dchi2_second", "dchi2_second_scaled", "reason")]
-for (cn in c("period", "period_err")) e[[cn]] <- fx(e[[cn]], 5L)
-e$t0_err <- fx(e$t0_err, 4L)
-for (cn in c("chi2_red", "dchi2_second", "dchi2_second_scaled")) e[[cn]] <- fx(e[[cn]], 2L)
+# the period is shown with its effective uncertainty: the alias spacing (P^2 / span of the fitted
+# mid-times) when the next cycle count is within timing_alias_dchi2 once errors are scaled
+e$alias_spacing <- mapply(function(v, f, p) {
+  secs <- as.integer(strsplit(f, ";", fixed = TRUE)[[1L]])
+  timing_alias_spacing(p, times$mid[times$variant == v & times$status == "timed" & times$sector %in% secs])
+}, e$variant, e$fit_sectors, e$period)
+e$ambiguous <- timing_cycle_ambiguous(e$dchi2_second, e$chi2_red, cfg)
+no_second <- is.na(e$dchi2_second) # no fit, or no second cycle count: nothing to call ambiguous
+pd <- timing_period_display(e$period, e$period_err, e$alias_spacing, e$ambiguous)
+e$period <- pd$period
+e$period_err <- pd$err
+e$alias_spacing <- timing_sig(e$alias_spacing, 1L)
+e$t0_err <- timing_sig(e$t0_err, 1L)
+e$ambiguous <- ifelse(no_second, NA_character_, ifelse(e$ambiguous, "yes", "no"))
+for (cn in c("chi2_red", "dchi2_second", "dchi2_second_scaled")) e[[cn]] <- timing_sig(e[[cn]], 2L)
+e <- e[, c("variant", "fit", "fit_sectors", "n_times", "period", "period_err", "alias_spacing", "ambiguous",
+           "t0_err", "chi2_red", "n_hyp", "n_alias", "dchi2_second", "dchi2_second_scaled", "reason")]
 
 h <- ho[, c("variant", "held_sector", "fit_sectors", "n_fit_times", "n_held_times", "n_alias",
             "n_matched", "chance_p", "outcome", "reason")]
@@ -72,6 +87,13 @@ neg_sentence <- sprintf(
 n_timed <- function(s) sum(times$variant == "real" & times$sector == s & times$status == "timed")
 all_fit <- eph[eph$variant == "real" & eph$fit == "all", ]
 all_made <- nrow(all_fit) == 1L && !is.na(all_fit$n_times)
+all_pd <- if (all_made) {
+  secs <- as.integer(strsplit(all_fit$fit_sectors, ";", fixed = TRUE)[[1L]])
+  d <- timing_period_display(all_fit$period, all_fit$period_err,
+         timing_alias_spacing(all_fit$period, times$mid[times$variant == "real" & times$status == "timed" & times$sector %in% secs]),
+         timing_cycle_ambiguous(all_fit$dchi2_second, all_fit$chi2_red, cfg))
+  paste0(d$period, " \u00b1 ", d$err)
+}
 pred <- data.frame(
   prediction = c("1. Sector 98: at least 6 transits timed", "1. Sector 32: at least 3 transits timed",
                  "1. Sector 6: at least 2 transits timed", "2. at least 2 of the 3 hold-outs PASS",
@@ -79,7 +101,7 @@ pred <- data.frame(
                  "4. the three-sector ephemeris is unique and its period is within the claim's tolerance"),
   observed = c(n_timed(98L), n_timed(32L), n_timed(6L), n_out(real, "PASS"), n_out(real, "FAIL"),
                n_out(neg, "PASS"),
-               if (all_made) sprintf("n_alias %d, period %.5f d", all_fit$n_alias, all_fit$period) else
+               if (all_made) sprintf("n_alias %d, period %s d", all_fit$n_alias, all_pd) else
                  sprintf("not fitted: %s", all_fit$reason)),
   held = c(n_timed(98L) >= 6L, n_timed(32L) >= 3L, n_timed(6L) >= 2L, n_out(real, "PASS") >= 2L,
            n_out(real, "FAIL") == 0L, n_out(neg, "PASS") == 0L,
@@ -100,7 +122,7 @@ findings <- c(
           n_timed(32L), n_timed(98L)),
   sprintf("- %d fit(s) of the real light curves could be made (%s). Their chi-squared per degree of freedom is %s; a value above 1 means the times scatter more than the injection-calibrated uncertainties say.",
           sum(f_made$variant == "real"), paste(f_made$fit[f_made$variant == "real"], collapse = ", "),
-          paste(signif(f_made$chi2_red[f_made$variant == "real"], 3), collapse = ", ")),
+          paste(timing_sig(f_made$chi2_red[f_made$variant == "real"], 2L), collapse = ", ")),
   sprintf("- %.0f%% of the timed real transits have an uncertainty at the floor (timing_sigma_min_d = %g d): the injection scatter was below the floor, so the floor, not the calibration, set the weight.",
           100 * floor_share, cfg$timing_sigma_min_d),
   "- The column dchi2_second_scaled above is dchi2_second divided by chi2_red: the change in chi-squared to the next cycle count if the errors were as large as the times' scatter shows. The stage's n_alias uses the unscaled value, as pre-registered, so a 'unique' fit with chi2_red far above 1 is less certain than n_alias says.",
@@ -113,7 +135,7 @@ text <- list(
   status_counts = md_table(counts),
   timed_real = md_table(real_timed),
   ephemeris = md_table(e),
-  ephemeris_note = "Epoch 0 is the first timed transit of the earliest fitted sector; errors are scaled by the square root of chi2_red when it exceeds 1; they are conditional on the chosen cycle count.",
+  ephemeris_note = "Epoch 0 is the first timed transit of the earliest fitted sector; errors are scaled by the square root of chi2_red when it exceeds 1; they are conditional on the chosen cycle count. Where ambiguous is yes (the next cycle count is within the alias threshold once the errors are scaled), period_err is the alias spacing (P squared over the span of the fitted mid-times), not the formal error, and the period is shown to the same decimal.",
   holdout = md_table(h),
   verdict_sentence = c(verdict, "", verdict2),
   negative_sentence = neg_sentence,

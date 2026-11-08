@@ -312,19 +312,19 @@ changed after the run.
 
 | sector | k | centre | mid | sigma_d | dchi2 | bias_d | n_accept |
 |---|---|---|---|---|---|---|---|
-| 6 | 1 | 1473.738 | 1473.737 | 0.0161 | 26.3 | -0.0040 | 97 |
-| 32 | 0 | 2174.995 | 2175.103 | 0.0100 | 10.6 | -0.0019 | 79 |
-| 32 | 1 | 2178.178 | 2178.194 | 0.0100 | 16.5 | 0.0015 | 87 |
-| 32 | 2 | 2181.362 | 2181.362 | 0.0118 | 14.5 | -0.0002 | 88 |
-| 32 | 6 | 2194.096 | 2193.886 | 0.0136 | 6.5 | 0.0009 | 94 |
-| 32 | 7 | 2197.279 | 2197.366 | 0.0156 | 13.1 | 0.0009 | 96 |
-| 98 | 1 | 3998.744 | 3998.728 | 0.0100 | 17.1 | 0.0003 | 93 |
-| 98 | 5 | 4011.473 | 4011.468 | 0.0100 | 9.1 | -0.0009 | 85 |
-| 98 | 6 | 4014.655 | 4014.647 | 0.0100 | 15.3 | 0.0001 | 92 |
-| 98 | 10 | 4027.384 | 4027.382 | 0.0100 | 10.2 | 0.0009 | 97 |
-| 98 | 11 | 4030.566 | 4030.512 | 0.0100 | 16.1 | -0.0007 | 89 |
-| 98 | 14 | 4040.112 | 4040.111 | 0.0100 | 15.5 | -0.0011 | 95 |
-| 98 | 15 | 4043.294 | 4043.286 | 0.0100 | 12.7 | 0.0002 | 97 |
+| 6 | 1 | 1473.74 | 1473.74 | 0.02 | 26 | 0.00 | 97 |
+| 32 | 0 | 2174.99 | 2175.10 | 0.01 | 11 | 0.00 | 79 |
+| 32 | 1 | 2178.18 | 2178.19 | 0.01 | 16 | 0.00 | 87 |
+| 32 | 2 | 2181.36 | 2181.36 | 0.01 | 15 | 0.00 | 88 |
+| 32 | 6 | 2194.10 | 2193.89 | 0.01 | 6.5 | 0.00 | 94 |
+| 32 | 7 | 2197.28 | 2197.37 | 0.02 | 13 | 0.00 | 96 |
+| 98 | 1 | 3998.74 | 3998.73 | 0.01 | 17 | 0.00 | 93 |
+| 98 | 5 | 4011.47 | 4011.47 | 0.01 | 9.1 | 0.00 | 85 |
+| 98 | 6 | 4014.65 | 4014.65 | 0.01 | 15 | 0.00 | 92 |
+| 98 | 10 | 4027.38 | 4027.38 | 0.01 | 10 | 0.00 | 97 |
+| 98 | 11 | 4030.57 | 4030.51 | 0.01 | 16 | 0.00 | 89 |
+| 98 | 14 | 4040.11 | 4040.11 | 0.01 | 15 | 0.00 | 95 |
+| 98 | 15 | 4043.29 | 4043.29 | 0.01 | 13 | 0.00 | 97 |
 
 <!-- END table:timed_real -->
 
@@ -332,26 +332,26 @@ changed after the run.
 
 <!-- BEGIN table:ephemeris -->
 
-| variant | fit | fit_sectors | n_times | period | period_err | t0_err | chi2_red | n_hyp | n_alias | dchi2_second | dchi2_second_scaled | reason |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| real | all | 6;32;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
-| real | holdout_s6 | 32;98 | 12 | 3.17726 | 0.00007 | 0.0324 | 38.26 | 15 | 1 | 13.16 | 0.34 |  |
-| real | holdout_s32 | 6;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
-| real | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
-| flipped | all | 6;32;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
-| flipped | holdout_s6 | 32;98 | 8 | 3.21655 | 0.00033 | 0.1648 | 368.42 | 15 | 1 | 78.26 | 0.21 |  |
-| flipped | holdout_s32 | 6;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
-| flipped | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
-| shifted | all | 6;32;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
-| shifted | holdout_s6 | 32;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
-| shifted | holdout_s32 | 6;98 | 6 | 3.17997 | 0.00015 | 0.0850 | 124.35 | 19 | 2 | 3.83 | 0.03 |  |
-| shifted | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
+| variant | fit | fit_sectors | n_times | period | period_err | alias_spacing | ambiguous | t0_err | chi2_red | n_hyp | n_alias | dchi2_second | dchi2_second_scaled | reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| real | all | 6;32;98 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| real | holdout_s6 | 32;98 | 12 | 3.177 | 0.005 | 0.005 | yes | 0.03 | 38 | 15 | 1 | 13 | 0.34 |  |
+| real | holdout_s32 | 6;98 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| real | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| flipped | all | 6;32;98 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| flipped | holdout_s6 | 32;98 | 8 | 3.217 | 0.006 | 0.006 | yes | 0.2 | 368 | 15 | 1 | 78 | 0.21 |  |
+| flipped | holdout_s32 | 6;98 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| flipped | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| shifted | all | 6;32;98 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
+| shifted | holdout_s6 | 32;98 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
+| shifted | holdout_s32 | 6;98 | 6 | 3.180 | 0.004 | 0.004 | yes | 0.08 | 124 | 19 | 2 | 3.8 | 0.031 |  |
+| shifted | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
 
 <!-- END table:ephemeris -->
 
 <!-- BEGIN table:ephemeris_note -->
 
-Epoch 0 is the first timed transit of the earliest fitted sector; errors are scaled by the square root of chi2_red when it exceeds 1; they are conditional on the chosen cycle count.
+Epoch 0 is the first timed transit of the earliest fitted sector; errors are scaled by the square root of chi2_red when it exceeds 1; they are conditional on the chosen cycle count. Where ambiguous is yes (the next cycle count is within the alias threshold once the errors are scaled), period_err is the alias spacing (P squared over the span of the fitted mid-times), not the formal error, and the period is shown to the same decimal.
 
 <!-- END table:ephemeris_note -->
 
@@ -410,7 +410,7 @@ Negative control (flipped and shifted variants), 6 hold-outs: 0 PASS, 0 FAIL, 6 
 <!-- BEGIN table:findings -->
 
 - Sector 6 gave 1 timed transit(s) of 6 predicted (statuses: no_dip 3, not_covered 2, timed 1); the other sectors gave 5 (Sector 32) and 7 (Sector 98).
-- 1 fit(s) of the real light curves could be made (holdout_s6). Their chi-squared per degree of freedom is 38.3; a value above 1 means the times scatter more than the injection-calibrated uncertainties say.
+- 1 fit(s) of the real light curves could be made (holdout_s6). Their chi-squared per degree of freedom is 38; a value above 1 means the times scatter more than the injection-calibrated uncertainties say.
 - 62% of the timed real transits have an uncertainty at the floor (timing_sigma_min_d = 0.01 d): the injection scatter was below the floor, so the floor, not the calibration, set the weight.
 - The column dchi2_second_scaled above is dchi2_second divided by chi2_red: the change in chi-squared to the next cycle count if the errors were as large as the times' scatter shows. The stage's n_alias uses the unscaled value, as pre-registered, so a 'unique' fit with chi2_red far above 1 is less certain than n_alias says.
 - A change that would let Sector 6 enter (for example a window or cover rule written for its 30-minute cadence) is a different rule and needs a new plan; none was applied here.
