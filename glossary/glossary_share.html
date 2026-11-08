@@ -32,12 +32,12 @@
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   /* The one type scale, for every page and the glossary. --fs-base is the root size
-     (three steps of a 1.1 scale above the old 19 px); every other size is a rem
+     (five steps of a 1.1 scale above the previous 25 px: 25 x 1.1^5 = 40 px); every other size is a rem
      multiple of it, so the A- and A+ buttons (lib/textsize.js) move them together.
      No text is under 12 pt: each small token has a 16 px floor, so the floor holds
      whatever base the buttons set. Every font-size below is one of these tokens
      (css_type_scale_problems() in R/dashboard_checks.R fails the build otherwise). */
-  --fs-base: 25px;
+  --fs-base: 40px;
   --fs-xs: max(16px, 0.64rem);      /* the smallest text: table heads, badges, permalinks */
   --fs-chart: max(16px, 0.68rem);   /* text drawn inside a chart: ticks, axis labels */
   --fs-small: max(16px, 0.8rem);    /* captions, table cells, chips, tabs, buttons, popups */
@@ -108,6 +108,9 @@
 * { box-sizing: border-box; }
 
 html { font-size: var(--fs-base); scroll-padding-top: env(safe-area-inset-top, 0px); }
+/* At the large text sizes a phone line holds only a few characters: long words and chips wrap instead of widening the page. */
+body { overflow-wrap: anywhere; }
+.chip { max-width: 100%; }
 
 body {
   margin: 0;
@@ -172,7 +175,7 @@ a:hover { text-decoration-thickness: 2px; }
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-.toggles { display: flex; align-items: center; gap: var(--sp-2); }
+.toggles { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-2); min-width: 0; }  /* wraps: at the largest text size the switches must not push the page sideways */
 .toggle {
   font: inherit;
   font-family: var(--font-mono);
@@ -514,8 +517,8 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 .example h4 { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-h4); margin: 0 0 var(--sp-2); }
 .example ol.steps { margin: var(--sp-3) 0; padding-left: 1.4rem; font-family: var(--font-mono); font-size: var(--fs-small); }
 .example ol.steps li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
-.example .result { font-size: var(--fs-body); margin: var(--sp-2) 0; }
-.example .check, .example .note { font-size: var(--fs-small); color: var(--ink-2); max-width: var(--measure); margin: var(--sp-1) 0; }
+.example .result { font-size: var(--fs-body); margin: var(--sp-2) 0; overflow-wrap: anywhere; }
+.example .check, .example .note { font-size: var(--fs-small); color: var(--ink-2); max-width: var(--measure); margin: var(--sp-1) 0; overflow-wrap: anywhere; }  /* a long check line wraps rather than widening the page at large text sizes */
 .num { font-family: var(--font-mono); color: var(--ink); }
 .topnav-inner, .wrap {
   padding-left: max(16px, env(safe-area-inset-left));

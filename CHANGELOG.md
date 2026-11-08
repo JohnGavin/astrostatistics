@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-08 (branch text-size: bigger default text, A+ that visibly works)
+
+### Completed
+- Default text size 25 px -> 40 px (five 1.1 steps, `--fs-base` in `dashboard/css/dashboard.css`, still the one home; the glossary pages inline that sheet). `dashboard/lib/textsize.js`: each click is x1.1 (rounded, at least 1 px); range is derived from the default (5 steps down = 25 px, 4 up = 59 px), no literal limits; `DEFAULT_VERSION` 3. Cause of "A+ does nothing", measured in headless Chrome: a 1 px step (4% at 25 px) was barely visible, and a viewer who had reached the 32 px maximum had A+ disabled, so it did nothing. Large sizes at 400 px: wrapping rules for toggles, chips, long words and example check lines. Browser check now asserts A+/A- change the computed body text, every click, both ends (red when STEPS_UP set to 0, green after).
+
 ## 2026-11-08 (main: offline pipeline run after the merges)
 
 ### Completed
