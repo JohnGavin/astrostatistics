@@ -75,15 +75,15 @@ that table.
 
 | tic_id | best_snr | period_d | n_events_data_rank1 |
 |---|---|---|---|
-| 32829837 | 218.80 | 1.4690 | 19 |
+| 32829837 | 218.8 | 1.469 | 19 |
 | 180977390 | 97.51 | 0.8501 | 34 |
-| 358108279 | 71.78 | 7.2000 | 3 |
-| 199754469 | 65.44 | 12.3600 | 1 |
+| 358108279 | 71.78 | 7.2 | 3 |
+| 199754469 | 65.44 | 12.36 | 1 |
 | 140899863 | 62.34 | 0.5628 | 49 |
 | 201370911 | 59.96 | 0.6373 | 48 |
 | 766107955 | 54.48 | 0.6585 | 44 |
-| 38707720 | 53.72 | 3.3480 | 8 |
-| 139670098 | 52.17 | 14.2000 | 1 |
+| 38707720 | 53.72 | 3.348 | 8 |
+| 139670098 | 52.17 | 14.2 | 1 |
 
 <!-- END table:baseline -->
 
@@ -132,19 +132,19 @@ With `min_events = 2`:
 
 | quantity | value |
 |---|---|
-| min_events proposed | 2.00 |
-| min_events in config.R after the decision | 1.00 |
+| min_events proposed | 2 |
+| min_events in config.R after the decision | 1 |
 | baseline cutoff (flipped q99) | 52.04 |
 | vetted cutoff (flipped q99, rule on both sides) | 38.57 |
-| stars above the baseline cutoff | 9.00 |
-| stars above the vetted cutoff | 13.00 |
-| stars above the baseline cutoff with the rule on the real side only | 7.00 |
-| stars that leave the list | 2.00 |
-| stars that enter the list | 6.00 |
-| searched stars | 821.00 |
-| stars with no passing flipped peak | 33.00 |
+| stars above the baseline cutoff | 9 |
+| stars above the vetted cutoff | 14 |
+| stars above the baseline cutoff with the rule on the real side only | 7 |
+| stars that leave the list | 1 |
+| stars that enter the list | 6 |
+| searched stars | 821 |
+| stars with no passing flipped peak | 33 |
 | switched-off cutoff (min_events = 1) | 52.04 |
-| switched-off stars above | 9.00 |
+| switched-off stars above | 9 |
 
 <!-- END table:headline -->
 
@@ -155,15 +155,15 @@ With `min_events = 2`:
 | id | prediction | observed | held |
 |---|---|---|---|
 | P1 | min_events = 1 reproduces the baseline cutoff and the count of stars above it | cutoff 52.038 vs 52.038; above 9 vs 9 | TRUE |
-| P2 | TIC 139670098 leaves the list | above after the rule: no | TRUE |
+| P2 | TIC 139670098 leaves the list | above after the rule: yes | FALSE |
 | P3 | TIC 199754469 leaves the list | above after the rule: no | TRUE |
 | P4 | TIC 358108279 stays above the cutoff | above after the rule: yes | TRUE |
 | P5 | no star whose rank-1 signal has 8 or more events with data leaves the list | 6 such stars above before; 6 still above | TRUE |
 | P6 | the vetted cutoff is lower than the baseline cutoff and not below 35 | vetted cutoff 38.575 vs baseline 52.038 | TRUE |
-| P7 | 7 stars (range 6 to 8) are above the vetted cutoff | 13 stars above 38.575 | FALSE |
+| P7 | 7 stars (range 6 to 8) are above the vetted cutoff | 14 stars above 38.575 | FALSE |
 | P8 | fewer than 5% of searched stars have no passing flipped peak | 33 of 821 (4.0195%) | TRUE |
 | P9 | the positive control stays RECOVERED at rank 2 with at least 2 events with data | RECOVERED, rank 2, 10 events with data | TRUE |
-| P10 | rule on the real side only (baseline cutoff) leaves the same stars above as both sides | 7 stars above 52.038 vs 13 above 38.575; same set: no | FALSE |
+| P10 | rule on the real side only (baseline cutoff) leaves the same stars above as both sides | 7 stars above 52.038 vs 14 above 38.575; same set: no | FALSE |
 
 <!-- END table:prediction -->
 
@@ -173,7 +173,7 @@ With `min_events = 2`:
 
 | decision | min_events | failed |
 |---|---|---|
-| ambiguous | 1 | P7, P10 |
+| ambiguous | 1 | P2, P7, P10 |
 
 <!-- END table:decision -->
 
@@ -183,7 +183,7 @@ With `min_events = 2`:
 
 | tic_id | best_snr | best_snr_vetted | n_events_data_rank1 | above_baseline | above_vetted | change |
 |---|---|---|---|---|---|---|
-| 32829837 | 218.80 | 218.80 | 19 | TRUE | TRUE | stays |
+| 32829837 | 218.8 | 218.8 | 19 | TRUE | TRUE | stays |
 | 180977390 | 97.51 | 97.51 | 34 | TRUE | TRUE | stays |
 | 358108279 | 71.78 | 71.78 | 3 | TRUE | TRUE | stays |
 | 199754469 | 65.44 |  | 1 | TRUE | FALSE | leaves |
@@ -191,7 +191,13 @@ With `min_events = 2`:
 | 201370911 | 59.96 | 59.96 | 48 | TRUE | TRUE | stays |
 | 766107955 | 54.48 | 54.48 | 44 | TRUE | TRUE | stays |
 | 38707720 | 53.72 | 53.72 | 8 | TRUE | TRUE | stays |
-| 139670098 | 52.17 |  | 1 | TRUE | FALSE | leaves |
+| 139670098 | 52.17 | 47.55 | 1 | TRUE | TRUE | stays |
+| 317480955 | 49.62 | 49.62 | 55 | FALSE | TRUE | enters |
+| 192853284 | 46.99 | 46.99 | 33 | FALSE | TRUE | enters |
+| 713222452 | 46.79 | 46.79 | 11 | FALSE | TRUE | enters |
+| 382266319 | 46.26 | 46.26 | 55 | FALSE | TRUE | enters |
+| 271642504 | 39.68 | 39.68 | 34 | FALSE | TRUE | enters |
+| 248614881 | 39.32 | 39.32 | 40 | FALSE | TRUE | enters |
 
 <!-- END table:above -->
 
@@ -201,18 +207,18 @@ With `min_events = 2`:
 
 | what | tic_id | rank | period | snr | n_events_data | passes_rule |
 |---|---|---|---|---|---|---|
-| single-event star (leaves, predicted) | 139670098 | 1 | 14.200 | 52.170 | 1 | FALSE |
-| single-event star (leaves, predicted) | 139670098 | 2 | 14.520 | 52.170 | 1 | FALSE |
-| single-event star (leaves, predicted) | 139670098 | 3 | 15.340 | 49.840 | 1 | FALSE |
-| single-event star (leaves, predicted) | 199754469 | 1 | 12.360 | 65.440 | 1 | FALSE |
-| single-event star (leaves, predicted) | 199754469 | 2 | 12.620 | 65.440 | 1 | FALSE |
-| single-event star (leaves, predicted) | 199754469 | 3 | 12.920 | 65.440 | 1 | FALSE |
-| three-event star (stays, predicted) | 358108279 | 1 | 7.200 | 71.780 | 3 | TRUE |
-| three-event star (stays, predicted) | 358108279 | 2 | 22.550 | 66.010 | 1 | FALSE |
-| three-event star (stays, predicted) | 358108279 | 3 | 20.500 | 59.670 | 2 | TRUE |
-| positive control | 4206066 | 1 | 11.130 | 8.660 | 0 | FALSE |
-| positive control | 4206066 | 2 | 3.182 | 7.993 | 10 | TRUE |
-| positive control | 4206066 | 3 | 9.968 | 7.030 | 0 | FALSE |
+| single-event star (leaves, predicted) | 139670098 | 1 | 14.2 | 52.17 | 1 | FALSE |
+| single-event star (leaves, predicted) | 139670098 | 2 | 14.52 | 52.17 | 1 | FALSE |
+| single-event star (leaves, predicted) | 139670098 | 3 | 15.35 | 47.55 | 2 | TRUE |
+| single-event star (leaves, predicted) | 199754469 | 1 | 12.36 | 65.44 | 1 | FALSE |
+| single-event star (leaves, predicted) | 199754469 | 2 | 12.62 | 65.44 | 1 | FALSE |
+| single-event star (leaves, predicted) | 199754469 | 3 | 12.88 | 65.44 | 1 | FALSE |
+| three-event star (stays, predicted) | 358108279 | 1 | 7.2 | 71.78 | 3 | TRUE |
+| three-event star (stays, predicted) | 358108279 | 2 | 22.57 | 65.12 | 2 | TRUE |
+| three-event star (stays, predicted) | 358108279 | 3 | 20.5 | 59.67 | 2 | TRUE |
+| positive control | 4206066 | 1 | 11.13 | 8.66 |  |  |
+| positive control | 4206066 | 2 | 3.182 | 7.999 | 10 | TRUE |
+| positive control | 4206066 | 3 | 5.304 | 6.962 |  |  |
 
 <!-- END table:named -->
 
@@ -223,10 +229,10 @@ With `min_events = 2`:
 | quantity | value |
 |---|---|
 | flipped rank-1 peaks | 821 |
-| flipped rank-1 peaks failing the rule | 38 |
+| flipped rank-1 peaks failing the rule | 37 |
 | flipped rank-1 failing, among the 10 highest | 4 |
 | real rank-1 signals (all searched stars) | 821 |
-| real rank-1 signals failing the rule | 32 |
+| real rank-1 signals failing the rule | 37 |
 | real rank-1 failing, among stars above the baseline cutoff | 2 |
 
 <!-- END table:sides -->
@@ -320,3 +326,15 @@ decision is unchanged. Code: `vetting_above_table()` and
 ## Note (2026-11-08): `scripts/record_min_events.R` and `scripts/render_plan_0013.R` moved into the pipeline
 
 Added after the sections above; nothing above was edited. The `plans/min_events_*.csv` tables are now written by the target `min_events_report` (`rec_min_events_tables()`, `R/evidence_records.R`) and its file targets `out_min_events_report_<table>`. The proposed value of `min_events` and the stars the prediction names are settings in `config.R` (`min_events_proposed`, `min_events_single`, `min_events_stays`). The tables of this plan are filled by the file target `plan_0013` (`render_plan_tables()`, `R/plan_render.R`), which replaces only the lines between the BEGIN/END table markers. On the data of 2026-11-08 the old script and the new function wrote the same seven CSVs byte for byte.
+
+## Note (2026-11-08): the tables above re-rendered on the current stored data
+
+Added after the sections above; nothing above was edited. The pipeline run
+of 2026-11-08 (run `20261108T125000Z-20c27bddf3a5`, stage label
+`refresh-20261108`) rebuilt `plans/min_events_*.csv` from the stored tables,
+which were rebuilt after this plan's run. On that data one outcome changed:
+P2 (TIC 139670098 leaves the list) no longer holds: the star stays above the
+vetted cutoff, so 14 stars are above it (13 before) and 1 leaves (2 before).
+The decision by the rule is unchanged: ambiguous, min_events 1 (failed: P2,
+P7, P10). The prose written after the first run describes that run; the
+tables between the markers now show the current data.

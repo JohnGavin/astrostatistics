@@ -1,11 +1,11 @@
 "id","prediction","observed","held"
 "P1","min_events = 1 reproduces the baseline cutoff and the count of stars above it","cutoff 52.038 vs 52.038; above 9 vs 9",TRUE
-"P2","TIC 139670098 leaves the list","above after the rule: no",TRUE
+"P2","TIC 139670098 leaves the list","above after the rule: yes",FALSE
 "P3","TIC 199754469 leaves the list","above after the rule: no",TRUE
 "P4","TIC 358108279 stays above the cutoff","above after the rule: yes",TRUE
 "P5","no star whose rank-1 signal has 8 or more events with data leaves the list","6 such stars above before; 6 still above",TRUE
 "P6","the vetted cutoff is lower than the baseline cutoff and not below 35","vetted cutoff 38.575 vs baseline 52.038",TRUE
-"P7","7 stars (range 6 to 8) are above the vetted cutoff","13 stars above 38.575",FALSE
+"P7","7 stars (range 6 to 8) are above the vetted cutoff","14 stars above 38.575",FALSE
 "P8","fewer than 5% of searched stars have no passing flipped peak","33 of 821 (4.0195%)",TRUE
 "P9","the positive control stays RECOVERED at rank 2 with at least 2 events with data","RECOVERED, rank 2, 10 events with data",TRUE
-"P10","rule on the real side only (baseline cutoff) leaves the same stars above as both sides","7 stars above 52.038 vs 13 above 38.575; same set: no",FALSE
+"P10","rule on the real side only (baseline cutoff) leaves the same stars above as both sides","7 stars above 52.038 vs 14 above 38.575; same set: no",FALSE

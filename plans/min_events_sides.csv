@@ -1,7 +1,7 @@
 "quantity","value"
 "flipped rank-1 peaks",821
-"flipped rank-1 peaks failing the rule",38
+"flipped rank-1 peaks failing the rule",37
 "flipped rank-1 failing, among the 10 highest",4
 "real rank-1 signals (all searched stars)",821
-"real rank-1 signals failing the rule",32
+"real rank-1 signals failing the rule",37
 "real rank-1 failing, among stars above the baseline cutoff",2

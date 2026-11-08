@@ -176,9 +176,9 @@ TIC 4206066: **RECOVERED** (top signal 2 is at the claimed period). Reported sig
 
 | tic_id | rank | period | t0 | duration | depth | depth_err | snr | power | depth_odd | depth_even | odd_even_sigma |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 4206066 | 1 | 11.130 | 4001 | 0.051 | 0.0009304 | 0.00010740 | 8.660 | 8.660 | 0.0010960 | 0.0008027 | 1.3560 |
-| 4206066 | 2 | 3.182 | 3996 | 0.081 | 0.0003822 | 0.00004782 | 7.993 | 7.993 | 0.0003473 | 0.0004110 | -0.6639 |
-| 4206066 | 3 | 9.968 | 4002 | 0.051 | 0.0008412 | 0.00011970 | 7.030 | 7.030 | 0.0010950 | 0.0005427 | 2.3010 |
+| 4206066 | 1 | 11.13 | 4001 | 0.051 | 0.0009304 | 0.0001074 | 8.66 | 8.66 | 0.001096 | 0.0008027 | 1.356 |
+| 4206066 | 2 | 3.182 | 3996 | 0.081 | 0.0003822 | 0.00004782 | 7.993 | 7.993 | 0.0003473 | 0.000411 | -0.6639 |
+| 4206066 | 3 | 9.968 | 4002 | 0.051 | 0.0008412 | 0.0001197 | 7.03 | 7.03 | 0.001095 | 0.0005427 | 2.301 |
 
 <!-- END table:signals -->
 
@@ -189,21 +189,21 @@ TIC 4206066: **RECOVERED** (top signal 2 is at the claimed period). Reported sig
 | tic_id | rank | time | depth | n_in | snr | edge_distance_days | near_edge |
 |---|---|---|---|---|---|---|---|
 | 4206066 | 2 | 3996 | 0.0004999 | 11 | 4.524 | 0.04281 | TRUE |
-| 4206066 | 2 | 3999 | 0.0003664 | 11 | 3.315 | 3.22500 | FALSE |
-| 4206066 | 2 | 4002 | 0.0003182 | 11 | 2.880 | 0.86000 | FALSE |
+| 4206066 | 2 | 3999 | 0.0003664 | 11 | 3.315 | 3.225 | FALSE |
+| 4206066 | 2 | 4002 | 0.0003182 | 11 | 2.88 | 0.86 | FALSE |
 | 4206066 | 2 | 4005 |  | 0 |  |  | FALSE |
 | 4206066 | 2 | 4008 |  | 0 |  |  | FALSE |
-| 4206066 | 2 | 4011 | 0.0003251 | 12 | 3.073 | 1.72000 | FALSE |
-| 4206066 | 2 | 4015 | 0.0004886 | 11 | 4.421 | 2.22100 | FALSE |
+| 4206066 | 2 | 4011 | 0.0003251 | 12 | 3.073 | 1.72 | FALSE |
+| 4206066 | 2 | 4015 | 0.0004886 | 11 | 4.421 | 2.221 | FALSE |
 | 4206066 | 2 | 4018 |  | 0 |  |  | FALSE |
 | 4206066 | 2 | 4021 |  | 0 |  |  | FALSE |
-| 4206066 | 2 | 4024 | -0.0002824 | 5 | -1.723 | 0.34550 | FALSE |
-| 4206066 | 2 | 4027 | 0.0003503 | 12 | 3.311 | 3.52700 | FALSE |
-| 4206066 | 2 | 4031 | 0.0003500 | 11 | 3.167 | 0.93660 | FALSE |
+| 4206066 | 2 | 4024 | -0.0002824 | 5 | -1.723 | 0.3455 | FALSE |
+| 4206066 | 2 | 4027 | 0.0003503 | 12 | 3.311 | 3.527 | FALSE |
+| 4206066 | 2 | 4031 | 0.00035 | 11 | 3.167 | 0.9366 | FALSE |
 | 4206066 | 2 | 4034 |  | 0 |  |  | FALSE |
 | 4206066 | 2 | 4037 |  | 0 |  |  | FALSE |
-| 4206066 | 2 | 4040 | 0.0004333 | 12 | 4.096 | 1.60200 | FALSE |
-| 4206066 | 2 | 4043 | 0.0004645 | 12 | 4.391 | 2.21100 | FALSE |
+| 4206066 | 2 | 4040 | 0.0004333 | 12 | 4.096 | 1.602 | FALSE |
+| 4206066 | 2 | 4043 | 0.0004645 | 12 | 4.391 | 2.211 | FALSE |
 
 <!-- END table:events -->
 
@@ -228,17 +228,50 @@ TIC 4206066: **RECOVERED** (top signal 2 is at the claimed period). Reported sig
 
 | run | step | n_stars | seconds_sum | bytes_in | bytes_out |
 |---|---|---|---|---|---|
-| n1000 | control:download | 1 | 0.676 | 1460000 |  |
-| n1000 | control:reduce | 1 | 0.819 |  |  |
-| n1000 | control:bin | 1 | 0.016 |  |  |
-| n1000 | control:bls_real | 1 | 4.913 |  |  |
-| n1000 | control:bls_flipped | 1 | 3.371 |  |  |
-| n1000 | control:tic_query | 1 | 0.512 |  |  |
-| n1000 | parquet:controls.parquet | 1 |  |  | 9321 |
-| n1000 | parquet:control_signals.parquet | 1 |  |  | 2274 |
-| n1000 | parquet:control_events.parquet | 1 |  |  | 1920 |
-| n1000 | parquet:control_cadences.parquet | 1 |  |  | 180800 |
-| n1000 | total_wall | 1 | 13.000 |  |  |
+| n1000 | download | 1000 | 876.7 | 1460160000 |  |
+| n1000 | reduce | 1000 | 866.8 | 1460160000 |  |
+| n1000 | bin | 821 | 18.95 |  |  |
+| n1000 | bls_real | 821 | 3142 |  |  |
+| n1000 | bls_flipped | 821 | 3083 |  |  |
+| n1000 | injection | 300 | 1201 |  |  |
+| n1000 | write_parquet | 9 | 4.414 |  | 420823884 |
+| n1000 | parquet:cadences.parquet | 1 | 1.315 |  | 128312898 |
+| n1000 | parquet:stars.parquet | 1 | 0.01 |  | 64981 |
+| n1000 | parquet:signals.parquet | 1 | 0.02 |  | 182440 |
+| n1000 | parquet:events.parquet | 1 | 0.02 |  | 1063331 |
+| n1000 | parquet:manifest.parquet | 1 | 0.04 |  | 43489 |
+| n1000 | parquet:calibration.parquet | 1 | 0.004 |  | 32633 |
+| n1000 | parquet:quality_bits.parquet | 1 | 0.027 |  | 102352 |
+| n1000 | parquet:quality_cadences.parquet | 1 | 2.975 |  | 291020977 |
+| n1000 | parquet:threshold.parquet | 1 | 0.003 |  | 783 |
+| n1000 | targets_seconds_sum | 1000 | 9304 |  |  |
+| n1000 | total_wall | 1000 | 9.3 |  |  |
+| tooling-10 | download | 1000 | 876.7 | 1460160000 |  |
+| tooling-10 | reduce | 1000 | 866.8 | 1460160000 |  |
+| tooling-10 | bin | 821 | 18.95 |  |  |
+| tooling-10 | bls_real | 821 | 3142 |  |  |
+| tooling-10 | bls_flipped | 821 | 3083 |  |  |
+| tooling-10 | injection | 300 | 1201 |  |  |
+| tooling-10 | write_parquet | 9 | 4.414 |  | 420823884 |
+| tooling-10 | parquet:cadences.parquet | 1 | 1.315 |  | 128312898 |
+| tooling-10 | parquet:stars.parquet | 1 | 0.01 |  | 64981 |
+| tooling-10 | parquet:signals.parquet | 1 | 0.02 |  | 182440 |
+| tooling-10 | parquet:events.parquet | 1 | 0.02 |  | 1063331 |
+| tooling-10 | parquet:manifest.parquet | 1 | 0.04 |  | 43489 |
+| tooling-10 | parquet:calibration.parquet | 1 | 0.004 |  | 32633 |
+| tooling-10 | parquet:quality_bits.parquet | 1 | 0.027 |  | 102352 |
+| tooling-10 | parquet:quality_cadences.parquet | 1 | 2.975 |  | 291020977 |
+| tooling-10 | parquet:threshold.parquet | 1 | 0.003 |  | 783 |
+| tooling-10 | targets_seconds_sum | 1000 | 9304 |  |  |
+| tooling-10 | total_wall | 1000 | 4 |  |  |
+| 20261105T145537Z-89964718b16e | pm:total_wall | 12 | 7.418 |  |  |
+| 20261105T145537Z-89964718b16e | pm:targets_built | 12 | 1.782 |  |  |
+| 20261105T145537Z-89964718b16e | pm:store_bytes |  |  |  | 1005394360 |
+| 20261105T145537Z-89964718b16e | pm:free_min_bytes |  |  |  | 144703787008 |
+| 20261105T151415Z-2ac1c3875ffc | pm:total_wall | 12 | 8.064 |  |  |
+| 20261105T151415Z-2ac1c3875ffc | pm:targets_built | 12 | 1.677 |  |  |
+| 20261105T151415Z-2ac1c3875ffc | pm:store_bytes |  |  |  | 1005394360 |
+| 20261105T151415Z-2ac1c3875ffc | pm:free_min_bytes |  |  |  | 154778562560 |
 
 <!-- END table:runlog -->
 
@@ -383,7 +416,7 @@ data give about 9; Sector 32 gave 6.6 with 7 events.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | rule (settings unchanged) | 2018 | 6 | 1800 | ok | too_few_points | INDETERMINATE |  |  |  | 52.04 |  | 0 | 0 | the star was not searched (search status too_few_points) |
 | rule (settings unchanged) | 2020 | 32 | 600 | ok | ok | RECOVERED | 1 | 3.183 | 6.567 | 52.04 | 369.3 | 7 | 8 | top signal 1 is at the claimed period |
-| post hoc variant (segment minimum scaled to cadence) | 2018 | 6 | 1800 | ok | ok | NOT RECOVERED | 1 | 11.120 | 10.530 | 52.04 | 1100.0 | 2 | 2 | no top signal (of 3) is within the tolerance of the claimed period or its aliases |
+| post hoc variant (segment minimum scaled to cadence) | 2018 | 6 | 1800 | ok | ok | NOT RECOVERED | 1 | 11.12 | 10.53 | 52.04 | 1100 | 2 | 2 | no top signal (of 3) is within the tolerance of the claimed period or its aliases |
 | post hoc variant (segment minimum scaled to cadence) | 2020 | 32 | 600 | ok | ok | RECOVERED | 1 | 3.183 | 6.567 | 52.04 | 369.3 | 7 | 8 | top signal 1 is at the claimed period |
 
 <!-- END table:other_years -->

@@ -2,9 +2,9 @@
 "variable_flag in config.R after the decision",0
 "tolerance (relative)",0.01
 "baseline cutoff (flipped q99)",52.0384330213942
-"new cutoff (flipped q99, flagged stars removed)",30.8795379461265
+"new cutoff (flipped q99, flagged stars removed)",30.8715666650133
 "searched stars",821
-"stars flagged (each side)",66
+"stars flagged (each side)",65
 "stars above the baseline cutoff",9
 "stars above the new cutoff",8
 "stars above the baseline cutoff with the flag on the real side only",5

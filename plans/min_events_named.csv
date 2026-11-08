@@ -1,13 +1,13 @@
 "what","tic_id","rank","period","snr","n_events_data","passes_rule"
 "single-event star (leaves, predicted)",139670098,1,14.2014628362642,52.1700809419899,1,FALSE
 "single-event star (leaves, predicted)",139670098,2,14.5224096623471,52.1700809419899,1,FALSE
-"single-event star (leaves, predicted)",139670098,3,15.3432326941563,49.8376996882498,1,FALSE
+"single-event star (leaves, predicted)",139670098,3,15.3472839842279,47.5463938396491,2,TRUE
 "single-event star (leaves, predicted)",199754469,1,12.3610600473239,65.4409964601311,1,FALSE
-"single-event star (leaves, predicted)",199754469,2,12.6232541376884,65.4409964601311,1,FALSE
-"single-event star (leaves, predicted)",199754469,3,12.9150653941534,65.4409964601311,1,FALSE
+"single-event star (leaves, predicted)",199754469,2,12.618102034902,65.4409964601311,1,FALSE
+"single-event star (leaves, predicted)",199754469,3,12.8751696131384,65.4409964601311,1,FALSE
 "three-event star (stays, predicted)",358108279,1,7.19952654893819,71.7779748083157,3,TRUE
-"three-event star (stays, predicted)",358108279,2,22.5459635169643,66.0107441208654,1,FALSE
-"three-event star (stays, predicted)",358108279,3,20.5028905360551,59.6724290762845,2,TRUE
+"three-event star (stays, predicted)",358108279,2,22.5678123926637,65.1239047619352,2,TRUE
+"three-event star (stays, predicted)",358108279,3,20.501179562928,59.6724290762847,2,TRUE
 "positive control",4206066,1,11.1319679163438,8.66028986131329,,
-"positive control",4206066,2,3.18183162058083,7.99313113395532,10,TRUE
-"positive control",4206066,3,9.96844194213784,7.0298312973443,,
+"positive control",4206066,2,3.18216724125232,7.99860620186862,10,TRUE
+"positive control",4206066,3,5.30408276665265,6.96221317891749,,

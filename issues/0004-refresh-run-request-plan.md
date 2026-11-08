@@ -35,3 +35,22 @@ network target would run: `other_fetched`.
 
 Done when: the run has finished, the refreshed outputs are committed, and
 the request count is recorded below.
+
+## Result (2026-11-08, after the run)
+
+Run `20261108T125000Z-20c27bddf3a5` (stage label `refresh-20261108`): 74
+targets built, 0 errored, 112 s. `other_fetched` built 2 branches in 1.0 s
+and 1.2 s with no error: 2 MAST requests, within the budget (2 expected, at
+most 6). `plans/claims_check.csv`, the other-years rows and
+`plans/transit_*.csv` came out identical to the committed files.
+
+Changed and committed: `plans/eb_vetting_checks.csv` (130 rows, 0 outcomes
+changed: reason text only), `plans/min_events_*.csv` (P2 no longer holds;
+note in plan 0013), `plans/variable_flag_*.csv` (65 flagged, 66 before;
+note in plan 0015), the plan tables of 0011, 0013, 0015 and 0023,
+`glossary/examples.json`, the run log and metrics.
+
+Not committed: `plans/quality_flag_findings.csv` and
+`plans/quality_flag_by_camera.csv`. The new target overwrote the stage 1b
+evidence (100 stars, cited in plan 0007) with 1,000-star results: see issue
+0005.

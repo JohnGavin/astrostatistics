@@ -143,16 +143,16 @@ The stage ran on 9 stars above the vetted cutoff and 1 positive control; 10 of t
 
 | kind | tic_id | rank | period_d | duration_d | snr | radius_rsun | n_events_data | prep_status | eb_outcome | rule_verdict |
 |---|---|---|---|---|---|---|---|---|---|---|
-| sample | 32829837 | 1 | 1.4690 | 0.120 | 218.800 | 2.3200 | 19 | ok | FLAG | eclipsing-binary-like |
-| sample | 180977390 | 1 | 0.8501 | 0.051 | 97.510 | 1.0440 | 34 | ok | INDETERMINATE | inconclusive |
-| sample | 358108279 | 1 | 7.2000 | 0.120 | 71.780 | 1.6650 | 3 | ok | FLAG | systematic |
-| sample | 199754469 | 1 | 12.3600 | 0.120 | 65.440 | 1.7170 | 1 | ok | FLAG | eclipsing-binary-like |
-| sample | 140899863 | 1 | 0.5628 | 0.201 | 62.340 | 0.2466 | 49 | ok | PASS | systematic |
-| sample | 201370911 | 1 | 0.6373 | 0.201 | 59.960 | 0.8072 | 48 | ok | PASS | systematic |
-| sample | 766107955 | 1 | 0.6585 | 0.081 | 54.480 |  | 44 | ok | FLAG | systematic |
-| sample | 38707720 | 1 | 3.3480 | 0.081 | 53.720 |  | 8 | ok | INDETERMINATE | inconclusive |
-| sample | 139670098 | 1 | 14.2000 | 0.081 | 52.170 | 54.9000 | 1 | ok | FLAG | eclipsing-binary-like |
-| control | 4206066 | 2 | 3.1820 | 0.081 | 7.999 | 0.6481 | 10 | ok | PASS | planet-like |
+| sample | 32829837 | 1 | 1.469 | 0.12 | 218.8 | 2.32 | 19 | ok | FLAG | eclipsing-binary-like |
+| sample | 180977390 | 1 | 0.8501 | 0.051 | 97.51 | 1.044 | 34 | ok | INDETERMINATE | inconclusive |
+| sample | 358108279 | 1 | 7.2 | 0.12 | 71.78 | 1.665 | 3 | ok | FLAG | systematic |
+| sample | 199754469 | 1 | 12.36 | 0.12 | 65.44 | 1.717 | 1 | ok | FLAG | eclipsing-binary-like |
+| sample | 140899863 | 1 | 0.5628 | 0.201 | 62.34 | 0.2466 | 49 | ok | PASS | systematic |
+| sample | 201370911 | 1 | 0.6373 | 0.201 | 59.96 | 0.8072 | 48 | ok | PASS | systematic |
+| sample | 766107955 | 1 | 0.6585 | 0.081 | 54.48 |  | 44 | ok | FLAG | systematic |
+| sample | 38707720 | 1 | 3.348 | 0.081 | 53.72 |  | 8 | ok | INDETERMINATE | inconclusive |
+| sample | 139670098 | 1 | 14.2 | 0.081 | 52.17 | 54.9 | 1 | ok | FLAG | eclipsing-binary-like |
+| control | 4206066 | 2 | 3.182 | 0.081 | 7.999 | 0.6481 | 10 | ok | PASS | planet-like |
 
 <!-- END table:stars -->
 
@@ -212,19 +212,19 @@ Every check that could not be computed, with its reason:
 
 | tic_id | check | outcome | value | threshold | reason |
 |---|---|---|---|---|---|
-| 4206066 | S1_edge | PASS | 0.7447 | 0.050 | binomial p of the events near a segment edge = 0.7447; FLAG when below 0.05; 2 of 10 events with data near a segment edge |
-| 4206066 | S2_gap | PASS | 0.3359 | 0.050 | binomial p of the events near a gap = 0.3359; FLAG when below 0.05; 2 of 10 events with data near a gap |
-| 4206066 | S3_other_stars | PASS | 0.0000 | 2.000 | other stars on the same camera sharing the signal = 0; FLAG when at least 2 |
+| 4206066 | S1_edge | PASS | 0.7447 | 0.05 | binomial p of the events near a segment edge = 0.7447; FLAG when below 0.05; 2 of 10 events with data near a segment edge; also needs at least 2 near |
+| 4206066 | S2_gap | PASS | 0.3359 | 0.05 | binomial p of the events near a gap = 0.3359; FLAG when below 0.05; 2 of 10 events with data near a gap; also needs at least 2 near |
+| 4206066 | S3_other_stars | PASS | 0 | 2 | other stars on the same camera sharing the signal = 0; FLAG when at least 2; also needs an excess over the shifted-epoch null of at least 2 (here 0) |
 | 4206066 | S4_flipped | PASS |  | 3.999 | no flipped peak at this period, or at half or double it; FLAG when one has SNR at least 3.999 |
-| 4206066 | E1_odd_even | PASS | 0.5331 | 3.000 | odd/even depth difference (sigma) = 0.5331; FLAG when at least 3 |
-| 4206066 | E2_secondary | PASS | 0.3058 | 3.000 | secondary depth in units of its error (sigma) = 0.3058; FLAG when at least 3 |
-| 4206066 | E3_v_shape | PASS | 1.3240 | 2.000 | inner over outer half depth of the box = 1.324; FLAG when at least 2 |
-| 4206066 | E4_too_large | PASS | 0.1245 | 2.000 | implied companion radius (Jupiter radii) = 0.1245; FLAG when above 2 |
-| 4206066 | P1_repeats | PASS | 10.0000 | 3.000 | events with data = 10; PASS when at least 3 |
-| 4206066 | P2_depths_agree | PASS | 0.3047 | 0.010 | chi-squared p of the event depths = 0.3047; PASS when above 0.01 |
-| 4206066 | P3_not_v | PASS | 1.3240 | 2.000 | inner over outer half depth of the box = 1.324; PASS when below 2 |
-| 4206066 | P4_duration | PASS | 0.9988 | 1.500 | box duration over the central-transit duration = 0.9988; PASS when at most 1.5 |
-| 4206066 | P5_size | PASS | 0.1245 | 2.000 | implied companion radius (Jupiter radii) = 0.1245; PASS when at most 2 |
+| 4206066 | E1_odd_even | PASS | 0.5331 | 3 | odd/even depth difference (sigma) = 0.5331; FLAG when at least 3 |
+| 4206066 | E2_secondary | PASS | 0.3058 | 3 | secondary depth in units of its error (sigma) = 0.3058; FLAG when at least 3; also needs a secondary at least 0.25 of the primary depth (here 0.0298) |
+| 4206066 | E3_v_shape | PASS | 1.324 | 2 | inner over outer half depth of the box = 1.324; FLAG when at least 2 |
+| 4206066 | E4_too_large | PASS | 0.1245 | 2 | implied companion radius (Jupiter radii) = 0.1245; FLAG when above 2 |
+| 4206066 | P1_repeats | PASS | 10 | 3 | events with data = 10; PASS when at least 3 |
+| 4206066 | P2_depths_agree | PASS | 0.3047 | 0.01 | chi-squared p of the event depths = 0.3047; PASS when above 0.01; also needs the largest event's share of the SNR at most 0.5 (here 0.1737) |
+| 4206066 | P3_not_v | PASS | 1.324 | 2 | inner over outer half depth of the box = 1.324; PASS when below 2 |
+| 4206066 | P4_duration | PASS | 0.9988 | 1.5 | box duration over the central-transit duration = 0.9988; PASS when at most 1.5 |
+| 4206066 | P5_size | PASS | 0.1245 | 2 | implied companion radius (Jupiter radii) = 0.1245; PASS when at most 2 |
 
 <!-- END table:control -->
 
