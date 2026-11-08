@@ -56,6 +56,7 @@ list(
   tar_target(cfg_vet, CFG_VET),
   tar_target(cfg_inspect, CFG_INSPECT),
   tar_target(cfg_timing, CFG_TIMING),
+  tar_target(cfg_timing_prediction, CFG_TIMING_PREDICTION),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -587,7 +588,7 @@ list(
   ),
 
   # 13. the generated tables of the plans (plans/*.md; they replace scripts/render_plan_0011.R, _0013.R, _0015.R,
-  #     _0016.R and _0023.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from
+  #     _0016.R, _0023.R and _0024.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from
   #     the file targets above; every other byte of the plan is written back unchanged (test-plan-render.R). Plan 0022
   #     is rewritten by _targets_flipped_tail.R. The CSVs of the positive control are written outside the pipeline
   #     (scripts/record_control.R, record_other_years.R), so they are input file targets here. Nothing upstream
@@ -641,6 +642,17 @@ list(
     plan_0023,
     render_plan_eb_vetting(cfg_plan_files$plan_files[["eb_vetting"]], eb_out_stars, eb_out_checks, eb_out_summary,
                            eb_out_reproduction),
+    format = "file"
+  ),
+  # plans/0024-transit-timing.md (it replaces scripts/render_plan_0024.R): from the three timing CSVs above; the
+  # thresholds of its predictions are cfg_timing_prediction (config.R; the plan's section "Predictions" is the record)
+  tar_target(
+    plan_0024,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["transit_timing"]],
+      text = plan_0024_text(out_timing_result_times, out_timing_result_ephemeris, out_timing_result_holdout,
+                            control_claims$claimed_period_days[1], cfg_timing, cfg_timing_prediction)
+    ),
     format = "file"
   )
 )

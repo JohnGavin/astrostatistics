@@ -53,28 +53,31 @@
        [95] "timing_alias_dchi2"            "timing_match_k"               
        [97] "timing_pass_frac"              "timing_min_matched"           
        [99] "timing_chance_alpha"           "timing_neg_shift_phase"       
-      [101] "control_claims_file"           "control_alias_factors"        
-      [103] "control_cutoff_metric"         "control_radius_nsigma"        
-      [105] "tic_api_url"                   "prereg_record_url"            
-      [107] "prereg_file_key"               "prereg_member"                
-      [109] "prereg_radius_record_url"      "prereg_radius_zip_key"        
-      [111] "prereg_radius_member"          "prereg_radius_json_key"       
-      [113] "prereg_radius_max_zip_bytes"   "other_years_provenance"       
-      [115] "followup_tic_id"               "followup_rank"                
-      [117] "gaia_tap_url"                  "gaia_adql_dr3_id"             
-      [119] "gaia_param_columns"            "gaia_adql_params"             
-      [121] "gaia_adql_vari"                "gaia_vari_tables"             
-      [123] "exofop_toi_url"                "exofop_ctoi_url"              
-      [125] "followup_tries"                "followup_retry_wait_s"        
-      [127] "data_dir"                      "run_log_csv"                  
-      [129] "plans_dir"                     "plan_files"                   
-      [131] "hf_repo"                       "hf_stage_dir"                 
-      [133] "hf_row_group"                  "hf_star_columns"              
-      [135] "read_one_star_target_s"        "read_speed_reps"              
-      [137] "metrics_db"                    "metrics_csv"                  
-      [139] "metrics_seconds"               "disk_min_free_gib"            
-      [141] "disk_hard_floor_gib"           "disk_poll_seconds"            
-      [143] "disk_per_star_parents"        
+      [101] "timing_pred_min_timed_s98"     "timing_pred_min_timed_s32"    
+      [103] "timing_pred_min_timed_s6"      "timing_pred_min_holdout_pass" 
+      [105] "timing_pred_max_holdout_fail"  "timing_pred_max_negative_pass"
+      [107] "timing_pred_n_alias"           "control_claims_file"          
+      [109] "control_alias_factors"         "control_cutoff_metric"        
+      [111] "control_radius_nsigma"         "tic_api_url"                  
+      [113] "prereg_record_url"             "prereg_file_key"              
+      [115] "prereg_member"                 "prereg_radius_record_url"     
+      [117] "prereg_radius_zip_key"         "prereg_radius_member"         
+      [119] "prereg_radius_json_key"        "prereg_radius_max_zip_bytes"  
+      [121] "other_years_provenance"        "followup_tic_id"              
+      [123] "followup_rank"                 "gaia_tap_url"                 
+      [125] "gaia_adql_dr3_id"              "gaia_param_columns"           
+      [127] "gaia_adql_params"              "gaia_adql_vari"               
+      [129] "gaia_vari_tables"              "exofop_toi_url"               
+      [131] "exofop_ctoi_url"               "followup_tries"               
+      [133] "followup_retry_wait_s"         "data_dir"                     
+      [135] "run_log_csv"                   "plans_dir"                    
+      [137] "plan_files"                    "hf_repo"                      
+      [139] "hf_stage_dir"                  "hf_row_group"                 
+      [141] "hf_star_columns"               "read_one_star_target_s"       
+      [143] "read_speed_reps"               "metrics_db"                   
+      [145] "metrics_csv"                   "metrics_seconds"              
+      [147] "disk_min_free_gib"             "disk_hard_floor_gib"          
+      [149] "disk_poll_seconds"             "disk_per_star_parents"        
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -150,6 +153,12 @@
       [15] "timing_pass_frac"         "timing_min_matched"      
       [17] "timing_chance_alpha"      "timing_neg_shift_phase"  
       [19] "inj_tolerance"           
+      
+      $timing_prediction
+      [1] "timing_pred_min_timed_s98"     "timing_pred_min_timed_s32"    
+      [3] "timing_pred_min_timed_s6"      "timing_pred_min_holdout_pass" 
+      [5] "timing_pred_max_holdout_fail"  "timing_pred_max_negative_pass"
+      [7] "timing_pred_n_alias"          
       
       $control
       [1] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
@@ -276,6 +285,9 @@
       
       $cfg_timing
       [1] "CFG_TIMING"
+      
+      $cfg_timing_prediction
+      [1] "CFG_TIMING_PREDICTION"
       
       $cfg_variable_flag_report
       [1] "CFG_VARIABLE_FLAG_REPORT"

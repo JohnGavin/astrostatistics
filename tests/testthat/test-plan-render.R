@@ -211,3 +211,64 @@ test_that("render_plan_eb_vetting writes the tables and the three sentences from
   expect_true(any(grepl("| 9 | E2 | no data |", x, fixed = TRUE)))
   expect_true(any(grepl("| 1 | 2 | 2 |", x, fixed = TRUE))) # reproduction: star 1, two values, both the same
 })
+
+# ---- plan 0024: the transit-timing tables, and the thresholds of its predictions -----------------------------------
+timing_plan_csvs <- function() {
+  f <- file.path(project_root, CONFIG$plans_dir, paste0("transit_", c("times", "ephemeris", "holdout"), ".csv"))
+  skip_if_not(all(file.exists(f)), "the transit CSVs are not in this checkout")
+  f
+}
+
+test_that("rendering the committed CSVs gives the committed plan 0024 byte for byte", {
+  plan <- file.path(project_root, CONFIG$plan_files[["transit_timing"]])
+  csvs <- timing_plan_csvs()
+  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  x <- copy_plan(plan)
+  claim <- read_control_claims(file.path(project_root, CONFIG$control_claims_file))$claimed_period_days[1]
+  render_plan_tables(x, text = plan_0024_text(csvs[1], csvs[2], csvs[3], claim,
+                                              stage_cfg(CONFIG, CONFIG_STAGES$timing),
+                                              stage_cfg(CONFIG, CONFIG_STAGES$timing_prediction)))
+  expect_identical(readBin(x, "raw", file.size(x)), readBin(plan, "raw", file.size(plan)))
+})
+
+# The section "Predictions" of plan 0024, with white space collapsed (the plan wraps its lines).
+plan_0024_predictions <- function() {
+  plan <- file.path(project_root, CONFIG$plan_files[["transit_timing"]])
+  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  lines <- readLines(plan)
+  b <- grep("^## Predictions", lines)
+  e <- grep("^## ", lines)
+  e <- e[e > b][1]
+  gsub("[[:space:]]+", " ", paste(lines[(b + 1L):(e - 1L)], collapse = " "))
+}
+
+# Each timing_pred_* setting with the words the plan's Predictions use for it.
+timing_pred_phrases <- function(p) {
+  word <- function(v) if (v == 0) "none" else as.character(v)
+  c(sprintf("Sector 98 at least %d of its predicted transits are timed", p$timing_pred_min_timed_s98),
+    sprintf("Sector 32 at least %d; Sector 6 at least %d", p$timing_pred_min_timed_s32, p$timing_pred_min_timed_s6),
+    sprintf("at least %d of the 3 hold-outs PASS", p$timing_pred_min_holdout_pass),
+    sprintf("and %s FAILs", word(p$timing_pred_max_holdout_fail)),
+    if (p$timing_pred_max_negative_pass == 0) "no hold-out of `flipped` or `shifted` PASSes" else
+      sprintf("at most %d hold-outs of `flipped` or `shifted` PASS", p$timing_pred_max_negative_pass),
+    sprintf("(`n_alias` = %d)", p$timing_pred_n_alias))
+}
+
+test_that("the prediction thresholds in config.R are the ones the plan's section Predictions pre-registered", {
+  txt <- plan_0024_predictions()
+  p <- stage_cfg(CONFIG, CONFIG_STAGES$timing_prediction)
+  expect_setequal(names(p), grep("^timing_pred_", names(CONFIG), value = TRUE)) # every such setting is in the stage
+  phrases <- timing_pred_phrases(p)
+  expect_length(phrases, 6L)
+  for (ph in phrases) expect_true(grepl(ph, txt, fixed = TRUE), label = ph)
+})
+
+test_that("the threshold check can fail: a changed config value is not in the plan's Predictions", {
+  txt <- plan_0024_predictions()
+  p <- stage_cfg(CONFIG, CONFIG_STAGES$timing_prediction)
+  for (k in names(p)) {
+    q <- p
+    q[[k]] <- q[[k]] + 1L
+    expect_false(all(vapply(timing_pred_phrases(q), grepl, logical(1), x = txt, fixed = TRUE)), label = k)
+  }
+})

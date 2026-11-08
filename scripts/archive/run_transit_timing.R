@@ -4,10 +4,10 @@
 # target. This is what the targets timing_prepared, timing_result and out_timing_result_* do
 # (the same functions and settings); after the stage has been built by tar_make() on main the
 # pipeline's files replace these. Usage (any working directory):
-#   Rscript --vanilla scripts/run_transit_timing.R [store]
+#   Rscript --vanilla scripts/archive/run_transit_timing.R [store]
 # `store` defaults to _targets in the project root.
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
-root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) else getwd()
+root <- if (length(this_file) == 1L) dirname(dirname(dirname(normalizePath(this_file)))) else getwd()
 args <- commandArgs(trailingOnly = TRUE)
 store <- if (length(args) >= 1L) normalizePath(args[1L]) else file.path(root, "_targets")
 setwd(root)

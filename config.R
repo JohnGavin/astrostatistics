@@ -191,6 +191,18 @@ CONFIG <- list(
   timing_min_matched = 2L, # matched transits needed for PASS
   timing_chance_alpha = 0.01, # PASS needs the chance probability at most this
   timing_neg_shift_phase = 0.5, # phase shift of the `shifted` negative control (of a period)
+  # The plan's pre-registered predictions, as the thresholds the results table compares the observed counts with.
+  # The frozen record is plans/0024-transit-timing.md, section "Predictions"; the pre-registered text cannot be
+  # edited, so it stays the source and these values repeat it (tests/testthat/test-plan-render.R checks that each
+  # one appears there with its meaning). They are their own stage (timing_prediction), so editing one does not
+  # outdate the timing targets.
+  timing_pred_min_timed_s98 = 6L, # prediction 1: Sector 98, at least this many transits timed
+  timing_pred_min_timed_s32 = 3L, # prediction 1: Sector 32, at least this many transits timed
+  timing_pred_min_timed_s6 = 2L, # prediction 1: Sector 6, at least this many transits timed
+  timing_pred_min_holdout_pass = 2L, # prediction 2: at least this many of the 3 hold-outs PASS
+  timing_pred_max_holdout_fail = 0L, # prediction 2: at most this many hold-outs FAIL (none)
+  timing_pred_max_negative_pass = 0L, # prediction 3: at most this many negative-control hold-outs PASS (none)
+  timing_pred_n_alias = 1L, # prediction 4: the three-sector ephemeris has this many cycle counts (unique)
 
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
@@ -279,7 +291,8 @@ CONFIG <- list(
     min_events = "plans/0013-min-events.md",
     variable_flag = "plans/0015-variable-flag.md",
     followup = "plans/0016-tic-713222452.md",
-    eb_vetting = "plans/0023-eb-vetting.md"
+    eb_vetting = "plans/0023-eb-vetting.md",
+    transit_timing = "plans/0024-transit-timing.md"
   ),
 
   # --- hosting on Hugging Face (scripts/stage_hf.R, upload_hf.sh, verify_hf.R) ---
@@ -351,6 +364,11 @@ CONFIG_STAGES <- list(
              "timing_sigma_min_d", "timing_sigma_max_d", "timing_min_sector_times",
              "timing_min_holdout_times", "timing_alias_dchi2", "timing_match_k", "timing_pass_frac",
              "timing_min_matched", "timing_chance_alpha", "timing_neg_shift_phase", "inj_tolerance"),
+  # the thresholds of plan 0024's predictions (its section "Predictions"); a stage of their own so that editing one
+  # does not outdate the timing stage
+  timing_prediction = c("timing_pred_min_timed_s98", "timing_pred_min_timed_s32", "timing_pred_min_timed_s6",
+                        "timing_pred_min_holdout_pass", "timing_pred_max_holdout_fail",
+                        "timing_pred_max_negative_pass", "timing_pred_n_alias"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
