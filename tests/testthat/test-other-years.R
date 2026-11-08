@@ -146,6 +146,65 @@ test_that("a claimed year with no searched sector gets a row that says why", {
   expect_match(tbl2$verdict_reason, "request_failed: timeout", fixed = TRUE)
 })
 
+# ---- an empty plan must not stop the pipeline (roborev 14931) --------------------------------
+test_that("a sector with no number is never planned", {
+  q <- parse_mast_sectors(mast_reply(rows = list(
+    list(provenance_name = "QLP", t_exptime = 600, t_min = 59173.7),
+    list(sequence_number = 32, provenance_name = "QLP", t_exptime = 600, t_min = 59173.7))), 111)
+  expect_identical(other_years_plan(claims_oy("2020"), q, "QLP")$sector, 32L)
+})
+
+test_that("branch inputs are padded to one placeholder when the plan is empty, and only then", {
+  expect_identical(other_years_branch_input(integer()), NA_integer_)
+  expect_identical(other_years_branch_input(numeric()), NA_real_)
+  expect_identical(other_years_branch_input(c(6L, 32L)), c(6L, 32L))
+})
+
+test_that("the placeholder branch fetches and searches nothing, and the table says INDETERMINATE", {
+  # cfg is NULL and no function touches the network: any attempt would error
+  fetched <- fetch_reduce_sector_or_skip(NA_real_, NA_integer_, NULL)
+  expect_true(isTRUE(fetched$skipped))
+  expect_true(isTRUE(search_one_or_skip(fetched, NULL)$skipped))
+  expect_true(isTRUE(search_sector_scaled_or_skip(fetched, NA_real_, NA_real_, NULL)$skipped))
+  failed <- list(status = "request_failed", message = "timeout", sectors = empty_sectors())
+  tbl <- other_years_table(plan_oy(integer(), integer()), claims_oy(), list(fetched),
+                           list(search_one_or_skip(fetched, NULL)), failed,
+                           threshold_oy, cfg_oy, "QLP")
+  expect_identical(tbl$verdict, c("INDETERMINATE", "INDETERMINATE"))
+  expect_match(tbl$verdict_reason, "request_failed: timeout", fixed = TRUE)
+})
+
+test_that("targets can branch over an empty plan through the padded inputs", {
+  skip_if_not_installed("targets")
+  dir <- withr::local_tempdir()
+  script <- file.path(dir, "_targets.R")
+  writeLines(c(
+    "library(targets)",
+    sprintf("source(%s)", deparse(file.path(project_root, "R", "other_years.R"))),
+    "list(",
+    "  tar_target(plan, tibble::tibble(tic_id = numeric(), sector = integer())),",
+    "  tar_target(tic, other_years_branch_input(plan$tic_id)),",
+    "  tar_target(sec, other_years_branch_input(plan$sector)),",
+    "  tar_target(f, fetch_reduce_sector_or_skip(tic, sec, NULL),",
+    "             pattern = map(tic, sec), iteration = 'list'),",
+    "  tar_target(s, search_one_or_skip(f, NULL), pattern = map(f), iteration = 'list'),",
+    "  tar_target(n, length(s))",
+    ")"), script)
+  store <- file.path(dir, "store")
+  targets::tar_make(script = script, store = store, callr_function = NULL, reporter = "silent")
+  expect_identical(targets::tar_read(n, store = store), 1L)
+})
+
+test_that("_targets.R feeds the other-years branches through the padding helpers", {
+  txt <- paste(readLines(file.path(project_root, "_targets.R")), collapse = "\n")
+  for (nm in c("other_tic", "other_sector", "other_exptime", "other_ref_exptime")) {
+    expect_match(txt, sprintf("tar_target\\(%s, other_years_branch_input\\(", nm))
+  }
+  expect_match(txt, "fetch_reduce_sector_or_skip\\(other_tic")
+  expect_match(txt, "search_one_or_skip\\(other_fetched")
+  expect_match(txt, "search_sector_scaled_or_skip\\(other_fetched")
+})
+
 test_that("the claim AGREES, DISAGREES or is INDETERMINATE by the rule written before the run", {
   rec <- function(sector, year, verdict) {
     tibble::tibble(tic_id = 111, year = year, sector = sector, verdict = verdict, verdict_reason = verdict)

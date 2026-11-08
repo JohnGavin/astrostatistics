@@ -130,7 +130,7 @@ other_years_plan <- function(claims, query, provenance) {
     yrs <- parse_claim_years(cl$other_years)
     s <- query$sectors
     s <- s[s$tic_id == cl$tic_id & !is.na(s$provenance) & s$provenance == provenance &
-             !is.na(s$year) & s$year %in% yrs & s$sector != cl$sector, , drop = FALSE]
+             !is.na(s$year) & s$year %in% yrs & !is.na(s$sector) & s$sector != cl$sector, , drop = FALSE]
     s <- s[!duplicated(s$sector), c("tic_id", "sector", "year", "exptime_s"), drop = FALSE]
     ref <- query$sectors$exptime_s[query$sectors$tic_id == cl$tic_id & !is.na(query$sectors$provenance) &
                                      query$sectors$provenance == provenance &
@@ -139,6 +139,40 @@ other_years_plan <- function(claims, query, provenance) {
     s[order(s$sector), , drop = FALSE]
   })
   dplyr::bind_rows(c(list(empty), out))
+}
+
+# ---- an empty plan must not stop the pipeline ----------------------------------------------
+# targets stops with "cannot branch over empty target" when a map() pattern runs
+# over a zero-length target, and the plan IS empty when the MAST query failed or
+# lists no QLP sector for the claimed years: the very cases other_years_table()
+# reports as INDETERMINATE with a reason. The vectors the branches map over are
+# therefore padded to one NA placeholder when empty (other_years_branch_input()),
+# and the branch functions below turn that placeholder into a no-op
+# `list(skipped = TRUE)`. other_years_table() never reads fetched/searched when
+# the plan has no rows, so the placeholder never reaches a table.
+other_years_branch_input <- function(x) {
+  if (length(x) == 0L) c(x, NA) else x
+}
+
+fetch_reduce_sector_or_skip <- function(tic_id, sector, cfg, tmp_dir = tempdir()) {
+  if (is.na(tic_id) || is.na(sector)) {
+    return(list(skipped = TRUE))
+  }
+  fetch_reduce_sector(tic_id, sector, cfg, tmp_dir)
+}
+
+search_one_or_skip <- function(item, cfg) {
+  if (isTRUE(item$skipped)) {
+    return(list(skipped = TRUE))
+  }
+  search_one(item, cfg)
+}
+
+search_sector_scaled_or_skip <- function(item, exptime_s, ref_exptime_s, cfg) {
+  if (isTRUE(item$skipped)) {
+    return(list(skipped = TRUE))
+  }
+  search_sector_scaled(item, exptime_s, ref_exptime_s, cfg)
 }
 
 # ---- older QLP files: read by read_qlp_fits() in R/fetch.R (flux pair picked from

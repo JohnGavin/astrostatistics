@@ -498,6 +498,22 @@ Branch `gaia-radius`. EXPLORATORY, one star. Run-log stage `2-search`, runs
 - Tests `tests/testthat/test-followup.R` (mocked HTTP; snapshot of the result
   table; a failed fetch gives INDETERMINATE). Snapshot of the config updated for
   the new stage.
+## 2026-11-02 (roborev 14850: plan 0013 evidence tables)
+
+Branch `fix/roborev-14850-evidence-tables`.
+
+- `plans/min_events_above.csv` used the switched-off cutoff (52.04) rather than
+  the N = 2 one (38.57): 9 rows, no 'enters'. Now built by
+  `vetting_above_table()` (R/vetting_report.R) from the rule-on summary: 15 rows
+  (7 stays, 2 leaves, 6 enters).
+- `plans/min_events_named.csv`: control ranks with no rows in `control_events`
+  (ranks 1 and 3 of TIC 4206066) are NA, not 0 / FALSE
+  (`control_named_signals()`).
+- Tests: new cases for both functions and the P5 failing path. Falsified once:
+  7 failures with the fixes reverted. Suite: FAIL 0, SKIP 1, PASS 1637
+  (`NOT_CRAN=true Rscript --vanilla tests/testthat.R` in the nix shell).
+- Dated "Correction (roborev 14850)" note appended to plan 0013; its prose and
+  predictions are untouched.
 
 ## 2026-11-01 (by-eye check of the six stars that `min_events = 2` would add; ISSUES.md #15)
 
