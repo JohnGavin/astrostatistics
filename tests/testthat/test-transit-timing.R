@@ -236,3 +236,260 @@ test_that("display precision follows the uncertainty, and the alias spacing when
 test_that("a value that rounds to zero is shown without a minus sign", {
   expect_equal(timing_at_err(-0.0004, 0.01), "0.00")
 })
+
+# ---- plan 0025: a sector epoch, a settled cycle count, a scored negative control --------------------------------
+ecfg <- c(tcfg, stage_cfg(CONFIG, CONFIG_STAGES$timing_epoch))
+
+# A weak train: about 6.5 delta chi-squared per transit, so a stack of six clears the stack gate.
+syn_weak <- function(shift, seed, n = 6L, ...) {
+  mids <- 3 + 3.18 * (seq_len(n) - 1L) + shift
+  syn_lc(start = 1.5, days = 3.18 * n + 0.4, mids = mids, depth = 6e-4, sd = 8e-4, seed = seed, ...)
+}
+syn_weak_seed <- function() syn_seed(3, period = 3.18, dur = 0.08, depth = 6e-4)
+
+test_that("the stacked fit recovers a known common shift within three calibrated uncertainties", {
+  for (i in 1:3) {
+    shift <- c(-0.06, 0.02, 0.07)[i]
+    lc <- syn_weak(shift, seed = 40 + i)
+    ep <- timing_sector_epoch(lc, syn_weak_seed(), ecfg)
+    expect_equal(ep$status, "stacked", info = paste("shift", shift))
+    expect_gte(ep$n_windows, ecfg$epoch_min_windows)
+    truth <- 3 + 3.18 * ep$k_ref + shift
+    expect_lte(abs(ep$mid - truth), 3 * ep$sigma_d)
+    expect_gte(ep$dchi2, ecfg$epoch_min_dchi2)
+  }
+  # the reference transit is the round of the mean transit number of the covered ones (0..5: 2.5 rounds to 2)
+  expect_equal(ep$k_ref, 2L)
+})
+
+test_that("a flat curve has no dip, a stack of one covered window is not covered, the calibration is seeded", {
+  flat <- syn_weak(0, seed = 1)
+  flat$flux <- rep(1, length(flat$time))
+  expect_equal(timing_sector_epoch(flat, syn_weak_seed(), ecfg)$status, "no_dip")
+  # a gap over all but one predicted transit leaves one covered window: fewer than epoch_min_windows
+  gap <- syn_weak(0, seed = 2, drop = c(5.5, 20))
+  expect_equal(timing_sector_epoch(gap, syn_weak_seed(), ecfg)$status, "not_covered")
+  lc <- syn_weak(0.03, seed = 5)
+  ks <- 0:5
+  cen <- 3 + 3.18 * ks
+  a <- timing_stack_calibrate(lc$time, lc$flux, lc$width, cen, ks, 6e-4, 0.08, lc$sigma, 3.18, ecfg, seed = 11)
+  b <- timing_stack_calibrate(lc$time, lc$flux, lc$width, cen, ks, 6e-4, 0.08, lc$sigma, 3.18, ecfg, seed = 11)
+  expect_identical(a, b)
+  expect_gte(a$n_accept, ecfg$timing_min_inject_accept)
+})
+
+test_that("a sector enters per transit, stacked, or not at all (Rule 1)", {
+  nt <- c(`6` = 1L, `32` = 5L, `98` = 7L)
+  e <- timing_epoch_entries(nt, tibble::tibble(sector = 6L, status = "stacked"), ecfg)
+  expect_equal(e$entry, c("stacked", "per_transit", "per_transit"))
+  e2 <- timing_epoch_entries(nt, tibble::tibble(sector = 6L, status = "no_dip"), ecfg)
+  expect_equal(e2$entry[1], "none")
+  expect_equal(e2$reason[1], "no_dip")
+  e3 <- timing_epoch_entries(nt, tibble::tibble(sector = integer(), status = character()), ecfg)
+  expect_equal(e3$reason[1], "no_stack")
+  # a sector with enough timed transits needs no stack, whatever its stack says
+  expect_equal(timing_epoch_entries(c(`1` = 3L), tibble::tibble(sector = 1L, status = "no_dip"), ecfg)$entry, "per_transit")
+})
+
+# Entries of the synthetic three sectors: all per_transit, or Sector 6 reduced to one stacked epoch.
+syn_entries <- function(s, stacked6 = FALSE) {
+  et <- s$times
+  kinds <- c("per_transit", "per_transit", "per_transit")
+  if (stacked6) {
+    keep <- which(et$sector == 6L)
+    et <- et[-keep[-3L], ] # one time of sector 6, its third, stands for the stack
+    kinds[1] <- "stacked"
+  }
+  list(times = et, entries = tibble::tibble(sector = c(6L, 32L, 98L), entry = kinds, reason = "timed"))
+}
+
+test_that("an ephemeris with a stacked sector is fitted and recovers the period of an exactly linear set", {
+  s <- syn_times()
+  z <- syn_entries(s, stacked6 = TRUE)
+  e <- timing_epoch_fit(z$times, z$entries, s$seeds, c(6L, 32L, 98L), 3.18, tcfg$inj_tolerance, ecfg)
+  expect_true(e$ok)
+  expect_equal(e$period, s$p_true, tolerance = 1e-3)
+  expect_true(timing_cycle_settled(e$dchi2_second, e$chi2_red, ecfg))
+  # a per_transit sector needs timing_min_sector_times times (2 of 3 here), and says so
+  z2 <- syn_entries(s)
+  z2$times <- z2$times[!(z2$times$sector == 32L & z2$times$k > 1L), ]
+  e2 <- timing_epoch_fit(z2$times, z2$entries, s$seeds, c(6L, 32L, 98L), 3.18, tcfg$inj_tolerance, ecfg)
+  expect_false(e2$ok)
+  expect_match(e2$reason, "sector 32 \\(2 of 3\\)")
+  # a sector with no entry cannot be fitted, and says why
+  z3 <- z
+  z3$entries$entry[2] <- "none"
+  z3$entries$reason[2] <- "no_dip"
+  e3 <- timing_epoch_fit(z3$times, z3$entries, s$seeds, c(6L, 32L, 98L), 3.18, tcfg$inj_tolerance, ecfg)
+  expect_false(e3$ok)
+  expect_match(e3$reason, "no entry in sector 32 \\(no_dip\\)")
+})
+
+test_that("the settled rule divides by the times' own scatter, by hand", {
+  # 13.16 over chi2_red 38.3 is 0.34 (not settled); over 2 it is 6.6 (not); 40 over 2 is 20 (settled); no second count settles
+  expect_equal(timing_cycle_settled(c(13.16, 13.16, 40, NA), c(38.3, 2, 2, 5), ecfg), c(FALSE, FALSE, TRUE, TRUE))
+  # a chi2_red below 1 is not used to inflate the margin
+  expect_equal(timing_cycle_settled(10, 0.2, ecfg), TRUE)
+  expect_equal(timing_cycle_settled(8, 0.2, ecfg), FALSE)
+  expect_equal(timing_cycle_settled(9.5, NA_real_, ecfg), TRUE)
+})
+
+test_that("a hold-out that misses is FAIL when the cycle count is settled, INDETERMINATE when it is not", {
+  s <- syn_times(shift_sector = "98", shift = 0.3)
+  z <- syn_entries(s)
+  h <- timing_epoch_holdout(z$times, z$entries, s$seeds, 98L, c(6L, 32L), 3.18, tcfg$inj_tolerance, ecfg)
+  expect_true(h$row$settled)
+  expect_equal(h$row$outcome, "FAIL")
+  expect_false(any(h$matches$matched))
+  # the same miss with times 20 times weaker: the cycle count cannot be settled, so no FAIL
+  w <- syn_times(sigma = 0.1, shift_sector = "98", shift = 0.3)
+  zw <- syn_entries(w)
+  hw <- timing_epoch_holdout(zw$times, zw$entries, w$seeds, 98L, c(6L, 32L), 3.18, tcfg$inj_tolerance, ecfg)
+  expect_false(hw$row$settled)
+  expect_equal(hw$row$outcome, "INDETERMINATE")
+})
+
+test_that("a stacked held-out sector PASSes only on a prediction sharper than the window, else chance is not excluded", {
+  s <- syn_times(sigma = 0.0005)
+  z <- syn_entries(s, stacked6 = TRUE)
+  h <- timing_epoch_holdout(z$times, z$entries, s$seeds, 6L, c(32L, 98L), 3.18, tcfg$inj_tolerance, ecfg)
+  expect_equal(h$row$held_entry, "stacked")
+  expect_equal(h$row$n_held_times, 1L)
+  expect_equal(h$row$outcome, "PASS") # sigma_comb well under 0.001 d: 6 sigma_comb / 0.8 d is under the chance bar
+  expect_lte(h$row$chance_p, ecfg$timing_chance_alpha)
+  # weak times: the prediction is no sharper than the window, the one epoch matches by chance
+  w <- syn_times(sigma = 0.02)
+  zw <- syn_entries(w, stacked6 = TRUE)
+  hw <- timing_epoch_holdout(zw$times, zw$entries, w$seeds, 6L, c(32L, 98L), 3.18, tcfg$inj_tolerance, ecfg)
+  expect_false(hw$row$outcome == "PASS")
+  # a held stacked sector with no epoch is INDETERMINATE with the count
+  z0 <- z
+  z0$times <- z0$times[z0$times$sector != 6L, ]
+  h0 <- timing_epoch_holdout(z0$times, z0$entries, s$seeds, 6L, c(32L, 98L), 3.18, tcfg$inj_tolerance, ecfg)
+  expect_equal(h0$row$outcome, "INDETERMINATE")
+  expect_match(h0$row$reason, "0 entry times in the held-out sector; at least 1 needed")
+})
+
+# Placebo times: `n` mid-times drawn uniformly in the windows of sector `sec` of syn_times().
+syn_placebo <- function(s, sec, n, seed = 9) {
+  d <- s$times[s$times$sector == sec, ][seq_len(n), ]
+  withr::with_seed(seed, tibble::tibble(k = d$k, centre = d$centre,
+                                        mid = d$centre + stats::runif(n, -tcfg$timing_window_d, tcfg$timing_window_d)))
+}
+
+test_that("the negative control is scored when its placebo has enough times, and a noise placebo does not PASS", {
+  s <- syn_times()
+  z <- syn_entries(s)
+  neg <- timing_epoch_negative("flipped", z$times, z$entries, s$seeds, 98L, c(6L, 32L), syn_placebo(s, 98L, 8), 0.005,
+                               3.18, tcfg$inj_tolerance, ecfg)
+  expect_true(neg$real_ephemeris)
+  expect_true(neg$reached)
+  expect_false(neg$outcome == "PASS")
+  # the control can go red: placebo times that ARE the signal PASS, so the no-PASS result is not vacuous
+  sig <- s$times[s$times$sector == 98L, c("k", "centre", "mid")]
+  pos <- timing_epoch_negative("flipped", z$times, z$entries, s$seeds, 98L, c(6L, 32L), sig, 0.005,
+                               3.18, tcfg$inj_tolerance, ecfg)
+  expect_equal(pos$outcome, "PASS")
+})
+
+test_that("the check on the negative control PASSes, FAILs or is INDETERMINATE, and the pipeline target stops on FAIL", {
+  s <- syn_times()
+  z <- syn_entries(s)
+  ok <- timing_epoch_negative("flipped", z$times, z$entries, s$seeds, 98L, c(6L, 32L), syn_placebo(s, 98L, 8), 0.005,
+                              3.18, tcfg$inj_tolerance, ecfg)
+  # too few placebo times (1 for a per_transit sector that needs 2): the real ephemeris exists, the placebo was not scored
+  short <- timing_epoch_negative("shifted", z$times, z$entries, s$seeds, 98L, c(6L, 32L), syn_placebo(s, 98L, 1), 0.005,
+                                 3.18, tcfg$inj_tolerance, ecfg)
+  expect_false(short$reached)
+  expect_true(short$real_ephemeris)
+  # no real ephemeris (a fitted sector has no entry): nothing to score against
+  zn <- z
+  zn$entries$entry[1] <- "none"
+  none <- timing_epoch_negative("shifted", zn$times, zn$entries, s$seeds, 98L, c(6L, 32L), syn_placebo(s, 98L, 8), 0.005,
+                                3.18, tcfg$inj_tolerance, ecfg)
+  expect_false(none$real_ephemeris)
+  expect_false(none$reached)
+  expect_equal(timing_epoch_negative_check(ok)$status, "PASS")
+  expect_equal(timing_epoch_negative_check(dplyr::bind_rows(ok, short))$status, "FAIL")
+  expect_equal(timing_epoch_negative_check(dplyr::bind_rows(ok, none))$status, "INDETERMINATE")
+  expect_equal(timing_epoch_negative_check(dplyr::bind_rows(ok, none, short))$status, "FAIL") # a FAIL is not hidden
+  expect_equal(timing_epoch_negative_check(ok[0, ])$status, "INDETERMINATE")
+  expect_equal(timing_epoch_negative_check(dplyr::bind_rows(ok, short))$n_reached, 1L)
+  expect_error(timing_epoch_assert_negative(dplyr::bind_rows(ok, short)), "not scored")
+  expect_equal(timing_epoch_assert_negative(ok), "PASS")
+  expect_equal(timing_epoch_assert_negative(dplyr::bind_rows(ok, none)), "INDETERMINATE")
+})
+
+test_that("the epoch settings have one home: config.R, in the stages timing_epoch and timing_epoch_prediction", {
+  keys <- grep("^epoch_(?!pred_)", names(CONFIG), value = TRUE, perl = TRUE)
+  expect_gt(length(keys), 3L)
+  expect_setequal(keys, CONFIG_STAGES$timing_epoch)
+  expect_setequal(grep("^epoch_pred_", names(CONFIG), value = TRUE), CONFIG_STAGES$timing_epoch_prediction)
+  src <- readLines(file.path(project_root, "R", "transit_timing.R"))
+  used <- unique(unlist(regmatches(src, gregexpr("cfg\\$epoch_[a-z0-9_]+", src))))
+  expect_true(all(sub("^cfg\\$", "", used) %in% keys))
+  expect_true(all(keys %in% sub("^cfg\\$", "", used)))
+})
+
+test_that("the null share counts how often the gate is cleared with no box injected, at phases off the prediction", {
+  lc <- syn_weak(0, seed = 7)
+  ks <- 0:5
+  cen <- 3 + 3.18 * ks
+  # white noise: a stack of weak noise rarely reaches 16 at a free phase
+  a <- timing_stack_null_share(lc$time, lc$flux, lc$width, cen, ks, 6e-4, 0.08, lc$sigma, 3.18, ecfg, seed = 3)
+  expect_gte(a$null_n, 30L)
+  expect_lte(a$null_share, 0.25)
+  # the same light curve with a train of dips at another phase (1.5 d after each predicted centre) clears it often there
+  other <- syn_lc(start = 1.5, days = 3.18 * 6 + 0.4, mids = cen + 1.5, depth = 2e-3, sd = 8e-4, seed = 7)
+  b <- timing_stack_null_share(other$time, other$flux, other$width, cen, ks, 6e-4, 0.08, other$sigma, 3.18, ecfg, seed = 3)
+  expect_gt(b$null_share, 0.1)
+  expect_gt(b$null_share, a$null_share)
+  expect_identical(b, timing_stack_null_share(other$time, other$flux, other$width, cen, ks, 6e-4, 0.08, other$sigma,
+                                              3.18, ecfg, seed = 3))
+})
+
+test_that("the whole stage runs on synthetic sectors and writes five tables with the settled rule and the placebo scored", {
+  s <- syn_times()
+  mk <- function(sector, start, days, mids, depth, sd) {
+    lc <- syn_lc(start = start, days = days, mids = mids, depth = depth, sd = sd, seed = sector)
+    t0 <- s$seeds$t0[s$seeds$sector == sector]
+    list(sector = as.integer(sector), time = lc$time, flux = lc$flux, width = lc$width, sigma = lc$sigma,
+         spec = tibble::tibble(period = 3.18, power = 1, t0 = t0, duration = 0.08, depth = depth, snr = 5))
+  }
+  p_true <- s$p_true
+  prepared <- list(
+    mk(6L, 1468, 22, 1470.3 + p_true * 0:6, 6e-4, 8e-4),
+    mk(32L, 2174, 26, numeric(), 6e-4, 8e-4),
+    mk(98L, 3995, 51, numeric(), 6e-4, 8e-4)
+  )
+  # plan 0024's times: Sector 6 with one timed transit, the others with all, in every variant
+  base <- s$times
+  base$status <- "timed"
+  one <- base[!(base$sector == 6L & base$k != 1L), ]
+  times <- dplyr::bind_rows(lapply(c("real", "flipped", "shifted"), function(v) {
+    d <- if (v == "real") one else base
+    # the negative variants hold noise times, uniform in the window (not the signal's)
+    if (v != "real") d$mid <- withr::with_seed(77, d$centre + stats::runif(nrow(d), -0.4, 0.4))
+    d$variant <- v
+    d[, c("variant", "sector", "k", "centre", "status", "mid", "sigma_d")]
+  }))
+  res <- timing_epoch_run(prepared, times, 3.18, tcfg$inj_tolerance, tcfg,
+                          stage_cfg(CONFIG, CONFIG_STAGES$timing_epoch))
+  expect_named(res, c("stacks", "ephemeris", "holdout", "matches", "negative"))
+  expect_equal(nrow(res$stacks), 9L)
+  expect_equal(res$stacks$entry[res$stacks$variant == "real"], c("stacked", "per_transit", "per_transit"))
+  expect_equal(res$stacks$stack_status[res$stacks$variant == "real" & res$stacks$sector == 6L], "stacked")
+  expect_equal(nrow(res$holdout), 3L)
+  expect_equal(nrow(res$negative), 6L)
+  expect_true(all(res$negative$real_ephemeris))
+  expect_true(all(res$negative$reached))
+  expect_equal(timing_epoch_assert_negative(res$negative), "PASS")
+  expect_false(any(res$negative$outcome == "PASS"))
+  all_fit <- res$ephemeris[res$ephemeris$fit == "all", ]
+  expect_true(all_fit$settled)
+  # the span of the fitted mid-times is the real one, not the empty range a masked argument gives
+  s6 <- res$stacks$mid[res$stacks$variant == "real" & res$stacks$sector == 6L]
+  other <- times$mid[times$variant == "real" & times$sector != 6L]
+  expect_equal(all_fit$span_d, diff(range(c(s6, other))))
+  expect_equal(all_fit$period, p_true, tolerance = 1e-3)
+})

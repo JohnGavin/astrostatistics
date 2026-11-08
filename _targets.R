@@ -60,6 +60,8 @@ list(
   tar_target(cfg_inspect, CFG_INSPECT),
   tar_target(cfg_timing, CFG_TIMING),
   tar_target(cfg_timing_prediction, CFG_TIMING_PREDICTION),
+  tar_target(cfg_timing_epoch, CFG_TIMING_EPOCH),
+  tar_target(cfg_timing_epoch_prediction, CFG_TIMING_EPOCH_PREDICTION),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -515,6 +517,19 @@ list(
   tar_target(timing_negative_ok, timing_negative_control_ok(timing_result$holdout)),
   rec_out_targets("timing_result", "transit", c("times", "ephemeris", "holdout", "matches")),
 
+  # 10f. a sector epoch for a sector with too few timed transits, a settled cycle count and a negative control that is
+  #      scored (plans/0025-sector-epoch.md, ISSUES.md #26 rows B and C). Reads plan 0024's times (timing_result) and the
+  #      prepared sectors, and writes plans/transit_epoch_{stacks,ephemeris,holdout,matches,negative}.csv; it writes
+  #      no plans/transit_*.csv of plan 0024. timing_epoch_negative_status stops the run when the negative control was
+  #      not scored (a check that FAILs), and is otherwise PASS or INDETERMINATE.
+  tar_target(
+    timing_epoch_result,
+    timing_epoch_run(timing_prepared, timing_result$times, control_claims$claimed_period_days,
+                     cfg_timing$inj_tolerance, cfg_timing, cfg_timing_epoch)
+  ),
+  tar_target(timing_epoch_negative_status, timing_epoch_assert_negative(timing_epoch_result$negative)),
+  rec_out_targets("timing_epoch_result", "transit_epoch", c("stacks", "ephemeris", "holdout", "matches", "negative")),
+
   # 10c. cross-star findings on the undocumented QUALITY bits (they replace scripts/flag_findings.R). Reads the stored quality
   #      cadences, stars and per-bit accounting; written with NA as the text "NA", as before.
   tar_target(
@@ -657,6 +672,19 @@ list(
       cfg_plan_files$plan_files[["transit_timing"]],
       text = plan_0024_text(out_timing_result_times, out_timing_result_ephemeris, out_timing_result_holdout,
                             control_claims$claimed_period_days[1], cfg_timing, cfg_timing_prediction)
+    ),
+    format = "file"
+  ),
+  # plans/0025-sector-epoch.md: from the five epoch CSVs above; its prediction thresholds are
+  # cfg_timing_epoch_prediction (config.R; the plan's section "Predictions" is the record)
+  tar_target(
+    plan_0025,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["transit_epoch"]],
+      text = plan_0025_text(out_timing_epoch_result_stacks, out_timing_epoch_result_ephemeris,
+                            out_timing_epoch_result_holdout, out_timing_epoch_result_negative,
+                            timing_epoch_negative_status, control_claims$claimed_period_days[1],
+                            c(cfg_timing, cfg_timing_epoch), cfg_timing_epoch_prediction)
     ),
     format = "file"
   )

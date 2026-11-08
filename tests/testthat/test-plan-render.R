@@ -272,3 +272,68 @@ test_that("the threshold check can fail: a changed config value is not in the pl
     expect_false(all(vapply(timing_pred_phrases(q), grepl, logical(1), x = txt, fixed = TRUE)), label = k)
   }
 })
+
+# ---- plan 0025: the sector-epoch tables, and the thresholds of its predictions -------------------------------------
+epoch_plan_csvs <- function() {
+  f <- file.path(project_root, CONFIG$plans_dir, paste0("transit_epoch_", c("stacks", "ephemeris", "holdout", "negative"), ".csv"))
+  skip_if_not(all(file.exists(f)), "the transit_epoch CSVs are not in this checkout")
+  f
+}
+
+test_that("rendering the committed CSVs gives the committed plan 0025 byte for byte", {
+  plan <- file.path(project_root, CONFIG$plan_files[["transit_epoch"]])
+  csvs <- epoch_plan_csvs()
+  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  x <- copy_plan(plan)
+  claim <- read_control_claims(file.path(project_root, CONFIG$control_claims_file))$claimed_period_days[1]
+  neg <- utils::read.csv(csvs[4])
+  status <- timing_epoch_negative_check(neg)$status
+  render_plan_tables(x, text = plan_0025_text(csvs[1], csvs[2], csvs[3], csvs[4], status, claim,
+                                              c(stage_cfg(CONFIG, CONFIG_STAGES$timing),
+                                                stage_cfg(CONFIG, CONFIG_STAGES$timing_epoch)),
+                                              stage_cfg(CONFIG, CONFIG_STAGES$timing_epoch_prediction)))
+  expect_identical(readBin(x, "raw", file.size(x)), readBin(plan, "raw", file.size(plan)))
+})
+
+plan_0025_predictions <- function() {
+  plan <- file.path(project_root, CONFIG$plan_files[["transit_epoch"]])
+  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  lines <- readLines(plan)
+  b <- grep("^## Predictions", lines)
+  e <- grep("^## ", lines)
+  e <- e[e > b][1]
+  gsub("[[:space:]]+", " ", paste(lines[(b + 1L):(e - 1L)], collapse = " "))
+}
+
+# Each epoch_pred_* setting with the words the plan's Predictions use for it.
+epoch_pred_phrases <- function(p) {
+  c(sprintf("at most %d of the 2 (`epoch_pred_max_negative_stack`)", p$epoch_pred_max_negative_stack),
+    sprintf("(at most %d, `epoch_pred_max_negative_pass`)", p$epoch_pred_max_negative_pass),
+    sprintf("at most %d (`epoch_pred_max_holdout_fail`)", p$epoch_pred_max_holdout_fail),
+    sprintf("At least %d of the 3 real hold-outs PASSes (`epoch_pred_min_holdout_pass`)", p$epoch_pred_min_holdout_pass))
+}
+
+test_that("the epoch prediction thresholds in config.R are the ones the plan's section Predictions pre-registered", {
+  txt <- plan_0025_predictions()
+  p <- stage_cfg(CONFIG, CONFIG_STAGES$timing_epoch_prediction)
+  expect_setequal(names(p), grep("^epoch_pred_", names(CONFIG), value = TRUE))
+  for (ph in epoch_pred_phrases(p)) expect_true(grepl(ph, txt, fixed = TRUE), label = ph)
+  # the check can fail: a changed value is not in the plan's Predictions
+  for (k in names(p)) {
+    q <- p
+    q[[k]] <- q[[k]] + 1L
+    expect_false(all(vapply(epoch_pred_phrases(q), grepl, logical(1), x = txt, fixed = TRUE)), label = k)
+  }
+})
+
+test_that("every epoch setting in the plan's table of config keys is the value in config.R", {
+  plan <- file.path(project_root, CONFIG$plan_files[["transit_epoch"]])
+  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  lines <- readLines(plan)
+  for (k in CONFIG_STAGES$timing_epoch) {
+    row <- grep(sprintf("^\\| `%s` \\|", k), lines, value = TRUE)
+    expect_length(row, 1L)
+    val <- trimws(strsplit(row, "|", fixed = TRUE)[[1]][3])
+    expect_equal(as.numeric(val), as.numeric(CONFIG[[k]]), info = k)
+  }
+})

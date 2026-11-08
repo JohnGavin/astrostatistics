@@ -208,6 +208,19 @@ CONFIG <- list(
   timing_pred_max_negative_pass = 0L, # prediction 3: at most this many negative-control hold-outs PASS (none)
   timing_pred_n_alias = 1L, # prediction 4: the three-sector ephemeris has this many cycle counts (unique)
 
+  # --- sector epoch, settled cycle count, scored negative control (plans/0025-sector-epoch.md, ISSUES.md #26) ---
+  # Values written in the plan before any stack was computed; not tuned. Plan 0024's timing_* settings are unchanged.
+  epoch_min_windows = 2L, # covered transits needed for a stacked sector epoch
+  epoch_min_dchi2 = 16, # delta chi-squared of a stack against no dip
+  epoch_settle_dchi2 = 9, # the cycle count is settled when the next one is this far off after scaling by chi2_red
+  epoch_stack_times = 1L, # times a stacked sector contributes, and needs when held out or to PASS
+  epoch_inject_seed = 26099L, # seed of the injection stream of the stack
+  # thresholds of plan 0025's predictions (its section "Predictions" is the record; test-plan-render.R keeps them equal)
+  epoch_pred_max_negative_stack = 0L, # prediction 2: at most this many negative-variant stacks pass their gate
+  epoch_pred_max_negative_pass = 0L, # prediction 3: at most this many placebo hold-outs PASS
+  epoch_pred_max_holdout_fail = 0L, # prediction 5: at most this many real hold-outs FAIL
+  epoch_pred_min_holdout_pass = 1L, # prediction 6: at least this many of the 3 real hold-outs PASS
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -296,7 +309,8 @@ CONFIG <- list(
     variable_flag = "plans/0015-variable-flag.md",
     followup = "plans/0016-tic-713222452.md",
     eb_vetting = "plans/0023-eb-vetting.md",
-    transit_timing = "plans/0024-transit-timing.md"
+    transit_timing = "plans/0024-transit-timing.md",
+    transit_epoch = "plans/0025-sector-epoch.md"
   ),
 
   # --- hosting on Hugging Face (scripts/stage_hf.R, upload_hf.sh, verify_hf.R) ---
@@ -373,6 +387,12 @@ CONFIG_STAGES <- list(
   timing_prediction = c("timing_pred_min_timed_s98", "timing_pred_min_timed_s32", "timing_pred_min_timed_s6",
                         "timing_pred_min_holdout_pass", "timing_pred_max_holdout_fail",
                         "timing_pred_max_negative_pass", "timing_pred_n_alias"),
+  # the sector epoch, the settled cycle count and the scored negative control (plans/0025): the stage also reads
+  # plan 0024's timing settings (as an argument), so editing one of these outdates the timing_epoch targets only
+  timing_epoch = c("epoch_min_windows", "epoch_min_dchi2", "epoch_settle_dchi2", "epoch_stack_times",
+                   "epoch_inject_seed"),
+  timing_epoch_prediction = c("epoch_pred_max_negative_stack", "epoch_pred_max_negative_pass",
+                              "epoch_pred_max_holdout_fail", "epoch_pred_min_holdout_pass"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
