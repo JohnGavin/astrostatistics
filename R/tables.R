@@ -136,3 +136,13 @@ check_logical_round_trip <- function(df, path) {
   }
   invisible(TRUE)
 }
+
+# quality_cadences as written to quality_cadences.parquet: `finite` as 0/1 integer.
+# The fetch functions return `finite` as logical (their stored results are not
+# touched); the conversion happens only here, at the write of the 24e6-row file
+# (check_logical_round_trip() above; issues/0005).
+quality_cadences_for_file <- function(qc) {
+  qc <- as.data.frame(qc)
+  qc$finite <- as.integer(qc$finite)
+  qc
+}

@@ -208,7 +208,7 @@ list(
                                   cfg_output$data_dir),
              format = "file"),
   tar_target(quality_cadences_file,
-             write_parquet_file(quality_cadences, "quality_cadences.parquet",
+             write_parquet_file(quality_cadences_for_file(quality_cadences), "quality_cadences.parquet",
                                   cfg_output$data_dir),
              format = "file"),
   tar_target(threshold_file,

@@ -119,7 +119,7 @@ manifest_row <- function(tic_id, status, bytes = 0, rows_total = NA_integer_,
 # Returns list(manifest = 1-row tibble, cadences = tibble or NULL,
 # quality_bits = tibble or NULL, quality_cadences = tibble or NULL).
 # quality_cadences has one row per file row (kept or not): tic_id, cadenceno,
-# orbit, time, quality, finite (1L when all of time, flux, flux error are finite, else 0L).
+# orbit, time, quality, finite (all of time, flux, flux error finite).
 # manifest$seconds = download + read/reduce; the two parts are also recorded.
 # cfg: the fetch settings (sector, mast_base, download_tries, download_timeout_s,
 # orbit_gap_days) and nothing else.
@@ -158,8 +158,7 @@ fetch_reduce_star <- function(tic_id, cfg, tmp_dir = tempdir()) {
   flags <- tibble::tibble(
     tic_id = rep(tic_id, nrow(d)), cadenceno = as.integer(d$cadenceno),
     orbit = d$orbit, time = d$time, quality = d$quality,
-    # 0/1 integer, never logical: nanoparquet corrupts a 24e6-row logical column (R/tables.R)
-    finite = as.integer(rows_finite(d$time, d$flux, d$flux_err))
+    finite = rows_finite(d$time, d$flux, d$flux_err)
   )
   kept <- reduce_cadences(d)
   kept <- data.frame(tic_id = rep(tic_id, nrow(kept)), time = kept$time,

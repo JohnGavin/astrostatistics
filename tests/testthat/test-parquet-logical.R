@@ -49,3 +49,12 @@ test_that("the integer form of a 16e6-row flag round-trips with the identical TR
   expect_identical(sum(back == 1L), sum(flag))
   expect_identical(back, as.integer(flag))
 })
+
+test_that("quality_cadences_for_file stores finite as 0/1 integer and leaves the rest alone", {
+  qc <- data.frame(tic_id = 1:3, quality = c(0, 8, 0), finite = c(TRUE, FALSE, NA))
+  out <- quality_cadences_for_file(qc)
+  expect_type(out$finite, "integer")
+  expect_identical(out$finite, c(1L, 0L, NA_integer_))
+  expect_identical(out[c("tic_id", "quality")], qc[c("tic_id", "quality")])
+  expect_type(qc$finite, "logical") # the input is not modified
+})
