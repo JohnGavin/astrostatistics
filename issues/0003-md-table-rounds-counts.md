@@ -1,6 +1,6 @@
 # Issue 0003 — `md_table()` rounds whole-number counts to 4 digits
 
-- **Status:** fixed on branch fix/roborev-high-findings-20261104 (awaiting merge)
+- **Status:** merged to main 2026-11-08; awaiting owner close
 - **Raised:** 2026-11-03 (roborev triage, from the travel session)
 - **Area:** `R/segment_compare.R`
 - **Source:** roborev job 14761 (rated high) — `roborev show 14761`
@@ -19,3 +19,7 @@ Apply `signif()` only when a column has non-integer values
 
 Test: a column such as `c(6, 101.665631)` keeps `6` whole; a count
 column `c(12345L, 7L)` prints unchanged.
+
+## Status 2026-11-08
+
+Merged to main on 2026-11-08 (merge e544478, branch fix/roborev-high-findings-20261104). Awaiting the owner to close.

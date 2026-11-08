@@ -1,6 +1,6 @@
 # Issue 0002 — Empty other-years plan crashes the pipeline
 
-- **Status:** fixed on branch fix/roborev-high-findings-20261104 (awaiting merge)
+- **Status:** merged to main 2026-11-08; awaiting owner close
 - **Raised:** 2026-11-03 (roborev triage, from the travel session)
 - **Area:** other-years check (`R/other_years.R`, `_targets.R`)
 - **Source:** roborev job 14931 (rated high) — `roborev show 14931`
@@ -39,3 +39,7 @@ Test: a zero-row plan gives INDETERMINATE rows, not an error.
   odd record shapes instead of returning `bad_reply`.
 - Low: `parse_mast_sectors()` can yield NA sectors, which add an all-NA
   row to the plan; filter `!is.na(s$sector)`.
+
+## Status 2026-11-08
+
+Merged to main on 2026-11-08 (merge e544478, branch fix/roborev-high-findings-20261104). Awaiting the owner to close.
