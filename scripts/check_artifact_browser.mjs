@@ -56,8 +56,10 @@ const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
 const pageText = readFileSync(path.join(DIR, "index.html"), "utf8");
 const sizeText = readFileSync(path.join(DIR, "lib", "textsize.js"), "utf8");
 const DEFAULT_PX = Number(/--fs-base:\s*([0-9.]+)px/.exec(pageText)[1]);
-const MIN_PX = Number(/MIN_PX = ([0-9]+)/.exec(sizeText)[1]);
-const MAX_PX = Number(/MAX_PX = ([0-9]+)/.exec(sizeText)[1]);
+const sizeConst = (name) => Number(new RegExp(`${name} = ([0-9.]+);`).exec(sizeText)[1]);
+const RATIO = sizeConst("RATIO"), STEPS_DOWN = sizeConst("STEPS_DOWN"), STEPS_UP = sizeConst("STEPS_UP");
+const MIN_PX = Math.round(DEFAULT_PX / RATIO ** STEPS_DOWN);   // the range is relative to the stylesheet default
+const MAX_PX = Math.round(DEFAULT_PX * RATIO ** STEPS_UP);
 const DEFAULT_VERSION = Number(/DEFAULT_VERSION = ([0-9]+)/.exec(sizeText)[1]); // a saved size counts only with this version
 const LABEL_ALLOW = Object.keys(JSON.parse(readFileSync(path.resolve(import.meta.dirname, "..", "glossary", "label_allow.json"), "utf8")).labels);
 
@@ -100,6 +102,8 @@ async function settle(ms = 60000) {
   return s;
 }
 const fontPx = () => cdp.eval("parseFloat(getComputedStyle(document.documentElement).fontSize)");
+// the computed size of running text, not just the root: what a reader sees change
+const bodyPx = () => cdp.eval("parseFloat(getComputedStyle(document.querySelector('.page.active .prose p, .page.active p, .page.active .term .body')).fontSize)");
 const storedSize = () => cdp.eval("[localStorage.getItem('astro-fs'), localStorage.getItem('astro-fs-default-version')].join('/')");
 
 try {
@@ -144,15 +148,34 @@ try {
   await open("#sector");
   const base = await fontPx();
   record("default text size", "sector", base === DEFAULT_PX ? "PASS" : "FAIL", `${base}px, the stylesheet token says ${DEFAULT_PX}px`);
+  const bodyBase = await bodyPx();
   await cdp.eval("document.getElementById('fs-inc').click()");
   const up = await fontPx();
-  record("A+ makes the text one step larger", "sector", up === base + 1 ? "PASS" : "FAIL", `${base} -> ${up}`);
+  const bodyUp = await bodyPx();
+  record("A+ makes the body text larger, visibly (at least 5%)", "sector", up > base && bodyUp >= bodyBase * 1.05 ? "PASS" : "FAIL", `root ${base} -> ${up}px, body text ${bodyBase} -> ${bodyUp}px`);
   await open("#sector");
   const kept = await fontPx();
   record("the chosen size survives a reload", "sector", kept === up ? "PASS" : "FAIL", `${kept}px, stored ${await storedSize()}`);
   await cdp.eval("document.getElementById('fs-dec').click(); document.getElementById('fs-dec').click()");
   const down = await fontPx();
-  record("A- makes the text smaller", "sector", down === up - 2 ? "PASS" : "FAIL", `${up} -> ${down}`);
+  const bodyDown = await bodyPx();
+  record("A- makes the body text smaller", "sector", down < up - 1 && bodyDown < bodyUp ? "PASS" : "FAIL", `root ${up} -> ${down}px, body text ${bodyUp} -> ${bodyDown}px`);
+  // every click, from the default to both ends, changes the computed size (a click that does nothing is the fault)
+  await cdp.eval("localStorage.clear()");
+  await open("#sector");
+  const walk = async (id, disabledAt) => {
+    const seen = [await fontPx()];
+    for (let i = 0; i < 30 && !(await cdp.eval(`document.getElementById('${id}').disabled`)); i++) { await cdp.eval(`document.getElementById('${id}').click()`); seen.push(await fontPx()); }
+    return seen;
+  };
+  const upWalk = await walk("fs-inc");
+  const upOk = upWalk.length >= STEPS_UP + 1 && upWalk.every((v, i) => i === 0 || v > upWalk[i - 1]) && upWalk[upWalk.length - 1] === MAX_PX;
+  record("every A+ click enlarges the text, up to the maximum", "sector", upOk ? "PASS" : "FAIL", upWalk.join(" -> "));
+  const downWalk = await walk("fs-dec");
+  const downOk = downWalk.length >= STEPS_UP + STEPS_DOWN + 1 && downWalk.every((v, i) => i === 0 || v < downWalk[i - 1]) && downWalk[downWalk.length - 1] === MIN_PX;
+  record("every A- click shrinks the text, down to the minimum", "sector", downOk ? "PASS" : "FAIL", downWalk.join(" -> "));
+  await cdp.eval("localStorage.clear()");
+  await open("#sector");
   await cdp.eval("for (let i = 0; i < 20; i++) document.getElementById('fs-dec').click()");
   const floor = await fontPx();
   record("A- stops at the minimum", "sector", floor === MIN_PX && await cdp.eval("document.getElementById('fs-dec').disabled") ? "PASS" : "FAIL", `${floor}px`);
@@ -168,7 +191,7 @@ try {
   await open("#star"); await settle();
   const chartText = async () => cdp.eval("parseFloat(getComputedStyle(document.querySelector('.page.active .plot-host svg text')).fontSize)");
   const t19 = await chartText();
-  await cdp.eval("for (let i = 0; i < 5; i++) document.getElementById('fs-inc').click()");
+  await cdp.eval("for (let i = 0; i < 2; i++) document.getElementById('fs-inc').click()");
   const t24 = await chartText();
   record("chart text follows the text size", "star", t24 > t19 ? "PASS" : "FAIL", `${t19}px -> ${t24}px`);
   record("chart text is at least 16 px at the default size", "star", t19 >= MIN_FONT_PX ? "PASS" : "FAIL", `${t19}px`);

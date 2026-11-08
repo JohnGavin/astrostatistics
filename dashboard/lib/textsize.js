@@ -19,10 +19,14 @@
 
   var SIZE_KEY = "astro-fs";
   var VERSION_KEY = "astro-fs-default-version";
-  var MIN_PX = 19;           // the old default: A- can go back to it, never below (small tokens keep their 16 px floor)
-  var MAX_PX = 32;
-  var STEP_PX = 1;
-  var DEFAULT_VERSION = 2;   // raise it whenever --fs-base in dashboard.css changes (2: 19 px -> 25 px)
+  // The default is NOT written here: it is --fs-base in css/dashboard.css, read below.
+  // A click multiplies or divides the size by RATIO (rounded to whole px, at least 1 px),
+  // so every click is as visible at 40 px as at 25 px. The range is relative to the
+  // default: STEPS_DOWN clicks below it, STEPS_UP clicks above it.
+  var RATIO = 1.1;
+  var STEPS_DOWN = 5;        // A- can go this many steps below the default, never lower (small tokens keep their 16 px floor)
+  var STEPS_UP = 4;
+  var DEFAULT_VERSION = 3;   // raise it whenever --fs-base in dashboard.css changes (2: 19 -> 25 px; 3: 25 -> 40 px)
 
   var root = document.documentElement;
   var listeners = [];
@@ -33,10 +37,17 @@
   function write(key, value) {
     try { window.localStorage.setItem(key, String(value)); } catch (e) { /* no storage: the size lasts for this page */ }
   }
-  function clamp(px) { return Math.max(MIN_PX, Math.min(MAX_PX, px)); }
 
   // The stylesheet's own default, read before any saved size is applied.
   var defaultPx = parseFloat(window.getComputedStyle(root).getPropertyValue("--fs-base"));
+  var MIN_PX = Math.round(defaultPx / Math.pow(RATIO, STEPS_DOWN));
+  var MAX_PX = Math.round(defaultPx * Math.pow(RATIO, STEPS_UP));
+  function clamp(px) { return Math.max(MIN_PX, Math.min(MAX_PX, px)); }
+  // The size one click away: x RATIO or / RATIO, rounded, and never the same size.
+  function next(px, steps) {
+    var n = steps > 0 ? Math.max(px + 1, Math.round(px * RATIO)) : Math.min(px - 1, Math.round(px / RATIO));
+    return n;
+  }
   var current = defaultPx;
 
   var saved = readNumber(SIZE_KEY);
@@ -60,7 +71,11 @@
     min: MIN_PX,
     max: MAX_PX,
     get: function () { return current; },
-    change: function (steps) { return set(current + steps * STEP_PX); },
+    change: function (steps) {
+      var px = current;
+      for (var i = 0; i < Math.abs(steps); i++) px = next(px, steps);
+      return set(px);
+    },
     onChange: function (f) { listeners.push(f); }
   };
 })();

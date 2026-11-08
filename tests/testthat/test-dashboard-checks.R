@@ -173,7 +173,7 @@ test_that("the type scale: the shipped sheet is clean, and each planted fault is
   expect_identical(css_type_scale_problems(paste(css, art, sep = "\n")), character(0))
 
   # the smallest token under 16 px at the default base
-  small <- sub("--fs-xs: max(16px, 0.64rem);", "--fs-xs: 0.5rem;", css, fixed = TRUE)
+  small <- sub("--fs-xs: max(16px, 0.64rem);", "--fs-xs: 0.3rem;", css, fixed = TRUE)   # 12 px at the 40 px default
   expect_match(css_type_scale_problems(small), "--fs-xs", all = FALSE)
   # a literal size beside the tokens
   lit <- paste0(css, "\n.x { font-size: 0.6875rem; }\n")
@@ -191,13 +191,18 @@ test_that("the type scale: the shipped sheet is clean, and each planted fault is
 test_that("the type scale's floor holds at every base the text-size buttons allow", {
   css <- paste(readLines(file.path(dash_dir, "css", "dashboard.css"), warn = FALSE), collapse = "\n")
   js <- paste(readLines(file.path(dash_dir, "lib", "textsize.js"), warn = FALSE), collapse = "\n")
-  lo <- as.numeric(sub("^.*MIN_PX = ([0-9]+);.*$", "\\1", regmatches(js, regexpr("MIN_PX = [0-9]+;", js))))
-  hi <- as.numeric(sub("^.*MAX_PX = ([0-9]+);.*$", "\\1", regmatches(js, regexpr("MAX_PX = [0-9]+;", js))))
+  num <- function(name, txt) as.numeric(sub(sprintf("^.*%s = ([0-9.]+);.*$", name), "\\1", regmatches(txt, regexpr(sprintf("%s = [0-9.]+;", name), txt))))
+  default <- as.numeric(sub("^--fs-base:\\s*([0-9.]+)px;$", "\\1", regmatches(css, regexpr("--fs-base:\\s*[0-9.]+px;", css))))
+  ratio <- num("RATIO", js); down <- num("STEPS_DOWN", js); up <- num("STEPS_UP", js)
+  # the range the buttons allow is derived from the stylesheet default, not typed in the script
+  lo <- round(default / ratio^down)
+  hi <- round(default * ratio^up)
+  expect_false(grepl("MIN_PX = [0-9]+;|MAX_PX = [0-9]+;", js), info = "no literal size limits in textsize.js")
   expect_true(is.finite(lo) && is.finite(hi) && lo < hi)
   for (base in c(lo, hi)) {
     expect_identical(css_type_scale_problems(css, base_px = base), character(0), info = paste("base", base))
   }
   # a floor-less token fails at the smallest base the buttons allow
-  floorless <- sub("--fs-xs: max(16px, 0.64rem);", "--fs-xs: 0.64rem;", css, fixed = TRUE)
+  floorless <- sub("--fs-xs: max(16px, 0.64rem);", "--fs-xs: 0.5rem;", css, fixed = TRUE)   # 12.5 px at the 25 px minimum, 20 px at the default
   expect_match(css_type_scale_problems(floorless, base_px = lo), "--fs-xs", all = FALSE)
 })
