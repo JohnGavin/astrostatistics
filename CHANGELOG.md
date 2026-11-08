@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-08 (branch ci/self-hosted-r46: CI on the owner's Mac, rix date 2026-10-13)
+
+### Completed
+- `default.R`: rix date 2026-02-02 to 2026-10-13 (R 4.5.2 to 4.6.1, DuckDB 1.4.4 to 1.5.6); `default.nix` regenerated. The httpfs pin table now holds 1.5.6 (osx_arm64 and linux_amd64, fetched from extensions.duckdb.org); the 1.4.4 row is removed. At the old date 54 store paths of the shell were in no binary cache (quarto, R and r-* built from source, a 57-minute CI run); at the new date 10 are missing, none heavy.
+- `.github/workflows/tests.yml` runs on the self-hosted runner `mac-astro` (no Actions minutes), refuses fork pull requests, and no longer installs Nix, caches the Nix store or installs Node.js. Re-enabling the workflow is a separate owner step.
+
 ## 2026-11-08 (branch qflag-stage: issue 0005, the quality-flag target no longer overwrites the 1b evidence)
 
 ### Completed
