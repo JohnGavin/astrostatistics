@@ -124,6 +124,19 @@ test_that("settings_table and prediction_sentence are derived from the data", {
   )
 })
 
+test_that("md_table keeps whole numbers exact and rounds only fractional cells (roborev 14761)", {
+  # a count above 9999 is never rounded to 4 significant digits
+  expect_equal(md_table(data.frame(n = c(12345, 7)))[3:4], c("| 12345 |", "| 7 |"))
+  # a mixed column: the whole number stays whole, the fraction takes `digits`
+  mixed <- md_table(data.frame(value = c(6, 101.665631)), digits = 4)
+  expect_equal(mixed[3:4], c("| 6 |", "| 101.7 |"))
+  # an integer-valued count beside a fractional column in the same table
+  expect_equal(md_table(data.frame(n = 294094253, x = 1.23456), digits = 3)[3],
+               "| 294094253 | 1.23 |")
+  # missing values stay empty cells
+  expect_equal(md_table(data.frame(n = c(12345, NA)))[4], "|  |")
+})
+
 test_that("md_table renders a pipe table and fill_tables swaps marked blocks", {
   df <- data.frame(a = c("x", NA), b = c(1.23456, NA))
   expect_equal(md_table(df, digits = 3),

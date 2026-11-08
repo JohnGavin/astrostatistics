@@ -230,14 +230,17 @@ list(
     other_plan,
     other_years_plan(control_claims, other_sectors, cfg_other_years$other_years_provenance)
   ),
-  tar_target(other_tic, other_plan$tic_id),
-  tar_target(other_sector, other_plan$sector),
+  # an empty plan (MAST failed, or no QLP sector in the claimed years) must not
+  # stop the run: the branch inputs are padded to one placeholder that the
+  # branch functions skip, and other_years_table() reports INDETERMINATE
+  tar_target(other_tic, other_years_branch_input(other_plan$tic_id)),
+  tar_target(other_sector, other_years_branch_input(other_plan$sector)),
   tar_target(
-    other_fetched, fetch_reduce_sector(other_tic, other_sector, cfg_fetch),
+    other_fetched, fetch_reduce_sector_or_skip(other_tic, other_sector, cfg_fetch),
     pattern = map(other_tic, other_sector), iteration = "list"
   ),
   tar_target(
-    other_searched, search_one(other_fetched, cfg_search),
+    other_searched, search_one_or_skip(other_fetched, cfg_search),
     pattern = map(other_fetched), iteration = "list"
   ),
   tar_target(
@@ -248,11 +251,11 @@ list(
   ),
   # post hoc variant (plans/0011 amendment): the same, with the segment minimum
   # counted in days instead of cadences; reported as its own claims_check row
-  tar_target(other_exptime, other_plan$exptime_s),
-  tar_target(other_ref_exptime, other_plan$ref_exptime_s),
+  tar_target(other_exptime, other_years_branch_input(other_plan$exptime_s)),
+  tar_target(other_ref_exptime, other_years_branch_input(other_plan$ref_exptime_s)),
   tar_target(
     other_searched_scaled,
-    search_sector_scaled(other_fetched, other_exptime, other_ref_exptime, cfg_search),
+    search_sector_scaled_or_skip(other_fetched, other_exptime, other_ref_exptime, cfg_search),
     pattern = map(other_fetched, other_exptime, other_ref_exptime), iteration = "list"
   ),
   tar_target(

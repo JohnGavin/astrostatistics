@@ -1,6 +1,6 @@
 # Issue 0003 — `md_table()` rounds whole-number counts to 4 digits
 
-- **Status:** open
+- **Status:** fixed on branch fix/roborev-high-findings-20261104 (awaiting merge)
 - **Raised:** 2026-11-03 (roborev triage, from the travel session)
 - **Area:** `R/segment_compare.R`
 - **Source:** roborev job 14761 (rated high) — `roborev show 14761`
