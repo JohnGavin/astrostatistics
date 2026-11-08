@@ -2,7 +2,7 @@
 # ask whether the service accepts a position-error filter of 300 arcseconds and whether it ever returns an
 # object with an error above 120. Pure functions: the choice of the two windows from the cached answers of
 # Amendment 4, the sequence of requests with the rule for the fifth, the classification of one response and the
-# outcome. The HTTP call is an argument of the script (scripts/amendment4_probe.R), so the tests never reach the
+# outcome. The HTTP call is an argument of the script (scripts/archive/amendment4_probe.R), so the tests never reach the
 # network. No value is typed here: every number arrives as an argument from CONFIG_FLIPPED_TAIL (config.R).
 
 # The two windows of the probe, chosen by a rule from the answered windows of Amendment 4.

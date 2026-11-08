@@ -5,11 +5,11 @@ testthat::local_edition(3)
 # that equals a setting is typed there. Each exception is an (file, value, reason) row below; a stale row fails too.
 
 scanned_files <- function() {
-  scripts <- c("amendment2_windows.R", "amendment4_probe.R", "check_flipped_asteroids.R", "check_flipped_asteroids_jpl.R",
-               "diagnose_flipped_tail.R", "make_flipped_fetch_record.R",
-               "flipped_tail_evidence.R")
+  # the retired scripts of the work are kept in scripts/archive/ and stay scanned
+  archived <- c("amendment2_windows.R", "amendment4_probe.R", "check_flipped_asteroids.R", "check_flipped_asteroids_jpl.R",
+                "diagnose_flipped_tail.R", "make_flipped_fetch_record.R")
   c(file.path("R", list.files(file.path(project_root, "R"), pattern = "^(flipped_.*|skybot|jpl|asteroid_limit)\\.R$")),
-    file.path("scripts", scripts), "_targets_flipped_tail.R")
+    file.path("scripts", "archive", archived), file.path("scripts", "flipped_tail_evidence.R"), "_targets_flipped_tail.R")
 }
 
 # 0 and 1 are structural everywhere: the empty or first element, an identity, a flag. Everything else needs a row.
@@ -21,9 +21,9 @@ ALLOW <- dplyr::bind_rows(
   row("R/asteroid_limit.R", 2, two), row("R/flipped_evidence.R", 2, two), row("R/flipped_probe.R", 2, "at least two objects (a spread needs two)"),
   row("R/flipped_tail.R", 2, "the reversed light curve 2 - flux (flux median is 1) and halves of a window"), row("R/flipped_unexplained.R", 2, two),
   row("R/jpl.R", 2, two), row("R/skybot.R", 2, two),
-  row("scripts/amendment2_windows.R", 2, "the doubling of a retry wait (2^(k-1)): backoff shape, not a setting"),
-  row("scripts/diagnose_flipped_tail.R", 2, "the doubling of a retry wait (2^(k-1)) and half a duration"),
-  row("scripts/check_flipped_asteroids.R", 2, two), row("scripts/check_flipped_asteroids_jpl.R", 2, two),
+  row("scripts/archive/amendment2_windows.R", 2, "the doubling of a retry wait (2^(k-1)): backoff shape, not a setting"),
+  row("scripts/archive/diagnose_flipped_tail.R", 2, "the doubling of a retry wait (2^(k-1)) and half a duration"),
+  row("scripts/archive/check_flipped_asteroids.R", 2, two), row("scripts/archive/check_flipped_asteroids_jpl.R", 2, two),
   row("R/flipped_evidence.R", 3, "the third element of the limit quantiles (q25) and the label bucket 'three or more' attempts"),
   row("R/flipped_evidence.R", 4, "the fourth element of the limit quantiles (the median)"),
   row("R/flipped_evidence.R", 5, "the fifth element of the limit quantiles; nsmall = 5 decimals of a Julian date in a cache file name"),
@@ -39,12 +39,12 @@ ALLOW <- dplyr::bind_rows(
   row("R/jpl.R", 15, "degrees per hour of right ascension (a unit conversion) and the digits of a number written into a URL"),
   row("R/skybot.R", 3, "the three parts of a sexagesimal number"),
   row("R/skybot.R", 15, "degrees per hour of right ascension (a unit conversion) and the digits of a number written into a URL"),
-  row("scripts/amendment2_windows.R", 3, exit3), row("scripts/amendment4_probe.R", 3, exit3),
-  row("scripts/check_flipped_asteroids.R", 3, exit3), row("scripts/check_flipped_asteroids_jpl.R", 3, exit3),
-  row("scripts/diagnose_flipped_tail.R", 3, exit3),
-  row("scripts/amendment4_probe.R", 15, "a placeholder magnitude of the invented object of the offline dry run (never a measured value)"),
-  row("scripts/check_flipped_asteroids.R", 5, "nsmall = 5 decimals of a Julian date in a cache file name"),
-  row("scripts/check_flipped_asteroids_jpl.R", 5, "nsmall = 5 decimals of a Julian date in a cache file name")
+  row("scripts/archive/amendment2_windows.R", 3, exit3), row("scripts/archive/amendment4_probe.R", 3, exit3),
+  row("scripts/archive/check_flipped_asteroids.R", 3, exit3), row("scripts/archive/check_flipped_asteroids_jpl.R", 3, exit3),
+  row("scripts/archive/diagnose_flipped_tail.R", 3, exit3),
+  row("scripts/archive/amendment4_probe.R", 15, "a placeholder magnitude of the invented object of the offline dry run (never a measured value)"),
+  row("scripts/archive/check_flipped_asteroids.R", 5, "nsmall = 5 decimals of a Julian date in a cache file name"),
+  row("scripts/archive/check_flipped_asteroids_jpl.R", 5, "nsmall = 5 decimals of a Julian date in a cache file name")
 )
 
 # a number as text, one by one (format() of a vector would give them a common format)

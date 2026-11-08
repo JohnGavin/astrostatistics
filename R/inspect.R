@@ -1,7 +1,7 @@
 # By-eye check of the stars that `min_events = 2` would add
 # (plans/0014-inspect-six.md, EXPLORATORY). Pure functions over data frames:
 # the criteria below are the ones written in the plan before any plot was made.
-# scripts/inspect_stars.R reads the stored tables and writes the CSVs and PNGs.
+# scripts/archive/inspect_stars.R reads the stored tables and writes the CSVs and PNGs.
 
 # The thresholds of the plan are in config.R (the `inspect_*` keys, stage group
 # `inspect`), their one home; the checks take them as an argument `cfg`:

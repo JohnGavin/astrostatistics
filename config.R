@@ -263,7 +263,7 @@ CONFIG <- list(
   # --- hosting on Hugging Face (scripts/stage_hf.R, upload_hf.sh, verify_hf.R) ---
   hf_repo = "JohnGavin/tess-qlp-s0098-prototype", # scripts/upload_hf.sh repeats it; a test keeps them equal
   hf_stage_dir = "data/hf_stage", # gitignored staging directory
-  hf_row_group = 98304L, # 48 x 2,048-row DuckDB vectors, as in scripts/storage_1c.R
+  hf_row_group = 98304L, # 48 x 2,048-row DuckDB vectors, as in scripts/archive/storage_1c.R
   # columns in each star's own file inside cadences_by_star.bin (R/star_blob.R)
   hf_star_columns = c("time", "flux", "flux_err"),
   # one star's cadences must be read in under this many seconds (ISSUES #5, #14);
@@ -655,7 +655,7 @@ CONFIG_STAGES_FLIPPED_TAIL <- list(
   a4 = c("ft_service", "ft_bars", "ft_a4", "bin_minutes"),
   conclusion = c("ft_files", "ft_conclusion")
 )
-# Settings no target of the flipped-tail project uses: the probe's request parameters (scripts/amendment4_probe.R
+# Settings no target of the flipped-tail project uses: the probe's request parameters (scripts/archive/amendment4_probe.R
 # is the only script that requests; no target does).
 CONFIG_FLIPPED_TAIL_NOT_IN_TARGETS <- c("ft_probe")
 
