@@ -1,0 +1,10 @@
+"variant","held_sector","fit_sectors","n_fit_times","n_held_times","n_alias","dchi2_second","outcome","reason","n_matched","matched_share","chance_p"
+"real",6,"32;98",12,1,1,13.1599320271675,"INDETERMINATE","1 timed transits in the held-out sector; at least 2 needed",,,
+"real",32,"6;98",,5,,,"INDETERMINATE","ephemeris not fitted: fewer than 3 timed transits in sector 6",,,
+"real",98,"6;32",,7,,,"INDETERMINATE","ephemeris not fitted: fewer than 3 timed transits in sector 6",,,
+"flipped",6,"32;98",8,1,1,78.258747605079,"INDETERMINATE","1 timed transits in the held-out sector; at least 2 needed",,,
+"flipped",32,"6;98",,3,,,"INDETERMINATE","ephemeris not fitted: fewer than 3 timed transits in sector 6",,,
+"flipped",98,"6;32",,5,,,"INDETERMINATE","ephemeris not fitted: fewer than 3 timed transits in sector 6",,,
+"shifted",6,"32;98",,3,,,"INDETERMINATE","ephemeris not fitted: fewer than 3 timed transits in sector 32",,,
+"shifted",32,"6;98",6,1,2,3.82742470645883,"INDETERMINATE","1 timed transits in the held-out sector; at least 2 needed",,,
+"shifted",98,"6;32",,3,,,"INDETERMINATE","ephemeris not fitted: fewer than 3 timed transits in sector 32",,,

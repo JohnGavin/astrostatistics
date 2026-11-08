@@ -275,3 +275,144 @@ Pipeline-level falsification: the negative control of step 7.
 - The pipeline run on main (`tar_make()` through `scripts/run_pipeline.R` after
   the merge) is what makes the committed CSVs final. Until then, values in the
   Results section come from the same functions on the same stored inputs.
+
+## Results (run of 2026-11-08; the text above is unchanged)
+
+Tables and sentences between `BEGIN` and `END` markers are filled by
+`scripts/render_plan_0024.R` from `plans/transit_*.csv`; none is typed. The CSVs
+were written by `scripts/run_transit_timing.R`, which calls the stage's functions
+(`timing_prepare_all()`, `timing_run()`) on the stored inputs of main's targets
+store (`control_fetched`, `other_fetched`, `other_plan`, `control_claims`, read
+only; no target was built and nothing was fetched). **The pipeline run on main
+(`tar_make()` through `scripts/run_pipeline.R`, after the merge) is what makes
+these CSVs final**; the values here come from the same functions, the same
+settings and the same stored inputs, so that run should reproduce them. The
+plan's rules, thresholds and predictions are exactly those above; none was
+changed after the run.
+
+### Predicted transits and why each was or was not timed
+
+<!-- BEGIN table:status_counts -->
+
+| variant | sector | predicted | timed | not_covered | no_dip | at_window_edge | calibration_failed | sigma_too_large |
+|---|---|---|---|---|---|---|---|---|
+| real | 6 | 6 | 1 | 2 | 3 | 0 | 0 | 0 |
+| real | 32 | 8 | 5 | 2 | 1 | 0 | 0 | 0 |
+| real | 98 | 16 | 7 | 8 | 0 | 0 | 0 | 1 |
+| flipped | 6 | 6 | 1 | 2 | 0 | 0 | 0 | 3 |
+| flipped | 32 | 8 | 3 | 2 | 2 | 0 | 0 | 1 |
+| flipped | 98 | 16 | 5 | 8 | 2 | 1 | 0 | 0 |
+| shifted | 6 | 7 | 3 | 3 | 1 | 0 | 0 | 0 |
+| shifted | 32 | 8 | 1 | 2 | 3 | 1 | 0 | 1 |
+| shifted | 98 | 16 | 3 | 9 | 4 | 0 | 0 | 0 |
+
+<!-- END table:status_counts -->
+
+<!-- BEGIN table:timed_real -->
+
+| sector | k | centre | mid | sigma_d | dchi2 | bias_d | n_accept |
+|---|---|---|---|---|---|---|---|
+| 6 | 1 | 1473.738 | 1473.737 | 0.0161 | 26.3 | -0.0040 | 97 |
+| 32 | 0 | 2174.995 | 2175.103 | 0.0100 | 10.6 | -0.0019 | 79 |
+| 32 | 1 | 2178.178 | 2178.194 | 0.0100 | 16.5 | 0.0015 | 87 |
+| 32 | 2 | 2181.362 | 2181.362 | 0.0118 | 14.5 | -0.0002 | 88 |
+| 32 | 6 | 2194.096 | 2193.886 | 0.0136 | 6.5 | 0.0009 | 94 |
+| 32 | 7 | 2197.279 | 2197.366 | 0.0156 | 13.1 | 0.0009 | 96 |
+| 98 | 1 | 3998.744 | 3998.728 | 0.0100 | 17.1 | 0.0003 | 93 |
+| 98 | 5 | 4011.473 | 4011.468 | 0.0100 | 9.1 | -0.0009 | 85 |
+| 98 | 6 | 4014.655 | 4014.647 | 0.0100 | 15.3 | 0.0001 | 92 |
+| 98 | 10 | 4027.384 | 4027.382 | 0.0100 | 10.2 | 0.0009 | 97 |
+| 98 | 11 | 4030.566 | 4030.512 | 0.0100 | 16.1 | -0.0007 | 89 |
+| 98 | 14 | 4040.112 | 4040.111 | 0.0100 | 15.5 | -0.0011 | 95 |
+| 98 | 15 | 4043.294 | 4043.286 | 0.0100 | 12.7 | 0.0002 | 97 |
+
+<!-- END table:timed_real -->
+
+### Ephemeris
+
+<!-- BEGIN table:ephemeris -->
+
+| variant | fit | fit_sectors | n_times | period | period_err | t0_err | chi2_red | n_hyp | n_alias | dchi2_second | dchi2_second_scaled | reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| real | all | 6;32;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| real | holdout_s6 | 32;98 | 12 | 3.17726 | 0.00007 | 0.0324 | 38.26 | 15 | 1 | 13.16 | 0.34 |  |
+| real | holdout_s32 | 6;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| real | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| flipped | all | 6;32;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| flipped | holdout_s6 | 32;98 | 8 | 3.21655 | 0.00033 | 0.1648 | 368.42 | 15 | 1 | 78.26 | 0.21 |  |
+| flipped | holdout_s32 | 6;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| flipped | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 6 |
+| shifted | all | 6;32;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
+| shifted | holdout_s6 | 32;98 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
+| shifted | holdout_s32 | 6;98 | 6 | 3.17997 | 0.00015 | 0.0850 | 124.35 | 19 | 2 | 3.83 | 0.03 |  |
+| shifted | holdout_s98 | 6;32 |  |  |  |  |  |  |  |  |  | fewer than 3 timed transits in sector 32 |
+
+<!-- END table:ephemeris -->
+
+<!-- BEGIN table:ephemeris_note -->
+
+Epoch 0 is the first timed transit of the earliest fitted sector; errors are scaled by the square root of chi2_red when it exceeds 1; they are conditional on the chosen cycle count.
+
+<!-- END table:ephemeris_note -->
+
+### Hold-out
+
+<!-- BEGIN table:holdout -->
+
+| variant | held_sector | fit_sectors | n_fit_times | n_held_times | n_alias | n_matched | chance_p | outcome | reason |
+|---|---|---|---|---|---|---|---|---|---|
+| real | 6 | 32;98 | 12 | 1 | 1 |  |  | INDETERMINATE | 1 timed transits in the held-out sector; at least 2 needed |
+| real | 32 | 6;98 |  | 5 |  |  |  | INDETERMINATE | ephemeris not fitted: fewer than 3 timed transits in sector 6 |
+| real | 98 | 6;32 |  | 7 |  |  |  | INDETERMINATE | ephemeris not fitted: fewer than 3 timed transits in sector 6 |
+| flipped | 6 | 32;98 | 8 | 1 | 1 |  |  | INDETERMINATE | 1 timed transits in the held-out sector; at least 2 needed |
+| flipped | 32 | 6;98 |  | 3 |  |  |  | INDETERMINATE | ephemeris not fitted: fewer than 3 timed transits in sector 6 |
+| flipped | 98 | 6;32 |  | 5 |  |  |  | INDETERMINATE | ephemeris not fitted: fewer than 3 timed transits in sector 6 |
+| shifted | 6 | 32;98 |  | 3 |  |  |  | INDETERMINATE | ephemeris not fitted: fewer than 3 timed transits in sector 32 |
+| shifted | 32 | 6;98 | 6 | 1 | 2 |  |  | INDETERMINATE | 1 timed transits in the held-out sector; at least 2 needed |
+| shifted | 98 | 6;32 |  | 3 |  |  |  | INDETERMINATE | ephemeris not fitted: fewer than 3 timed transits in sector 32 |
+
+<!-- END table:holdout -->
+
+<!-- BEGIN table:verdict_sentence -->
+
+Real light curves, 3 hold-outs: 0 PASS, 0 FAIL, 3 INDETERMINATE. The pre-registered statement 'at least 2 of 3 hold-outs PASS' did not hold.
+
+Reasons given by the rule: 1 timed transits in the held-out sector; at least 2 needed (1); ephemeris not fitted: fewer than 3 timed transits in sector 6 (2).
+
+<!-- END table:verdict_sentence -->
+
+### Negative control
+
+<!-- BEGIN table:negative_sentence -->
+
+Negative control (flipped and shifted variants), 6 hold-outs: 0 PASS, 0 FAIL, 6 INDETERMINATE; 0 of them reached the scoring step (an ephemeris was fitted and the held-out sector had at least 2 timed transits). The rule 'no hold-out of a variant PASSes' held, but only because no hold-out was scored: the control could not have gone red this run, so it does not yet show that the procedure rejects noise.
+
+<!-- END table:negative_sentence -->
+
+### Against the predictions
+
+<!-- BEGIN table:predictions -->
+
+| prediction | observed | held |
+|---|---|---|
+| 1. Sector 98: at least 6 transits timed | 7 | held |
+| 1. Sector 32: at least 3 transits timed | 5 | held |
+| 1. Sector 6: at least 2 transits timed | 1 | did not hold |
+| 2. at least 2 of the 3 hold-outs PASS | 0 | did not hold |
+| 2. no hold-out FAILs | 0 | held |
+| 3. no negative-control hold-out PASSes | 0 | held |
+| 4. the three-sector ephemeris is unique and its period is within the claim's tolerance | not fitted: fewer than 3 timed transits in sector 6 | could not be tested |
+
+<!-- END table:predictions -->
+
+### Findings (read from the tables above; no rule changed)
+
+<!-- BEGIN table:findings -->
+
+- Sector 6 gave 1 timed transit(s) of 6 predicted (statuses: no_dip 3, not_covered 2, timed 1); the other sectors gave 5 (Sector 32) and 7 (Sector 98).
+- 1 fit(s) of the real light curves could be made (holdout_s6). Their chi-squared per degree of freedom is 38.3; a value above 1 means the times scatter more than the injection-calibrated uncertainties say.
+- 62% of the timed real transits have an uncertainty at the floor (timing_sigma_min_d = 0.01 d): the injection scatter was below the floor, so the floor, not the calibration, set the weight.
+- The column dchi2_second_scaled above is dchi2_second divided by chi2_red: the change in chi-squared to the next cycle count if the errors were as large as the times' scatter shows. The stage's n_alias uses the unscaled value, as pre-registered, so a 'unique' fit with chi2_red far above 1 is less certain than n_alias says.
+- A change that would let Sector 6 enter (for example a window or cover rule written for its 30-minute cadence) is a different rule and needs a new plan; none was applied here.
+
+<!-- END table:findings -->

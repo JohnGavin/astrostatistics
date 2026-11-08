@@ -1,0 +1,13 @@
+"variant","fit","fit_sectors","n_times","t0","t0_err","period","period_err","chi2","dof","chi2_red","n_hyp","n_alias","dchi2_second","unique_cycle_count","epoch0_sector","epoch0_k","reason"
+"real","all","6;32;98",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 6"
+"real","holdout_s6","32;98",12,2175.02194078881,0.0324337607658533,3.17726027768867,6.88033753716054e-05,382.588497270469,10,38.2588497270469,15,1,13.1599320271675,TRUE,32,0,
+"real","holdout_s32","6;98",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 6"
+"real","holdout_s98","6;32",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 6"
+"flipped","all","6;32;98",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 6"
+"flipped","holdout_s6","32;98",8,2178.00830625706,0.164843388404852,3.21655288898204,0.000334214891748439,2210.50246777401,6,368.417077962335,15,1,78.258747605079,TRUE,32,1,
+"flipped","holdout_s32","6;98",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 6"
+"flipped","holdout_s98","6;32",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 6"
+"shifted","all","6;32;98",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 32"
+"shifted","holdout_s6","32;98",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 32"
+"shifted","holdout_s32","6;98",6,1475.43691693128,0.0849841814608485,3.17996566417426,0.000148275224623398,497.405905044005,4,124.351476261001,19,2,3.82742470645883,FALSE,6,1,
+"shifted","holdout_s98","6;32",,,,,,,,,,,,,,,"fewer than 3 timed transits in sector 32"
