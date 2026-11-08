@@ -65,6 +65,9 @@ list(
   tar_target(cfg_quality_findings, CFG_QUALITY_FINDINGS),
   tar_target(cfg_eb_reproduction, CFG_EB_REPRODUCTION),
   tar_target(cfg_variable_flag_report, CFG_VARIABLE_FLAG_REPORT),
+  tar_target(cfg_min_events_report, CFG_MIN_EVENTS_REPORT),
+  tar_target(cfg_plan_files, CFG_PLAN_FILES),
+  tar_target(cfg_plan_run_log, CFG_PLAN_RUN_LOG),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -397,6 +400,25 @@ list(
                                 cfg_output$data_dir),
              format = "file"),
 
+  # 9b'. the report of the vetting rule against plan 0013 (plans/min_events_*.csv; it replaces
+  #     scripts/record_min_events.R): reads the tables above back from their parquet files, recomputes the rule
+  #     ON (at the value the plan proposes) and OFF, and writes the plan's seven tables. The control is the one
+  #     of the control claims. A stored summary that is not what the stored tables give stops it.
+  tar_target(
+    min_events_report,
+    rec_min_events_tables(
+      list(stars = stars_file, signals = signals_file, threshold = threshold_file,
+           vetting_summary = vetting_summary_file, vet_signals = vet_signals_file,
+           flipped_signals = flipped_signals_file, controls = controls_file,
+           control_signals = control_signals_file, control_events = control_events_file),
+      control_claims$tic_id,
+      # the rule's configured value has ONE stage, vet (a test keeps it so)
+      c(cfg_min_events_report, cfg_vet["min_events"])
+    )
+  ),
+  rec_out_targets("min_events_report", "min_events",
+                  c("prediction", "decision", "baseline", "above", "named", "sides", "headline")),
+
   # 10b. eclipsing-binary vetting (plans/0023-eb-vetting.md): the checks of
   #      plan 0014 (S1 to S4, E1 to E4, P1 to P5; R/inspect.R) on every star
   #      above the vetted cutoff and on the positive control, one outcome per
@@ -544,5 +566,63 @@ list(
     glossary_examples_file,
     write_glossary_examples(glossary_examples, GLOSSARY_EXAMPLES_PATH),
     format = "file", deployment = "main"
+  ),
+
+  # 13. the generated tables of the plans (plans/*.md; they replace scripts/render_plan_0011.R, _0013.R, _0015.R,
+  #     _0016.R and _0023.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from
+  #     the file targets above; every other byte of the plan is written back unchanged (test-plan-render.R). Plan 0022
+  #     is rewritten by _targets_flipped_tail.R. The CSVs of the positive control are written outside the pipeline
+  #     (scripts/record_control.R, record_other_years.R), so they are input file targets here. Nothing upstream
+  #     reads these targets.
+  tar_target(in_control_csv_result, rec_path(cfg_plans$plans_dir, "control_result"), format = "file"),
+  tar_target(in_control_csv_signals, rec_path(cfg_plans$plans_dir, "control_signals"), format = "file"),
+  tar_target(in_control_csv_events, rec_path(cfg_plans$plans_dir, "control_events"), format = "file"),
+  tar_target(in_control_csv_isolation, rec_path(cfg_plans$plans_dir, "control_isolation"), format = "file"),
+  tar_target(in_control_csv_other_years, rec_path(cfg_plans$plans_dir, "control_other_years"), format = "file"),
+  tar_target(in_run_log, cfg_plan_run_log$run_log_csv, format = "file"),
+  tar_target(
+    plan_0011,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["positive_control"]],
+      tables = list(result = in_control_csv_result, signals = in_control_csv_signals, events = in_control_csv_events,
+                    isolation = in_control_csv_isolation, other_years = in_control_csv_other_years),
+      text = plan_0011_text(control_claims, cfg_control, cfg_search$bls_top_n, threshold_file, in_control_csv_result,
+                            in_run_log, cfg_plan_run_log$stage)
+    ),
+    format = "file"
+  ),
+  tar_target(
+    plan_0013,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["min_events"]],
+      plan_table_paths(c(out_min_events_report_prediction, out_min_events_report_decision, out_min_events_report_baseline,
+                         out_min_events_report_above, out_min_events_report_named, out_min_events_report_sides,
+                         out_min_events_report_headline), "min_events_")
+    ),
+    format = "file"
+  ),
+  tar_target(
+    plan_0015,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["variable_flag"]],
+      plan_table_paths(c(out_variable_flag_report_baseline, out_variable_flag_report_prediction,
+                         out_variable_flag_report_decision, out_variable_flag_report_above, out_variable_flag_report_named,
+                         out_variable_flag_report_sides, out_variable_flag_report_headline), "variable_flag_")
+    ),
+    format = "file"
+  ),
+  tar_target(
+    plan_0016,
+    render_plan_tables(
+      cfg_plan_files$plan_files[["followup"]],
+      plan_table_paths(followup_csvs, sprintf("tic_%.0f_", cfg_followup$followup_tic_id))
+    ),
+    format = "file"
+  ),
+  tar_target(
+    plan_0023,
+    render_plan_eb_vetting(cfg_plan_files$plan_files[["eb_vetting"]], eb_out_stars, eb_out_checks, eb_out_summary,
+                           eb_out_reproduction),
+    format = "file"
   )
 )

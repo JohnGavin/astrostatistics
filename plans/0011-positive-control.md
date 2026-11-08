@@ -804,3 +804,7 @@ is now written by the target `claims_check_csv` (`rec_claims_check_csv()`,
 variant row, as checked. One behaviour change: the script exited non-zero when
 a claim disagreed; the target records the verdict in the CSV and does not stop
 the pipeline.
+
+## Note (2026-11-08): `scripts/render_plan_0011.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The generated tables of this plan are now written by the file target `plan_0011` (`render_plan_tables()` with `plan_0011_text()`, `R/plan_render.R`). It replaces only the lines between the BEGIN/END table markers, from the control claims, the settings in `config.R`, the sample threshold table, the stage rows of `plans/run_log.csv` and `plans/control_*.csv`; those CSVs are still written by `scripts/record_control.R` and `scripts/record_other_years.R`, so the target tracks them as input files. A test checks that every byte outside the markers is written back unchanged.

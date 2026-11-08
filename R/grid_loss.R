@@ -1,7 +1,7 @@
 # Why do some injections that autoperiod recovers drop on the Ofir grid?
 # (plans/0018-period-grid.md, Amendment 1; ISSUES.md #3). Pure helpers: the
 # categories, their order and the thresholds are the plan's words, written before
-# the lost rows were listed. scripts/diagnose_grid_loss.R drives them.
+# the lost rows were listed. scripts/archive/diagnose_grid_loss.R drives them.
 
 # Thresholds of the plan, one home (values come in as arguments below).
 GRID_LOSS_RULE <- list(

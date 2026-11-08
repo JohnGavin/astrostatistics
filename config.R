@@ -105,6 +105,13 @@ CONFIG <- list(
   # vetted cutoff falls and more stars rise above it, which nothing
   # predicted. The decision is "ambiguous", so the setting is left at 1.
   min_events = 1L,
+  # The report of that run (R/evidence_records.R, plans/min_events_*.csv). The prediction is always judged at the
+  # value the plan proposes, whatever min_events says after the decision. The positive control is the one of
+  # controls/article_claims.csv.
+  min_events_proposed = 2L,
+  # MANUAL: no source (the prediction list of plans/0013-min-events.md: the two single-event stars that leave, the star that stays)
+  min_events_single = c(139670098, 199754469),
+  min_events_stays = 358108279,
   # Variable-star flag (plans/0015-variable-flag.md): a star whose real and
   # flipped rank-1 peaks are at the same period (ratio 1, 0.5 or 2, within
   # variable_flag_tol) is removed from the real list and from the flipped
@@ -243,11 +250,20 @@ CONFIG <- list(
   # the committed evidence tables the pipeline rebuilds (plans/claims_check.csv, plans/tic_<id>_*.csv, ...;
   # R/evidence_records.R)
   plans_dir = "plans",
+  # The plans whose generated tables the pipeline rewrites (R/plan_render.R; only the lines between the BEGIN/END
+  # markers). The plan of the flipped tail is ft_files$plan (CONFIG_FLIPPED_TAIL).
+  plan_files = c(
+    positive_control = "plans/0011-positive-control.md",
+    min_events = "plans/0013-min-events.md",
+    variable_flag = "plans/0015-variable-flag.md",
+    followup = "plans/0016-tic-713222452.md",
+    eb_vetting = "plans/0023-eb-vetting.md"
+  ),
 
   # --- hosting on Hugging Face (scripts/stage_hf.R, upload_hf.sh, verify_hf.R) ---
   hf_repo = "JohnGavin/tess-qlp-s0098-prototype", # scripts/upload_hf.sh repeats it; a test keeps them equal
   hf_stage_dir = "data/hf_stage", # gitignored staging directory
-  hf_row_group = 98304L, # 48 x 2,048-row DuckDB vectors, as in scripts/storage_1c.R
+  hf_row_group = 98304L, # 48 x 2,048-row DuckDB vectors, as in scripts/archive/storage_1c.R
   # columns in each star's own file inside cadences_by_star.bin (R/star_blob.R)
   hf_star_columns = c("time", "flux", "flux_err"),
   # one star's cadences must be read in under this many seconds (ISSUES #5, #14);
@@ -321,18 +337,23 @@ CONFIG_STAGES <- list(
                "followup_retry_wait_s", "download_tries", "download_timeout_s"),
   output = "data_dir",
   plans = "plans_dir",
+  plan_files = "plan_files",
+  # the run log whose stage rows plans/0011 shows
+  plan_run_log = c("run_log_csv", "stage"),
   quality_findings = c("quality_flag_bits", "quality_flag_share_probs", "quality_flag_share_thresholds",
                        "quality_flag_group_thresholds", "quality_flag_run_prob",
                        "quality_flag_consensus_share", "quality_flag_star_frac"),
   eb_reproduction = c("eb_repro_min_events", "inspect_six_flags"),
+  # the report of the vetting rule against plan 0013 (rec_min_events_tables()); min_events comes from the vet stage
+  min_events_report = c("min_events_proposed", "min_events_single", "min_events_stays"),
   # the report of the variable flag against plan 0015 (rec_variable_flag_tables())
   # (variable_flag and variable_flag_tol come from the vet stage; the target adds them)
   variable_flag_report = c("followup_tic_id", "variable_flag_leave",
                            "variable_flag_stay", "variable_flag_n_shuffles", "variable_flag_shuffle_seed",
                            "variable_flag_shuffle_prob", "variable_flag_top_n", "inspect_six_list", "inspect_six_n")
 )
-# Settings no target uses (controller size, labels, the run-log path).
-CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
+# Settings no target uses (controller size, labels).
+CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
                            "hf_stage_dir", "hf_row_group", "hf_star_columns",
                            "read_one_star_target_s", "read_speed_reps",
                            "metrics_db", "metrics_csv", "metrics_seconds",
@@ -496,6 +517,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     probe_decision = "plans/flipped_tail_a4_probe_decision.csv", # the Amendment 4 probe's outcome
     fetch_record = "plans/flipped_tail_fetch_record.csv", # facts of the fetch runs that no cache holds
     plans_dir = "plans",
+    plan = "plans/0022-flipped-tail.md", # the plan whose conclusion block the pipeline rewrites (render_plan_block())
     cache_root = "data/ephemeris", # Amendment 1 answers in tess/ and jpl/, Amendment 2's in a2/, Amendment 4's in a4/
     cache_a2 = "data/ephemeris/a2",
     cache_a4 = "data/ephemeris/a4",
@@ -633,7 +655,7 @@ CONFIG_STAGES_FLIPPED_TAIL <- list(
   a4 = c("ft_service", "ft_bars", "ft_a4", "bin_minutes"),
   conclusion = c("ft_files", "ft_conclusion")
 )
-# Settings no target of the flipped-tail project uses: the probe's request parameters (scripts/amendment4_probe.R
+# Settings no target of the flipped-tail project uses: the probe's request parameters (scripts/archive/amendment4_probe.R
 # is the only script that requests; no target does).
 CONFIG_FLIPPED_TAIL_NOT_IN_TARGETS <- c("ft_probe")
 

@@ -1,4 +1,4 @@
-# Pure helpers for scripts/diagnose_hf_read.R: turn DuckDB's HTTP log (one row
+# Pure helpers for scripts/archive/diagnose_hf_read.R: turn DuckDB's HTTP log (one row
 # per request) into counts, bytes and a time split, and say whether the time
 # follows the request count or the bytes. No network here; the script reads
 # the log and these functions only do arithmetic, so they are tested offline.

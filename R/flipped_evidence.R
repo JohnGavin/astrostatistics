@@ -5,7 +5,7 @@
 # removed: a response comes from a cache directory or it is missing, and a missing one is reported as such
 # (a failed window, INDETERMINATE), never fetched. _targets_flipped_tail.R wires them into targets.
 # Facts of the fetch runs that no cache holds (why a request failed, passes, attempts) come from the committed
-# plans/flipped_tail_fetch_record.csv (scripts/make_flipped_fetch_record.R); a window without a record says so.
+# plans/flipped_tail_fetch_record.csv (scripts/archive/make_flipped_fetch_record.R); a window without a record says so.
 
 # ---- small helpers ------------------------------------------------------------------------------
 

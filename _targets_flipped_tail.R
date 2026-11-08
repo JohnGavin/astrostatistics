@@ -100,5 +100,8 @@ list(
                                        cfg_conclusion$ft_conclusion, in_thr_ccd)),
   tar_target(out_conclusion, ev_csv(conclusion, ev_out(cfg_files$ft_files$plans_dir, "conclusion")), format = "file"),
   tar_target(out_conclusion_md, ev_lines(ev_conclusion_text(conclusion, cfg_conclusion$ft_conclusion),
-                                         file.path(cfg_files$ft_files$plans_dir, "flipped_tail_conclusion.md")), format = "file")
+                                         file.path(cfg_files$ft_files$plans_dir, "flipped_tail_conclusion.md")), format = "file"),
+  # the conclusion block of plans/0022-flipped-tail.md is that file's text (it replaces scripts/render_plan_0022.R);
+  # every other byte of the plan is written back unchanged (test-plan-render.R)
+  tar_target(plan_0022, render_plan_block(cfg_files$ft_files$plan, "conclusion", out_conclusion_md), format = "file")
 )

@@ -383,3 +383,7 @@ Added after the sections above; nothing above was edited. The
 and its file targets. The star ids, shuffle count, seed, percentile and top-N
 the script typed are settings in `config.R`. `scripts/render_plan_0015.R` still
 fills the tables above from those CSVs.
+
+## Note (2026-11-08): `scripts/render_plan_0015.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The tables above are now filled by the file target `plan_0015` (`render_plan_tables()`, `R/plan_render.R`) from the `plans/variable_flag_*.csv` file targets of `variable_flag_report`. It replaces only the lines between the BEGIN/END table markers; a test checks that every other byte of the plan is written back unchanged.
