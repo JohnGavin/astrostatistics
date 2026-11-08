@@ -208,7 +208,7 @@ qf_world <- function(bits_ok = TRUE, frame = parent.frame()) {
   qc$quality[qc$cadenceno %in% 5:7] <- 2^29
   qc$quality[qc$tic_id == 1 & qc$cadenceno %in% 10:12] <- 2^30
   qc$quality[qc$tic_id %in% 1:2 & qc$cadenceno %in% 30:31] <- 2^11
-  qc$finite <- !(qc$tic_id == 4 & qc$cadenceno == 20)
+  qc$finite <- as.integer(!(qc$tic_id == 4 & qc$cadenceno == 20)) # stored as 0/1 integer
   stars <- data.frame(tic_id = 1:4, camera = c(1L, 1L, 2L, 2L), ccd = c(1L, 2L, 1L, 1L))
   bits <- data.frame(kind = c("bit", "bit", "bit", "nonfinite_dropped"), bit = c(29L, 30L, 11L, NA),
                      n_rows_with = c(12L, 3L, 4L, 1L) + if (bits_ok) 0L else 1L)

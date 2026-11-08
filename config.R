@@ -74,6 +74,10 @@ CONFIG <- list(
   quality_flag_run_prob = 0.9, # quantile of the run length
   quality_flag_consensus_share = 0.5, # a consensus cadence: at least this share of stars flagged
   quality_flag_star_frac = 0.5, # stars whose own flagged fraction is above this
+  # The stage whose data the findings are computed on; it names the output files
+  # (plans/quality_flag_findings_<stage>.csv, plans/quality_flag_by_camera_<stage>.csv). The unsuffixed
+  # files are the frozen stage 1b evidence (FROZEN_EVIDENCE below; issues/0005).
+  quality_flag_stage = "1c",
 
   # --- calibration: stage 1a controls ---
   inj_period = 3.18, # days
@@ -389,7 +393,7 @@ CONFIG_STAGES <- list(
   plan_run_log = c("run_log_csv", "stage"),
   quality_findings = c("quality_flag_bits", "quality_flag_share_probs", "quality_flag_share_thresholds",
                        "quality_flag_group_thresholds", "quality_flag_run_prob",
-                       "quality_flag_consensus_share", "quality_flag_star_frac"),
+                       "quality_flag_consensus_share", "quality_flag_star_frac", "quality_flag_stage"),
   eb_reproduction = c("eb_repro_min_events", "inspect_six_flags"),
   # the report of the vetting rule against plan 0013 (rec_min_events_tables()); min_events comes from the vet stage
   min_events_report = c("min_events_proposed", "min_events_single", "min_events_stays"),
@@ -400,6 +404,13 @@ CONFIG_STAGES <- list(
                            "variable_flag_shuffle_prob", "variable_flag_top_n", "inspect_six_list", "inspect_six_n")
 )
 # Settings no target uses (controller size, labels).
+# Committed evidence files of a PAST stage that plans quote. No target may write to one of these paths
+# (tests/testthat/test-frozen-evidence.R); a rerun on newer data writes a stage-named file instead.
+FROZEN_EVIDENCE <- c(
+  "plans/quality_flag_findings.csv", # stage 1b, 100 stars, 2,416,335 rows (plan 0007)
+  "plans/quality_flag_by_camera.csv"
+)
+
 CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
                            "hf_stage_dir", "hf_row_group", "hf_star_columns",
                            "read_one_star_target_s", "read_speed_reps",

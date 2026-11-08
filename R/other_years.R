@@ -237,7 +237,8 @@ fetch_reduce_sector <- function(tic_id, sector, cfg, tmp_dir = tempdir()) {
   flags <- tibble::tibble(
     tic_id = rep(tic_id, nrow(d)), cadenceno = as.integer(d$cadenceno),
     orbit = d$orbit, time = d$time, quality = d$quality,
-    finite = rows_finite(d$time, d$flux, d$flux_err)
+    # 0/1 integer, never logical: nanoparquet corrupts a 24e6-row logical column (R/tables.R)
+    finite = as.integer(rows_finite(d$time, d$flux, d$flux_err))
   )
   kept <- reduce_cadences(d)
   kept <- data.frame(tic_id = rep(tic_id, nrow(kept)), time = kept$time,

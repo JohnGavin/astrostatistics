@@ -283,7 +283,7 @@ rec_quality_flag_tables <- function(paths, cfg) {
 
   items <- stats::setNames(lapply(cfg$quality_flag_bits, function(b) bit_flag(qc$quality, b)),
                            paste0("bit", cfg$quality_flag_bits))
-  items$nonfinite_q0 <- quality_valid(qc$quality) & qc$quality == 0 & !qc$finite
+  items$nonfinite_q0 <- quality_valid(qc$quality) & qc$quality == 0 & !as.logical(qc$finite) # finite is stored as 0/1 integer
 
   metrics <- list()
   add <- function(item, section, metric, value) {
