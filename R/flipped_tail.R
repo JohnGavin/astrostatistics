@@ -2,7 +2,7 @@
 # Pure functions: cohorts, the flipped event of one star, cross-star overlap, the standardised
 # in-window deviation, edge distances, sky and population statistics, and the decision rule of
 # the plan. No function here reads CONFIG, the network or the targets store; the script
-# scripts/diagnose_flipped_tail.R supplies tables and light curves. Every number (cell width, tolerances,
+# scripts/archive/diagnose_flipped_tail.R supplies tables and light curves. Every number (cell width, tolerances,
 # numbers of null draws, seeds, percentiles, gates and the thresholds of the rule) is an argument from
 # CONFIG_FLIPPED_TAIL$ft_core (config.R): this file holds none.
 

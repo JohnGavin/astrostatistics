@@ -1,6 +1,6 @@
 # Evidence and comparison tables for the per-segment normalisation experiment
 # (plans/0009-segment-normalisation.md). Pure functions over data frames; the
-# script scripts/compare_segments.R reads the parquet files and writes the CSVs.
+# script scripts/archive/compare_segments.R reads the parquet files and writes the CSVs.
 
 # Gap classes (days) for the gap-size evidence table.
 GAP_CLASS_BREAKS <- c(0, 0.1, 0.2, 0.3, 0.4, 0.5, 1, 4, Inf)

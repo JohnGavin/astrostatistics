@@ -138,17 +138,30 @@ process_rss_bytes <- function(proc) {
 watch_tar_make <- function(project_dir, script = "_targets.R", store = "_targets",
                            hard_floor_bytes, poll_s = 30,
                            free_fn = free_disk_bytes, max_unreadable = 5L,
-                           grace_s = 60, log_file) {
+                           grace_s = 60, log_file, names = NULL) {
   # targets' own background mode (callr_function = callr::r_bg) evaluates
   # _targets.R exactly as tar_make() does, so globals such as the per-stage
   # CFG_* lists reach the crew workers; it returns the process.
-  proc <- withr::with_dir(project_dir, targets::tar_make(
-    script = script, store = store, callr_function = callr::r_bg,
-    callr_arguments = utils::modifyList(
-      targets::tar_callr_args_default(callr::r_bg),
-      list(stdout = log_file, stderr = "2>&1", supervise = TRUE)
-    )
-  ))
+  # `names`: NULL builds every outdated target; a character vector builds only
+  # those targets and their outdated ancestors (tar_make's own `names`).
+  callr_args <- utils::modifyList(
+    targets::tar_callr_args_default(callr::r_bg),
+    list(stdout = log_file, stderr = "2>&1", supervise = TRUE)
+  )
+  proc <- withr::with_dir(project_dir, {
+    if (is.null(names)) {
+      targets::tar_make(script = script, store = store, callr_function = callr::r_bg,
+                        callr_arguments = callr_args)
+    } else {
+      # the names are written into the call, so the background process needs
+      # no variable of this function
+      rlang::inject(targets::tar_make(
+        names = tidyselect::all_of(!!as.character(names)),
+        script = script, store = store, callr_function = callr::r_bg,
+        callr_arguments = callr_args
+      ))
+    }
+  })
   samples <- list()
   take <- function() {
     s <- tibble::tibble(

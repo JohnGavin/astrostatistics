@@ -20,7 +20,7 @@ test_that("no function in R/ reads the global CONFIG", {
   expect_identical(names(own)[uses], character(0))
 })
 
-test_that("every file of R/ sources without CONFIG (scripts/storage_1c.R and check_single_reader.R do that)", {
+test_that("every file of R/ sources without CONFIG (scripts/archive/storage_1c.R and check_single_reader.R do that)", {
   # a fresh environment whose parent is base R: neither CONFIG nor INSPECT is visible
   env <- new.env(parent = baseenv())
   for (f in list.files(file.path(project_root, "R"), pattern = "\\.R$", full.names = TRUE)) {

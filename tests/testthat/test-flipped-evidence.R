@@ -98,13 +98,18 @@ test_that("ev_a4 reports INDETERMINATE (input) when the window table is not the 
   expect_null(r$windows)
 })
 
-test_that("ev_posthoc_tracks rebuilds the committed post hoc track table from the committed stars table, byte for byte", {
+test_that("ev_posthoc_tracks rebuilds the committed post hoc track table from the committed stars table, to 1e-10 in the doubles", {
   stars <- file.path(root, FT$ft_files$stars_first)
   committed <- file.path(root, FT$ft_files$posthoc_tracks)
   skip_if_not(file.exists(stars) && file.exists(committed), "the committed plans/ tables are not in this checkout")
   out <- withr::local_tempfile(fileext = ".csv")
   ev_csv(ev_posthoc_tracks(stars, FT$ft_core), out)
-  expect_identical(readLines(out), readLines(committed))
+  # The header and every non-numeric or whole-number column must match exactly; doubles to 1e-10
+  # relative (the committed file was written on macOS, and BLAS/libm differ in the last digits on Linux).
+  expect_identical(readLines(out, n = 1L), readLines(committed, n = 1L))
+  got <- utils::read.csv(out, stringsAsFactors = FALSE)
+  want <- utils::read.csv(committed, stringsAsFactors = FALSE)
+  expect_equal(got, want, tolerance = 1e-10)
 })
 
 test_that("ev_posthoc_tracks takes TOP and CTRL rows from the reproduced stars only, and labels the cohorts", {

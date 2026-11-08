@@ -320,8 +320,13 @@ test_that("the stage is in the pipeline and nothing upstream depends on it", {
   expect_identical(intersect(man$name, fns[vapply(fns, function(f) is.function(get(f, globalenv())), logical(1))]),
                    character(0))
   expect_true("cfg_inspect" %in% man$name)
-  # no non-stage target mentions an eb_* target or cfg_inspect
-  other <- man[!(man$name %in% eb) & man$name != "cfg_inspect", ]
+  # no non-stage target mentions an eb_* target or cfg_inspect, except the plan renderers (plan_00NN, R/plan_render.R):
+  # they only READ the stage's CSVs to fill the plan tables, and nothing reads them (checked next)
+  plans <- man$name[startsWith(man$name, "plan_")]
+  expect_true("plan_0023" %in% plans)
+  mentions_plan <- vapply(man$command, function(cmd) any(plans %in% all.names(parse(text = cmd)[[1]])), logical(1))
+  expect_identical(man$name[mentions_plan], character(0))
+  other <- man[!(man$name %in% eb) & man$name != "cfg_inspect" & !(man$name %in% plans), ]
   mention <- vapply(other$command, function(cmd) {
     any(c(eb, "cfg_inspect") %in% all.names(parse(text = cmd)[[1]]))
   }, logical(1))

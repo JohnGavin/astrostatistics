@@ -1,6 +1,6 @@
 # Issue 0001 — Merge the fix for roborev 14850 (min-events cutoff)
 
-- **Status:** open — awaiting owner "merge"
+- **Status:** merged to main 2026-11-08; awaiting owner close
 - **Raised:** 2026-11-03 (roborev triage, from the travel session)
 - **Area:** plan 0013 (min events) evidence tables
 - **Source:** roborev job 14850 (rated high) — `roborev show 14850`
@@ -22,3 +22,7 @@ Branch `fix/roborev-14850-evidence-tables`, commits `d847183` and
 2. Re-run the min-events stage and confirm `plans/min_events_*.csv` now
    contain "enters" rows.
 3. `roborev comment 14850 "<merge SHA>"`, then `roborev close 14850`.
+
+## Status 2026-11-08
+
+Merged to main on 2026-11-08 (merge 098f300, branch fix/roborev-14850-evidence-tables). Awaiting the owner to close. Left to do before closing: re-run the min-events stage and confirm plans/min_events_*.csv contain "enters" rows, then roborev comment and close 14850.

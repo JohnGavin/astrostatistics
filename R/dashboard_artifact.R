@@ -622,7 +622,9 @@ artifact_problems <- function(dir, allow_path) {
   }
   index <- file.path(dir, "index.html")
   if (!file.exists(index)) {
-    return(data.frame(check = "page", file = "index.html", detail = "not found: build the artifact first", stringsAsFactors = FALSE))
+    # keep the rows found so far (a missing allow list), then the missing page
+    add("page", "index.html", "not found: build the artifact first")
+    return(do.call(rbind, rows))
   }
   html <- paste(readLines(index, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
   lib <- file.path(dir, "lib")
