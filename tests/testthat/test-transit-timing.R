@@ -194,7 +194,8 @@ test_that("the negative control verdict reads the flipped and shifted variants o
 })
 
 test_that("the timing settings have one home: config.R, in the stage `timing`", {
-  keys <- grep("^timing_", names(CONFIG), value = TRUE)
+  # (the timing_pred_* thresholds of the plan's predictions are the stage `timing_prediction`; test-plan-render.R)
+  keys <- grep("^timing_(?!pred_)", names(CONFIG), value = TRUE, perl = TRUE)
   expect_gt(length(keys), 10L)
   expect_setequal(c(keys, "inj_tolerance"), CONFIG_STAGES$timing)
   # every setting the functions read from `cfg` is one of those keys (a typo or a literal would not be)

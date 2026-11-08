@@ -37,6 +37,7 @@ One line per script: name, the plan it served, why it is archived.
 - `render_plan_0018.R`: plan 0018; frozen inputs (fills the plan from the `period_grid_*.csv` files).
 - `report_1c.R`: plan 0007 (stage 1c); frozen inputs (a finished stage 1c store).
 - `report_run.R`: plan 0007; frozen inputs (archived runs).
+- `run_transit_timing.R`: plan 0024; one-off branch run of plan 0024 before the stage had run in the pipeline (the targets `out_timing_result_*` now write the CSVs).
 - `select_ccd.R`: plan 0019; concluded (the detector was chosen and recorded).
 - `storage_1c.R`: plan 0007 (step 7, storage measurements); concluded.
 - `storage_proxy_1c.R`: plan 0007 (step 7d, local range-request proxy); concluded.

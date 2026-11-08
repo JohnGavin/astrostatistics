@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-08 (branch timing-render: plan 0024 renderer into the pipeline)
+
+### Completed
+- `scripts/render_plan_0024.R` is the target `plan_0024` (`plan_0024_text()` in `R/plan_render.R`); rendering the committed CSVs gives the plan byte for byte, and plan 0024 is in the "no byte outside markers changes" test.
+- The prediction thresholds have one home in `config.R` (`timing_pred_*`, stage `timing_prediction`, so editing one does not outdate the timing targets); a test checks each appears in the plan's section "Predictions".
+- `scripts/run_transit_timing.R` moved to `scripts/archive/` (the pipeline writes the CSVs). The two "Known Limitations" about these scripts in the entry below are resolved by this branch.
+
 ## 2026-11-08 (six merges: evidence scripts into targets, archive, offline runs, transit timing)
 
 ### Completed

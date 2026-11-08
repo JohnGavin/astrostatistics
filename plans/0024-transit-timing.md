@@ -416,3 +416,7 @@ Negative control (flipped and shifted variants), 6 hold-outs: 0 PASS, 0 FAIL, 6 
 - A change that would let Sector 6 enter (for example a window or cover rule written for its 30-minute cadence) is a different rule and needs a new plan; none was applied here.
 
 <!-- END table:findings -->
+
+## Note (2026-11-08): the renderer and the thresholds moved
+
+Added after the sections above; nothing above was edited. The tables between the markers are now written by the pipeline target `plan_0024` (`plan_0024_text()` in `R/plan_render.R`), from the file targets `out_timing_result_times`, `out_timing_result_ephemeris` and `out_timing_result_holdout`; `scripts/render_plan_0024.R` is deleted, and `scripts/run_transit_timing.R`, which wrote the CSVs before the stage had run in the pipeline, is in `scripts/archive/`. Rendering the committed CSVs gives this file byte for byte. The thresholds of the Predictions above are the settings `timing_pred_*` in `config.R` (the Predictions section stays the record; `tests/testthat/test-plan-render.R` checks that each setting appears there with its meaning).
