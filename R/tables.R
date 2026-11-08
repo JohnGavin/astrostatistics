@@ -96,10 +96,43 @@ check_integrity <- function(sampled_ids, manifest, stars, signals, events) {
 
 # Write a data frame to parquet and return the path (format = "file"). The
 # whole-number columns of WHOLE_NUMBER_TYPES (R/schema_types.R) are written as
-# 32-bit integers; a value that does not fit stops the write.
+# 32-bit integers; a value that does not fit stops the write. Every logical
+# column is read back and compared with what was written (see
+# check_logical_round_trip()); a mismatch deletes the file and stops the write.
 write_parquet_file <- function(df, name, dir) {
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   path <- file.path(dir, name)
-  nanoparquet::write_parquet(as_whole_number_columns(as.data.frame(df)), path)
+  df <- as_whole_number_columns(as.data.frame(df))
+  nanoparquet::write_parquet(df, path)
+  check_logical_round_trip(df, path)
   path
+}
+
+# nanoparquet 0.4.3 corrupts LOGICAL (BOOLEAN) columns on a write/read round trip
+# above about 8e6 rows (issues/0005, note of 2026-11-08): 6,251,257 of 16e6 values
+# came back wrong, with no error. Integer columns are exact at every size. So a
+# table with a large flag column stores it as 0/1 integer (quality_cadences$finite),
+# and this check reads every logical column of `df` back from `path` and stops, naming
+# the column and the number of wrong values, unless all of them match. The corrupt
+# file is deleted so that no target can hold it.
+check_logical_round_trip <- function(df, path) {
+  cols <- names(df)[vapply(df, is.logical, logical(1))]
+  if (length(cols) == 0) {
+    return(invisible(TRUE))
+  }
+  back <- nanoparquet::read_parquet(path, col_select = cols)
+  for (col in cols) {
+    a <- df[[col]]
+    b <- back[[col]]
+    wrong <- sum(is.na(a) != is.na(b) | (!is.na(a) & !is.na(b) & a != b))
+    if (wrong > 0) {
+      unlink(path)
+      cli::cli_abort(c(
+        "x" = "Logical column {.field {col}} of {.file {basename(path)}} read back with {wrong} wrong value{?s} of {length(a)}.",
+        "i" = "nanoparquet corrupts logical columns above about 8e6 rows; the file was deleted.",
+        "i" = "Store the column as a 0/1 integer (as.integer()) instead."
+      ))
+    }
+  }
+  invisible(TRUE)
 }
