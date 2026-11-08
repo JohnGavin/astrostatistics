@@ -58,3 +58,22 @@ test_that("quality_cadences_for_file stores finite as 0/1 integer and leaves the
   expect_identical(out[c("tic_id", "quality")], qc[c("tic_id", "quality")])
   expect_type(qc$finite, "logical") # the input is not modified
 })
+
+# ---- read-side guard for files written before the fix --------------------------------
+test_that("the read guard refuses a large table with a logical finite and accepts the other forms", {
+  big <- data.frame(finite = rep(TRUE, 12))
+  expect_error(check_quality_cadences_format(big, "qc.parquet", min_rows = 10), "corrupted pre-fix format")
+  expect_error(check_quality_cadences_format(big, "qc.parquet", min_rows = 10), "tar_make")
+  # integer finite (the fixed format) at the same size passes, and so does a small logical table
+  expect_silent(check_quality_cadences_format(data.frame(finite = rep(1L, 12)), "qc.parquet", min_rows = 10))
+  expect_silent(check_quality_cadences_format(big, "qc.parquet", min_rows = 20))
+  expect_silent(check_quality_cadences_format(data.frame(x = 1:12), "qc.parquet", min_rows = 10))
+})
+
+test_that("a pre-fix file read from disk has a logical finite, which the guard stops above the size", {
+  p <- withr::local_tempfile(fileext = ".parquet")
+  nanoparquet::write_parquet(data.frame(tic_id = 1L, finite = TRUE), p)
+  qc <- rec_parquet(p)
+  expect_true(is.logical(qc$finite))
+  expect_error(check_quality_cadences_format(qc, p, min_rows = 0), "corrupted pre-fix format")
+})
