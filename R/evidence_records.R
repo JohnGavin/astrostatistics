@@ -273,6 +273,7 @@ rec_eb_reproduction_check <- function(reproduction_file) {
 # Returns findings (one row per item x metric) and by_camera (one row per item x camera x ccd).
 rec_quality_flag_tables <- function(paths, cfg) {
   qc <- rec_parquet(paths$quality_cadences)
+  check_quality_cadences_format(qc, paths$quality_cadences)
   stars <- rec_parquet(paths$stars)
   bits <- rec_parquet(paths$quality_bits)
   # cadence length from ONE star's times (pooled times repeat across stars)

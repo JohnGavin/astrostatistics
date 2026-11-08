@@ -137,6 +137,22 @@ check_logical_round_trip <- function(df, path) {
   invisible(TRUE)
 }
 
+# Read-side guard for quality_cadences.parquet files written before the fix: there
+# `finite` is a logical column, and above about 8e6 rows its values are corrupted
+# (issues/0005). The files are gitignored and left in place; this stops a reader
+# from using one. `qc` is the table as read from `path`. A logical `finite` in a
+# small table is fine (a test fixture); the corruption needs the size.
+check_quality_cadences_format <- function(qc, path = "quality_cadences.parquet", min_rows = 8e6) {
+  if ("finite" %in% names(qc) && is.logical(qc$finite) && nrow(qc) > min_rows) {
+    cli::cli_abort(c(
+      "x" = "{.file {path}} has a logical {.field finite} column and {nrow(qc)} rows: the corrupted pre-fix format.",
+      "i" = "nanoparquet corrupts logical columns above about 8e6 rows (issues/0005); the values cannot be trusted.",
+      "i" = "Rebuild the file with the pipeline (tar_make()); it now stores {.field finite} as a 0/1 integer."
+    ))
+  }
+  invisible(qc)
+}
+
 # quality_cadences as written to quality_cadences.parquet: `finite` as 0/1 integer.
 # The fetch functions return `finite` as logical (their stored results are not
 # touched); the conversion happens only here, at the write of the 24e6-row file

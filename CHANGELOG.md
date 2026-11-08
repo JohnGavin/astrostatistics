@@ -11,6 +11,12 @@
 ### Failed Approaches
 - The "missing totals line" in earlier suite logs was never testthat's: some of the orchestrator's own commands appended a `cat()` of the totals and some did not. Branch `test-runner` adds `scripts/run_tests.R`, which always prints `TOTALS`.
 
+## 2026-11-08 (branch test-runner: one test runner with a TOTALS line, read guard for pre-fix quality_cadences)
+
+### Completed
+- `scripts/run_tests.R` is the single home of the suite command (NOT_CRAN, summary reporter, dashboard-timing exclusion; `--all`, `--dir`, optional filter regex). Last line `TOTALS failed= error= skipped= passed=`; exit 0 / 1 (failure or error) / 3 (no results or nothing passed) / 2 (usage). The old `FAILED 0 ERR 0 SKIP n PASS n` line was never printed by testthat or the project: it came from an ad hoc `cat()` in whatever wrapper the caller used. `.github/workflows/tests.yml` runs `scripts/run_tests.R --all`. Tests: `test-run-tests.R`.
+- `check_quality_cadences_format()` (R/tables.R), called where `rec_quality_flag_tables()` reads `quality_cadences.parquet`: stops with `cli_abort` on a logical `finite` above 8e6 rows (the corrupted pre-fix format, issues/0005; rebuild with the pipeline). Old files are not touched.
+
 ## 2026-11-08 (branch finite-at-write: roborev 15458, plan 0011 run-log stage and control CSVs as targets)
 
 ### Completed
