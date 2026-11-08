@@ -384,6 +384,47 @@ test_that("a label object split over lines is read as one, and the next object's
   expect_identical(find_unlinked_labels(next_obj, label_allow())$label, "SNR")
 })
 
+test_that("braces inside strings, comments and regex literals do not move a label's window (roborev 15391)", {
+  # a "{" in a string of the label's own object must not stretch the window over the next object's term
+  str <- c('{ key: "snr", label: "SNR", hint: "{" },',
+           '{ term: "depth", key: "d", label: "Depth" },')
+  expect_identical(find_unlinked_labels(str, label_allow())$label, "SNR")
+  # the same with a block comment, a line comment and a template literal
+  blk <- c('{ key: "snr", label: "SNR", /* { */ num: true },',
+           '{ term: "depth", key: "d", label: "Depth" },')
+  expect_identical(find_unlinked_labels(blk, label_allow())$label, "SNR")
+  cmt <- c('{ key: "snr", label: "SNR", // open {',
+           '  num: true },',
+           '{ term: "depth", key: "d", label: "Depth" },')
+  expect_identical(find_unlinked_labels(cmt, label_allow())$label, "SNR")
+  tpl <- c('{ key: "snr", label: "SNR", hint: `a { b` },',
+           '{ term: "depth", key: "d", label: "Depth" },')
+  expect_identical(find_unlinked_labels(tpl, label_allow())$label, "SNR")
+  rx <- c('{ key: "snr", label: "SNR", re: /\\{+/ },',
+          '{ term: "depth", key: "d", label: "Depth" },')
+  expect_identical(find_unlinked_labels(rx, label_allow())$label, "SNR")
+  # a "}" in a comment before the term must not end the window early: the label IS linked
+  early <- c('{ key: "d", label: "Depth", // closes }',
+             '  term: "depth" },')
+  expect_identical(nrow(find_unlinked_labels(early, label_allow())), 0L)
+  early_str <- '{ key: "d", label: "Depth", hint: "}", term: "depth" },'
+  expect_identical(nrow(find_unlinked_labels(early_str, label_allow())), 0L)
+  # division is not a regex literal: the braces around it still count
+  div <- '{ key: "d", label: "Depth", num: a / b, term: "depth" },'
+  expect_identical(nrow(find_unlinked_labels(div, label_allow())), 0L)
+})
+
+test_that("a label with no enclosing object is judged on its own line (roborev 15391)", {
+  js <- c('x = { a: 1 };',
+          'label: "SNR", key: "n"',
+          '{ term: "depth" }')
+  expect_identical(find_unlinked_labels(js, label_allow())$label, "SNR")
+  expect_identical(find_unlinked_labels(js, label_allow())$line, 2L)
+  # linked on its own line: no hit
+  ok <- c('x = { a: 1 };', 'label: "SNR", key: "n", term: "snr"')
+  expect_identical(nrow(find_unlinked_labels(ok, label_allow())), 0L)
+})
+
 test_that("a legend entry needs a term (a fourth item) unless its text is allowed", {
   js <- c('legend([["circle", "s-primary", "odd transits (binned)", "odd-even-test"], ["triangle", "s-secondary", "even transits (binned)"]]),',
           'legend([["circle", above ? "s-accent" : "s-primary", "this signal"], ["circle", "s-muted", `above the ${CUT.pct}% cutoff`]])')

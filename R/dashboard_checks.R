@@ -217,6 +217,27 @@ read_label_allow <- function(path) {
   reasons
 }
 
+# `text` with every `{` and `}` that sits in a string, template literal, comment or
+# regex literal replaced by a space (same length, so positions still line up). Tokens
+# are found left to right in one pass, so a quote inside a comment, or a `//` inside a
+# string, starts nothing. A `/` right after a word, `)` or `]` is a division, not a
+# regex literal.
+mask_js_braces <- function(text) {
+  tok <- paste0(
+    "(?s)(//[^\\n]*|/\\*.*?\\*/",
+    "|\"(?:[^\"\\\\\\n]|\\\\.)*\"",
+    "|'(?:[^'\\\\\\n]|\\\\.)*'",
+    "|`(?:[^`\\\\]|\\\\.)*`",
+    "|(?<![\\w)\\]/])/(?![/*])(?:\\\\.|\\[(?:\\\\.|[^\\]\\n])*\\]|[^/\\\\\\n\\[])+/[a-z]*)"
+  )
+  m <- gregexpr(tok, text, perl = TRUE)
+  if (m[[1]][1] == -1L) {
+    return(text)
+  }
+  regmatches(text, m) <- list(gsub("[{}]", " ", regmatches(text, m)[[1]]))
+  text
+}
+
 # `lines` may be a whole file: an object written over several lines is read as one.
 # The window of a label is its own object, from the `{` that encloses it to the
 # matching `}`, so a `key:` or `term:` of the next object cannot count for it.
@@ -227,15 +248,16 @@ find_unlinked_labels <- function(lines, allow = character()) {
   text <- paste(lines, collapse = "\n")
   nl <- as.integer(gregexpr("\n", text, fixed = TRUE)[[1]])
   line_of <- function(pos) sum(nl > 0L & nl < pos) + 1L
-  bp <- as.integer(gregexpr("[{}]", text)[[1]])
+  # the braces are counted on a copy in which strings, templates, comments and regex literals hold none
+  bp <- as.integer(gregexpr("[{}]", mask_js_braces(text))[[1]])
   bp <- bp[bp > 0L]
-  bch <- substring(text, bp, bp)
+  bch <- if (length(bp) > 0L) substring(text, bp, bp) else character()
   m <- gregexpr("label:\\s*(\"[^\"]*\"|`[^`]*`)", text, perl = TRUE)[[1]]
   if (m[1] != -1L) {
     starts <- as.integer(m)
     lens <- attr(m, "match.length")
     for (k in seq_along(starts)) {
-      open <- 1L
+      open <- NA_integer_
       before <- which(bp < starts[k])
       depth <- 0L
       for (j in rev(before)) {
@@ -248,16 +270,23 @@ find_unlinked_labels <- function(lines, allow = character()) {
           depth <- depth - 1L
         }
       }
-      end <- nchar(text)
-      depth <- 0L
-      for (j in which(bp >= open)) {
-        depth <- depth + if (bch[j] == "{") 1L else -1L
-        if (depth <= 0L) {
-          end <- bp[j]
-          break
+      if (is.na(open)) {
+        # no enclosing `{`: the label's own line is its window
+        prev <- max(c(0L, nl[nl > 0L & nl < starts[k]]))
+        nxt <- min(c(nchar(text) + 1L, nl[nl > starts[k]]))
+        window <- substr(text, prev + 1L, nxt - 1L)
+      } else {
+        end <- nchar(text)
+        depth <- 0L
+        for (j in which(bp >= open)) {
+          depth <- depth + if (bch[j] == "{") 1L else -1L
+          if (depth <= 0L) {
+            end <- bp[j]
+            break
+          }
         }
+        window <- substr(text, open, end)
       }
-      window <- substr(text, open, end)
       label <- sub("^label:\\s*[\"`](.*)[\"`]$", "\\1", substr(text, starts[k], starts[k] + lens[k] - 1L))
       shown <- grepl("(?<![A-Za-z])(key|value):", window, perl = TRUE)
       linked <- grepl("(?<![A-Za-z])(term|parts):", window, perl = TRUE)
