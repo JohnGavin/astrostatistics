@@ -6,6 +6,17 @@
 - Plan 0011's run-log table used `CONFIG$stage` (`1c-int`, the main run) and so showed the wrong rows. New setting `control_log_stage = "1c-control"` (config.R, in the `plan_run_log` stage list) is what `plan_0011` passes; `record_control.R` records its run-log rows and archive under it too. New test in `test-plan-render.R` (a run log holding both stages renders only the `control:*` rows); made red once on purpose by passing `CONFIG$stage` (3 failures), then green. `stage` moved to `CONFIG_NOT_IN_TARGETS` (no target reads it now).
 - `plans/control_result.csv`, `control_signals.csv`, `control_events.csv` are now the targets `out_control_result`, `out_control_signals`, `out_control_events` (from `control_tables`; same names, columns, `NA` coding), so plans 0011 and 0013 agree. `control_isolation.csv` stays in `scripts/record_control.R`: it compares `data/` with an archived run directory given at record time, not a deterministic pipeline input. Note appended to plan 0011.
 
+## 2026-11-08 (branch timing-sector6: plan 0025, a sector epoch, a settled cycle count, a scored negative control)
+
+### Completed
+- Plan `plans/0025-sector-epoch.md`, pre-registered alone in commit d1eb035 before any code: diagnosis of plan 0024's gap (Sector 6: 2 of 6 windows uncovered, 3 of 4 covered under the single-transit bar; the negative control never reached scoring), three new rules, six predictions.
+- Stage (`R/transit_timing.R`, targets `timing_epoch_result`, `timing_epoch_negative_status`, `out_timing_epoch_result_*`, `plan_0025`): a stacked sector epoch for a sector with too few timed transits, a settled cycle count (scaled by chi2_red), and a placebo hold-out for each negative variant that is always scored, with a check that stops the pipeline if it is not. Settings `epoch_*` (stages `timing_epoch`, `timing_epoch_prediction`); outputs `plans/transit_epoch_*.csv` (none of plan 0024's files is written).
+- Result for TIC 4206066 (read-only on main's inputs; final at the next pipeline run): predictions 1, 3, 4, 5 held; 2 (no negative stack passes its gate) and 6 (at least one real hold-out PASSes) did not; all three real hold-outs and all six placebo hold-outs INDETERMINATE; the 2020 to 2026 cycle count stays unsettled. A diagnostic added after the first computation (not a rule): the real Sector 6 flux clears the stack gate at most random phases with no box injected, so its stacked epoch is not distinguishable from its own structure.
+- Tests: new cases in `test-transit-timing.R` and `test-plan-render.R`; each made red once on purpose (negative check forced to PASS, settled rule without scaling, stack gate removed, the masked `span_d`), then green. `config-deps` snapshot accepted for the new keys only.
+
+### Failed Approaches
+- The first computation had an empty alias spacing: a `tibble()` column named `fit_sectors` masked the function argument of the same name inside the same call. Found from the warnings of the run.
+
 ## 2026-11-08 (branch qflag-stage: issue 0005, the quality-flag target no longer overwrites the 1b evidence)
 
 ### Completed

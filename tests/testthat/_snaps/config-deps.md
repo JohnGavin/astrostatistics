@@ -57,28 +57,33 @@
       [103] "timing_pred_min_timed_s32"     "timing_pred_min_timed_s6"     
       [105] "timing_pred_min_holdout_pass"  "timing_pred_max_holdout_fail" 
       [107] "timing_pred_max_negative_pass" "timing_pred_n_alias"          
-      [109] "control_claims_file"           "control_alias_factors"        
-      [111] "control_cutoff_metric"         "control_radius_nsigma"        
-      [113] "tic_api_url"                   "prereg_record_url"            
-      [115] "prereg_file_key"               "prereg_member"                
-      [117] "prereg_radius_record_url"      "prereg_radius_zip_key"        
-      [119] "prereg_radius_member"          "prereg_radius_json_key"       
-      [121] "prereg_radius_max_zip_bytes"   "other_years_provenance"       
-      [123] "followup_tic_id"               "followup_rank"                
-      [125] "gaia_tap_url"                  "gaia_adql_dr3_id"             
-      [127] "gaia_param_columns"            "gaia_adql_params"             
-      [129] "gaia_adql_vari"                "gaia_vari_tables"             
-      [131] "exofop_toi_url"                "exofop_ctoi_url"              
-      [133] "followup_tries"                "followup_retry_wait_s"        
-      [135] "data_dir"                      "run_log_csv"                  
-      [137] "control_log_stage"             "plans_dir"                    
-      [139] "plan_files"                    "hf_repo"                      
-      [141] "hf_stage_dir"                  "hf_row_group"                 
-      [143] "hf_star_columns"               "read_one_star_target_s"       
-      [145] "read_speed_reps"               "metrics_db"                   
-      [147] "metrics_csv"                   "metrics_seconds"              
-      [149] "disk_min_free_gib"             "disk_hard_floor_gib"          
-      [151] "disk_poll_seconds"             "disk_per_star_parents"        
+      [109] "epoch_min_windows"             "epoch_min_dchi2"              
+      [111] "epoch_settle_dchi2"            "epoch_stack_times"            
+      [113] "epoch_inject_seed"             "epoch_pred_max_negative_stack"
+      [115] "epoch_pred_max_negative_pass"  "epoch_pred_max_holdout_fail"  
+      [117] "epoch_pred_min_holdout_pass"   "control_claims_file"          
+      [119] "control_alias_factors"         "control_cutoff_metric"        
+      [121] "control_radius_nsigma"         "tic_api_url"                  
+      [123] "prereg_record_url"             "prereg_file_key"              
+      [125] "prereg_member"                 "prereg_radius_record_url"     
+      [127] "prereg_radius_zip_key"         "prereg_radius_member"         
+      [129] "prereg_radius_json_key"        "prereg_radius_max_zip_bytes"  
+      [131] "other_years_provenance"        "followup_tic_id"              
+      [133] "followup_rank"                 "gaia_tap_url"                 
+      [135] "gaia_adql_dr3_id"              "gaia_param_columns"           
+      [137] "gaia_adql_params"              "gaia_adql_vari"               
+      [139] "gaia_vari_tables"              "exofop_toi_url"               
+      [141] "exofop_ctoi_url"               "followup_tries"               
+      [143] "followup_retry_wait_s"         "data_dir"                     
+      [145] "run_log_csv"                   "control_log_stage"            
+      [147] "plans_dir"                     "plan_files"                   
+      [149] "hf_repo"                       "hf_stage_dir"                 
+      [151] "hf_row_group"                  "hf_star_columns"              
+      [153] "read_one_star_target_s"        "read_speed_reps"              
+      [155] "metrics_db"                    "metrics_csv"                  
+      [157] "metrics_seconds"               "disk_min_free_gib"            
+      [159] "disk_hard_floor_gib"           "disk_poll_seconds"            
+      [161] "disk_per_star_parents"        
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -160,6 +165,14 @@
       [3] "timing_pred_min_timed_s6"      "timing_pred_min_holdout_pass" 
       [5] "timing_pred_max_holdout_fail"  "timing_pred_max_negative_pass"
       [7] "timing_pred_n_alias"          
+      
+      $timing_epoch
+      [1] "epoch_min_windows"  "epoch_min_dchi2"    "epoch_settle_dchi2"
+      [4] "epoch_stack_times"  "epoch_inject_seed" 
+      
+      $timing_epoch_prediction
+      [1] "epoch_pred_max_negative_stack" "epoch_pred_max_negative_pass" 
+      [3] "epoch_pred_max_holdout_fail"   "epoch_pred_min_holdout_pass"  
       
       $control
       [1] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
@@ -286,6 +299,12 @@
       
       $cfg_timing
       [1] "CFG_TIMING"
+      
+      $cfg_timing_epoch
+      [1] "CFG_TIMING_EPOCH"
+      
+      $cfg_timing_epoch_prediction
+      [1] "CFG_TIMING_EPOCH_PREDICTION"
       
       $cfg_timing_prediction
       [1] "CFG_TIMING_PREDICTION"

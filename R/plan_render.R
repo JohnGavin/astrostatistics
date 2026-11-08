@@ -289,3 +289,145 @@ plan_0024_text <- function(times_file, ephemeris_file, holdout_file, claimed_per
     findings = findings
   )
 }
+
+# plans/0025-sector-epoch.md: the tables and sentences from the four CSVs of the stage (plans/transit_epoch_{stacks,
+# ephemeris,holdout,negative}.csv). Nothing in the text is typed: the prediction thresholds are the `epoch_pred_*`
+# settings (config.R, stage timing_epoch_prediction), whose one home is the plan's section "Predictions" (a test keeps
+# the two equal).
+#   neg_status  the negative control's check (timing_epoch_assert_negative(): PASS or INDETERMINATE here, FAIL stops the run)
+#   cfg         c(cfg_timing, cfg_timing_epoch)
+#   pred        the prediction thresholds (cfg_timing_epoch_prediction)
+plan_0025_text <- function(stacks_file, ephemeris_file, holdout_file, negative_file, neg_status, claimed_period, cfg, pred) {
+  rd <- function(path) utils::read.csv(path, check.names = FALSE, stringsAsFactors = FALSE)
+  st <- rd(stacks_file)
+  eph <- rd(ephemeris_file)
+  ho <- rd(holdout_file)
+  neg <- rd(negative_file)
+  claim <- claimed_period
+  yn <- function(x) ifelse(is.na(x), NA_character_, ifelse(x, "yes", "no"))
+
+  # stacks: each time to the decimal of its own uncertainty's leading digit (display only; the CSV keeps full precision)
+  s <- st
+  sg <- s$sigma_d
+  for (cn in c("centre", "mid", "bias_d")) s[[cn]] <- ifelse(is.na(sg), timing_sig(s[[cn]], 6L), timing_at_err(s[[cn]], sg))
+  s$delta <- ifelse(is.na(sg), timing_sig(s$delta, 2L), timing_at_err(s$delta, sg))
+  s$sigma_d <- timing_sig(sg, 1L)
+  s$dchi2 <- timing_sig(s$dchi2, 2L)
+  s$null_share <- timing_sig(s$null_share, 2L)
+
+  # ephemeris: the period with its effective uncertainty (the alias spacing when the cycle count is not settled)
+  e <- eph
+  e$dchi2_second_scaled <- e$dchi2_second / pmax(1, e$chi2_red, na.rm = TRUE)
+  e$alias_spacing <- ifelse(is.na(e$span_d) | e$span_d <= 0, NA_real_, e$period^2 / e$span_d)
+  settled <- as.logical(e$settled)
+  pd <- timing_period_display(e$period, e$period_err, e$alias_spacing, !settled)
+  e$period <- pd$period
+  e$period_err <- pd$err
+  e$alias_spacing <- timing_sig(e$alias_spacing, 1L)
+  e$t0_err <- timing_sig(e$t0_err, 1L)
+  e$settled <- yn(settled)
+  for (cn in c("chi2_red", "dchi2_second", "dchi2_second_scaled")) e[[cn]] <- timing_sig(e[[cn]], 2L)
+  e <- e[, c("fit", "fit_sectors", "n_times", "period", "period_err", "alias_spacing", "settled", "t0_err",
+             "chi2_red", "n_hyp", "n_alias", "dchi2_second", "dchi2_second_scaled", "reason")]
+
+  h <- ho[, c("held_sector", "fit_sectors", "held_entry", "n_fit_times", "n_held_times", "n_alias", "settled",
+              "n_matched", "chance_p", "outcome", "reason")]
+  h$settled <- yn(as.logical(h$settled))
+  h$chance_p <- timing_sig(h$chance_p, 2L)
+
+  n_out <- function(d, o) sum(d$outcome == o)
+  verdict <- sprintf(
+    "Real light curves, %d hold-outs: %d PASS, %d FAIL, %d INDETERMINATE. The pre-registered statement 'at least %d of %d hold-outs PASS' %s.",
+    nrow(ho), n_out(ho, "PASS"), n_out(ho, "FAIL"), n_out(ho, "INDETERMINATE"),
+    pred$epoch_pred_min_holdout_pass, nrow(ho),
+    if (n_out(ho, "PASS") >= pred$epoch_pred_min_holdout_pass) "held" else "did not hold")
+  reasons <- table(ho$reason)
+  verdict2 <- paste0("Reasons given by the rule: ",
+                     paste(sprintf("%s (%d)", names(reasons), as.integer(reasons)), collapse = "; "), ".")
+
+  ng <- neg[, c("variant", "held_sector", "fit_sectors", "held_entry", "n_placebo_times", "n_required", "reached",
+                "n_matched", "chance_p", "outcome", "reason")]
+  ng$chance_p <- timing_sig(ng$chance_p, 2L)
+  neg_sentence <- sprintf(
+    "Negative control (flipped and shifted variants scored against the real ephemeris), %d placebo hold-outs: %d PASS, %d FAIL, %d INDETERMINATE; %d of them reached the scoring step. The check that every one is scored: %s (%s). The rule 'no placebo hold-out PASSes' %s.",
+    nrow(neg), n_out(neg, "PASS"), n_out(neg, "FAIL"), n_out(neg, "INDETERMINATE"), sum(neg$reached), neg_status,
+    switch(neg_status, PASS = "all were scored",
+           INDETERMINATE = "a real ephemeris was missing for at least one, so it could not be scored against",
+           "not all were scored"),
+    if (any(neg$outcome == "PASS")) "did not hold: the procedure finds agreement in noise, so the real result is untrustworthy" else "held")
+
+  real_st <- st[st$variant == "real", ]
+  neg_st <- st[st$variant != "real" & !is.na(st$stack_status) & st$stack_status != "not needed", ]
+  n_neg_stack <- sum(neg_st$stack_status == "stacked")
+  s6_stacked <- any(real_st$sector == 6L & real_st$entry == "stacked") &&
+    all(real_st$entry[real_st$sector != 6L] == "per_transit")
+  all_fit <- eph[eph$fit == "all", ]
+  all_made <- nrow(all_fit) == 1L && !is.na(all_fit$n_times)
+  all_pd <- if (all_made) {
+    d <- timing_period_display(all_fit$period, all_fit$period_err,
+                               if (!is.na(all_fit$span_d) && all_fit$span_d > 0) all_fit$period^2 / all_fit$span_d else NA_real_,
+                               !as.logical(all_fit$settled))
+    paste0(d$period, " ± ", d$err)
+  }
+  at_most <- function(k, what) if (k == 0L) paste("no", what) else sprintf("at most %d %s", k, what)
+  entries <- paste(sprintf("Sector %d %s", real_st$sector, real_st$entry), collapse = ", ")
+  pred_tbl <- data.frame(
+    prediction = c("1. Sector 6 enters as a stacked epoch; Sectors 32 and 98 stay per_transit",
+                   sprintf("2. %s", at_most(pred$epoch_pred_max_negative_stack, "negative-variant stack passes its gate")),
+                   sprintf("3. the negative control is scored in all %d placebo hold-outs", nrow(neg)),
+                   sprintf("3. %s", at_most(pred$epoch_pred_max_negative_pass, "placebo hold-out PASSes")),
+                   "4. the three-sector real ephemeris is fitted and its period is within the claim's tolerance",
+                   sprintf("5. %s", at_most(pred$epoch_pred_max_holdout_fail, "real hold-out FAILs")),
+                   sprintf("6. at least %d of the %d real hold-outs PASS", pred$epoch_pred_min_holdout_pass, nrow(ho))),
+    observed = c(entries, n_neg_stack, sprintf("%d of %d (check %s)", sum(neg$reached), nrow(neg), neg_status),
+                 n_out(neg, "PASS"),
+                 if (all_made) sprintf("settled %s, period %s d", yn(as.logical(all_fit$settled)), all_pd) else
+                   sprintf("not fitted: %s", all_fit$reason),
+                 n_out(ho, "FAIL"), n_out(ho, "PASS")),
+    held = c(s6_stacked,
+             n_neg_stack <= pred$epoch_pred_max_negative_stack,
+             identical(neg_status, "PASS"),
+             n_out(neg, "PASS") <= pred$epoch_pred_max_negative_pass,
+             if (all_made) abs(all_fit$period - claim) / claim <= cfg$inj_tolerance else NA,
+             n_out(ho, "FAIL") <= pred$epoch_pred_max_holdout_fail,
+             n_out(ho, "PASS") >= pred$epoch_pred_min_holdout_pass),
+    stringsAsFactors = FALSE)
+  pred_tbl$held <- ifelse(is.na(pred_tbl$held), "could not be tested", ifelse(pred_tbl$held, "held", "did not hold"))
+  pred_tbl$observed <- as.character(pred_tbl$observed)
+
+  s6 <- real_st[real_st$sector == 6L, ]
+  findings <- c(
+    sprintf("- Real entries: %s.", entries),
+    if (nrow(s6) == 1L && !is.na(s6$n_windows)) {
+      sprintf("- Sector 6 stack: status %s, %d covered transits, delta chi-squared %s.",
+              s6$stack_status, as.integer(s6$n_windows), timing_sig(s6$dchi2, 2L))
+    },
+    if (nrow(s6) == 1L && !is.na(s6$null_n)) {
+      sprintf("- Diagnostic added after the first computation (not a rule): with no box injected, the Sector 6 stack of the real light curve at %d random phases where no signal is predicted reaches the stack gate (delta chi-squared of at least %g) in %s of them, against %s for the same stack of the flipped and %s of the shifted light curve at their own random phases; the stack at the predicted phase has delta chi-squared %s.",
+              as.integer(s6$null_n), cfg$epoch_min_dchi2, sprintf("%.0f%%", 100 * s6$null_share),
+              paste(sprintf("%.0f%%", 100 * st$null_share[st$variant == "flipped" & st$sector == 6L]), collapse = ""),
+              paste(sprintf("%.0f%%", 100 * st$null_share[st$variant == "shifted" & st$sector == 6L]), collapse = ""),
+              timing_sig(s6$dchi2, 2L))
+    },
+    if (all_made) {
+      sprintf("- The three-sector fit: chi-squared per degree of freedom %s; the next cycle count is %s chi-squared away (%s once the errors are scaled); settled: %s.",
+              timing_sig(all_fit$chi2_red, 2L), timing_sig(all_fit$dchi2_second, 2L),
+              timing_sig(all_fit$dchi2_second / pmax(1, all_fit$chi2_red), 2L), yn(as.logical(all_fit$settled)))
+    },
+    sprintf("- Settled cycle counts in the %d real hold-out fits: %d.", nrow(ho), sum(as.logical(ho$settled), na.rm = TRUE)),
+    "- Where the cycle count is not settled the period is shown with the alias spacing as its uncertainty, not the formal error."
+  )
+
+  list(
+    stacks = md_table(s[, c("variant", "sector", "entry", "n_timed", "stack_status", "n_windows", "k_ref", "centre",
+                            "mid", "delta", "dchi2", "sigma_d", "bias_d", "n_accept", "null_n", "null_share")]),
+    ephemeris = md_table(e),
+    ephemeris_note = "Epoch 0 is the first entry time of the earliest fitted sector; errors are scaled by the square root of chi2_red when it exceeds 1; they are conditional on the chosen cycle count. settled is the plan's Rule 4 (the next cycle count is at least epoch_settle_dchi2 away after dividing by max(1, chi2_red)). Where settled is no, period_err is the alias spacing (P squared over the span of the fitted mid-times), not the formal error, and the period is shown to the same decimal.",
+    holdout = md_table(h),
+    verdict_sentence = c(verdict, "", verdict2),
+    negative = md_table(ng),
+    negative_sentence = neg_sentence,
+    predictions = md_table(pred_tbl),
+    findings = findings
+  )
+}
