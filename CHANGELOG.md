@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-08 (branch qflag-stage: issue 0005, the quality-flag target no longer overwrites the 1b evidence)
+
+### Completed
+- The target writes `plans/quality_flag_{findings,by_camera}_<stage>.csv`; the stage is `quality_flag_stage` in `config.R` (now `1c`). The two 1b files are untouched. `FROZEN_EVIDENCE` (config.R) lists them; `test-frozen-evidence.R` fails if a `rec_path()` target writes to one (made red once on purpose, then green).
+- Diagnosis of the `nonfinite_q0` check (5,481,797 at 1,000 stars) appended to `issues/0005`: the stored `finite` column of the 24-million-row `quality_cadences.parquet` is corrupted by the nanoparquet 0.4.3 round trip (fine at 1e6 rows). Not fixed; the owner decides (the note lists options).
+
+### Known Limitations
+- The `_1c.csv` evidence files are not written until the pipeline is run again, and the findings tables should not be trusted before the `finite` column is fixed.
+
 ## 2026-11-08 (branch timing-render: plan 0024 renderer into the pipeline)
 
 ### Completed
