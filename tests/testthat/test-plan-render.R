@@ -177,6 +177,27 @@ test_that("plan_0011_text takes the rule from the settings, the cutoff from the 
   expect_null(t2$runlog)
 })
 
+test_that("plan 0011's run-log table shows only the control run's stage, not the main pipeline's", {
+  d <- withr::local_tempdir()
+  cfg <- list(inj_tolerance = 0.02, control_alias_factors = c(0.5, 1, 2), control_cutoff_metric = "flipped_q99",
+              control_radius_nsigma = 3)
+  thr <- file.path(d, "threshold.parquet")
+  nanoparquet::write_parquet(data.frame(metric = "flipped_q99", value = 52.0381), thr)
+  log <- file.path(d, "run_log.csv")
+  utils::write.csv(data.frame(stage = c(CONFIG$control_log_stage, CONFIG$control_log_stage, CONFIG$stage, CONFIG$stage),
+                              run = c("rc", "rc", "rm", "rm"),
+                              step = c("control:download", "control:bls_real", "download", "pm:search"),
+                              n_stars = 1L, n_workers = 2L, seconds_sum = 1.5, seconds_per_star = 0.5,
+                              bytes_in = 10, bytes_out = NA, timestamp_utc = "t", git_sha = "g"), log, row.names = FALSE)
+  claims <- tibble::tibble(tic_id = 7, period_days = 1.5, window = as.Date("2020-01-02"))
+  # the stage the target passes is the one named by the plan_run_log settings
+  t <- plan_0011_text(claims, cfg, 4L, thr, file.path(d, "no_result.csv"), log, stage_cfg(CONFIG, CONFIG_STAGES$plan_run_log)$control_log_stage)
+  expect_identical(sum(grepl("^\\| rc", t$runlog)), 2L)
+  expect_true(any(grepl("control:download", t$runlog, fixed = TRUE)))
+  expect_false(any(grepl("pm:search|\\| rm ", t$runlog)))
+  expect_false(identical(CONFIG$control_log_stage, CONFIG$stage))
+})
+
 # ---- plan 0023: tables and sentences from the stage CSVs ------------------------------------------------------------
 test_that("render_plan_eb_vetting writes the tables and the three sentences from the stage CSVs", {
   d <- withr::local_tempdir()
