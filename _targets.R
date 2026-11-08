@@ -31,11 +31,14 @@ tar_option_set(
 
 # One file target per table of a list-valued target: out_<parent>_<part> -> <plans_dir>/<stem>_<part>.csv
 # `prefix` names the targets (default out_<parent>_); the stage of eb_* targets keeps its own prefix, as a test requires.
-rec_out_targets <- function(parent, stem, parts, na = "", prefix = paste0("out_", parent, "_")) {
+# `suffix` (a quoted expression, default none) is appended: <stem>_<part>_<suffix>.csv
+rec_out_targets <- function(parent, stem, parts, na = "", prefix = paste0("out_", parent, "_"), suffix = NULL) {
   lapply(parts, function(part) {
+    name <- paste0(stem, "_", part)
+    stem_expr <- if (is.null(suffix)) name else bquote(paste0(.(name), "_", .(suffix)))
     tar_target_raw(
       paste0(prefix, part),
-      bquote(ev_csv(.(as.name(parent))[[.(part)]], rec_path(cfg_plans$plans_dir, .(paste0(stem, "_", part))), na = .(na))),
+      bquote(ev_csv(.(as.name(parent))[[.(part)]], rec_path(cfg_plans$plans_dir, .(stem_expr)), na = .(na))),
       format = "file"
     )
   })
@@ -512,8 +515,7 @@ list(
   tar_target(timing_negative_ok, timing_negative_control_ok(timing_result$holdout)),
   rec_out_targets("timing_result", "transit", c("times", "ephemeris", "holdout", "matches")),
 
-  # 10c. cross-star findings on the undocumented QUALITY bits (plans/quality_flag_findings.csv and
-  #      plans/quality_flag_by_camera.csv; they replace scripts/flag_findings.R). Reads the stored quality
+  # 10c. cross-star findings on the undocumented QUALITY bits (they replace scripts/flag_findings.R). Reads the stored quality
   #      cadences, stars and per-bit accounting; written with NA as the text "NA", as before.
   tar_target(
     quality_flag_findings,
@@ -522,7 +524,10 @@ list(
       cfg_quality_findings
     )
   ),
-  rec_out_targets("quality_flag_findings", "quality_flag", c("findings", "by_camera"), na = "NA"),
+  #      They are written to plans/quality_flag_{findings,by_camera}_<stage>.csv (stage: quality_flag_stage in
+  #      config.R); the unsuffixed stage 1b files are frozen evidence (FROZEN_EVIDENCE; issues/0005).
+  rec_out_targets("quality_flag_findings", "quality_flag", c("findings", "by_camera"), na = "NA",
+                  suffix = quote(cfg_quality_findings$quality_flag_stage)),
 
   # 11. stellar radius and verdict for one star (plans/0016, ISSUES.md #17):
   #     TIC row, Gaia DR3 (id, parameters, variability tables) and the ExoFOP
