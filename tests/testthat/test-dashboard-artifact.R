@@ -225,6 +225,18 @@ test_that("the whole built folder passes, and fails when a link is planted back 
   expect_true("label allow list not found" %in% miss$check)
 })
 
+test_that("a missing page does not hide a missing allow list (roborev 15391)", {
+  d <- withr::local_tempdir()
+  none <- artifact_problems(d, file.path(d, "nowhere.json"))
+  expect_true(all(c("label allow list not found", "page") %in% none$check))
+  expect_equal(nrow(none), 2L)
+  # with the allow list present, only the missing page is reported
+  ok_allow <- file.path(d, "allow.json")
+  writeLines('{"schema": 1, "labels": {"Metric": "a plain word"}}', ok_allow)
+  page_only <- artifact_problems(d, ok_allow)
+  expect_identical(page_only$check, "page")
+})
+
 test_that("the artifact node tests pass", {
   skip_if(!nzchar(Sys.which("node")), "node is not available")
   out <- suppressWarnings(system2("node", c("--test", shQuote(file.path(project_root, "dashboard", "tests", "artifact.test.mjs"))), stdout = TRUE, stderr = TRUE))

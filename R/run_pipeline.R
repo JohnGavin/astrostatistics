@@ -15,11 +15,13 @@ RUN_PIPELINE_CFG_KEYS <- c(
 
 # `script` and `store` name the targets project (the default is the main one;
 # PIPELINE_PROJECTS in config.R lists the others). Both are paths relative to
-# `project_dir`.
+# `project_dir`. `names`: NULL runs every outdated target; a character vector
+# runs only those targets and their outdated ancestors.
 run_pipeline_with_metrics <- function(project_dir, cfg, stage,
                                       git_sha = NA_character_,
                                       free_fn = free_disk_bytes, grace_s = 60,
-                                      script = "_targets.R", store = "_targets") {
+                                      script = "_targets.R", store = "_targets",
+                                      names = NULL) {
   miss <- setdiff(RUN_PIPELINE_CFG_KEYS, names(cfg))
   if (length(miss) > 0L) {
     cli::cli_abort("cfg lacks setting{?s} {.field {miss}}")
@@ -95,7 +97,7 @@ run_pipeline_with_metrics <- function(project_dir, cfg, stage,
     project_dir, script = script, store = store,
     hard_floor_bytes = cfg$disk_hard_floor_gib * GIB,
     poll_s = cfg$disk_poll_seconds, free_fn = free_fn, grace_s = grace_s,
-    log_file = file.path(project_dir, log_file)
+    log_file = file.path(project_dir, log_file), names = names
   )
   ended <- Sys.time()
 
@@ -156,4 +158,103 @@ run_pipeline_with_metrics <- function(project_dir, cfg, stage,
   }
   c(list(exit_code = if (identical(rec$status, "ok")) 0L else 1L, run_id = run_id,
          decision = decision, watch = w), rec)
+}
+
+# ---- the command line of scripts/run_pipeline.R ------------------------------------------------
+# Kept here, not in the script, so a test can drive it with a stand-in runner.
+
+# The targets tar_make() would run for `names` (NULL = all): the outdated ones among those targets
+# and their ancestors. Evaluates the targets script; makes no request and builds nothing.
+pipeline_would_run <- function(project_dir, script, store, names = NULL) {
+  withr::with_dir(project_dir, {
+    if (is.null(names)) {
+      targets::tar_outdated(script = script, store = store)
+    } else {
+      rlang::inject(targets::tar_outdated(
+        names = tidyselect::all_of(!!as.character(names)), script = script, store = store
+      ))
+    }
+  })
+}
+
+# Does the run touch the network? `would_run`: targets that would run; `network`: the project's
+# PIPELINE_NETWORK_TARGETS entry, or NULL when it has none. "ok" (none of them is a network target),
+# "refuse" (some is; `blocked` names them) or "indeterminate" (no list, so it cannot be told).
+offline_decision <- function(would_run, network) {
+  if (is.null(network)) {
+    return(list(decision = "indeterminate", blocked = character()))
+  }
+  blocked <- intersect(would_run, network)
+  list(decision = if (length(blocked) > 0L) "refuse" else "ok", blocked = blocked)
+}
+
+# Parses the arguments; ok = FALSE is a usage error.
+parse_pipeline_args <- function(args, projects) {
+  flags <- grep("^--", args, value = TRUE)
+  pos <- setdiff(args, flags)
+  project <- "main"
+  names_arg <- NULL
+  offline <- FALSE
+  bad <- character()
+  for (fl in flags) {
+    if (grepl("^--project=", fl)) {
+      project <- sub("^--project=", "", fl)
+    } else if (grepl("^--names=", fl)) {
+      nm <- trimws(strsplit(sub("^--names=", "", fl), ",", fixed = TRUE)[[1]])
+      nm <- unique(nm[nzchar(nm)])
+      if (length(nm) == 0L) bad <- c(bad, fl) else names_arg <- nm
+    } else if (identical(fl, "--offline")) {
+      offline <- TRUE
+    } else {
+      bad <- c(bad, fl)
+    }
+  }
+  ok <- length(pos) <= 1L && length(bad) == 0L && project %in% names(projects)
+  list(ok = ok, project = project, stage = if (length(pos) == 1L) pos[1] else NULL,
+       names = names_arg, offline = offline)
+}
+
+# The whole script: returns the exit code (0 ok, 1 failed or refused for space, 2 usage or refused as
+# not offline, 3 could not tell). `run_fn` and `outdated_fn` are replaced in tests.
+run_pipeline_cli <- function(args, root, projects = PIPELINE_PROJECTS,
+                             network = PIPELINE_NETWORK_TARGETS,
+                             run_fn = run_pipeline_with_metrics,
+                             outdated_fn = pipeline_would_run,
+                             sha = NA_character_) {
+  a <- parse_pipeline_args(args, projects)
+  if (!a$ok) {
+    message("usage: run_pipeline.R [stage] [--project=", paste(names(projects), collapse = "|"),
+            "] [--names=a,b,...] [--offline]")
+    return(2L)
+  }
+  proj <- projects[[a$project]]
+  # the targets script of the sharded projects picks its config from this
+  withr::local_envvar(ASTRO_PROJECT = a$project)
+  cfg <- get(proj$config, envir = globalenv())
+  stage <- if (is.null(a$stage)) cfg$stage else a$stage
+
+  if (a$offline) {
+    would_run <- tryCatch(
+      outdated_fn(root, proj$script, proj$store, a$names),
+      error = function(e) e
+    )
+    if (inherits(would_run, "error")) {
+      message("--offline: could not tell which targets would run: ", conditionMessage(would_run))
+      return(3L)
+    }
+    d <- offline_decision(would_run, network[[a$project]])
+    if (identical(d$decision, "indeterminate")) {
+      message("--offline: PIPELINE_NETWORK_TARGETS (config.R) has no entry for project '", a$project,
+              "', so it cannot be told whether the run touches the network; nothing was run")
+      return(3L)
+    }
+    if (identical(d$decision, "refuse")) {
+      message("--offline: refusing to run; these targets would run and make network requests: ",
+              paste(d$blocked, collapse = ", "), "; nothing was run")
+      return(2L)
+    }
+  }
+  res <- run_fn(root, cfg, stage, git_sha = sha, script = proj$script, store = proj$store,
+                names = a$names)
+  res$exit_code
 }

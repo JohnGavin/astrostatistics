@@ -368,7 +368,10 @@ test_that("scripts/run_pipeline.R reads --project and refuses an unknown one wit
   rs <- file.path(project_root, "scripts", "run_pipeline.R")
   r <- processx::run("Rscript", c("--vanilla", rs, "--project=nope"), error_on_status = FALSE)
   expect_identical(r$status, 2L)
-  expect_match(r$stderr, "usage: run_pipeline.R \\[stage\\] \\[--project=main\\|ccd\\|ccd_full\\|ccd_full_smoke\\|ccd_full_resume\\|ccd_search\\|ccd_search_smoke\\|flipped_tail\\]")
+  expect_match(r$stderr, "usage: run_pipeline.R \\[stage\\] \\[--project=main\\|ccd\\|ccd_full\\|ccd_full_smoke\\|ccd_full_resume\\|ccd_search\\|ccd_search_smoke\\|flipped_tail\\] \\[--names=a,b,...\\] \\[--offline\\]")
+  # an empty --names is a usage error too
+  r1 <- processx::run("Rscript", c("--vanilla", rs, "--names="), error_on_status = FALSE)
+  expect_identical(r1$status, 2L)
   r2 <- processx::run("Rscript", c("--vanilla", rs, "--bogus"), error_on_status = FALSE)
   expect_identical(r2$status, 2L)
   r3 <- processx::run("Rscript", c("--vanilla", rs, "a", "b"), error_on_status = FALSE)
@@ -399,6 +402,8 @@ test_that("the usage line in the header of scripts/run_pipeline.R lists every pr
   usage <- grep("--project=", hdr, value = TRUE, fixed = TRUE)[1]
   listed <- strsplit(sub("^.*--project=([^]]*)].*$", "\\1", usage), "|", fixed = TRUE)[[1]]
   expect_setequal(listed, names(PIPELINE_PROJECTS))
+  # the same line names the two options of the command line
+  expect_match(usage, "[--names=a,b,...] [--offline]", fixed = TRUE)
   # the check can fail: a line that lacks a project is not equal to the list
   expect_false(setequal(c("main", "ccd"), names(PIPELINE_PROJECTS)))
 })

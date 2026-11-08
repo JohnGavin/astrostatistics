@@ -677,3 +677,30 @@ PIPELINE_PROJECTS <- list(
   flipped_tail = list(script = "_targets_flipped_tail.R", store = "_targets_flipped_tail",
                       config = "CONFIG_FLIPPED_TAIL")
 )
+
+# The targets of each project whose command makes a network request (MAST/QLP downloads, the TIC and MAST
+# services, Gaia TAP, ExoFOP, the article's data record). scripts/run_pipeline.R --offline refuses to run when
+# any target that would run (the named ones and their outdated ancestors) is listed here. A project with NO
+# entry here is not covered: --offline refuses it (exit 3, could not tell) rather than assume it is offline.
+# Keep this list in step with the targets scripts: tests/testthat/test-run-pipeline-cli.R checks that every name
+# is a target of its project's script.
+PIPELINE_NETWORK_TARGETS <- list(
+  main = c(
+    "target_list_file",   # downloads the QLP target list
+    "fetched",            # one QLP light-curve download per sampled star
+    "prereg_ephemeris",   # period and prediction window from a machine-readable source
+    "prereg_radius",      # the article's supporting-data record (size check, then the ZIP)
+    "other_sectors",      # MAST sector query per control claim
+    "other_fetched",      # one QLP light-curve download per planned sector
+    "control_fetched",    # one QLP light-curve download per control star
+    "control_stellar",    # TIC stellar-parameter request per control star
+    "followup_tic",       # TIC row of the follow-up star
+    "followup_ids",       # Gaia DR3 id (TAP)
+    "followup_params",    # Gaia DR3 parameters (TAP)
+    "followup_vari",      # Gaia DR3 variability tables (TAP, one request per table)
+    "followup_exofop"     # ExoFOP TOI and CTOI tables
+  ),
+  ccd = c("target_list_file", "fetched"),
+  # reads cached SkyBoT and JPL answers from data/ only (the header of _targets_flipped_tail.R)
+  flipped_tail = character()
+)
