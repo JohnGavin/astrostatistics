@@ -595,12 +595,18 @@ list(
   # 13. the generated tables of the plans (plans/*.md; they replace scripts/render_plan_0011.R, _0013.R, _0015.R,
   #     _0016.R, _0023.R and _0024.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from
   #     the file targets above; every other byte of the plan is written back unchanged (test-plan-render.R). Plan 0022
-  #     is rewritten by _targets_flipped_tail.R. The CSVs of the positive control are written outside the pipeline
+  #     is rewritten by _targets_flipped_tail.R. The isolation and other-years CSVs of the positive control are written outside the pipeline
   #     (scripts/record_control.R, record_other_years.R), so they are input file targets here. Nothing upstream
   #     reads these targets.
-  tar_target(in_control_csv_result, rec_path(cfg_plans$plans_dir, "control_result"), format = "file"),
-  tar_target(in_control_csv_signals, rec_path(cfg_plans$plans_dir, "control_signals"), format = "file"),
-  tar_target(in_control_csv_events, rec_path(cfg_plans$plans_dir, "control_events"), format = "file"),
+  # The control's result, signals and events tables are built from the stored control_tables, so they are pipeline
+  # outputs (same file names and columns as scripts/record_control.R wrote). The isolation CSV compares the sample
+  # outputs in data/ with an archived run directory chosen at record time, so it stays an input file.
+  tar_target(out_control_result, ev_csv(control_result_long(control_tables$controls),
+                                        rec_path(cfg_plans$plans_dir, "control_result"), na = "NA"), format = "file"),
+  tar_target(out_control_signals, ev_csv(as.data.frame(control_tables$control_signals),
+                                         rec_path(cfg_plans$plans_dir, "control_signals"), na = "NA"), format = "file"),
+  tar_target(out_control_events, ev_csv(as.data.frame(control_tables$control_events),
+                                        rec_path(cfg_plans$plans_dir, "control_events"), na = "NA"), format = "file"),
   tar_target(in_control_csv_isolation, rec_path(cfg_plans$plans_dir, "control_isolation"), format = "file"),
   tar_target(in_control_csv_other_years, rec_path(cfg_plans$plans_dir, "control_other_years"), format = "file"),
   tar_target(in_run_log, cfg_plan_run_log$run_log_csv, format = "file"),
@@ -608,10 +614,10 @@ list(
     plan_0011,
     render_plan_tables(
       cfg_plan_files$plan_files[["positive_control"]],
-      tables = list(result = in_control_csv_result, signals = in_control_csv_signals, events = in_control_csv_events,
+      tables = list(result = out_control_result, signals = out_control_signals, events = out_control_events,
                     isolation = in_control_csv_isolation, other_years = in_control_csv_other_years),
-      text = plan_0011_text(control_claims, cfg_control, cfg_search$bls_top_n, threshold_file, in_control_csv_result,
-                            in_run_log, cfg_plan_run_log$stage)
+      text = plan_0011_text(control_claims, cfg_control, cfg_search$bls_top_n, threshold_file, out_control_result,
+                            in_run_log, cfg_plan_run_log$control_log_stage)
     ),
     format = "file"
   ),

@@ -285,6 +285,8 @@ CONFIG <- list(
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
   run_log_csv = "plans/run_log.csv",
+  # the stage label of the positive-control run's rows in plans/run_log.csv (plan 0011); NOT `stage` (the main run's)
+  control_log_stage = "1c-control",
   # the committed evidence tables the pipeline rebuilds (plans/claims_check.csv, plans/tic_<id>_*.csv, ...;
   # R/evidence_records.R)
   plans_dir = "plans",
@@ -389,8 +391,8 @@ CONFIG_STAGES <- list(
   output = "data_dir",
   plans = "plans_dir",
   plan_files = "plan_files",
-  # the run log whose stage rows plans/0011 shows
-  plan_run_log = c("run_log_csv", "stage"),
+  # the run log whose control-run stage rows plans/0011 shows
+  plan_run_log = c("run_log_csv", "control_log_stage"),
   quality_findings = c("quality_flag_bits", "quality_flag_share_probs", "quality_flag_share_thresholds",
                        "quality_flag_group_thresholds", "quality_flag_run_prob",
                        "quality_flag_consensus_share", "quality_flag_star_frac", "quality_flag_stage"),
@@ -412,6 +414,8 @@ FROZEN_EVIDENCE <- c(
 )
 
 CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
+                           "stage", # the label of the main run's rows in plans/run_log.csv: recording scripts only
+
                            "hf_stage_dir", "hf_row_group", "hf_star_columns",
                            "read_one_star_target_s", "read_speed_reps",
                            "metrics_db", "metrics_csv", "metrics_seconds",

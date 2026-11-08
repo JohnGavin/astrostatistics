@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-08 (branch finite-at-write: roborev 15458, plan 0011 run-log stage and control CSVs as targets)
+
+### Completed
+- Plan 0011's run-log table used `CONFIG$stage` (`1c-int`, the main run) and so showed the wrong rows. New setting `control_log_stage = "1c-control"` (config.R, in the `plan_run_log` stage list) is what `plan_0011` passes; `record_control.R` records its run-log rows and archive under it too. New test in `test-plan-render.R` (a run log holding both stages renders only the `control:*` rows); made red once on purpose by passing `CONFIG$stage` (3 failures), then green. `stage` moved to `CONFIG_NOT_IN_TARGETS` (no target reads it now).
+- `plans/control_result.csv`, `control_signals.csv`, `control_events.csv` are now the targets `out_control_result`, `out_control_signals`, `out_control_events` (from `control_tables`; same names, columns, `NA` coding), so plans 0011 and 0013 agree. `control_isolation.csv` stays in `scripts/record_control.R`: it compares `data/` with an archived run directory given at record time, not a deterministic pipeline input. Note appended to plan 0011.
+
 ## 2026-11-08 (branch qflag-stage: issue 0005, the quality-flag target no longer overwrites the 1b evidence)
 
 ### Completed

@@ -1,9 +1,9 @@
 # Record the positive-control run (plans/0011) after tar_make():
-#   - plans/control_result.csv, control_signals.csv, control_events.csv: the
-#     control tables as the plan shows them;
+#   (plans/control_result.csv, control_signals.csv, control_events.csv are pipeline
+#     targets now: out_control_*; this script no longer writes them)
 #   - plans/control_isolation.csv: the sample outputs now against the archived
 #     stage 1c-trim run (data/runs/1c-trim_n1000), table by table;
-#   - plans/run_log.csv: stage CONFIG$stage ("1c-control"), one row per step;
+#   - plans/run_log.csv: stage CONFIG$control_log_stage ("1c-control"), one row per step;
 #   - data/runs/<stage>_<run>/: a copy of the control parquet files.
 # Usage (any working directory):
 #   Rscript --vanilla scripts/record_control.R <run label> <tar_make output file> [reference run dir]
@@ -26,11 +26,6 @@ ref_dir <- if (length(args) == 3L) args[3] else file.path(CONFIG$data_dir, "runs
 
 tables <- targets::tar_read(control_tables)
 long <- control_result_long(tables$controls)
-utils::write.csv(long, "plans/control_result.csv", row.names = FALSE)
-sig <- as.data.frame(tables$control_signals)
-utils::write.csv(sig, "plans/control_signals.csv", row.names = FALSE)
-ev <- as.data.frame(tables$control_events)
-utils::write.csv(ev, "plans/control_events.csv", row.names = FALSE)
 sample_tables <- c("signals", "stars", "events", "threshold", "calibration", "manifest")
 iso <- compare_sample_outputs(CONFIG$data_dir, ref_dir, sample_tables)
 iso$reference <- basename(ref_dir)
@@ -48,7 +43,7 @@ stopifnot(all(file.exists(parquet)))
 fetched <- targets::tar_read(control_fetched)
 searched <- targets::tar_read(control_searched)
 rows <- control_run_log_rows(
-  CONFIG$stage, run, CONFIG$n_workers,
+  CONFIG$control_log_stage, run, CONFIG$n_workers,
   manifest = dplyr::bind_rows(lapply(fetched, `[[`, "manifest")),
   summary = dplyr::bind_rows(lapply(searched, `[[`, "summary")),
   meta = targets::tar_meta(fields = c("seconds", "parent", "type")),
@@ -56,10 +51,10 @@ rows <- control_run_log_rows(
   timestamp_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 )
 append_run_log(rows, CONFIG$run_log_csv, CONFIG$data_dir)
-arch <- file.path(CONFIG$data_dir, "runs", paste(CONFIG$stage, run, sep = "_"))
+arch <- file.path(CONFIG$data_dir, "runs", paste(CONFIG$control_log_stage, run, sep = "_"))
 dir.create(arch, recursive = TRUE, showWarnings = FALSE)
 invisible(file.copy(parquet, arch, overwrite = TRUE))
-message("recorded ", nrow(rows), " rows for ", CONFIG$stage, "/", run, "; archived to ", arch)
+message("recorded ", nrow(rows), " rows for ", CONFIG$control_log_stage, "/", run, "; archived to ", arch)
 cat(control_sentence(long), sep = "\n")
 
 if (any(iso$state == "DIFFERENT")) {

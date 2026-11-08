@@ -71,14 +71,14 @@
       [131] "exofop_toi_url"                "exofop_ctoi_url"              
       [133] "followup_tries"                "followup_retry_wait_s"        
       [135] "data_dir"                      "run_log_csv"                  
-      [137] "plans_dir"                     "plan_files"                   
-      [139] "hf_repo"                       "hf_stage_dir"                 
-      [141] "hf_row_group"                  "hf_star_columns"              
-      [143] "read_one_star_target_s"        "read_speed_reps"              
-      [145] "metrics_db"                    "metrics_csv"                  
-      [147] "metrics_seconds"               "disk_min_free_gib"            
-      [149] "disk_hard_floor_gib"           "disk_poll_seconds"            
-      [151] "disk_per_star_parents"        
+      [137] "control_log_stage"             "plans_dir"                    
+      [139] "plan_files"                    "hf_repo"                      
+      [141] "hf_stage_dir"                  "hf_row_group"                 
+      [143] "hf_star_columns"               "read_one_star_target_s"       
+      [145] "read_speed_reps"               "metrics_db"                   
+      [147] "metrics_csv"                   "metrics_seconds"              
+      [149] "disk_min_free_gib"             "disk_hard_floor_gib"          
+      [151] "disk_poll_seconds"             "disk_per_star_parents"        
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -197,7 +197,7 @@
       [1] "plan_files"
       
       $plan_run_log
-      [1] "run_log_csv" "stage"      
+      [1] "run_log_csv"       "control_log_stage"
       
       $quality_findings
       [1] "quality_flag_bits"             "quality_flag_share_probs"     
