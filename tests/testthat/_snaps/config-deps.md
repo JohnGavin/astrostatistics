@@ -3,58 +3,67 @@
     Code
       names(CONFIG)
     Output
-        [1] "stage"                        "sector"                      
-        [3] "target_list_url"              "n_stars"                     
-        [5] "seed"                         "prev_stage_n"                
-        [7] "n_workers"                    "mast_base"                   
-        [9] "download_tries"               "download_timeout_s"          
-       [11] "min_binned_points"            "bin_minutes"                 
-       [13] "seg_gap_days"                 "seg_min_points"              
-       [15] "seg_edge_trim_days"           "bls_durations"               
-       [17] "bls_min_period"               "bls_max_period"              
-       [19] "bls_frequency_factor"         "bls_period_grid"             
-       [21] "bls_grid_oversample"          "bls_grid_density"            
-       [23] "bls_objective"                "bls_top_n"                   
-       [25] "peak_mask_frac"               "orbit_gap_days"              
-       [27] "inj_period"                   "inj_duration"                
-       [29] "inj_depth_sigma"              "inj_tolerance"               
-       [31] "inj_alias_factors"            "inj_seed"                    
-       [33] "inj_n_stars"                  "inj_depths"                  
-       [35] "inj_period_range"             "threshold_probs"             
-       [37] "min_events"                   "variable_flag"               
-       [39] "variable_flag_tol"            "inspect_edge_window_d"       
-       [41] "inspect_gap_window_d"         "inspect_gap_min_d"           
-       [43] "inspect_binom_alpha"          "inspect_min_near"            
-       [45] "inspect_period_tol"           "inspect_share_min"           
-       [47] "inspect_share_min_events"     "inspect_same_camera_min"     
-       [49] "inspect_null_excess_min"      "inspect_flipped_snr_frac"    
-       [51] "inspect_odd_even_sigma"       "inspect_secondary_sigma"     
-       [53] "inspect_secondary_frac"       "inspect_secondary_min_bins"  
-       [55] "inspect_shape_min_duration_d" "inspect_v_ratio"             
-       [57] "inspect_u_ratio"              "inspect_rjup_max"            
-       [59] "inspect_chisq_alpha"          "inspect_top_share_max"       
-       [61] "inspect_duration_factor"      "inspect_min_events_planet"   
-       [63] "control_claims_file"          "control_alias_factors"       
-       [65] "control_cutoff_metric"        "control_radius_nsigma"       
-       [67] "tic_api_url"                  "prereg_record_url"           
-       [69] "prereg_file_key"              "prereg_member"               
-       [71] "prereg_radius_record_url"     "prereg_radius_zip_key"       
-       [73] "prereg_radius_member"         "prereg_radius_json_key"      
-       [75] "prereg_radius_max_zip_bytes"  "other_years_provenance"      
-       [77] "followup_tic_id"              "followup_rank"               
-       [79] "gaia_tap_url"                 "gaia_adql_dr3_id"            
-       [81] "gaia_param_columns"           "gaia_adql_params"            
-       [83] "gaia_adql_vari"               "gaia_vari_tables"            
-       [85] "exofop_toi_url"               "exofop_ctoi_url"             
-       [87] "followup_tries"               "followup_retry_wait_s"       
-       [89] "data_dir"                     "run_log_csv"                 
-       [91] "hf_repo"                      "hf_stage_dir"                
-       [93] "hf_row_group"                 "hf_star_columns"             
-       [95] "read_one_star_target_s"       "read_speed_reps"             
-       [97] "metrics_db"                   "metrics_csv"                 
-       [99] "metrics_seconds"              "disk_min_free_gib"           
-      [101] "disk_hard_floor_gib"          "disk_poll_seconds"           
-      [103] "disk_per_star_parents"       
+        [1] "stage"                         "sector"                       
+        [3] "target_list_url"               "n_stars"                      
+        [5] "seed"                          "prev_stage_n"                 
+        [7] "n_workers"                     "mast_base"                    
+        [9] "download_tries"                "download_timeout_s"           
+       [11] "min_binned_points"             "bin_minutes"                  
+       [13] "seg_gap_days"                  "seg_min_points"               
+       [15] "seg_edge_trim_days"            "bls_durations"                
+       [17] "bls_min_period"                "bls_max_period"               
+       [19] "bls_frequency_factor"          "bls_period_grid"              
+       [21] "bls_grid_oversample"           "bls_grid_density"             
+       [23] "bls_objective"                 "bls_top_n"                    
+       [25] "peak_mask_frac"                "orbit_gap_days"               
+       [27] "quality_flag_bits"             "quality_flag_share_probs"     
+       [29] "quality_flag_share_thresholds" "quality_flag_group_thresholds"
+       [31] "quality_flag_run_prob"         "quality_flag_consensus_share" 
+       [33] "quality_flag_star_frac"        "inj_period"                   
+       [35] "inj_duration"                  "inj_depth_sigma"              
+       [37] "inj_tolerance"                 "inj_alias_factors"            
+       [39] "inj_seed"                      "inj_n_stars"                  
+       [41] "inj_depths"                    "inj_period_range"             
+       [43] "threshold_probs"               "min_events"                   
+       [45] "variable_flag"                 "variable_flag_tol"            
+       [47] "variable_flag_leave"           "variable_flag_stay"           
+       [49] "variable_flag_n_shuffles"      "variable_flag_shuffle_seed"   
+       [51] "variable_flag_shuffle_prob"    "variable_flag_top_n"          
+       [53] "inspect_six_list"              "inspect_six_n"                
+       [55] "inspect_edge_window_d"         "inspect_gap_window_d"         
+       [57] "inspect_gap_min_d"             "inspect_binom_alpha"          
+       [59] "inspect_min_near"              "inspect_period_tol"           
+       [61] "inspect_share_min"             "inspect_share_min_events"     
+       [63] "inspect_same_camera_min"       "inspect_null_excess_min"      
+       [65] "inspect_flipped_snr_frac"      "inspect_odd_even_sigma"       
+       [67] "inspect_secondary_sigma"       "inspect_secondary_frac"       
+       [69] "inspect_secondary_min_bins"    "inspect_shape_min_duration_d" 
+       [71] "inspect_v_ratio"               "inspect_u_ratio"              
+       [73] "inspect_rjup_max"              "inspect_chisq_alpha"          
+       [75] "inspect_top_share_max"         "inspect_duration_factor"      
+       [77] "inspect_min_events_planet"     "eb_repro_min_events"          
+       [79] "inspect_six_flags"             "control_claims_file"          
+       [81] "control_alias_factors"         "control_cutoff_metric"        
+       [83] "control_radius_nsigma"         "tic_api_url"                  
+       [85] "prereg_record_url"             "prereg_file_key"              
+       [87] "prereg_member"                 "prereg_radius_record_url"     
+       [89] "prereg_radius_zip_key"         "prereg_radius_member"         
+       [91] "prereg_radius_json_key"        "prereg_radius_max_zip_bytes"  
+       [93] "other_years_provenance"        "followup_tic_id"              
+       [95] "followup_rank"                 "gaia_tap_url"                 
+       [97] "gaia_adql_dr3_id"              "gaia_param_columns"           
+       [99] "gaia_adql_params"              "gaia_adql_vari"               
+      [101] "gaia_vari_tables"              "exofop_toi_url"               
+      [103] "exofop_ctoi_url"               "followup_tries"               
+      [105] "followup_retry_wait_s"         "data_dir"                     
+      [107] "run_log_csv"                   "plans_dir"                    
+      [109] "hf_repo"                       "hf_stage_dir"                 
+      [111] "hf_row_group"                  "hf_star_columns"              
+      [113] "read_one_star_target_s"        "read_speed_reps"              
+      [115] "metrics_db"                    "metrics_csv"                  
+      [117] "metrics_seconds"               "disk_min_free_gib"            
+      [119] "disk_hard_floor_gib"           "disk_poll_seconds"            
+      [121] "disk_per_star_parents"        
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -148,6 +157,25 @@
       $output
       [1] "data_dir"
       
+      $plans
+      [1] "plans_dir"
+      
+      $quality_findings
+      [1] "quality_flag_bits"             "quality_flag_share_probs"     
+      [3] "quality_flag_share_thresholds" "quality_flag_group_thresholds"
+      [5] "quality_flag_run_prob"         "quality_flag_consensus_share" 
+      [7] "quality_flag_star_frac"       
+      
+      $eb_reproduction
+      [1] "eb_repro_min_events" "inspect_six_flags"  
+      
+      $variable_flag_report
+      [1] "followup_tic_id"            "variable_flag_leave"       
+      [3] "variable_flag_stay"         "variable_flag_n_shuffles"  
+      [5] "variable_flag_shuffle_seed" "variable_flag_shuffle_prob"
+      [7] "variable_flag_top_n"        "inspect_six_list"          
+      [9] "inspect_six_n"             
+      
 
 # each cfg_* target reads its own per-stage global, never CONFIG
 
@@ -159,6 +187,9 @@
       
       $cfg_control
       [1] "CFG_CONTROL"
+      
+      $cfg_eb_reproduction
+      [1] "CFG_EB_REPRODUCTION"
       
       $cfg_fetch
       [1] "CFG_FETCH"
@@ -181,11 +212,17 @@
       $cfg_output
       [1] "CFG_OUTPUT"
       
+      $cfg_plans
+      [1] "CFG_PLANS"
+      
       $cfg_prereg
       [1] "CFG_PREREG"
       
       $cfg_prereg_radius
       [1] "CFG_PREREG_RADIUS"
+      
+      $cfg_quality_findings
+      [1] "CFG_QUALITY_FINDINGS"
       
       $cfg_sample
       [1] "CFG_SAMPLE"
@@ -195,6 +232,9 @@
       
       $cfg_threshold
       [1] "CFG_THRESHOLD"
+      
+      $cfg_variable_flag_report
+      [1] "CFG_VARIABLE_FLAG_REPORT"
       
       $cfg_vet
       [1] "CFG_VET"

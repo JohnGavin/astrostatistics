@@ -1,5 +1,5 @@
 # Fill the tables of plans/0023-eb-vetting.md between their BEGIN/END markers from
-# plans/eb_vetting_*.csv (scripts/record_eb_vetting.R). Nothing between a marker
+# plans/eb_vetting_*.csv (the pipeline target eb_vetting_tables). Nothing between a marker
 # is typed. Idempotent. Usage (any working directory):
 #   Rscript --vanilla scripts/render_plan_0023.R
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))

@@ -1373,3 +1373,12 @@ until the owner uploads it again.
 
 Hosting every star's cadences; pixel data; vetting against Gaia neighbours;
 the T migration; the Rust kernel (all tracked elsewhere in ISSUES.md).
+
+## Note (2026-11-07): `scripts/flag_findings.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The script named in
+Stage 1b fix 3 is retired. The same tables (`plans/quality_flag_findings.csv`,
+`plans/quality_flag_by_camera.csv`) are now written by the target
+`quality_flag_findings` (`rec_quality_flag_tables()`, `R/evidence_records.R`),
+with its bits, quantiles and thresholds as `quality_flag_*` settings in
+`config.R`. Run with `Rscript --vanilla scripts/run_pipeline.R --project=main`.

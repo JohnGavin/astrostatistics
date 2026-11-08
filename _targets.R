@@ -29,6 +29,18 @@ tar_option_set(
   )
 )
 
+# One file target per table of a list-valued target: out_<parent>_<part> -> <plans_dir>/<stem>_<part>.csv
+# `prefix` names the targets (default out_<parent>_); the stage of eb_* targets keeps its own prefix, as a test requires.
+rec_out_targets <- function(parent, stem, parts, na = "", prefix = paste0("out_", parent, "_")) {
+  lapply(parts, function(part) {
+    tar_target_raw(
+      paste0(prefix, part),
+      bquote(ev_csv(.(as.name(parent))[[.(part)]], rec_path(cfg_plans$plans_dir, .(paste0(stem, "_", part))), na = .(na))),
+      format = "file"
+    )
+  })
+}
+
 list(
   # 0. settings, one small target per stage. These are the ONLY targets that
   #    read CONFIG; every other target gets a stage's list as an argument, so
@@ -49,6 +61,10 @@ list(
   tar_target(cfg_prereg_radius, CFG_PREREG_RADIUS),
   tar_target(cfg_other_years, CFG_OTHER_YEARS),
   tar_target(cfg_followup, CFG_FOLLOWUP),
+  tar_target(cfg_plans, CFG_PLANS),
+  tar_target(cfg_quality_findings, CFG_QUALITY_FINDINGS),
+  tar_target(cfg_eb_reproduction, CFG_EB_REPRODUCTION),
+  tar_target(cfg_variable_flag_report, CFG_VARIABLE_FLAG_REPORT),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -280,6 +296,12 @@ list(
              write_parquet_file(claims_check, "claims_check.parquet",
                                 cfg_output$data_dir),
              format = "file"),
+  # the committed copy of the table (plans/claims_check.csv); it replaces scripts/record_claims_check.R
+  tar_target(claims_check_csv,
+             rec_claims_check_csv(claims_check_file, cfg_plans$plans_dir),
+             format = "file"),
+  # the one-word status of the table (AGREES, DISAGREES, INDETERMINATE); the verdict rows are in the CSV
+  tar_target(claims_check_status_value, claims_check_status(rec_parquet(claims_check_file))),
   tar_target(control_tic, control_claims$tic_id),
   tar_target(
     control_fetched, fetch_reduce_star(control_tic, cfg_fetch),
@@ -409,6 +431,58 @@ list(
              write_parquet_file(eb_summary, "eb_summary.parquet", cfg_output$data_dir),
              format = "file"),
 
+  # 10a. the report of the variable flag against plan 0015 (plans/variable_flag_*.csv; it replaces
+  #      scripts/record_variable_flag.R): reads the tables above back from their parquet files, recomputes the
+  #      flag ON and OFF, and writes the plan's seven tables. A stored table that is not what the stored
+  #      signals give stops it (never a silent difference).
+  tar_target(in_inspect_six_list, cfg_variable_flag_report$inspect_six_list, format = "file"),
+  tar_target(
+    variable_flag_report,
+    rec_variable_flag_tables(
+      list(stars = stars_file, signals = signals_file, threshold = threshold_file,
+           flipped_signals = flipped_signals_file, variable_flags = variable_flags_file,
+           variable_summary = variable_summary_file, controls = controls_file,
+           control_signals = control_signals_file, control_flipped = control_flipped_file,
+           control_variable = control_variable_file),
+      in_inspect_six_list, control_claims$tic_id,
+      # the flag switch and its tolerance have ONE stage, vet (a test keeps it so)
+      c(cfg_variable_flag_report, cfg_vet[c("variable_flag", "variable_flag_tol")])
+    )
+  ),
+  rec_out_targets("variable_flag_report", "variable_flag",
+                  c("baseline", "prediction", "decision", "above", "named", "sides", "headline")),
+
+  # 10b'. the stage and its reproduction of plan 0014 (plans/eb_vetting_*.csv; it replaces
+  #       scripts/record_eb_vetting.R). The reproduction runs the six stars of plan 0014 through the SAME
+  #       functions at the min_events plan 0014 examined; a difference stops the pipeline at
+  #       eb_reproduction_ok (the tables are written first, so the CSV lists the differences).
+  tar_target(in_inspect_six_flags, cfg_eb_reproduction$inspect_six_flags, format = "file"),
+  tar_target(
+    eb_vetting_tables,
+    rec_eb_vetting_tables(
+      list(eb_stars = eb_stars_file, eb_checks = eb_checks_file, eb_summary = eb_summary_file,
+           stars = stars_file, signals = signals_file, events = events_file,
+           vet_signals = vet_signals_file, flipped_signals = flipped_signals_file,
+           threshold = threshold_file, cadences = cadences_file),
+      in_inspect_six_flags, cfg_inspect, cfg_search, cfg_eb_reproduction$eb_repro_min_events
+    )
+  ),
+  rec_out_targets("eb_vetting_tables", "eb_vetting", c("checks", "stars", "summary", "reproduction"),
+                  prefix = "eb_out_"),
+  tar_target(eb_reproduction_ok, rec_eb_reproduction_check(eb_out_reproduction)),
+
+  # 10c. cross-star findings on the undocumented QUALITY bits (plans/quality_flag_findings.csv and
+  #      plans/quality_flag_by_camera.csv; they replace scripts/flag_findings.R). Reads the stored quality
+  #      cadences, stars and per-bit accounting; written with NA as the text "NA", as before.
+  tar_target(
+    quality_flag_findings,
+    rec_quality_flag_tables(
+      list(quality_cadences = quality_cadences_file, stars = stars_file, quality_bits = quality_bits_file),
+      cfg_quality_findings
+    )
+  ),
+  rec_out_targets("quality_flag_findings", "quality_flag", c("findings", "by_camera"), na = "NA"),
+
   # 11. stellar radius and verdict for one star (plans/0016, ISSUES.md #17):
   #     TIC row, Gaia DR3 (id, parameters, variability tables) and the ExoFOP
   #     TOI / CTOI tables, all read by code. A failed request is a status with
@@ -444,6 +518,13 @@ list(
   tar_target(followup_queries_file,
              write_parquet_file(followup_queries, "followup_queries.parquet",
                                 cfg_output$data_dir),
+             format = "file"),
+
+  # the committed copies of the follow-up tables (plans/tic_<id>_*.csv); they replace
+  # scripts/record_followup.R
+  tar_target(followup_csvs,
+             rec_followup_csvs(followup_file, followup_queries_file, cfg_plans$plans_dir,
+                               cfg_followup$followup_tic_id),
              format = "file"),
 
   # 12. glossary worked examples (ISSUES.md #19): each formula of glossary/terms.yml

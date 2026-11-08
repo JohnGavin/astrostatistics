@@ -65,6 +65,15 @@ CONFIG <- list(
 
   # --- quality accounting ---
   orbit_gap_days = 1, # only used when a FITS file has no ORBITID column
+  # Cross-star findings on the undocumented QUALITY bits (plans/0007; rec_quality_flag_tables(),
+  # plans/quality_flag_*.csv): measurements only, never what a bit means.
+  quality_flag_bits = c(29L, 30L, 11L), # the bits studied
+  quality_flag_share_probs = c(0.1, 0.5, 0.9), # quantiles of the share of stars flagged on a flagged cadence
+  quality_flag_share_thresholds = c(0.5, 0.9, 0.99), # a cadence counts when at least this share of stars is flagged
+  quality_flag_group_thresholds = c(0.9, 0.99), # the same, within one camera / camera and ccd
+  quality_flag_run_prob = 0.9, # quantile of the run length
+  quality_flag_consensus_share = 0.5, # a consensus cadence: at least this share of stars flagged
+  quality_flag_star_frac = 0.5, # stars whose own flagged fraction is above this
 
   # --- calibration: stage 1a controls ---
   inj_period = 3.18, # days
@@ -108,6 +117,17 @@ CONFIG <- list(
   # not adopt, so the setting stays FALSE; plan 0015 proposes the follow-up.
   variable_flag = FALSE,
   variable_flag_tol = 0.01, # relative; fixed before the run, not tuned after it
+  # The report of that run (R/evidence_records.R, plans/variable_flag_*.csv). The star of the real-looking dip (V6)
+  # is followup_tic_id; the positive control is the one of controls/article_claims.csv.
+  # MANUAL: no source (the prediction lists of plans/0015-variable-flag.md, V7: the nine stars above the baseline cutoff)
+  variable_flag_leave = c(180977390, 140899863, 201370911, 766107955), # predicted to leave the list
+  variable_flag_stay = c(32829837, 358108279, 199754469, 38707720, 139670098), # predicted to stay
+  variable_flag_n_shuffles = 200L, # flipped periods shuffled across stars: draws of the chance count
+  variable_flag_shuffle_seed = 1L,
+  variable_flag_shuffle_prob = 0.95, # the percentile of the shuffles reported
+  variable_flag_top_n = 10L, # the highest flipped rank-1 SNRs whose flags are counted
+  inspect_six_list = "plans/inspect_six_list.csv", # the six stars of plan 0014 (committed)
+  inspect_six_n = 6L, # how many it holds
 
   # --- eclipsing-binary vetting stage (plans/0014-inspect-six.md wrote the
   #     criteria, plans/0023-eb-vetting.md made them a pipeline stage) ---
@@ -138,6 +158,10 @@ CONFIG <- list(
   inspect_top_share_max = 0.5, # P2: one event's share of the summed squared SNR
   inspect_duration_factor = 1.5, # P4
   inspect_min_events_planet = 3L, # P1
+  # the reproduction of plan 0014's six stars by the stage (plans/eb_vetting_reproduction.csv): they enter the
+  # list only at the min_events plan 0014 examined (not min_events above), and are compared with its flags
+  eb_repro_min_events = 2L,
+  inspect_six_flags = "plans/inspect_six_flags.csv",
 
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
@@ -216,6 +240,9 @@ CONFIG <- list(
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
   run_log_csv = "plans/run_log.csv",
+  # the committed evidence tables the pipeline rebuilds (plans/claims_check.csv, plans/tic_<id>_*.csv, ...;
+  # R/evidence_records.R)
+  plans_dir = "plans",
 
   # --- hosting on Hugging Face (scripts/stage_hf.R, upload_hf.sh, verify_hf.R) ---
   hf_repo = "JohnGavin/tess-qlp-s0098-prototype", # scripts/upload_hf.sh repeats it; a test keeps them equal
@@ -292,7 +319,17 @@ CONFIG_STAGES <- list(
                "gaia_adql_dr3_id", "gaia_param_columns", "gaia_adql_params", "gaia_adql_vari",
                "gaia_vari_tables", "exofop_toi_url", "exofop_ctoi_url", "followup_tries",
                "followup_retry_wait_s", "download_tries", "download_timeout_s"),
-  output = "data_dir"
+  output = "data_dir",
+  plans = "plans_dir",
+  quality_findings = c("quality_flag_bits", "quality_flag_share_probs", "quality_flag_share_thresholds",
+                       "quality_flag_group_thresholds", "quality_flag_run_prob",
+                       "quality_flag_consensus_share", "quality_flag_star_frac"),
+  eb_reproduction = c("eb_repro_min_events", "inspect_six_flags"),
+  # the report of the variable flag against plan 0015 (rec_variable_flag_tables())
+  # (variable_flag and variable_flag_tol come from the vet stage; the target adds them)
+  variable_flag_report = c("followup_tic_id", "variable_flag_leave",
+                           "variable_flag_stay", "variable_flag_n_shuffles", "variable_flag_shuffle_seed",
+                           "variable_flag_shuffle_prob", "variable_flag_top_n", "inspect_six_list", "inspect_six_n")
 )
 # Settings no target uses (controller size, labels, the run-log path).
 CONFIG_NOT_IN_TARGETS <- c("stage", "n_workers", "run_log_csv", "hf_repo",
@@ -455,7 +492,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     stars_first = "plans/flipped_tail_stars.csv", # first diagnosis, one row per cohort star (hosted reads)
     stars_a2 = "plans/flipped_tail_a2_stars.csv", # Amendment 2 cohorts (hosted reads)
     asteroids_windows = "plans/flipped_tail_asteroids_combined_windows.csv", # Amendment 1 windows (service per window)
-    posthoc_tracks = "plans/flipped_tail_posthoc_tracks.csv",
+    posthoc_tracks = "plans/flipped_tail_posthoc_tracks.csv", # post hoc track fit (out_posthoc_tracks; read by the asteroid checks)
     probe_decision = "plans/flipped_tail_a4_probe_decision.csv", # the Amendment 4 probe's outcome
     fetch_record = "plans/flipped_tail_fetch_record.csv", # facts of the fetch runs that no cache holds
     plans_dir = "plans",
@@ -528,7 +565,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
     # post hoc: do event times follow a line of right ascension? (ft_track_fit() and its report)
     track_gap_deg = 0.15, track_min_n = 5L, track_n_perm = 2000L,
     track_ctrl_n = 100L, track_rng_seed = 1L, # the CTRL stars used for scale and the vestigial set.seed
-    track_r2_report = 0.5, track_p_report = 0.01, track_r2_on_track = 0.9
+    track_r2_on_track = 0.9
   ),
   # bars shared by Amendments 3 and 4 and the probe (the same quarter, tenth, alpha and mask bar)
   ft_bars = list(
@@ -590,6 +627,7 @@ CONFIG_FLIPPED_TAIL <- utils::modifyList(CONFIG_CCD_SEARCH, list(
 CONFIG_STAGES_FLIPPED_TAIL <- list(
   files = "ft_files",
   a2_limits = c("ft_service", "ft_a2", "bin_minutes"),
+  posthoc = "ft_core",
   a2_windows = c("ft_service", "ft_core", "ft_a1", "ft_a2", "bin_minutes"),
   a3 = c("ft_service", "ft_core", "ft_bars", "ft_a3", SEARCH_KEYS),
   a4 = c("ft_service", "ft_bars", "ft_a4", "bin_minutes"),

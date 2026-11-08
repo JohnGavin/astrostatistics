@@ -709,3 +709,22 @@ ev_fill_block <- function(lines, name, text) {
   if (length(b) != 1L || length(e) != 1L || e < b) cli::cli_abort("The document needs one BEGIN and one END marker for {.val {name}}.")
   c(lines[seq_len(b)], text, lines[e:length(lines)])
 }
+
+# ---- post hoc: the track fit (plans/0022-flipped-tail.md, "Post hoc") ---------------------------
+# What the former scripts/posthoc_flipped_tail_tracks.R computed: per declination group of the reproduced TOP stars,
+# the straight-line fit of event time on right ascension and a permutation p-value, and the same grouping
+# on the first `track_ctrl_n` reproduced CTRL stars (with a finite event time) for scale. Written after the
+# pre-registered result was known, so it is not part of the decision rule. `core` is the ft_core list.
+ev_posthoc_tracks <- function(stars_first_file, core) {
+  x <- ev_read(stars_first_file)
+  top <- x[x$cohort == "TOP" & x$reproduced %in% TRUE, ]
+  ctrl <- x[x$cohort == "CTRL" & x$reproduced %in% TRUE & is.finite(x$dom_time), ]
+  tr <- ft_track_fit(top$ra, top$dec, top$dom_time, gap = core$track_gap_deg, min_n = core$track_min_n,
+                     n_perm = core$track_n_perm, seed = core$seed)
+  k <- seq_len(core$track_ctrl_n)
+  tr_ctrl <- ft_track_fit(ctrl$ra[k], ctrl$dec[k], ctrl$dom_time[k], gap = core$track_gap_deg, min_n = core$track_min_n,
+                          n_perm = core$track_n_perm, seed = core$seed)
+  tr$cohort <- "TOP"
+  if (nrow(tr_ctrl) > 0L) tr_ctrl$cohort <- "CTRL"
+  rbind(tr, tr_ctrl)
+}

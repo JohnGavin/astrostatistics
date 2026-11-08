@@ -1,6 +1,6 @@
 # Read the variable-flag run back against the predictions of
 # plans/0015-variable-flag.md. Pure functions over the tables the pipeline
-# wrote; scripts/record_variable_flag.R calls them and writes
+# wrote; rec_variable_flag_tables() (R/evidence_records.R, the pipeline target variable_flag_report) calls them and writes
 # plans/variable_flag_*.csv. metric_value() and stars_above() are in
 # R/vetting_report.R.
 

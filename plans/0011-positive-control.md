@@ -794,3 +794,13 @@ second amendment of 2026-11-03), and `n_tests` is DROPPED. No claim is left NOT 
 for want of a search. This meets the condition "the control's remaining claims are all
 checked or dropped"; closing #9 is the owner's call, as the other-years verdict is
 INDETERMINATE, not AGREES.
+
+## Note (2026-11-07): `scripts/record_claims_check.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The claims-check CSV
+is now written by the target `claims_check_csv` (`rec_claims_check_csv()`,
+`R/evidence_records.R`), and the status by `claims_check_status_value`
+(`claims_check_status()`). It still does not count a DROPPED row, or the
+variant row, as checked. One behaviour change: the script exited non-zero when
+a claim disagreed; the target records the verdict in the CSV and does not stop
+the pipeline.

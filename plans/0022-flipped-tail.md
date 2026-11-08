@@ -1095,3 +1095,12 @@ Amendment 3's combined share is 0.515 against the bar of 0.8; whether a cadence 
 | probe requests made | 5 | flipped_tail_a4_probe_decision.csv: requests_made |
 | probe request cap | 5 | flipped_tail_a4_probe_decision.csv: request_cap |
 <!-- END conclusion -->
+
+## Note (2026-11-07): `scripts/posthoc_flipped_tail_tracks.R` moved into the pipeline
+
+Added after the sections above; nothing above was edited. The post hoc table
+`plans/flipped_tail_posthoc_tracks.csv` is now built by `ev_posthoc_tracks()`
+(`R/flipped_evidence.R`) and written by the file target `out_posthoc_tracks` in
+`_targets_flipped_tail.R`; its path lives in `ft_files$posthoc_tracks`. A test
+rebuilds the committed CSV byte for byte. Reproduce it with
+`Rscript --vanilla scripts/run_pipeline.R --project=flipped_tail`.
