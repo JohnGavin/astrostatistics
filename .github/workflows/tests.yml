@@ -8,13 +8,30 @@
 #   with a reason (skip_if_not / skip_if); no test is switched off here.
 # - This workflow never renders the Quarto dashboard. dashboard/_quarto.yml names
 #   a post-render script on the owner's machine that does not exist on a runner.
+# - The Nix store (/nix) is cached between runs with nix-community/cache-nix-action,
+#   keyed on the hash of default.nix. Without it the shell's ~60 derivations (R,
+#   duckdb, targets, quarto, ...) were built from source on every run (~61 of ~70
+#   minutes). A changed default.nix misses the exact key and restores the newest
+#   cache with the "nix-<os>-" prefix, so most of the store still comes back. The
+#   save step runs even when the tests fail (the combined action saves only on
+#   success), so a red run still warms the cache. No garbage collection is run:
+#   the shell has no GC root, so a collection would delete it. GitHub's own
+#   eviction (10 GB limit, unused for 7 days) removes old caches.
+# - Runs that change only CHANGELOG.md or issues/** skip the workflow. ISSUES.md
+#   is NOT skipped: tests/testthat/test-control.R reads it.
 # - Every action is pinned to a full commit SHA; the comment gives its version.
 
 name: tests
 
 on:
   push:
+    paths-ignore:
+      - "CHANGELOG.md"
+      - "issues/**"
   pull_request:
+    paths-ignore:
+      - "CHANGELOG.md"
+      - "issues/**"
 
 permissions:
   contents: read
@@ -39,6 +56,13 @@ jobs:
             extra-substituters = https://rstats-on-nix.cachix.org
             extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
 
+      - name: Restore the Nix store cache
+        id: nix-cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
       - name: Install Node.js for the dashboard tests
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -56,3 +80,9 @@ jobs:
 
       - name: Dashboard JavaScript tests
         run: node --test dashboard/tests/*.test.mjs
+
+      - name: Save the Nix store cache
+        if: always() && steps.nix-cache.outputs.hit-primary-key != 'true'
+        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
