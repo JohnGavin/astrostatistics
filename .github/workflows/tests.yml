@@ -16,7 +16,8 @@
 #   save step runs even when the tests fail (the combined action saves only on
 #   success), so a red run still warms the cache. No garbage collection is run:
 #   the shell has no GC root, so a collection would delete it. GitHub's own
-#   eviction (10 GB limit, unused for 7 days) removes old caches.
+#   eviction (10 GB limit, unused for 7 days) removes old caches. The key uses
+#   default.nix only, so edits to this file do not invalidate the cache.
 # - Runs that change only CHANGELOG.md or issues/** skip the workflow. ISSUES.md
 #   is NOT skipped: tests/testthat/test-control.R reads it.
 # - Every action is pinned to a full commit SHA; the comment gives its version.
