@@ -388,10 +388,10 @@ test_that("fetch_reduce_sector gives fetch_reduce_star's result, plus the sector
   expect_equal(s$cadences, r$cadences)
   expect_equal(s$quality_bits, r$quality_bits)
   expect_equal(s$quality_cadences, r$quality_cadences)
-  # finite is a 0/1 integer in both paths, never logical (nanoparquet corrupts big logical columns)
-  expect_type(r$quality_cadences$finite, "integer")
-  expect_type(s$quality_cadences$finite, "integer")
-  expect_true(all(r$quality_cadences$finite %in% 0:1))
+  # the fetch functions return finite as logical; the 0/1 integer is made at the file write
+  # (quality_cadences_for_file(), tests/testthat/test-parquet-logical.R)
+  expect_type(r$quality_cadences$finite, "logical")
+  expect_type(s$quality_cadences$finite, "logical")
   expect_identical(s$manifest$flux_column, "DET_FLUX")
   expect_identical(s$manifest$sector, 98L)
   expect_equal(nrow(s$cadences), 5L) # the cadence with QUALITY 8 is dropped
