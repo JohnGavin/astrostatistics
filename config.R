@@ -105,6 +105,13 @@ CONFIG <- list(
   # vetted cutoff falls and more stars rise above it, which nothing
   # predicted. The decision is "ambiguous", so the setting is left at 1.
   min_events = 1L,
+  # The report of that run (R/evidence_records.R, plans/min_events_*.csv). The prediction is always judged at the
+  # value the plan proposes, whatever min_events says after the decision. The positive control is the one of
+  # controls/article_claims.csv.
+  min_events_proposed = 2L,
+  # MANUAL: no source (the prediction list of plans/0013-min-events.md: the two single-event stars that leave, the star that stays)
+  min_events_single = c(139670098, 199754469),
+  min_events_stays = 358108279,
   # Variable-star flag (plans/0015-variable-flag.md): a star whose real and
   # flipped rank-1 peaks are at the same period (ratio 1, 0.5 or 2, within
   # variable_flag_tol) is removed from the real list and from the flipped
@@ -325,6 +332,8 @@ CONFIG_STAGES <- list(
                        "quality_flag_group_thresholds", "quality_flag_run_prob",
                        "quality_flag_consensus_share", "quality_flag_star_frac"),
   eb_reproduction = c("eb_repro_min_events", "inspect_six_flags"),
+  # the report of the vetting rule against plan 0013 (rec_min_events_tables()); min_events comes from the vet stage
+  min_events_report = c("min_events_proposed", "min_events_single", "min_events_stays"),
   # the report of the variable flag against plan 0015 (rec_variable_flag_tables())
   # (variable_flag and variable_flag_tol come from the vet stage; the target adds them)
   variable_flag_report = c("followup_tic_id", "variable_flag_leave",

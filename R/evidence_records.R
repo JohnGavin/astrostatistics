@@ -388,3 +388,112 @@ rec_quality_flag_tables <- function(paths, cfg) {
   }
   list(findings = do.call(rbind, metrics), by_camera = do.call(rbind, by_cam))
 }
+
+# ---- plans/min_events_*.csv: the vetting rule judged against plans/0013-min-events.md --------------------------
+# What the former scripts/record_min_events.R computed, from the parquet tables of the pipeline. No value is typed.
+#   paths        named list of the parquet files: stars, signals, threshold, vetting_summary, vet_signals,
+#                flipped_signals, controls, control_signals, control_events
+#   control_tic  the positive control's TIC id (the controls table of the pipeline names it)
+#   cfg          the settings: min_events (the configured rule; the stored summary must be built with it),
+#                min_events_proposed (the value the plan proposes: the prediction is always judged at it, whatever
+#                config.R says after the decision), min_events_single (the two stars the plan predicts leave) and
+#                min_events_stays (the star it predicts stays)
+# The rule is recomputed ON (at the proposed value) and OFF (min_events = 1) from the same stored tables.
+# Returns the seven tables as a named list.
+rec_min_events_tables <- function(paths, control_tic, cfg) {
+  rd <- function(name) rec_parquet(paths[[name]])
+  must <- function(ok, msg) if (!isTRUE(ok)) cli::cli_abort(c("x" = msg))
+  rule_n <- as.integer(cfg$min_events_proposed)
+  single <- cfg$min_events_single
+  stays <- cfg$min_events_stays
+  stars <- rd("stars")
+  signals <- rd("signals")
+  threshold <- rd("threshold")
+  s2 <- rd("vetting_summary")
+  vsig <- rd("vet_signals")
+  flip <- rd("flipped_signals")
+  min_events <- s2$value[s2$metric == "min_events"]
+  must(isTRUE(min_events == cfg$min_events),
+       "the stored vetting_summary table was not built with the configured min_events")
+
+  # the rule switched off, from the same tables
+  vet1 <- vetting_star_table(stars, vsig, flip, 1L)
+  s1 <- vetting_summary_table(vet1, threshold, 1L)
+  base_cut <- s2$value[s2$metric == "cutoff_baseline"]
+
+  # the rule at the proposed value, whatever config.R says after the decision
+  vet2 <- vetting_star_table(stars, vsig, flip, rule_n)
+  s_rule <- vetting_summary_table(vet2, threshold, rule_n)
+  if (min_events == rule_n) {
+    must(isTRUE(all.equal(s_rule$value, s2$value)),
+         "the stored vetting_summary table is not what the stored tables give at the proposed min_events")
+  }
+
+  r1 <- vsig[vsig$rank == 1L, c("tic_id", "n_events_data")]
+  # the control, judged at the proposed value, not the configured one
+  cv <- control_vetting(rd("controls"), rd("control_signals"), rd("control_events"), rule_n)
+  ctl_row <- cv[cv$tic_id == control_tic, , drop = FALSE]
+  must(nrow(ctl_row) == 1L, "the positive control must be one row of the control tables")
+
+  pred <- vetting_prediction_table(s_rule, s1, vet2, r1, ctl_row, single = single, stays = stays)
+  decision <- min_events_decision(pred, n_rule = rule_n)
+
+  # baseline: the stars above the unvetted cutoff, with their rank-1 events
+  base <- above_cutoff_table(stars, signals, base_cut)
+  base$n_events_data_rank1 <- r1$n_events_data[match(base$tic_id, r1$tic_id)]
+  baseline <- base[, c("tic_id", "best_snr", "period_d", "n_events_data_rank1")]
+
+  # before and after, star by star: everything above either cutoff
+  above <- vetting_above_table(vet2, r1, s_rule)
+
+  # the named stars' signals (ranks 1 to 3) and the control
+  named_sig <- function(tic) {
+    s <- vsig[vsig$tic_id == tic, c("tic_id", "rank", "period", "snr", "n_events_data")]
+    s$passes_rule <- s$n_events_data >= rule_n
+    s
+  }
+  named <- dplyr::bind_rows(lapply(c(single, stays), named_sig))
+  cs <- control_named_signals(rd("control_signals"), rd("control_events"), control_tic, rule_n)
+  named <- dplyr::bind_rows(named, cs)
+  named$what <- ifelse(named$tic_id == control_tic, "positive control",
+                       ifelse(named$tic_id %in% single, "single-event star (leaves, predicted)",
+                              "three-event star (stays, predicted)"))
+  named <- named[, c("what", "tic_id", "rank", "period", "snr", "n_events_data", "passes_rule")]
+
+  # how the rule acts on the two sides (rank 1 only, the peak the old cutoff used)
+  f1 <- flip[flip$rank == 1L, ]
+  fail_f <- f1$n_events_data < rule_n
+  fail_r <- r1$n_events_data < rule_n
+  top10_f <- order(-f1$snr)[1:10]
+  sides <- tibble::tibble(
+    quantity = c("flipped rank-1 peaks", "flipped rank-1 peaks failing the rule",
+                 "flipped rank-1 failing, among the 10 highest",
+                 "real rank-1 signals (all searched stars)",
+                 "real rank-1 signals failing the rule",
+                 "real rank-1 failing, among stars above the baseline cutoff"),
+    value = c(nrow(f1), sum(fail_f), sum(fail_f[top10_f]), nrow(r1), sum(fail_r),
+              sum(r1$n_events_data[match(base$tic_id, r1$tic_id)] < rule_n))
+  )
+
+  headline <- tibble::tibble(
+    quantity = c("min_events proposed", "min_events in config.R after the decision",
+                 "baseline cutoff (flipped q99)", "vetted cutoff (flipped q99, rule on both sides)",
+                 "stars above the baseline cutoff", "stars above the vetted cutoff",
+                 "stars above the baseline cutoff with the rule on the real side only",
+                 "stars that leave the list", "stars that enter the list",
+                 "searched stars", "stars with no passing flipped peak",
+                 "switched-off cutoff (min_events = 1)", "switched-off stars above"),
+    value = c(rule_n, min_events, metric_value(s_rule, "cutoff_baseline"),
+              metric_value(s_rule, "cutoff_vetted"),
+              metric_value(s_rule, "n_above_baseline"),
+              metric_value(s_rule, "n_above_vetted"),
+              metric_value(s_rule, "n_above_rule_on_real_only"),
+              metric_value(s_rule, "n_left_list"),
+              metric_value(s_rule, "n_entered_list"),
+              metric_value(s_rule, "n_searched"),
+              metric_value(s_rule, "n_flipped_no_passing"),
+              metric_value(s1, "cutoff_vetted"), metric_value(s1, "n_above_vetted"))
+  )
+  list(prediction = pred, decision = decision, baseline = baseline, above = above, named = named,
+       sides = sides, headline = headline)
+}

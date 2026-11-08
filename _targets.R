@@ -65,6 +65,7 @@ list(
   tar_target(cfg_quality_findings, CFG_QUALITY_FINDINGS),
   tar_target(cfg_eb_reproduction, CFG_EB_REPRODUCTION),
   tar_target(cfg_variable_flag_report, CFG_VARIABLE_FLAG_REPORT),
+  tar_target(cfg_min_events_report, CFG_MIN_EVENTS_REPORT),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -396,6 +397,25 @@ list(
              write_parquet_file(control_variable, "control_variable.parquet",
                                 cfg_output$data_dir),
              format = "file"),
+
+  # 9b'. the report of the vetting rule against plan 0013 (plans/min_events_*.csv; it replaces
+  #     scripts/record_min_events.R): reads the tables above back from their parquet files, recomputes the rule
+  #     ON (at the value the plan proposes) and OFF, and writes the plan's seven tables. The control is the one
+  #     of the control claims. A stored summary that is not what the stored tables give stops it.
+  tar_target(
+    min_events_report,
+    rec_min_events_tables(
+      list(stars = stars_file, signals = signals_file, threshold = threshold_file,
+           vetting_summary = vetting_summary_file, vet_signals = vet_signals_file,
+           flipped_signals = flipped_signals_file, controls = controls_file,
+           control_signals = control_signals_file, control_events = control_events_file),
+      control_claims$tic_id,
+      # the rule's configured value has ONE stage, vet (a test keeps it so)
+      c(cfg_min_events_report, cfg_vet["min_events"])
+    )
+  ),
+  rec_out_targets("min_events_report", "min_events",
+                  c("prediction", "decision", "baseline", "above", "named", "sides", "headline")),
 
   # 10b. eclipsing-binary vetting (plans/0023-eb-vetting.md): the checks of
   #      plan 0014 (S1 to S4, E1 to E4, P1 to P5; R/inspect.R) on every star

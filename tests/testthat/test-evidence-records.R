@@ -262,3 +262,110 @@ test_that("rec_quality_flag_tables takes its bits, quantiles, thresholds and met
   # the single non-finite row is on one star in four: no consensus cadence, so no consensus length rows
   expect_false("consensus_run_length_cadences_max" %in% m[t$findings$item == "nonfinite_q0"])
 })
+
+# ---- plans/min_events_*.csv -----------------------------------------------------------------------
+# 60 noise stars (best 5-15, flipped 3-20, three events at every rank, five at the flipped peaks), two single-event
+# stars (the stars the plan predicts leave: best 60 and 55, one event at rank 1, three at rank 2) and a three-event
+# star (the star predicted to stay: best 70); six noise stars have a single-event flipped peak. The positive control
+# is star 4206066 (recovered at rank 2, two transits with data). The stored summary is built at `stored_n`.
+me_world <- function(stored_n = 1L, dir = withr::local_tempdir(.local_envir = parent.frame()), no_control = FALSE) {
+  withr::local_seed(11)
+  tics <- c(1:60, CONFIG$min_events_single, CONFIG$min_events_stays)
+  best <- c(stats::runif(60, 5, 15), 60, 55, 70)
+  flip <- c(stats::runif(60, 3, 20), 12, 12, 12)
+  stars <- data.frame(tic_id = tics, search_status = "ok", best_snr = best, flipped_best_snr = flip, tessmag = 12, camera = 1L)
+  rk <- expand.grid(tic_id = tics, rank = 1:3)
+  rk$snr <- ifelse(rk$rank == 1L, best[match(rk$tic_id, tics)], 5)
+  rk$period <- 1 + rk$rank
+  rk$duration <- 0.1
+  rk$depth <- 1e-3
+  rk$n_events_data <- ifelse(rk$tic_id %in% CONFIG$min_events_single & rk$rank == 1L, 1L, 3L)
+  fl <- rk[rk$rank == 1L, c("tic_id", "rank", "period", "snr", "n_events_data")]
+  fl$snr <- flip
+  fl$n_events_data <- 5L
+  fl$n_events_data[fl$tic_id %in% 1:6] <- 1L # six stars have a single-event flipped peak
+  thr <- data.frame(metric = "flipped_q99", value = stats::quantile(flip, 0.99, names = FALSE, type = 7))
+  summ <- vetting_summary_table(vetting_star_table(stars, rk, fl, stored_n), thr, stored_n)
+  ctl <- data.frame(tic_id = if (no_control) 5 else 4206066, verdict = "RECOVERED", reported_rank = 2L)
+  csig <- data.frame(tic_id = 4206066, rank = 1:2, period = c(11, 22), snr = c(9, 8))
+  cev <- data.frame(tic_id = 4206066, rank = 2L, n_in = c(3L, 2L, 0L))
+  tabs <- list(stars = stars, signals = rk, threshold = thr, vetting_summary = summ, vet_signals = rk,
+               flipped_signals = fl, controls = ctl, control_signals = csig, control_events = cev)
+  paths <- lapply(names(tabs), function(n) {
+    p <- file.path(dir, paste0(n, ".parquet"))
+    nanoparquet::write_parquet(as.data.frame(tabs[[n]]), p)
+    p
+  })
+  names(paths) <- names(tabs)
+  list(paths = paths,
+       cfg = list(min_events = stored_n, min_events_proposed = 2L, min_events_single = CONFIG$min_events_single, min_events_stays = CONFIG$min_events_stays))
+}
+me_tables <- function(w, control = 4206066) rec_min_events_tables(w$paths, control, w$cfg)
+
+test_that("rec_min_events_tables returns the plan's seven tables, judged at the proposed value", {
+  t <- me_tables(me_world())
+  expect_named(t, c("prediction", "decision", "baseline", "above", "named", "sides", "headline"))
+  expect_identical(t$prediction$id, paste0("P", 1:10))
+  # the two single-event stars leave the list, the three-event star stays
+  ch <- stats::setNames(t$above$change, t$above$tic_id)
+  expect_identical(unname(ch[as.character(c(CONFIG$min_events_single, CONFIG$min_events_stays))]), c("leaves", "leaves", "stays"))
+  expect_true(all(t$prediction$held[2:4]))
+  # the positive control stays RECOVERED at rank 2 under the rule (P9)
+  expect_true(t$prediction$held[9])
+  expect_true(t$named$passes_rule[t$named$what == "positive control" & t$named$rank == 2])
+  expect_true(is.na(t$named$passes_rule[t$named$what == "positive control" & t$named$rank == 1])) # never measured
+  h <- stats::setNames(t$headline$value, t$headline$quantity)
+  expect_equal(unname(h["min_events proposed"]), 2)
+  expect_equal(unname(h["min_events in config.R after the decision"]), 1)
+  expect_equal(unname(h["stars that leave the list"]), 2)
+  expect_equal(unname(h["searched stars"]), 63)
+  # the six single-event flipped peaks fail the rule on the flipped side
+  expect_equal(t$sides$value[t$sides$quantity == "flipped rank-1 peaks failing the rule"], 6)
+  expect_equal(t$sides$value[t$sides$quantity == "real rank-1 signals failing the rule"], 2)
+  expect_setequal(t$baseline$tic_id, c(CONFIG$min_events_single, CONFIG$min_events_stays))
+})
+
+test_that("rec_min_events_tables takes the proposed value from the settings, never a typed 2", {
+  w <- me_world()
+  w$cfg$min_events_proposed <- 4L # three events at every rank: the three-event star no longer passes
+  t <- me_tables(w)
+  expect_equal(t$headline$value[1], 4)
+  expect_false(t$named$passes_rule[t$named$tic_id == CONFIG$min_events_stays][1])
+  # and a stored summary built at the proposed value must equal the recomputation at that value
+  w2 <- me_world(stored_n = 2L)
+  w2$cfg$min_events_proposed <- 2L
+  expect_equal(me_tables(w2)$headline$value[2], 2)
+})
+
+test_that("rec_min_events_tables carries the labels of the committed plans/min_events_*.csv", {
+  t <- me_tables(me_world())
+  for (nm in names(t)) {
+    committed <- file.path(project_root, CONFIG$plans_dir, paste0("min_events_", nm, ".csv"))
+    skip_if_not(file.exists(committed), paste(committed, "is not in this checkout"))
+    old <- utils::read.csv(committed, stringsAsFactors = FALSE, na.strings = "")
+    expect_identical(names(t[[nm]]), names(old), label = paste("columns of", nm))
+  }
+  committed <- function(nm) utils::read.csv(file.path(project_root, CONFIG$plans_dir, paste0("min_events_", nm, ".csv")),
+                                            stringsAsFactors = FALSE)
+  # the text of the predictions and the labels of the headline, sides and named tables are the committed ones
+  expect_identical(t$prediction$prediction, committed("prediction")$prediction)
+  expect_identical(t$headline$quantity, committed("headline")$quantity)
+  expect_identical(t$sides$quantity, committed("sides")$quantity)
+  expect_setequal(unique(t$named$what), unique(committed("named")$what))
+})
+
+test_that("rec_min_events_tables stops, rather than writing, when a stored table or the control does not fit", {
+  # a stored summary built with another min_events than the configured one
+  w <- me_world(stored_n = 2L)
+  w$cfg$min_events <- 1L
+  expect_error(me_tables(w), "configured min_events")
+  # a stored summary that is not what the stored tables give at the proposed value
+  w <- me_world(stored_n = 2L)
+  w$cfg$min_events <- 2L
+  s <- rec_parquet(w$paths$vetting_summary)
+  s$value[s$metric == "n_above_baseline"] <- s$value[s$metric == "n_above_baseline"] + 1
+  nanoparquet::write_parquet(s, w$paths$vetting_summary)
+  expect_error(me_tables(w), "vetting_summary")
+  # a control that is not in the control tables
+  expect_error(me_tables(me_world(no_control = TRUE)), "positive control")
+})

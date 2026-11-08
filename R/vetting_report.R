@@ -1,6 +1,7 @@
 # Read the vetting run back against the predictions of plans/0013-min-events.md.
-# Pure functions over the tables the pipeline wrote; scripts/record_min_events.R
-# calls them and writes plans/min_events_*.csv.
+# Pure functions over the tables the pipeline wrote; rec_min_events_tables()
+# (R/evidence_records.R, the pipeline target min_events_report) calls them and
+# the file targets write plans/min_events_*.csv.
 
 # Value of one metric of a (metric, value) table.
 metric_value <- function(tab, metric) {
