@@ -294,3 +294,25 @@ the staged files are untouched), so no Hugging Face upload is needed.
 - If the rule is wanted, decide the reading of the overlap above and set
   `min_events = 2L`; add vetted columns to the `stars` and `signals` tables only
   then (that change would need a dashboard rebuild and an upload).
+
+## Correction (roborev 14850), 2026-11-02
+
+Review job 14850 found two defects in the evidence tables written by
+`scripts/record_min_events.R`. The plan's prose, predictions and decision above
+are unchanged; only the committed CSVs were regenerated.
+
+- `plans/min_events_above.csv`: the before/after table took its vetted cutoff
+  from the stored summary of the configured `min_events` (by then 1, rule off,
+  cutoff 52.04) instead of the N = 2 summary (cutoff 38.57). It had 9 rows and no
+  'enters' row. It now has 15 rows: 7 stays, 2 leaves, 6 enters, which matches
+  the headline (6 stars enter). The `above` table printed in the Results section
+  of this plan was rendered from the old CSV and is not rewritten; read
+  `plans/min_events_above.csv` for the current list.
+- `plans/min_events_named.csv`: control ranks 1 and 3 of TIC 4206066 have no rows
+  in `control_events` (it holds only the reported signal's transits), so they had
+  been written as `n_events_data = 0`, `passes_rule = FALSE`. They are now empty
+  (NA, not computed). Rank 2 (10 events, passes) is unchanged.
+
+No prediction (P1 to P10) or the decision depends on either table, so the
+decision is unchanged. Code: `vetting_above_table()` and
+`control_named_signals()` in `R/vetting_report.R`, with tests.

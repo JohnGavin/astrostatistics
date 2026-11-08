@@ -115,3 +115,36 @@ min_events_decision <- function(pred, n_rule = 2L) {
     failed = if (length(failed)) paste(failed, collapse = ", ") else "none"
   )
 }
+
+# Before and after, star by star: every star above either cutoff. The cutoffs
+# come from s_rule, the vetting_summary_table() computed with the rule ON (never
+# the summary stored for a switched-off config, whose vetted cutoff is the
+# baseline one and would hide every star that enters). vet: vetting_star_table()
+# with the rule on; rank1_n: tic_id and n_events_data of the rank-1 signals.
+# change is "stays", "leaves" or "enters".
+vetting_above_table <- function(vet, rank1_n, s_rule) {
+  base_cut <- metric_value(s_rule, "cutoff_baseline")
+  vet_cut <- metric_value(s_rule, "cutoff_vetted")
+  above_base <- !is.na(vet$best_snr) & vet$best_snr > base_cut
+  above_vet <- !is.na(vet$best_snr_vetted) & vet$best_snr_vetted > vet_cut
+  ab <- vet[above_base | above_vet, c("tic_id", "best_snr", "best_snr_vetted")]
+  ab$n_events_data_rank1 <- rank1_n$n_events_data[match(ab$tic_id, rank1_n$tic_id)]
+  ab$above_baseline <- !is.na(ab$best_snr) & ab$best_snr > base_cut
+  ab$above_vetted <- !is.na(ab$best_snr_vetted) & ab$best_snr_vetted > vet_cut
+  ab$change <- ifelse(ab$above_baseline & ab$above_vetted, "stays",
+                      ifelse(ab$above_baseline, "leaves", "enters"))
+  ab[order(-ab$best_snr), ]
+}
+
+# The control's signals with their event counts. control_events holds only the
+# transits of the reported signal, so a rank with no rows there was never
+# measured: its n_events_data and passes_rule are NA ("not computed"), not 0 and
+# FALSE.
+control_named_signals <- function(control_signals, control_events, tic, n_rule) {
+  cs <- count_events_with_data(control_signals, control_events)
+  cs <- cs[cs$tic_id == tic, c("tic_id", "rank", "period", "snr", "n_events_data")]
+  measured <- paste(cs$tic_id, cs$rank) %in% paste(control_events$tic_id, control_events$rank)
+  cs$n_events_data[!measured] <- NA_integer_
+  cs$passes_rule <- cs$n_events_data >= n_rule
+  cs
+}
