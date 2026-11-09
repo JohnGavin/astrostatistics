@@ -221,6 +221,31 @@ CONFIG <- list(
   epoch_pred_max_holdout_fail = 0L, # prediction 5: at most this many real hold-outs FAIL
   epoch_pred_min_holdout_pass = 1L, # prediction 6: at least this many of the 3 real hold-outs PASS
 
+  # --- frozen Sector 110 forecast, scored by PIT (plans/0026-s110-forecast.md, ISSUES.md #27) ---
+  # Values written in the plan before any forecast of this form was computed; not tuned. The forecast reads plan
+  # 0024's and 0025's settings (cfg_timing, cfg_timing_epoch) unchanged, as arguments.
+  forecast_signal = "A", # the signal forecast (the 3.18 d one); B is not part of this stage
+  forecast_s110_sector = 110L, # the sector forecast
+  forecast_s110_start_utc = "2026-10-31 00:00:00", # first instant of the sector window, UTC
+  forecast_s110_end_utc = "2026-11-27 00:00:00", # end of the window: 26 November is its last day, UTC
+  forecast_backtest_fit_sectors = c(6L, 32L), # example 2: the method is fitted to these sectors only
+  forecast_backtest_held_sector = 98L, # example 2: the sector forecast and then scored
+  forecast_scale_floor = 1, # s^2 = max(this, reduced chi-squared of the best hypothesis)
+  forecast_weight_cut = 0.001, # aliases with a weight below this are dropped, the rest renormalised
+  forecast_inner = 0.68, # central probability of the inner interval
+  forecast_outer = 0.95, # central probability of the outer interval
+  forecast_pit_lo = 0.025, # the outcome is PASS when the sector epoch's PIT is inside [lo, hi]
+  forecast_pit_hi = 0.975,
+  forecast_shift_period_fraction = 0.5, # the falsification test shifts observed times by this share of a period
+  forecast_quantile_tol_d = 1e-9, # tolerance of the mixture quantile root search (days)
+  forecast_drift_tol_d = 1e-6, # a recomputed forecast differing from the frozen file by more is reported as drift (days)
+  forecast_frozen_stem = "forecast_s110", # plans/<stem>.csv, plans/<stem>.sha256
+  forecast_freeze_deadline = "2026-12-01", # the freeze is committed before this date (plan 0026, "Freezing")
+  forecast_btjd_offset = 2457000, # BTJD = JD - this (fixed by the mission)
+  forecast_unix_epoch_jd = 2440587.5, # Julian date of 1970-01-01 00:00 UTC
+  forecast_tdb_minus_utc_s = 69.184, # TDB - UTC in seconds: 37 leap seconds + 32.184 (the pre-registered calendar uses it)
+  forecast_db_file = "astro.duckdb", # under data_dir; written only by the forecast_db target
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -395,6 +420,14 @@ CONFIG_STAGES <- list(
                    "epoch_inject_seed"),
   timing_epoch_prediction = c("epoch_pred_max_negative_stack", "epoch_pred_max_negative_pass",
                               "epoch_pred_max_holdout_fail", "epoch_pred_min_holdout_pass"),
+  # the frozen forecast, its backtest and the project database (plans/0026): the stage also reads the timing and epoch
+  # settings as arguments, so editing one of these outdates the forecast targets only
+  forecast = c("forecast_signal", "forecast_s110_sector", "forecast_s110_start_utc", "forecast_s110_end_utc",
+               "forecast_backtest_fit_sectors", "forecast_backtest_held_sector", "forecast_scale_floor",
+               "forecast_weight_cut", "forecast_inner", "forecast_outer", "forecast_pit_lo", "forecast_pit_hi",
+               "forecast_shift_period_fraction", "forecast_quantile_tol_d", "forecast_drift_tol_d",
+               "forecast_frozen_stem", "forecast_freeze_deadline", "forecast_btjd_offset",
+               "forecast_unix_epoch_jd", "forecast_tdb_minus_utc_s", "forecast_db_file"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),

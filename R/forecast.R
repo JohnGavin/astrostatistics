@@ -1,0 +1,562 @@
+# A frozen forecast of the Sector 110 transits of signal A with an honest uncertainty, scored by PIT
+# (plans/0026-s110-forecast.md; ISSUES.md #27). Written from scratch for this pipeline.
+#
+# The method: plan 0025's cycle-count hypotheses (timing_fit_ephemeris(), unchanged: it now also returns the list it
+# already built) are weighted by exp(-(chi2 - chi2_min) / (2 s^2)), s^2 = max(1, reduced chi-squared of the best one); a
+# transit's forecast is the mixture of normals with the hypotheses' means and s^2-scaled variances. The "naive" forecast
+# is the best hypothesis alone with the errors the ephemeris table quotes. Pure functions: the settings come in as `cfg`
+# (cfg_forecast), never CONFIG; the timing and epoch settings as cfg_timing and cfg_timing_epoch. Times are BTJD (days).
+#
+# Which transit is "transit n": the hypotheses count cycles differently between the fitted sectors, so the same raw
+# index n is a different physical transit in each of them. A forecast of "cycle n" is therefore labelled by the BEST
+# hypothesis' index, and hypothesis i uses n_i = n + (its offset of the LAST fitted sector - the best one's), so that
+# every component of the mixture forecasts the same physical transit, counted from the last fitted sector.
+
+# ---- the mixture ----------------------------------------------------------------------------------------------------
+
+# CDF of the mixture sum_i w_i N(mean_i, sd_i^2) at each x.
+forecast_mixture_cdf <- function(x, mean, sd, w) {
+  vapply(x, function(xx) sum(w * stats::pnorm((xx - mean) / sd)), numeric(1))
+}
+
+# Log predictive density of the mixture at x (a single value).
+forecast_mixture_logpdf <- function(x, mean, sd, w) {
+  log(sum(w * stats::dnorm(x, mean, sd)))
+}
+
+# The p-quantile of the mixture, by root search on its CDF between 12 sd below the lowest and above the highest mean.
+forecast_mixture_quantile <- function(p, mean, sd, w, tol) {
+  lo <- min(mean - 12 * sd)
+  hi <- max(mean + 12 * sd)
+  vapply(p, function(pp) {
+    stats::uniroot(function(x) forecast_mixture_cdf(x, mean, sd, w) - pp, c(lo, hi), tol = tol)$root
+  }, numeric(1))
+}
+
+# ---- time ------------------------------------------------------------------------------------------------------------
+
+# BTJD -> UTC (POSIXct): the Julian date (BTJD plus the offset) on the TDB scale, minus TDB - UTC. The barycentric
+# correction (up to about 8 minutes, depends on the sky position and the date) is NOT applied: this is the calendar reading
+# the pre-registered record uses, not a timing claim.
+forecast_btjd_to_utc <- function(btjd, cfg) {
+  as.POSIXct((btjd + cfg$forecast_btjd_offset - cfg$forecast_unix_epoch_jd) * 86400 - cfg$forecast_tdb_minus_utc_s,
+             origin = "1970-01-01", tz = "UTC")
+}
+
+# UTC text -> BTJD (the inverse of forecast_btjd_to_utc()).
+forecast_utc_to_btjd <- function(text, cfg) {
+  t <- as.POSIXct(text, tz = "UTC", format = "%Y-%m-%d %H:%M:%S")
+  if (anyNA(t)) {
+    cli::cli_abort(c("x" = "A time {.val {text[is.na(t)]}} is not {.code YYYY-MM-DD HH:MM:SS} (UTC)."))
+  }
+  (as.numeric(t) + cfg$forecast_tdb_minus_utc_s) / 86400 + cfg$forecast_unix_epoch_jd - cfg$forecast_btjd_offset
+}
+
+# UTC text, to the minute, of BTJD times (what the tables and the dashboard show); NA stays NA.
+forecast_utc_text <- function(btjd, cfg) {
+  format(forecast_btjd_to_utc(btjd, cfg), "%Y-%m-%d %H:%M", tz = "UTC")
+}
+
+# ---- the mixture of one ephemeris fit -------------------------------------------------------------------------------
+
+# The scale s and the alias weights of a fit (timing_fit_ephemeris()'s result, with its `hypotheses`). Returns
+# list(ok, reason, s, hyp, best): `hyp` the hypotheses kept, with their normalised weight w (columns hyp, t0, period,
+# var_t0, var_p, cov, chi2, w, off), `best` the row of `hyp` with the lowest chi-squared, `off` the offset of the last
+# fitted sector. ok FALSE (with the reason) when there is nothing to mix: INDETERMINATE, never a made-up forecast.
+forecast_aliases <- function(eph, cfg) {
+  no <- function(why) list(ok = FALSE, reason = why, s = NA_real_, hyp = NULL, best = NA_integer_)
+  if (!isTRUE(eph$ok)) {
+    return(no(paste("ephemeris not fitted:", eph$reason)))
+  }
+  hyp <- eph$hypotheses
+  if (is.null(hyp) || nrow(hyp) == 0L) {
+    return(no("the fit has no cycle-count hypotheses"))
+  }
+  if (!is.finite(eph$chi2_red)) {
+    return(no("no degrees of freedom: the scatter of the fit cannot be measured"))
+  }
+  off_cols <- grep("^off_", names(hyp), value = TRUE)
+  last <- off_cols[which.max(as.integer(sub("^off_", "", off_cols)))]
+  s2 <- max(cfg$forecast_scale_floor, eph$chi2_red)
+  w <- exp(-(hyp$chi2 - min(hyp$chi2)) / (2 * s2))
+  w <- w / sum(w)
+  keep <- w >= cfg$forecast_weight_cut
+  if (!any(keep)) {
+    return(no("every hypothesis has a weight below the cut"))
+  }
+  hyp <- hyp[keep, , drop = FALSE]
+  hyp$w <- w[keep] / sum(w[keep])
+  hyp$off <- hyp[[last]]
+  list(ok = TRUE, reason = NA_character_, s = sqrt(s2), hyp = hyp, best = which.min(hyp$chi2))
+}
+
+# The components of the mixture for the transit that is cycle `n` of the best hypothesis: per kept hypothesis its
+# weight, mean and sd (days). Returns a table with one row per hypothesis, ordered by weight (alias 1 = heaviest).
+forecast_components <- function(al, n, cfg) {
+  h <- al$hyp
+  ni <- n + (h$off - h$off[al$best])
+  var <- al$s^2 * (h$var_t0 + ni^2 * h$var_p + 2 * ni * h$cov)
+  out <- tibble::tibble(hyp = h$hyp, weight = h$w, n_hyp_cycle = ni, mean = h$t0 + ni * h$period, sd = sqrt(pmax(0, var)))
+  out <- out[order(-out$weight), , drop = FALSE]
+  out$alias <- seq_len(nrow(out))
+  out[, c("alias", "hyp", "weight", "n_hyp_cycle", "mean", "sd")]
+}
+
+# Median and central intervals of a mixture (one row): median, lo68, hi68, lo95, hi95.
+forecast_interval_row <- function(comp, cfg) {
+  inner <- (1 - cfg$forecast_inner) / 2
+  outer <- (1 - cfg$forecast_outer) / 2
+  q <- forecast_mixture_quantile(c(0.5, inner, 1 - inner, outer, 1 - outer), comp$mean, comp$sd, comp$weight,
+                                 cfg$forecast_quantile_tol_d)
+  tibble::tibble(median = q[1], lo68 = q[2], hi68 = q[3], lo95 = q[4], hi95 = q[5])
+}
+
+# The naive forecast of cycle n: the best hypothesis alone, with the errors the ephemeris table quotes (t0_err and
+# period_err scaled by the fit's own sqrt(chi2/dof) when that is above 1; plan 0026 item 5). One normal.
+forecast_naive_components <- function(eph, n) {
+  sd <- sqrt(max(0, eph$t0_err^2 + n^2 * eph$period_err^2 + 2 * n * eph$cov))
+  tibble::tibble(alias = 1L, hyp = NA_integer_, weight = 1, n_hyp_cycle = n, mean = eph$t0 + n * eph$period, sd = sd)
+}
+
+# Forecasts of the cycles `n` (of the best hypothesis' index): list(ok, reason, forecasts, components). `forecasts`
+# has one row per source ("ours", "ours_naive") and cycle; `components` one row per source, cycle and alias.
+forecast_cycles <- function(eph, al, n, cfg) {
+  if (!isTRUE(al$ok)) {
+    return(list(ok = FALSE, reason = al$reason, forecasts = tibble::tibble(), components = tibble::tibble()))
+  }
+  rows <- list()
+  comps <- list()
+  for (k in n) {
+    for (src in c("ours", "ours_naive")) {
+      comp <- if (src == "ours") forecast_components(al, k, cfg) else forecast_naive_components(eph, k)
+      rows[[length(rows) + 1L]] <- dplyr::bind_cols(
+        tibble::tibble(source = src, cycle = as.integer(k)), forecast_interval_row(comp, cfg),
+        tibble::tibble(scale_s = if (src == "ours") al$s else NA_real_, n_alias = nrow(comp)))
+      comps[[length(comps) + 1L]] <- dplyr::bind_cols(tibble::tibble(source = src, cycle = as.integer(k)), comp)
+    }
+  }
+  list(ok = TRUE, reason = NA_character_, forecasts = dplyr::bind_rows(rows), components = dplyr::bind_rows(comps))
+}
+
+# The cycles whose mixture median falls inside [start, end] (BTJD): candidates are the best hypothesis' own cycles
+# in the window, widened by `slack` cycles each side (the alias spread can move a median by a cycle or more).
+forecast_window_cycles <- function(eph, al, start, end, cfg, slack = 2L) {
+  if (!isTRUE(al$ok)) {
+    return(integer())
+  }
+  lo <- floor((start - eph$t0) / eph$period) - slack
+  hi <- ceiling((end - eph$t0) / eph$period) + slack
+  cand <- seq(lo, hi)
+  med <- vapply(cand, function(k) forecast_interval_row(forecast_components(al, k, cfg), cfg)$median, numeric(1))
+  as.integer(cand[med >= start & med <= end])
+}
+
+# ---- the other forecast: the pre-registered times --------------------------------------------------------------------
+
+# The pre-registered signal-A times (fetch_prereg_ephemeris()'s result) as forecast rows, labelled with the cycle of the
+# best hypothesis nearest in time. They carry no bounds: the parser keeps only P, T0 and the epochs, so they are a
+# point forecast (scored by absolute error, no PIT). Zero rows (and the reason) when the source was not read.
+forecast_prereg_rows <- function(prereg, eph) {
+  empty <- tibble::tibble(source = character(), cycle = integer(), median = numeric(), lo68 = numeric(), hi68 = numeric(),
+                          lo95 = numeric(), hi95 = numeric(), scale_s = numeric(), n_alias = integer())
+  if (!identical(prereg$status, "ok") || !isTRUE(eph$ok)) {
+    return(empty)
+  }
+  tc <- prereg$epochs_a$tc_btjd
+  tibble::tibble(source = "prereg", cycle = as.integer(round((tc - eph$t0) / eph$period)), median = tc,
+                 lo68 = NA_real_, hi68 = NA_real_, lo95 = NA_real_, hi95 = NA_real_, scale_s = NA_real_,
+                 n_alias = NA_integer_)
+}
+
+# ---- scoring ---------------------------------------------------------------------------------------------------------
+
+# The PIT of an observation (t_obs, sigma_obs) under a mixture: sum_i w_i Phi((t_obs - mu_i) / sqrt(sd_i^2 + sigma_obs^2)).
+# NA when the mixture is empty or any input is not finite.
+forecast_pit <- function(t_obs, sigma_obs, comp) {
+  if (nrow(comp) == 0L || !is.finite(t_obs) || !is.finite(sigma_obs)) {
+    return(NA_real_)
+  }
+  sum(comp$weight * stats::pnorm((t_obs - comp$mean) / sqrt(comp$sd^2 + sigma_obs^2)))
+}
+
+# Log predictive density at t_obs: the mixture with each component widened by sigma_obs.
+forecast_logscore <- function(t_obs, sigma_obs, comp) {
+  if (nrow(comp) == 0L || !is.finite(t_obs) || !is.finite(sigma_obs)) {
+    return(NA_real_)
+  }
+  forecast_mixture_logpdf(t_obs, comp$mean, sqrt(comp$sd^2 + sigma_obs^2), comp$weight)
+}
+
+# The outcome of the sector epoch's PIT (plan 0026): PASS inside [lo, hi], FAIL outside, INDETERMINATE (with the reason)
+# when there is no PIT. Returns list(outcome, reason).
+forecast_outcome <- function(pit, cfg, why_missing = "no PIT could be computed") {
+  if (!is.finite(pit)) {
+    return(list(outcome = "INDETERMINATE", reason = why_missing))
+  }
+  inside <- pit >= cfg$forecast_pit_lo && pit <= cfg$forecast_pit_hi
+  list(outcome = if (inside) "PASS" else "FAIL",
+       reason = sprintf("PIT %.3f is %s [%g, %g]", pit, if (inside) "inside" else "outside", cfg$forecast_pit_lo, cfg$forecast_pit_hi))
+}
+
+# One score row: forecast `fc` (a forecasts row) with its components, against one observation. A point forecast (no
+# bounds) gets the absolute error only. `primary` marks the sector epoch, the only row that carries an outcome.
+forecast_score_row <- function(fc, comp, obs, cfg) {
+  point <- is.na(fc$lo68)
+  pit <- if (point) NA_real_ else forecast_pit(obs$t_obs, obs$sigma_obs, comp)
+  # the naive forecast is never the score of record (plan 0026 item 5): it gets the numbers but no outcome
+  primary <- identical(obs$kind, "epoch") && identical(fc$source, "ours")
+  oc <- if (primary && !point) {
+    forecast_outcome(pit, cfg, if (nrow(comp) == 0L) "the mixture has no components" else "no PIT could be computed")
+  } else {
+    list(outcome = NA_character_, reason = NA_character_)
+  }
+  tibble::tibble(
+    example = obs$example, source = fc$source, kind = obs$kind, sector = obs$sector, cycle = fc$cycle,
+    pit = pit, log_score = if (point) NA_real_ else forecast_logscore(obs$t_obs, obs$sigma_obs, comp),
+    abs_error = abs(obs$t_obs - fc$median),
+    inside_68 = if (point) NA else obs$t_obs >= fc$lo68 && obs$t_obs <= fc$hi68,
+    inside_95 = if (point) NA else obs$t_obs >= fc$lo95 && obs$t_obs <= fc$hi95,
+    outcome = oc$outcome, reason = oc$reason
+  )
+}
+
+# Score every observation (rows of `obs`: kind, sector, t_obs, sigma_obs, cycle, example) against the forecasts of its
+# cycle, for every source that has one. `fc`: forecast rows; `comps`: components. Returns the scores table.
+forecast_score_all <- function(fc, comps, obs, cfg) {
+  rows <- lapply(seq_len(nrow(obs)), function(i) {
+    f <- fc[fc$cycle == obs$cycle[i], , drop = FALSE]
+    dplyr::bind_rows(lapply(seq_len(nrow(f)), function(j) {
+      cm <- comps[comps$source == f$source[j] & comps$cycle == f$cycle[j], , drop = FALSE]
+      forecast_score_row(f[j, ], cm, obs[i, ], cfg)
+    }))
+  })
+  dplyr::bind_rows(rows)
+}
+
+# ---- example 2: the backtest ----------------------------------------------------------------------------------------
+
+# The observations of the held-out sector: its timed transits (rows of plan 0024's times, status "timed") and, when it
+# has one, its stacked sector epoch (timing_sector_epoch()'s row, status "stacked"). A held-out sector with no epoch
+# still gets an epoch row, with status and t_obs NA, so the outcome is INDETERMINATE with its reason, not absent.
+# Cycles are the best hypothesis' index nearest in time. `shift` (days) moves every observed time (the falsification test).
+forecast_backtest_observations <- function(times, epoch, eph, sector, tic, signal, cfg, shift = 0) {
+  tm <- times[times$variant == "real" & times$status == "timed" & times$sector == sector, , drop = FALSE]
+  tr <- tibble::tibble(example = "s98_backtest", star = tic, signal = signal, kind = "transit", sector = as.integer(sector),
+                       t_obs = tm$mid, sigma_obs = tm$sigma_d, status = "timed")
+  ep <- tibble::tibble(example = "s98_backtest", star = tic, signal = signal, kind = "epoch", sector = as.integer(sector),
+                       t_obs = if (identical(epoch$status, "stacked")) epoch$mid else NA_real_,
+                       sigma_obs = if (identical(epoch$status, "stacked")) epoch$sigma_d else NA_real_,
+                       status = epoch$status)
+  obs <- dplyr::bind_rows(tr, ep)
+  obs$t_obs <- obs$t_obs + shift
+  obs$cycle <- if (isTRUE(eph$ok)) as.integer(round((obs$t_obs - eph$t0) / eph$period)) else NA_integer_
+  obs
+}
+
+# The whole backtest: forecasts of the held-out sector's cycles from the fit on the other sectors, the observations and
+# the scores. Returns list(ok, reason, forecasts, components, observations, scores). When the epoch has no t_obs its
+# score row is INDETERMINATE with the status as the reason.
+forecast_backtest <- function(eph, times, epoch, sector, tic, signal, cfg, shift = 0) {
+  al <- forecast_aliases(eph, cfg)
+  obs <- forecast_backtest_observations(times, epoch, eph, sector, tic, signal, cfg, shift)
+  have <- is.finite(obs$t_obs)
+  fcs <- forecast_cycles(eph, al, sort(unique(obs$cycle[have])), cfg)
+  fc <- fcs$forecasts
+  fc$example <- rep("s98_backtest", nrow(fc))
+  scores <- if (nrow(fc) > 0L) forecast_score_all(fc, fcs$components, obs[have, , drop = FALSE], cfg) else tibble::tibble()
+  # the epoch with no usable time (no stack) or no mixture: INDETERMINATE, never silently absent
+  missing_epoch <- obs$kind == "epoch" & !have
+  if (any(missing_epoch) || (!isTRUE(al$ok) && any(obs$kind == "epoch"))) {
+    why <- if (!isTRUE(al$ok)) al$reason else paste("the held-out sector has no sector epoch:", obs$status[missing_epoch][1])
+    scores <- dplyr::bind_rows(scores, tibble::tibble(example = "s98_backtest", source = "ours", kind = "epoch",
+                                                      sector = as.integer(sector), cycle = NA_integer_, pit = NA_real_,
+                                                      log_score = NA_real_, abs_error = NA_real_, inside_68 = NA,
+                                                      inside_95 = NA, outcome = "INDETERMINATE", reason = why))
+  }
+  list(ok = isTRUE(al$ok), reason = al$reason, forecasts = fc, components = fcs$components, observations = obs,
+       scores = scores, aliases = al)
+}
+
+# The check that the scoring can go red (plan 0026 "Must go red once"): the backtest's observed times moved by a share
+# of a period (cfg$forecast_shift_period_fraction) must leave the epoch's PIT outside [lo, hi]. Returns
+# list(status, reason): PASS when the shifted epoch is FAIL, FAIL when it still PASSes (the forecast is too wide to be
+# contradicted by that shift), INDETERMINATE when the shifted run has no epoch outcome.
+forecast_shift_check <- function(eph, times, epoch, sector, tic, signal, cfg) {
+  shift <- cfg$forecast_shift_period_fraction * eph$period
+  bt <- forecast_backtest(eph, times, epoch, sector, tic, signal, cfg, shift = shift)
+  oc <- bt$scores$outcome[bt$scores$kind == "epoch" & bt$scores$source == "ours"]
+  oc <- oc[!is.na(oc)]
+  if (length(oc) == 0L) {
+    return(list(status = "INDETERMINATE", reason = "the shifted backtest has no outcome for the sector epoch"))
+  }
+  if (identical(oc[1], "INDETERMINATE")) {
+    return(list(status = "INDETERMINATE", reason = bt$scores$reason[bt$scores$kind == "epoch" & bt$scores$source == "ours"][1]))
+  }
+  pit <- bt$scores$pit[bt$scores$kind == "epoch" & bt$scores$source == "ours"][1]
+  if (identical(oc[1], "FAIL")) {
+    list(status = "PASS", reason = sprintf("shifted by %g of a period, the epoch's PIT is %.4f: outside [%g, %g], FAIL as it must",
+                                           cfg$forecast_shift_period_fraction, pit, cfg$forecast_pit_lo, cfg$forecast_pit_hi))
+  } else {
+    list(status = "FAIL", reason = sprintf("shifted by %g of a period, the epoch's PIT is still %.4f: inside [%g, %g]; this forecast cannot be contradicted by that shift",
+                                           cfg$forecast_shift_period_fraction, pit, cfg$forecast_pit_lo, cfg$forecast_pit_hi))
+  }
+}
+
+# ---- inputs rebuilt from the stage's tables -------------------------------------------------------------------------
+
+# The entries, entry times and seeds of the real variant, rebuilt from plan 0024's `times` and plan 0025's `stacks`
+# tables exactly as timing_epoch_run() builds them (its internals are not part of its result). Returns
+# list(entries, entry_times, seeds).
+forecast_inputs <- function(prepared, times, stacks, claimed_period, tol, cfg_timing) {
+  sectors <- vapply(prepared, `[[`, integer(1), "sector")
+  seeds0 <- lapply(prepared, timing_seed, claimed_period = claimed_period, tol = tol)
+  seeds <- tibble::tibble(sector = sectors, t0 = vapply(seeds0, `[[`, numeric(1), "t0"),
+                          period = vapply(seeds0, `[[`, numeric(1), "period"))
+  st <- stacks[stacks$variant == "real", , drop = FALSE]
+  entries <- tibble::tibble(sector = st$sector, entry = st$entry,
+                            reason = ifelse(st$entry == "per_transit", "timed", st$stack_status))
+  stacked <- tibble::tibble(sector = st$sector, k_ref = as.integer(st$k_ref), centre = st$centre, mid = st$mid,
+                            sigma_d = st$sigma_d)
+  list(entries = entries,
+       entry_times = timing_epoch_entry_times(times[times$variant == "real", , drop = FALSE], stacked, entries),
+       seeds = seeds)
+}
+
+# The ephemeris fit on `fit_sectors` exactly as plan 0025 does it (timing_epoch_fit()), from forecast_inputs().
+forecast_fit <- function(inp, fit_sectors, claimed_period, tol, cfg_timing, cfg_epoch) {
+  timing_epoch_fit(inp$entry_times, inp$entries, inp$seeds, fit_sectors, claimed_period, tol,
+                   c(cfg_timing, cfg_epoch))
+}
+
+# The rebuilt fit against the committed ephemeris table (plan 0025's `ephemeris` table, the row `fit`): stops when the
+# rebuilt t0, period or chi-squared differs from it, so the forecast cannot silently start from another fit.
+# Returns TRUE when they agree.
+forecast_assert_fit_matches <- function(eph, ephemeris, fit, tol = 1e-9) {
+  row <- ephemeris[ephemeris$fit == fit, , drop = FALSE]
+  if (nrow(row) != 1L || !isTRUE(eph$ok)) {
+    cli::cli_abort(c("x" = "The rebuilt fit {.val {fit}} cannot be compared with the ephemeris table.",
+                     "i" = "Rows found: {nrow(row)}; fit ok: {isTRUE(eph$ok)}."))
+  }
+  d <- c(t0 = eph$t0 - row$t0, period = eph$period - row$period, chi2 = eph$chi2 - row$chi2)
+  if (any(abs(d) > tol)) {
+    cli::cli_abort(c("x" = "The forecast's fit {.val {fit}} differs from plan 0025's ephemeris table.",
+                     "i" = "Differences: {paste(names(d), signif(d, 3), collapse = ', ')}."))
+  }
+  TRUE
+}
+
+# The stacked sector epoch of one sector for the backtest (timing_sector_epoch() with plan 0025's settings and seeds,
+# real variant), for a sector whose entry was per-transit and so has no stack in plan 0025's table.
+forecast_sector_epoch <- function(prepared, claimed_period, tol, sector, cfg_timing, cfg_epoch) {
+  cfg <- c(cfg_timing, cfg_epoch)
+  sectors <- vapply(prepared, `[[`, integer(1), "sector")
+  seeds0 <- lapply(prepared, timing_seed, claimed_period = claimed_period, tol = tol)
+  v <- timing_variant(prepared, seeds0, "real", cfg)
+  si <- match(sector, sectors)
+  if (is.na(si)) {
+    cli::cli_abort(c("x" = "Sector {sector} is not among the prepared sectors {sectors}."))
+  }
+  timing_sector_epoch(v$lcs[[si]], v$seeds[[si]], cfg, variant_index = 1L, sector_index = si)
+}
+
+# ---- example 1: the forward forecast and its frozen table -----------------------------------------------------------
+
+# The forward forecast of the sector window: list(ok, reason, forecasts, components, scale_s, n_alias). `forecasts` holds
+# ours, ours_naive and prereg rows (all with the columns of forecast_cycles() plus example, star, signal, sector).
+forecast_forward <- function(eph, prereg, tic, signal, cfg) {
+  al <- forecast_aliases(eph, cfg)
+  start <- forecast_utc_to_btjd(cfg$forecast_s110_start_utc, cfg)
+  end <- forecast_utc_to_btjd(cfg$forecast_s110_end_utc, cfg)
+  n <- forecast_window_cycles(eph, al, start, end, cfg)
+  fcs <- forecast_cycles(eph, al, n, cfg)
+  pre <- forecast_prereg_rows(prereg, eph)
+  pre <- pre[pre$median >= start & pre$median <= end, , drop = FALSE]
+  fc <- dplyr::bind_rows(fcs$forecasts, pre)
+  if (nrow(fc) > 0L) {
+    fc <- dplyr::bind_cols(tibble::tibble(example = "s110_forward", star = tic, signal = signal,
+                                          sector = as.integer(cfg$forecast_s110_sector)), fc)
+  }
+  list(ok = isTRUE(al$ok), reason = al$reason, forecasts = fc, components = fcs$components,
+       scale_s = al$s, n_alias = if (isTRUE(al$ok)) nrow(al$hyp) else NA_integer_, prereg_status = prereg$status,
+       window = c(start = start, end = end))
+}
+
+# The forward forecast as the one table that is frozen: forecast rows (row_type "forecast") and component rows
+# (row_type "component"), numbers at full precision. The columns and their order are the file format.
+forecast_frozen_table <- function(fwd, tic, signal, cfg) {
+  fc <- fwd$forecasts
+  cm <- fwd$components
+  cols <- c("row_type", "star", "signal", "source", "sector", "cycle", "alias", "weight", "mean_btjd", "sd_d",
+            "median_btjd", "lo68_btjd", "hi68_btjd", "lo95_btjd", "hi95_btjd", "scale_s", "n_alias")
+  f <- tibble::tibble(row_type = "forecast", star = fc$star, signal = fc$signal, source = fc$source, sector = fc$sector,
+                      cycle = fc$cycle, alias = NA_integer_, weight = NA_real_, mean_btjd = NA_real_, sd_d = NA_real_,
+                      median_btjd = fc$median, lo68_btjd = fc$lo68, hi68_btjd = fc$hi68, lo95_btjd = fc$lo95,
+                      hi95_btjd = fc$hi95, scale_s = fc$scale_s, n_alias = fc$n_alias)
+  c_ <- tibble::tibble(row_type = "component", star = tic, signal = signal, source = cm$source,
+                       sector = as.integer(cfg$forecast_s110_sector), cycle = cm$cycle, alias = cm$alias,
+                       weight = cm$weight, mean_btjd = cm$mean, sd_d = cm$sd, median_btjd = NA_real_, lo68_btjd = NA_real_,
+                       hi68_btjd = NA_real_, lo95_btjd = NA_real_, hi95_btjd = NA_real_, scale_s = NA_real_,
+                       n_alias = NA_integer_)
+  out <- dplyr::bind_rows(f, c_)
+  out <- out[order(out$row_type != "forecast", out$source, out$cycle, out$alias), , drop = FALSE]
+  out[, cols]
+}
+
+# The frozen table split back into the forecasts (one row per source and cycle) and components tables.
+forecast_unfreeze <- function(frozen) {
+  f <- frozen[frozen$row_type == "forecast", , drop = FALSE]
+  c_ <- frozen[frozen$row_type == "component", , drop = FALSE]
+  list(
+    forecasts = tibble::tibble(example = "s110_forward", star = f$star, signal = f$signal, source = f$source,
+                               sector = f$sector, cycle = f$cycle, median = f$median_btjd, lo68 = f$lo68_btjd,
+                               hi68 = f$hi68_btjd, lo95 = f$lo95_btjd, hi95 = f$hi95_btjd, scale_s = f$scale_s,
+                               n_alias = f$n_alias),
+    components = tibble::tibble(source = c_$source, cycle = c_$cycle, alias = c_$alias, weight = c_$weight,
+                                mean = c_$mean_btjd, sd = c_$sd_d)
+  )
+}
+
+# ---- freezing -------------------------------------------------------------------------------------------------------
+
+# The sha256 recorded in a hash file (its first word), or NA when the file is absent or unreadable.
+forecast_read_hash <- function(path) {
+  if (!file.exists(path)) {
+    return(NA_character_)
+  }
+  txt <- trimws(readLines(path, n = 1L, warn = FALSE))
+  if (length(txt) != 1L || !grepl("^[0-9a-f]{64}", txt)) NA_character_ else substr(txt, 1L, 64L)
+}
+
+# Freeze, or check the freeze (plan 0026 "Freezing"). `table` is the recomputed forward table.
+#  - csv absent: write it ONCE with its hash (that commit is the freeze); refused after `deadline` (a late file is not a
+#    freeze) and refused with no hash to write against.
+#  - csv present: its sha256 must equal the hash file's; otherwise STOP (never rewrite, never repair). A missing hash
+#    file next to a present csv also stops: the freeze cannot be verified.
+# Returns list(status, sha256, files, drift): status "written" or "verified"; `drift` the recomputed table against the
+# frozen values (rows that differ by more than cfg$forecast_drift_tol_d, or are in only one of them); the frozen values
+# stay the forecast of record. `today` is a Date (injected so a test can place itself after the deadline).
+forecast_freeze <- function(table, csv, sha_path, cfg, today = Sys.Date()) {
+  if (!file.exists(csv)) {
+    if (today >= as.Date(cfg$forecast_freeze_deadline)) {
+      cli::cli_abort(c("x" = "There is no frozen forecast {.path {csv}} and the freeze deadline {cfg$forecast_freeze_deadline} has passed.",
+                       "i" = "A forecast written now is not a freeze; nothing was written."))
+    }
+    if (nrow(table) == 0L) {
+      cli::cli_abort(c("x" = "The forecast table is empty; nothing was frozen."))
+    }
+    dir.create(dirname(csv), recursive = TRUE, showWarnings = FALSE)
+    utils::write.csv(table, csv, row.names = FALSE, na = "")
+    sha <- file_sha256(csv)
+    writeLines(paste(sha, basename(csv), sep = "  "), sha_path)
+    return(list(status = "written", sha256 = sha, files = c(csv, sha_path), drift = forecast_drift(table, csv, cfg)))
+  }
+  want <- forecast_read_hash(sha_path)
+  if (is.na(want)) {
+    cli::cli_abort(c("x" = "The frozen forecast {.path {csv}} exists but its hash file {.path {sha_path}} is missing or unreadable.",
+                     "i" = "The freeze cannot be verified; nothing was changed."))
+  }
+  got <- file_sha256(csv)
+  if (!identical(got, want)) {
+    cli::cli_abort(c("x" = "The frozen forecast {.path {csv}} does not match its hash.",
+                     "i" = "Recorded {want}; the file hashes to {got}. The file was not changed or rewritten."))
+  }
+  list(status = "verified", sha256 = got, files = c(csv, sha_path), drift = forecast_drift(table, csv, cfg))
+}
+
+# The recomputed forward table against the frozen file: one row per differing (row_type, source, cycle, alias) with the
+# column, the frozen and the recomputed value; zero rows = no drift.
+forecast_drift <- function(table, csv, cfg) {
+  frozen <- utils::read.csv(csv, stringsAsFactors = FALSE)
+  key <- function(x) paste(x$row_type, x$source, x$cycle, x$alias, sep = "|")
+  num <- c("weight", "mean_btjd", "sd_d", "median_btjd", "lo68_btjd", "hi68_btjd", "lo95_btjd", "hi95_btjd", "scale_s")
+  kf <- key(frozen)
+  kt <- key(table)
+  rows <- list()
+  for (k in union(kf, kt)) {
+    a <- frozen[match(k, kf), , drop = FALSE]
+    b <- table[match(k, kt), , drop = FALSE]
+    if (is.na(match(k, kf)) || is.na(match(k, kt))) {
+      rows[[length(rows) + 1L]] <- tibble::tibble(key = k, column = "(row)", frozen = NA_real_, recomputed = NA_real_,
+                                                   note = if (is.na(match(k, kf))) "only in the recomputed forecast" else "only in the frozen file")
+      next
+    }
+    for (cn in num) {
+      x <- a[[cn]]
+      y <- b[[cn]]
+      same <- (is.na(x) && is.na(y)) || (!is.na(x) && !is.na(y) && abs(x - y) <= cfg$forecast_drift_tol_d)
+      if (!same) {
+        rows[[length(rows) + 1L]] <- tibble::tibble(key = k, column = cn, frozen = as.numeric(x), recomputed = as.numeric(y),
+                                                     note = "differs")
+      }
+    }
+  }
+  if (length(rows) == 0L) {
+    return(tibble::tibble(key = character(), column = character(), frozen = numeric(), recomputed = numeric(), note = character()))
+  }
+  dplyr::bind_rows(rows)
+}
+
+# The frozen file read back (the forecast of record) as the forecasts and components tables, with the file's hash.
+forecast_read_frozen <- function(csv, sha_path) {
+  frozen <- utils::read.csv(csv, stringsAsFactors = FALSE)
+  out <- forecast_unfreeze(frozen)
+  out$sha256 <- forecast_read_hash(sha_path)
+  out
+}
+
+# ---- the project database -------------------------------------------------------------------------------------------
+
+# The four tables of the database from the forward forecast (as frozen) and the backtest.
+# forecasts: star, signal, source, sector, cycle, median and bounds, frozen_sha256 (the forward rows only), plus the
+# example, the scale and the alias count. forecast_components: per forecast and alias. observations: what was seen
+# (the backtest's; none from the forward example until its data is public). scores: per forecast and observation.
+forecast_tables <- function(frozen, backtest, tic, signal, cfg) {
+  fw <- frozen$forecasts
+  fw$frozen_sha256 <- rep(frozen$sha256, nrow(fw))
+  bt <- backtest$forecasts
+  if (nrow(bt) > 0L) {
+    bt$star <- tic
+    bt$signal <- signal
+    bt$sector <- backtest$observations$sector[1]
+    bt$frozen_sha256 <- NA_character_
+  }
+  cols <- c("example", "star", "signal", "source", "sector", "cycle", "median", "lo68", "hi68", "lo95", "hi95",
+            "scale_s", "n_alias", "frozen_sha256")
+  forecasts <- dplyr::bind_rows(fw[, cols], if (nrow(bt) > 0L) bt[, cols])
+  # the calendar reading is derived here, once (the dashboard shows these strings and converts nothing)
+  forecasts$median_utc <- forecast_utc_text(forecasts$median, cfg)
+  fcomp <- dplyr::bind_rows(
+    dplyr::bind_cols(tibble::tibble(example = rep("s110_forward", nrow(frozen$components))), frozen$components),
+    if (nrow(backtest$components) > 0L) {
+      dplyr::bind_cols(tibble::tibble(example = rep("s98_backtest", nrow(backtest$components))),
+                       backtest$components[, c("source", "cycle", "alias", "weight", "mean", "sd")])
+    })
+  obs <- backtest$observations
+  observations <- if (nrow(obs) > 0L) obs[, c("example", "star", "signal", "kind", "sector", "cycle", "t_obs", "sigma_obs", "status")] else
+    tibble::tibble(example = character(), star = numeric(), signal = character(), kind = character(), sector = integer(),
+                   cycle = integer(), t_obs = numeric(), sigma_obs = numeric(), status = character())
+  observations$t_obs_utc <- forecast_utc_text(observations$t_obs, cfg)
+  list(forecasts = forecasts, forecast_components = fcomp, observations = observations, scores = backtest$scores)
+}
+
+# Write the tables to the database file, replacing them (the database is derived and rebuilt each run). The single
+# writer: only the forecast_db target calls this. Returns the path.
+forecast_db_write <- function(tables, path) {
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = path)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  for (nm in names(tables)) {
+    DBI::dbWriteTable(con, nm, as.data.frame(tables[[nm]]), overwrite = TRUE)
+  }
+  path
+}
+
+# The four tables read back from the database (the dashboard export reads them this way).
+forecast_db_read <- function(path, names = c("forecasts", "forecast_components", "observations", "scores")) {
+  if (!file.exists(path)) {
+    cli::cli_abort(c("x" = "The database {.path {path}} does not exist.", "i" = "Run the forecast_db target first."))
+  }
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  stats::setNames(lapply(names, function(n) tibble::as_tibble(DBI::dbReadTable(con, n))), names)
+}
