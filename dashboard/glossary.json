@@ -432,6 +432,22 @@
         }
       ]
     },
+    "btjd": {
+      "term": "BTJD",
+      "category": "Search method",
+      "short": "The time stamp of TESS data: a day count measured at the centre of the Sun, with 2457000 days taken off to keep the numbers short.",
+      "aka": "TESS Barycentric Julian Date",
+      "links": [
+        {
+          "label": "TESS Archive Manual (STScI)",
+          "url": "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"
+        },
+        {
+          "label": "Wikipedia: Julian day",
+          "url": "https://en.wikipedia.org/wiki/Julian_day"
+        }
+      ]
+    },
     "duration": {
       "term": "Duration",
       "category": "Search method",
@@ -501,6 +517,32 @@
       "term": "Harmonic and alias (half and double period)",
       "category": "Search method",
       "short": "A period half or double the true one fits almost as well, so a search can report it instead.",
+      "links": [
+        {
+          "label": "Wikipedia: Aliasing",
+          "url": "https://en.wikipedia.org/wiki/Aliasing"
+        }
+      ]
+    },
+    "cycle-count": {
+      "term": "Cycle count",
+      "category": "Search method",
+      "short": "How many whole orbits fit between two observed transits; if the gap is long, more than one count fits the data.",
+      "links": [
+        {
+          "label": "Wikipedia: Ephemeris",
+          "url": "https://en.wikipedia.org/wiki/Ephemeris"
+        },
+        {
+          "label": "Wikipedia: Orbital period",
+          "url": "https://en.wikipedia.org/wiki/Orbital_period"
+        }
+      ]
+    },
+    "cycle-alias": {
+      "term": "Alias (cycle count)",
+      "category": "Search method",
+      "short": "One of the cycle counts that fits the measured transit times about as well as the best one.",
       "links": [
         {
           "label": "Wikipedia: Aliasing",
@@ -606,6 +648,29 @@
         {
           "label": "Wikipedia: Preregistration",
           "url": "https://en.wikipedia.org/wiki/Preregistration_(science)"
+        }
+      ]
+    },
+    "predictive-interval": {
+      "term": "Predictive interval",
+      "category": "Statistics and checks",
+      "short": "A range of times in which a stated share of repeats of the forecast should place the transit, if the forecast is honest.",
+      "links": [
+        {
+          "label": "Wikipedia: Prediction interval",
+          "url": "https://en.wikipedia.org/wiki/Prediction_interval"
+        }
+      ]
+    },
+    "pit": {
+      "term": "PIT",
+      "category": "Statistics and checks",
+      "short": "The forecast's cumulative probability at the value that was observed; for an honest forecast these values spread evenly between zero and one.",
+      "aka": "probability integral transform",
+      "links": [
+        {
+          "label": "Wikipedia: Probability integral transform",
+          "url": "https://en.wikipedia.org/wiki/Probability_integral_transform"
         }
       ]
     },
