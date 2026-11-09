@@ -30,7 +30,9 @@ export const HF_PAGE = `https://huggingface.co/datasets/${HF_REPO}`;
 // The hosted tables every backend serves (the snapshot has the same names).
 export const TABLES = ["stars", "signals", "events", "calibration", "threshold", "manifest",
   // positive controls (plans/0011): stars with a published signal, kept out of the sample
-  "controls", "control_signals", "control_events", "control_cadences"];
+  "controls", "control_signals", "control_events", "control_cadences",
+  // the project database (plans/0026): the frozen forecast, what was observed, how it scored
+  "forecasts", "forecast_components", "observations", "scores"];
 const PLOT_URL = `https://cdn.jsdelivr.net/npm/@observablehq/plot@${VERSIONS.plot}/+esm`;
 
 export const sector = sectorFromRepo(HF_REPO);

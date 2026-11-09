@@ -19,7 +19,9 @@ DASHBOARD_PAGES <- list(
   signal = list(level = "signal", file = "signal.qmd"),
   calibration = list(level = "sector", file = "calibration.qmd"),
   # one star with a published signal, kept out of the sample (plans/0011)
-  control = list(level = "star", file = "control.qmd")
+  control = list(level = "star", file = "control.qmd"),
+  # the frozen forecast of that star's next transits and its backtest (plans/0026)
+  predictions = list(level = "star", file = "predictions.qmd")
 )
 
 # No bar charts and no pie charts: dot plots, lines, points, histograms (drawn
@@ -47,7 +49,14 @@ DASHBOARD_SCHEMA <- list(
   controls = CONTROL_COLUMNS,
   control_events = c("tic_id", "rank", "time", "depth", "n_in", "snr",
                      "edge_distance_days", "near_edge"),
-  control_cadences = c("tic_id", "time", "flux", "flux_err", "segment")
+  control_cadences = c("tic_id", "time", "flux", "flux_err", "segment"),
+  # the project database's tables (plans/0026; R/forecast.R forecast_tables())
+  forecasts = c("example", "star", "signal", "source", "sector", "cycle", "median", "lo68", "hi68", "lo95", "hi95",
+                "scale_s", "n_alias", "frozen_sha256", "median_utc", "inner", "outer"),
+  forecast_components = c("example", "source", "cycle", "alias", "weight", "mean", "sd"),
+  observations = c("example", "star", "signal", "kind", "sector", "cycle", "t_obs", "sigma_obs", "status", "t_obs_utc"),
+  scores = c("example", "source", "kind", "sector", "cycle", "pit", "log_score", "abs_error", "inside_68", "inside_95",
+             "outcome", "reason", "pit_lo", "pit_hi")
 )
 
 read_catalogue <- function(path) {

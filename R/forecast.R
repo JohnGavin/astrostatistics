@@ -525,6 +525,9 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg) {
   forecasts <- dplyr::bind_rows(fw[, cols], if (nrow(bt) > 0L) bt[, cols])
   # the calendar reading is derived here, once (the dashboard shows these strings and converts nothing)
   forecasts$median_utc <- forecast_utc_text(forecasts$median, cfg)
+  # the interval shares and the PIT band are settings (config.R); they travel with the rows so no page types them
+  forecasts$inner <- cfg$forecast_inner
+  forecasts$outer <- cfg$forecast_outer
   fcomp <- dplyr::bind_rows(
     dplyr::bind_cols(tibble::tibble(example = rep("s110_forward", nrow(frozen$components))), frozen$components),
     if (nrow(backtest$components) > 0L) {
@@ -536,7 +539,10 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg) {
     tibble::tibble(example = character(), star = numeric(), signal = character(), kind = character(), sector = integer(),
                    cycle = integer(), t_obs = numeric(), sigma_obs = numeric(), status = character())
   observations$t_obs_utc <- forecast_utc_text(observations$t_obs, cfg)
-  list(forecasts = forecasts, forecast_components = fcomp, observations = observations, scores = backtest$scores)
+  scores <- backtest$scores
+  scores$pit_lo <- rep(cfg$forecast_pit_lo, nrow(scores))
+  scores$pit_hi <- rep(cfg$forecast_pit_hi, nrow(scores))
+  list(forecasts = forecasts, forecast_components = fcomp, observations = observations, scores = scores)
 }
 
 # Write the tables to the database file, replacing them (the database is derived and rebuilt each run). The single
