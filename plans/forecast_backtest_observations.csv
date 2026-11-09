@@ -1,0 +1,9 @@
+"example","star","signal","kind","sector","t_obs","sigma_obs","status","cycle"
+"s98_backtest",4206066,"A","transit",98,3998.72841367474,0.01,"timed",798
+"s98_backtest",4206066,"A","transit",98,4011.46798414827,0.01,"timed",802
+"s98_backtest",4206066,"A","transit",98,4014.64711412724,0.01,"timed",803
+"s98_backtest",4206066,"A","transit",98,4027.38229940024,0.01,"timed",807
+"s98_backtest",4206066,"A","transit",98,4030.51170444376,0.01,"timed",808
+"s98_backtest",4206066,"A","transit",98,4040.11061243802,0.01,"timed",811
+"s98_backtest",4206066,"A","transit",98,4043.28593024391,0.01,"timed",812
+"s98_backtest",4206066,"A","epoch",98,4021.01162720014,0.01,"stacked",805
