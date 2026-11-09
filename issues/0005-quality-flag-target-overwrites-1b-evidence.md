@@ -1,6 +1,6 @@
 # Issue 0005 — The quality-flag target overwrites the stage 1b evidence, and its self-check fails at 1,000 stars
 
-- **Status:** open
+- **Status:** CLOSED by the owner 2026-11-09
 - **Raised:** 2026-11-08 (refresh run, issue 0004)
 - **Area:** `rec_quality_flag_tables()` (`R/evidence_records.R`), target `quality_flag_findings`, plan 0007 (Stage 1b fix 3)
 

@@ -1,6 +1,6 @@
 # Issue 0004 — Request plan for the 2026-11-08 refresh run of the main pipeline
 
-- **Status:** open — plan written before any request; run follows
+- **Status:** CLOSED by the owner 2026-11-09
 - **Raised:** 2026-11-08
 - **Area:** main pipeline (`_targets.R`), other-years check
 

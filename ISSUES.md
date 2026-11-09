@@ -34,9 +34,23 @@ issues stay in numeric order underneath it.
 | — | #22 — the solar-to-Earth radius ratio `SOLAR_TO_EARTH_RADII` is typed, not derived from cited constants — CLOSED 2026-11-03 | Data | — | Small |
 | — | #23 — `measure_read_speed.R` overwrites its evidence files — CLOSED 2026-11-03 | Tooling | — | Small |
 | — | #25 — CI on Linux: the HF-verify HTTP-path test fails — CLOSED 2026-11-07 | Tooling | — | Small |
-| — | #26 — gaps against the published vetting of TIC 4206066 (Sector 110 test, eclipsing-binary checks, transit timing) | Search | Sector 110 release | Medium |
+| — | #24 — the noise cutoff at CCD scale is set by a heavy tail of flipped signals — CLOSED 2026-11-09 | Search | — | Medium |
+| — | #26 — gaps against the published vetting of TIC 4206066 — CLOSED 2026-11-09 (pending items moved to #27) | Search | — | Medium |
+| — | #27 — Sector 110 out-of-sample test and the 11.13 d signal | Search | Sector 110 release (check MAST from early December) | Medium |
 
-## Groups by similarity, in priority order (2026-11-08)
+## Groups by similarity, in priority order (2026-11-09)
+
+Open issues: #1, #2, #3, #4, #5, #6, #7, #27. Local issues 0001-0005 are
+closed (`issues/INDEX.md`).
+
+| Group | Theme | Issues | Next step | Why this rank |
+|---|---|---|---|---|
+| 1 | Out-of-sample test | #27 (Sector 110, then the 11.13 d signal) | Check MAST weekly from early December | Blocked by the data release |
+| 2 | Scale to a whole sector | #7, #3, #4 | Owner decision on Hub storage before the sector run | Blocked by an owner decision |
+| 3 | Dashboard hosting | #5 | Waits on the repo going public and the 0.1.0 bump | Blocked by an owner decision |
+| 4 | Scope and reference | #1, #2, #6 | Reference; #6 is the owner's private notes | No code |
+
+## Groups by similarity, in priority order (2026-11-08, superseded)
 
 Open issues: #1, #2, #3, #4, #5, #6, #7, #24, #26 and local issues 0001-0003
 (`issues/INDEX.md`).
@@ -1160,6 +1174,9 @@ Next (owner's call): either build the asteroid mask as a partial fix with its
 own pre-registered before/after test, or pre-register a look at the other
 half of the top windows.
 
+Status (2026-11-09): CLOSED by the owner. Concluded under plan 0022 (owner
+decision 2026-11-07: stop); no asteroid mask was built.
+
 ---
 
 ## 25. CI on Linux: the HF-verify HTTP-path test fails (HEAD size and range reads)
@@ -1269,3 +1286,29 @@ Status (2026-11-08):
   ephemeris table). The negative control could not be scored this run.
 - Rows B and C stay open. A rule that lets Sector 6 contribute is a new rule
   and needs a new plan (0025).
+
+Status (2026-11-09): CLOSED by the owner. Outcomes by row: A none needed; B
+and C built (plan 0024) and tried with Sector 6 included (plan 0025): every
+hold-out INDETERMINATE, the cycle count between 2020 and 2026 not settled,
+period 3.177 ± 0.004 d; D done (plan 0023); E pixel checks deferred to later
+work in R, F (TRICERATOPS) skipped for now (owner, 2026-11-07); G minor; I
+and J need nothing more. Two items are still pending and move to #27: K
+(Sector 110, item 1) and H (the 11.13 d signal, item 4).
+
+---
+
+## 27. Sector 110 out-of-sample test and the 11.13 d signal (carried over from #26)
+
+Opened 2026-11-09 when #26 was closed, so its two pending items keep a home.
+
+1. **Sector 110 (#26 row K, item 1).** Observing ends 2026-11-26. From early
+   December, check MAST about weekly for Sector 110 (the TESS-SPOC 2-minute
+   light curve of TIC 4206066 first, QLP later). When it is public: write a
+   request plan, pre-register the scoring of the 9 + 3 predicted times against
+   `ephemeris_final.json` (Zenodo 23175179) by their four-outcome rule, then
+   run the unchanged pipeline.
+2. **The 11.13 d signal (#26 row H, item 4).** Pre-register a test of it once
+   item 1 has run.
+
+Done when: item 1 is run and scored, and item 2 has an outcome (done, or
+deferred with a reason).

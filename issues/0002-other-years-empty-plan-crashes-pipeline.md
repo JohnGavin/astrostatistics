@@ -1,6 +1,6 @@
 # Issue 0002 — Empty other-years plan crashes the pipeline
 
-- **Status:** merged to main 2026-11-08; awaiting owner close
+- **Status:** CLOSED by the owner 2026-11-09
 - **Raised:** 2026-11-03 (roborev triage, from the travel session)
 - **Area:** other-years check (`R/other_years.R`, `_targets.R`)
 - **Source:** roborev job 14931 (rated high) — `roborev show 14931`

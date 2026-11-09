@@ -1,6 +1,6 @@
 # Issue 0001 — Merge the fix for roborev 14850 (min-events cutoff)
 
-- **Status:** merged to main 2026-11-08; awaiting owner close
+- **Status:** CLOSED by the owner 2026-11-09
 - **Raised:** 2026-11-03 (roborev triage, from the travel session)
 - **Area:** plan 0013 (min events) evidence tables
 - **Source:** roborev job 14850 (rated high) — `roborev show 14850`
