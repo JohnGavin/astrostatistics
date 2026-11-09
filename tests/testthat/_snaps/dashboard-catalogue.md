@@ -32,4 +32,7 @@
            control         Fold       no    none
            control     Transits       no    none
            control Versus noise       no    none
+       predictions     Forecast       no    none
+       predictions    Intervals       no    none
+       predictions     Backtest       no    none
 

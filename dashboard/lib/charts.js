@@ -588,6 +588,185 @@ async function renderNoise() {
   };
 }
 
+// ---- predictions (plans/0026) --------------------------------------------------------------------
+// The frozen forecast of a star's next transits, the backtest on a sector the method had not seen, and how
+// each scored. Every number comes from the four tables of the project database (forecasts,
+// forecast_components, observations, scores); the page types none. fact() marks a figure that the
+// pipeline owns as <span data-fact="key">, so its one home stays the table it is read from.
+const fact = (key, text) => el("span", { "data-fact": key }, text);
+const SOURCE_LABEL = { ours: "our alias mixture", ours_naive: "naive, best alias only", prereg: "pre-registered" };
+const SOURCE_COLOUR = { ours: "primary", ours_naive: "secondary", prereg: "accent" };
+const SOURCE_TERM = { ours: "cycle-alias", ours_naive: "cycle-count", prereg: "pre-registration" };
+const hours = (d) => (Number.isFinite(d) ? d * 24 : null);
+const pct = (share) => fmt.int(share * 100);
+const yesNo = (v) => (v === null || v === undefined ? "" : v ? "yes" : "no");
+
+async function predictionData() {
+  const [fc, obs, sc] = await Promise.all([loadTable("forecasts"), loadTable("observations"), loadTable("scores")]);
+  if (fc.length === 0) throw new Error("this snapshot holds no forecast: run the forecast_db target and rebuild the page");
+  const fwd = fc.filter((r) => r.example.endsWith("_forward")).sort((a, b) => a.cycle - b.cycle);
+  const bt = fc.filter((r) => r.example.endsWith("_backtest"));
+  if (fwd.length === 0) throw new Error("the forecasts table has no forward forecast");
+  return { fc, obs, sc, fwd, bt };
+}
+
+const bySource = (rows, source) => rows.filter((r) => r.source === source);
+
+async function renderPredictionTable() {
+  const { fwd } = await predictionData();
+  const cycles = [...new Set(fwd.map((r) => r.cycle))].sort((a, b) => a - b);
+  const rows = cycles.map((c) => {
+    const mine = fwd.filter((r) => r.cycle === c);
+    const ours = mine.find((r) => r.source === "ours"), naive = mine.find((r) => r.source === "ours_naive"), pre = mine.find((r) => r.source === "prereg");
+    return {
+      cycle: c, ours_utc: ours?.median_utc ?? "", ours_half_h: ours ? hours((ours.hi68 - ours.lo68) / 2) : null, n_alias: ours?.n_alias ?? null,
+      naive_utc: naive?.median_utc ?? "", naive_half_h: naive ? hours((naive.hi68 - naive.lo68) / 2) : null,
+      pre_utc: pre?.median_utc ?? "", gap_h: pre && ours ? hours(pre.median - ours.median) : null,
+    };
+  });
+  const first = fwd[0], inner = pct(first.inner), outer = pct(first.outer);
+  const ours = rows.map((r) => r.ours_half_h).filter(Number.isFinite), naive = rows.map((r) => r.naive_half_h).filter(Number.isFinite);
+  const ratio = ours.length && naive.length ? median(ours) / median(naive) : null;
+  const gaps = rows.map((r) => r.gap_h).filter(Number.isFinite);
+  const medGap = gaps.length ? median(gaps) : null;
+  return {
+    figure: dataTable([
+      { key: "cycle", label: "Cycle", term: "cycle-count", num: true, fmt: fmt.int },
+      { key: "ours_utc", label: "Ours, UTC", term: "cycle-alias" },
+      { key: "ours_half_h", label: `Ours ± ${inner}% h`, term: "predictive-interval", num: true, fmt: fmt.fixed(1) },
+      { key: "n_alias", label: "Aliases kept", term: "cycle-alias", num: true, fmt: fmt.int },
+      { key: "naive_utc", label: "Naive, UTC", term: "cycle-count" },
+      { key: "naive_half_h", label: `Naive ± ${inner}% h`, term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
+      { key: "pre_utc", label: "Pre-registered, UTC", term: "pre-registration" },
+      { key: "gap_h", label: "Pre-registered minus ours, h", term: "pre-registration", num: true, fmt: fmt.fixed(1) },
+    ], rows, { sortKey: "cycle" }),
+    caption: el("span", {}, `n = ${fmt.int(rows.length)} transits of signal ${first.signal} of `, gl("tic", "TIC"), ` ${fmt.id(first.star)} in `, gl("sector", "sector"), ` ${fmt.int(first.sector)}, frozen under `,
+      gl("checksum", "checksum"), ` `, fact("frozen_sha256", String(first.frozen_sha256 ?? "").slice(0, 12)), `. Method: transit times from earlier sectors fit several `, gl("cycle-alias", "cycle-count aliases"),
+      `; ours weights them by fit and gives the median and the central ${inner}% range of that mixture (the ${outer}% range is in the next tab), the naive forecast keeps the best alias alone, and the pre-registered times come from the published ephemeris. `,
+      medGap === null ? null : `The pre-registered times fall a median ${fmt.fixed(1)(Math.abs(medGap))} h ${medGap >= 0 ? "later" : "earlier"} than ours. `,
+      ratio === null ? null : `Our range is ${fmt.fixed(0)(ratio)} times the naive one, which ignores the rival aliases. `,
+      `Caveat: the scale of the fit is ${first.scale_s === null ? "not stated" : fmt.fixed(2)(first.scale_s)}, so the fit is worse than its stated errors and the ranges are widened to match; the forecast stays unscored until the sector's data is public. Times are UTC, converted from `,
+      gl("btjd", "BTJD"), ` without the barycentric correction.`),
+    table: { columns: [
+      { key: "cycle", label: "Cycle", term: "cycle-count", num: true, fmt: fmt.int },
+      { key: "source", label: "Source", term: "cycle-alias", cell: (r) => SOURCE_LABEL[r.source] ?? r.source, sortValue: (r) => r.source },
+      { key: "median_utc", label: "Median UTC", term: "btjd" },
+      { key: "median", label: "Median BTJD", term: "btjd", num: true, fmt: fmt.fixed(4) },
+      { key: "lo68", label: `Low ${inner}%`, term: "predictive-interval", num: true, fmt: fmt.fixed(4) },
+      { key: "hi68", label: `High ${inner}%`, term: "predictive-interval", num: true, fmt: fmt.fixed(4) },
+      { key: "lo95", label: `Low ${outer}%`, term: "predictive-interval", num: true, fmt: fmt.fixed(4) },
+      { key: "hi95", label: `High ${outer}%`, term: "predictive-interval", num: true, fmt: fmt.fixed(4) }], rows: fwd, sortKey: "cycle" },
+  };
+}
+
+async function renderPredictionIntervals() {
+  const [Plot, { fwd }] = await Promise.all([getPlot(), predictionData()]);
+  const preAt = new Map(bySource(fwd, "prereg").map((r) => [r.cycle, r.median]));
+  const oursAt = new Map(bySource(fwd, "ours").map((r) => [r.cycle, r.median]));
+  const rows = fwd.map((r) => {
+    const ref = preAt.get(r.cycle) ?? oursAt.get(r.cycle) ?? r.median;
+    const h = (x) => (Number.isFinite(x) ? (x - ref) * 24 : null);
+    return { ...r, cycle: String(r.cycle), mh: h(r.median), lo68h: h(r.lo68), hi68h: h(r.hi68), lo95h: h(r.lo95), hi95h: h(r.hi95) };
+  });
+  const sources = Object.keys(SOURCE_COLOUR).filter((s) => rows.some((r) => r.source === s));
+  const nCycles = new Set(rows.map((r) => r.cycle)).size;
+  const inner = pct(fwd[0].inner), outer = pct(fwd[0].outer);
+  const marks = [Plot.ruleX([0], cls("s-rule"))];
+  for (const s of sources) {
+    const d = rows.filter((r) => r.source === s), k = SOURCE_COLOUR[s];
+    const wide = d.filter((r) => Number.isFinite(r.lo95h) && Number.isFinite(r.hi95h));
+    const mid = d.filter((r) => Number.isFinite(r.lo68h) && Number.isFinite(r.hi68h));
+    marks.push(
+      Plot.ruleY(wide, { y: "source", fy: "cycle", x1: "lo95h", x2: "hi95h", strokeWidth: 1.5, ...cls(`l-${k}`) }),
+      Plot.ruleY(mid, { y: "source", fy: "cycle", x1: "lo68h", x2: "hi68h", strokeWidth: 6, strokeLinecap: "butt", ...cls(`l-${k}`) }),
+      Plot.dot(d, { y: "source", fy: "cycle", x: "mh", r: 4.5, ...cls(`s-${k}`) }));
+  }
+  marks.push(Plot.tip(rows, Plot.pointer({ x: "mh", y: "source", fy: "cycle", title: (d) => `${SOURCE_LABEL[d.source] ?? d.source}\n${d.median_utc} UTC` })));
+  const figure = Plot.plot({
+    ...baseOpts(), height: Math.max(340, 74 * nCycles + 90),
+    x: { label: "Hours from the pre-registered time →", grid: true },
+    y: { axis: null, domain: sources },
+    fy: { label: "Transit cycle ↓" },
+    marks,
+  });
+  const inside = rows.filter((r) => r.source === "ours" && Number.isFinite(r.lo95h) && r.lo95h <= 0 && r.hi95h >= 0).length;
+  return {
+    figure: el("div", {}, legend(sources.map((s) => ["circle", `s-${SOURCE_COLOUR[s]}`, SOURCE_LABEL[s], SOURCE_TERM[s]])), figure),
+    caption: el("span", {}, `n = ${fmt.int(nCycles)} transits, one panel each. Dot: the median forecast time; thick bar: the central ${inner}% `, gl("predictive-interval", "predictive interval"),
+      `; thin bar: the central ${outer}%; dashed line: the pre-registered time (a point forecast, so it has no bar). Method: the mixture's quantiles are found on its cumulative distribution, then shifted to hours from the pre-registered time. `,
+      `Caveat: the pre-registered time lies inside our ${outer}% bar for ${fmt.int(inside)} of ${fmt.int(nCycles)} transits, which says the two forecasts are compatible, not that either is right.`),
+    table: { columns: [
+      { key: "cycle", label: "Cycle", term: "cycle-count", num: true, fmt: fmt.int },
+      { key: "source", label: "Source", term: "cycle-alias", cell: (r) => SOURCE_LABEL[r.source] ?? r.source, sortValue: (r) => r.source },
+      { key: "mh", label: "Median h", term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
+      { key: "lo68h", label: `Low ${inner}% h`, term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
+      { key: "hi68h", label: `High ${inner}% h`, term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
+      { key: "lo95h", label: `Low ${outer}% h`, term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
+      { key: "hi95h", label: `High ${outer}% h`, term: "predictive-interval", num: true, fmt: fmt.fixed(2) }], rows, sortKey: "cycle" },
+  };
+}
+
+async function renderPredictionBacktest() {
+  const [Plot, { obs, sc }] = await Promise.all([getPlot(), predictionData()]);
+  if (sc.length === 0) throw new Error("the scores table is empty: no backtest was scored");
+  const seen = new Map(obs.map((o) => [`${o.kind}:${o.cycle}`, o.t_obs_utc]));
+  const rows = sc.map((r) => ({ ...r, cycle: String(r.cycle), observed_utc: seen.get(`${r.kind}:${r.cycle}`) ?? "" }))
+    .sort((a, b) => Number(a.cycle) - Number(b.cycle));
+  const lo = rows[0].pit_lo, hi = rows[0].pit_hi;
+  const kinds = [["transit", "circle"], ["epoch", "triangle"]];
+  const marks = [Plot.ruleX([lo, hi], cls("s-rule"))];
+  for (const s of ["ours", "ours_naive"]) {
+    for (const [kind, symbol] of kinds) {
+      const d = rows.filter((r) => r.source === s && r.kind === kind && Number.isFinite(r.pit));
+      if (d.length) marks.push(Plot.dot(d, { x: "pit", y: "cycle", symbol, r: 5, ...cls(`s-${SOURCE_COLOUR[s]}`) }));
+    }
+  }
+  marks.push(Plot.tip(rows, Plot.pointer({ x: "pit", y: "cycle", title: (d) => `${SOURCE_LABEL[d.source] ?? d.source}\n${d.kind} ${d.cycle}\nPIT ${fmt.fixed(3)(d.pit)}` })));
+  const cycles = [...new Set(rows.map((r) => r.cycle))];
+  const figure = Plot.plot({
+    ...baseOpts(), height: Math.max(320, 30 * cycles.length + 100),
+    x: { domain: [0, 1], label: "PIT of the observed time →", grid: true },
+    y: { label: "↑ Transit cycle", domain: cycles },
+    marks,
+  });
+  const epoch = rows.find((r) => r.source === "ours" && r.kind === "epoch");
+  const nOurs = rows.filter((r) => r.source === "ours" && r.kind === "transit").length;
+  return {
+    figure: el("div", {}, legend([["circle", "s-primary", "ours: one transit", "pit"], ["triangle", "s-primary", "ours: the sector's epoch", "pit"],
+      ["circle", "s-secondary", "naive: one transit", "cycle-count"], ["triangle", "s-secondary", "naive: the sector's epoch", "cycle-count"]]), figure),
+    caption: el("span", {}, `n = ${fmt.int(nOurs)} timed transits and one stacked epoch of the held-out `, gl("sector", "sector"), `. Method: the fit sees only the earlier sectors; each observed time is placed on the forecast's cumulative distribution (its `,
+      gl("pit", "PIT"), `), and the dashed lines are the limits ${fmt.fixed(3)(lo)} and ${fmt.fixed(3)(hi)}, fixed beforehand. `,
+      epoch ? el("strong", {}, `Outcome on the epoch: `, fact("backtest_outcome", epoch.outcome ?? "INDETERMINATE"), `. `) : null, epoch?.reason ? `${epoch.reason} ` : null,
+      `Caveat: one star gives few correlated PIT values, so this tests the machinery and says nothing about calibration; a PIT near one half also comes from a forecast so wide that nothing could contradict it.`),
+    table: { columns: [
+      { key: "cycle", label: "Cycle", term: "cycle-count", num: true, fmt: fmt.int },
+      { key: "source", label: "Source", term: "cycle-alias", cell: (r) => SOURCE_LABEL[r.source] ?? r.source, sortValue: (r) => r.source },
+      { key: "kind", label: "Kind", term: "transit" },
+      { key: "observed_utc", label: "Observed UTC", term: "btjd" },
+      { key: "pit", label: "PIT", term: "pit", num: true, fmt: fmt.fixed(3) },
+      { key: "abs_error", label: "Absolute error d", term: "predictive-interval", num: true, fmt: fmt.fixed(3) },
+      { key: "log_score", label: "Log score", term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
+      { key: "inside_68", label: "Inside inner range", term: "predictive-interval", cell: (r) => yesNo(r.inside_68), sortValue: (r) => r.inside_68 },
+      { key: "inside_95", label: "Inside outer range", term: "predictive-interval", cell: (r) => yesNo(r.inside_95), sortValue: (r) => r.inside_95 },
+      { key: "outcome", label: "Outcome", term: "indeterminate" }], rows, sortKey: "cycle" },
+    openTable: true,
+  };
+}
+
+async function predictionChips() {
+  const { fwd, bt, sc } = await predictionData();
+  const first = fwd[0], ours = bySource(fwd, "ours")[0];
+  const epoch = sc.find((r) => r.source === "ours" && r.kind === "epoch");
+  return chips([
+    { label: "star", term: "tic", value: fmt.id(first.star), hint: "TESS Input Catalog identifier" },
+    { label: "forecast sector", term: "sector", value: fmt.int(first.sector), hint: "The sector whose transits are forecast" },
+    { label: "transits forecast", term: "cycle-count", value: fmt.int(new Set(fwd.map((r) => r.cycle)).size), hint: "One per orbit counted from the last observed sector" },
+    { label: "aliases kept", term: "cycle-alias", value: fmt.int(ours?.n_alias), hint: "Cycle counts that stay in the mixture after the weight cut" },
+    { label: "frozen", term: "checksum", value: String(first.frozen_sha256 ?? "").slice(0, 12), hint: "First characters of the checksum of the frozen forecast file" },
+    { label: "backtest outcome", term: "pit", value: epoch ? (epoch.outcome ?? "INDETERMINATE") : (bt.length ? "not scored" : "no backtest"), accent: epoch?.outcome === "PASS", hint: epoch?.reason ?? "The rule is fixed before the observations are seen" },
+  ]);
+}
+
 // ---- registry and page assembly ---------------------------------------------------------
 export const REGISTRY = {
   sector_stars_table: renderStarsTable,
@@ -605,6 +784,9 @@ export const REGISTRY = {
   control_folded: renderControlFold,
   control_events: renderControlEvents,
   control_snr: renderControlSnr,
+  predictions_table: renderPredictionTable,
+  predictions_intervals: renderPredictionIntervals,
+  predictions_backtest: renderPredictionBacktest,
 };
 
 function notice(text, linkText, href) {
@@ -614,7 +796,7 @@ function notice(text, linkText, href) {
 async function pageContext(page) {
   const q = pageParams();
   // the control page picks its star from the controls table (controlRow)
-  if (page === "sector" || page === "calibration") return {};
+  if (page === "sector" || page === "calibration" || page === "predictions") return {};
   if (page === "control") return { tic: parseId(q.get("tic")) };   // no star named: the first control star
   const tic = parseId(q.get("tic"));
   if (tic === null) {
@@ -716,7 +898,7 @@ async function controlChips(ctx) {
   ]);
 }
 
-const CHIPS = { sector: sectorChips, star: starChips, signal: signalChips, control: controlChips };
+const CHIPS = { sector: sectorChips, star: starChips, signal: signalChips, control: controlChips, predictions: predictionChips };
 // Work that waits until the page's first chart is up (lowest priority).
 const AFTER = { sector: addDaysChip };
 // The small tables a page's first view needs; others are fetched when a tab opens.
@@ -726,6 +908,7 @@ const PAGE_TABLES = {
   signal: ["stars", "signals"],
   calibration: ["calibration"],
   control: ["controls", "control_signals"],
+  predictions: ["forecasts", "scores", "observations"],
 };
 
 // Mount a page: chips into `chipsHost` (if the page has them) and the page's
