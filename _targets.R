@@ -63,6 +63,7 @@ list(
   tar_target(cfg_timing_epoch, CFG_TIMING_EPOCH),
   tar_target(cfg_timing_epoch_prediction, CFG_TIMING_EPOCH_PREDICTION),
   tar_target(cfg_forecast, CFG_FORECAST),
+  tar_target(cfg_signal_b, CFG_SIGNAL_B),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -244,6 +245,9 @@ list(
   # the claims' period and prediction window checked against a machine-readable
   # source (ISSUES.md #9); a failed fetch is INDETERMINATE with its reason
   tar_target(prereg_ephemeris, fetch_prereg_ephemeris(cfg_prereg)),
+  # signal B's entry of the same record (R/prereg_b.R; plans/0026 "Signal B" item 5). Not read by the frozen forecasts yet:
+  # it needs one request, because the ZIP of the line above is not kept
+  tar_target(prereg_ephemeris_b, fetch_prereg_ephemeris_b(cfg_prereg)),
   # the claimed radius against the article's supporting-data record: only the
   # ZIP that holds the radius file is fetched (size checked first), md5 checked
   tar_target(prereg_radius, fetch_prereg_radius(cfg_prereg_radius)),
@@ -604,9 +608,46 @@ list(
                                  reason = c(sprintf("sha256 %s", forecast_freeze_status$sha256), forecast_shift_status$reason)))
   ),
   rec_out_targets("forecast_report", "forecast", c("drift", "checks")),
+  # 10h. signal B (11.13 d): the search with A masked, the detection gate, and a forecast in its own frozen file only when
+  #      the gate passes (plans/0026 "Signal B"; ISSUES.md #34). plans/forecast_s110.csv (A) is never touched: A's freeze
+  #      predates B. signal_b_freeze_files writes plans/forecast_s110_b.{csv,sha256} once and afterwards only checks the hash
+  #      (a mismatch stops the run); with no forecast it returns no files, and plans/signal_b_{search,outcome}.csv record
+  #      each sector's peak, the gate and the outcome either way.
+  tar_target(signal_b_cutoff_snr, signal_b_cutoff(threshold, cfg_control$control_cutoff_metric)),
+  tar_target(
+    signal_b_search_result,
+    signal_b_search(timing_prepared, forecast_aliases(forecast_fit_all, cfg_forecast), control_claims$claimed_period_days,
+                    cfg_timing$inj_tolerance, signal_b_cutoff_snr, cfg_search, cfg_signal_b)
+  ),
+  tar_target(
+    signal_b_fc,
+    signal_b_forecast(signal_b_search_result, control_claims$tic_id[1], cfg_signal_b$signal_b_period_d,
+                      cfg_timing$inj_tolerance, cfg_timing, cfg_timing_epoch, cfg_forecast, cfg_signal_b)
+  ),
+  tar_target(signal_b_stem, file.path(cfg_plans$plans_dir, cfg_signal_b$signal_b_frozen_stem)),
+  tar_target(
+    signal_b_freeze_files,
+    signal_b_freeze(signal_b_fc$table, paste0(signal_b_stem, ".csv"), paste0(signal_b_stem, ".sha256"), cfg_forecast)$files,
+    format = "file"
+  ),
+  tar_target(
+    signal_b_freeze_status,
+    signal_b_freeze(signal_b_fc$table, paste0(signal_b_stem, ".csv"), paste0(signal_b_stem, ".sha256"), cfg_forecast)
+  ),
+  tar_target(
+    signal_b_frozen,
+    if (length(signal_b_freeze_files) == 2L) forecast_read_frozen(signal_b_freeze_files[1], signal_b_freeze_files[2]) else list()
+  ),
+  tar_target(
+    signal_b_report,
+    list(search = signal_b_search_result$table,
+         outcome = signal_b_outcome_table(signal_b_search_result, signal_b_fc, signal_b_freeze_status, cfg_signal_b))
+  ),
+  rec_out_targets("signal_b_report", "signal_b", c("search", "outcome")),
   tar_target(
     forecast_db,
-    forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast),
+    forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
+                                      if (length(signal_b_frozen) > 0L) signal_b_frozen, cfg_signal_b),
                       file.path(cfg_output$data_dir, cfg_forecast$forecast_db_file)),
     format = "file",
     cue = tar_cue(mode = "always")
