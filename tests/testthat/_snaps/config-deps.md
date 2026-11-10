@@ -72,28 +72,35 @@
       [133] "forecast_frozen_stem"           "forecast_freeze_deadline"      
       [135] "forecast_btjd_offset"           "forecast_unix_epoch_jd"        
       [137] "forecast_tdb_minus_utc_s"       "forecast_db_file"              
-      [139] "control_claims_file"            "control_alias_factors"         
-      [141] "control_cutoff_metric"          "control_radius_nsigma"         
-      [143] "tic_api_url"                    "prereg_record_url"             
-      [145] "prereg_file_key"                "prereg_member"                 
-      [147] "prereg_radius_record_url"       "prereg_radius_zip_key"         
-      [149] "prereg_radius_member"           "prereg_radius_json_key"        
-      [151] "prereg_radius_max_zip_bytes"    "other_years_provenance"        
-      [153] "followup_tic_id"                "followup_rank"                 
-      [155] "gaia_tap_url"                   "gaia_adql_dr3_id"              
-      [157] "gaia_param_columns"             "gaia_adql_params"              
-      [159] "gaia_adql_vari"                 "gaia_vari_tables"              
-      [161] "exofop_toi_url"                 "exofop_ctoi_url"               
-      [163] "followup_tries"                 "followup_retry_wait_s"         
-      [165] "data_dir"                       "run_log_csv"                   
-      [167] "control_log_stage"              "plans_dir"                     
-      [169] "plan_files"                     "hf_repo"                       
-      [171] "hf_stage_dir"                   "hf_row_group"                  
-      [173] "hf_star_columns"                "read_one_star_target_s"        
-      [175] "read_speed_reps"                "metrics_db"                    
-      [177] "metrics_csv"                    "metrics_seconds"               
-      [179] "disk_min_free_gib"              "disk_hard_floor_gib"           
-      [181] "disk_poll_seconds"              "disk_per_star_parents"         
+      [139] "exofop_help_url"                "exofop_target_url"             
+      [141] "exofop_target_ext"              "exofop_toi_table_url"          
+      [143] "exofop_user_agent"              "exofop_min_gap_s"              
+      [145] "exofop_max_bytes"               "exofop_timeout_s"              
+      [147] "exofop_cache_dir"               "exofop_log_stage"              
+      [149] "exofop_bjd_min"                 "exofop_frozen_stem"            
+      [151] "exofop_columns"                 "control_claims_file"           
+      [153] "control_alias_factors"          "control_cutoff_metric"         
+      [155] "control_radius_nsigma"          "tic_api_url"                   
+      [157] "prereg_record_url"              "prereg_file_key"               
+      [159] "prereg_member"                  "prereg_radius_record_url"      
+      [161] "prereg_radius_zip_key"          "prereg_radius_member"          
+      [163] "prereg_radius_json_key"         "prereg_radius_max_zip_bytes"   
+      [165] "other_years_provenance"         "followup_tic_id"               
+      [167] "followup_rank"                  "gaia_tap_url"                  
+      [169] "gaia_adql_dr3_id"               "gaia_param_columns"            
+      [171] "gaia_adql_params"               "gaia_adql_vari"                
+      [173] "gaia_vari_tables"               "exofop_toi_url"                
+      [175] "exofop_ctoi_url"                "followup_tries"                
+      [177] "followup_retry_wait_s"          "data_dir"                      
+      [179] "run_log_csv"                    "control_log_stage"             
+      [181] "plans_dir"                      "plan_files"                    
+      [183] "hf_repo"                        "hf_stage_dir"                  
+      [185] "hf_row_group"                   "hf_star_columns"               
+      [187] "read_one_star_target_s"         "read_speed_reps"               
+      [189] "metrics_db"                     "metrics_csv"                   
+      [191] "metrics_seconds"                "disk_min_free_gib"             
+      [193] "disk_hard_floor_gib"            "disk_poll_seconds"             
+      [195] "disk_per_star_parents"         
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -197,6 +204,13 @@
       [19] "forecast_unix_epoch_jd"         "forecast_tdb_minus_utc_s"      
       [21] "forecast_db_file"              
       
+      $exofop
+       [1] "exofop_help_url"      "exofop_target_url"    "exofop_target_ext"   
+       [4] "exofop_toi_table_url" "exofop_user_agent"    "exofop_min_gap_s"    
+       [7] "exofop_max_bytes"     "exofop_timeout_s"     "exofop_cache_dir"    
+      [10] "exofop_log_stage"     "exofop_bjd_min"       "exofop_frozen_stem"  
+      [13] "exofop_columns"       "data_dir"             "run_log_csv"         
+      
       $control
       [1] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
       [4] "control_radius_nsigma" "tic_api_url"           "inj_tolerance"        
@@ -268,6 +282,9 @@
       
       $cfg_eb_reproduction
       [1] "CFG_EB_REPRODUCTION"
+      
+      $cfg_exofop
+      [1] "CFG_EXOFOP"
       
       $cfg_fetch
       [1] "CFG_FETCH"

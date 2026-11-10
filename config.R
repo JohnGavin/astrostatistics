@@ -246,6 +246,37 @@ CONFIG <- list(
   forecast_tdb_minus_utc_s = 69.184, # TDB - UTC in seconds: 37 leap seconds + 32.184 (the pre-registered calendar uses it)
   forecast_db_file = "astro.duckdb", # under data_dir; written only by the forecast_db target
 
+  # --- the ExoFOP-TESS request of plans/0027-exofop-request.md (ISSUES.md #35) ---
+  # At most three GETs, each made once by R/exofop.R, no account, no key, no cookies. A reply is cached under
+  # <data_dir>/<exofop_cache_dir>/ and re-runs read the cache. The two URLs after the help page are copied from the help
+  # page by the dated note of plan 0027 (never guessed); until then they are NA and the fetch refuses.
+  exofop_help_url = "https://exofop.ipac.caltech.edu/tess/", # request 0: ExoFOP-TESS's front page, which links its download help (see plan 0027, dated note)
+  exofop_target_url = NA_character_, # request 1: the target record; {id} is the TIC id
+  exofop_target_ext = NA_character_, # "csv" or "json": the form request 1's URL returns
+  exofop_toi_table_url = NA_character_, # request 2: the TOI table (CSV)
+  exofop_user_agent = "astrostatistics research pipeline", # generic: names the project, no personal details
+  exofop_min_gap_s = 5, # at least this many seconds between two requests
+  exofop_max_bytes = 2e7, # request 2 is refused when its documented size or Content-Length is over this (20 MB)
+  exofop_timeout_s = 60,
+  exofop_cache_dir = "exofop", # under data_dir
+  exofop_log_stage = "exofop", # stage label of the request rows of plans/run_log.csv
+  exofop_bjd_min = 2.4e6, # an epoch above this is a BJD (converted to BTJD with forecast_btjd_offset); below, already BTJD
+  exofop_frozen_stem = "forecast_s110_exofop", # plans/<stem>.csv, plans/<stem>.sha256 (its own write-once freeze)
+  # Header names of the reply, per kept field: matched after lower-casing and dropping everything but letters and digits,
+  # first candidate present wins. The one home of ExoFOP's column names.
+  exofop_columns = list(
+    tic = c("ticid", "tic", "ticidentifier"),
+    id = c("toi", "ctoi", "toiid", "name", "toiitem"),
+    period = c("perioddays", "period", "per", "orbitalperioddays"),
+    period_err = c("perioddayserr", "perioderr", "pererr", "pere", "perioddayserror", "perioderror", "periodunc"),
+    epoch = c("epochbjd", "transitepochbjd", "epoch", "tc", "transitmidpointbjd", "transitepoch"),
+    epoch_err = c("epochbjderr", "transitepochbjderr", "epocherr", "epoche", "tcerr", "epochbjderror", "epochunc"),
+    duration = c("durationhours", "duration", "durationh", "transitdurationhours"),
+    depth = c("depthppm", "depth", "depthmmag", "transitdepth"),
+    disposition = c("tfopwgdisposition", "disposition", "userdisposition", "tfopdisposition"),
+    date = c("date", "tessdisposition", "modified", "lastmodified", "created")
+  ),
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -428,6 +459,11 @@ CONFIG_STAGES <- list(
                "forecast_shift_period_fraction", "forecast_quantile_tol_d", "forecast_drift_tol_d",
                "forecast_frozen_stem", "forecast_freeze_deadline", "forecast_btjd_offset",
                "forecast_unix_epoch_jd", "forecast_tdb_minus_utc_s", "forecast_db_file"),
+  # the ExoFOP request (plans/0027): the stage also reads cfg_forecast (the BTJD offset, the window) and cfg_timing
+  # (the tolerance of the claimed period) as arguments
+  exofop = c("exofop_help_url", "exofop_target_url", "exofop_target_ext", "exofop_toi_table_url", "exofop_user_agent",
+             "exofop_min_gap_s", "exofop_max_bytes", "exofop_timeout_s", "exofop_cache_dir", "exofop_log_stage",
+             "exofop_bjd_min", "exofop_frozen_stem", "exofop_columns", "data_dir", "run_log_csv"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
@@ -813,7 +849,10 @@ PIPELINE_NETWORK_TARGETS <- list(
     "followup_ids",       # Gaia DR3 id (TAP)
     "followup_params",    # Gaia DR3 parameters (TAP)
     "followup_vari",      # Gaia DR3 variability tables (TAP, one request per table)
-    "followup_exofop"     # ExoFOP TOI and CTOI tables
+    "followup_exofop",    # ExoFOP TOI and CTOI tables
+    "exofop_help_file",   # plans/0027 request 0: ExoFOP-TESS's help page
+    "exofop_target_file", # plans/0027 request 1: the target record of the control star
+    "exofop_toi_file"     # plans/0027 request 2: the TOI table (only when request 1 settles nothing)
   ),
   ccd = c("target_list_file", "fetched"),
   # reads cached SkyBoT and JPL answers from data/ only (the header of _targets_flipped_tail.R)

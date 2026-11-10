@@ -63,6 +63,7 @@ list(
   tar_target(cfg_timing_epoch, CFG_TIMING_EPOCH),
   tar_target(cfg_timing_epoch_prediction, CFG_TIMING_EPOCH_PREDICTION),
   tar_target(cfg_forecast, CFG_FORECAST),
+  tar_target(cfg_exofop, CFG_EXOFOP),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -606,10 +607,83 @@ list(
   rec_out_targets("forecast_report", "forecast", c("drift", "checks")),
   tar_target(
     forecast_db,
-    forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast),
+    forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
+                                      extra = exofop_frozen),
                       file.path(cfg_output$data_dir, cfg_forecast$forecast_db_file)),
     format = "file",
     cue = tar_cue(mode = "always")
+  ),
+
+  # 10h. the ExoFOP-TESS request (plans/0027-exofop-request.md, ISSUES.md #35): at most three GETs, each made once, by
+  #      code, cached under data/exofop/ (a rerun reads the cache) and logged in plans/run_log.csv with the reply's
+  #      sha256. Request 0 is the help page, request 1 the target record, request 2 (the TOI table) only when request 1 got a
+  #      reply that settled nothing. The reply is untrusted data, read only by the committed parser (R/exofop.R). The
+  #      outcome is FOUND, NOT_A_TOI or INDETERMINATE (with its reason). When FOUND, the exofop forecast of Sector 110 is
+  #      computed with plan 0026's formula (one component, weight 1, unscaled) and frozen in its OWN write-once file
+  #      plans/forecast_s110_exofop.{csv,sha256} (plans/forecast_s110.csv is not touched); forecast_db carries both.
+  tar_target(
+    exofop_help_file,
+    exofop_fetch_cached(cfg_exofop$exofop_help_url, exofop_paths(cfg_exofop)$help, cfg_exofop, "help"),
+    deployment = "main"
+  ),
+  tar_target(
+    exofop_target_file,
+    exofop_fetch_cached(exofop_target_url_for(control_claims$tic_id[1], cfg_exofop), exofop_paths(cfg_exofop)$target,
+                        cfg_exofop, "target"),
+    deployment = "main"
+  ),
+  tar_target(
+    exofop_target_result,
+    exofop_classify(exofop_target_file, exofop_read_reply(exofop_target_file), "target", control_claims$tic_id[1],
+                    control_claims$claimed_period_days[1], cfg_timing$inj_tolerance, cfg_exofop, cfg_forecast$forecast_btjd_offset)
+  ),
+  tar_target(
+    exofop_toi_file,
+    if (exofop_need_toi_table(exofop_target_file, exofop_target_result)) {
+      exofop_fetch_cached(cfg_exofop$exofop_toi_table_url, exofop_paths(cfg_exofop)$toi_table, cfg_exofop, "toi_table",
+                          max_bytes = cfg_exofop$exofop_max_bytes)
+    },
+    deployment = "main"
+  ),
+  tar_target(
+    exofop_toi_result,
+    if (!is.null(exofop_toi_file)) {
+      exofop_classify(exofop_toi_file, exofop_read_reply(exofop_toi_file), "toi_table", control_claims$tic_id[1],
+                      control_claims$claimed_period_days[1], cfg_timing$inj_tolerance, cfg_exofop,
+                      cfg_forecast$forecast_btjd_offset)
+    }
+  ),
+  tar_target(exofop_result, exofop_combine(exofop_target_result, exofop_toi_result)),
+  tar_target(
+    exofop_tables,
+    list(rows = exofop_result$rows,
+         outcome = exofop_outcome_table(exofop_result, list(exofop_help_file, exofop_target_file, exofop_toi_file)),
+         requests = exofop_request_table(
+           list(help = exofop_help_file, target = exofop_target_file, toi_table = exofop_toi_file),
+           list(help = cfg_exofop$exofop_help_url, target = exofop_target_url_for(control_claims$tic_id[1], cfg_exofop),
+                toi_table = cfg_exofop$exofop_toi_table_url)))
+  ),
+  rec_out_targets("exofop_tables", "exofop", c("rows", "outcome", "requests")),
+  tar_target(
+    exofop_fwd,
+    exofop_forward(exofop_result$chosen, forecast_fit_all, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)
+  ),
+  # the freeze of the exofop forecast: written once when FOUND (before the deadline, and before any Sector 110 data
+  # is public), afterwards only its hash is checked; nothing is written when the outcome is not FOUND
+  tar_target(
+    exofop_freeze_files,
+    if (isTRUE(exofop_fwd$ok)) {
+      stem <- file.path(cfg_plans$plans_dir, cfg_exofop$exofop_frozen_stem)
+      forecast_freeze(forecast_frozen_table(exofop_fwd, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast),
+                      paste0(stem, ".csv"), paste0(stem, ".sha256"), cfg_forecast)$files
+    } else {
+      character()
+    },
+    format = "file"
+  ),
+  tar_target(
+    exofop_frozen,
+    if (length(exofop_freeze_files) == 2L) forecast_read_frozen(exofop_freeze_files[1], exofop_freeze_files[2])
   ),
 
   # 10c. cross-star findings on the undocumented QUALITY bits (they replace scripts/flag_findings.R). Reads the stored quality

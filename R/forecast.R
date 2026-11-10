@@ -510,9 +510,18 @@ forecast_read_frozen <- function(csv, sha_path) {
 # forecasts: star, signal, source, sector, cycle, median and bounds, frozen_sha256 (the forward rows only), plus the
 # example, the scale and the alias count. forecast_components: per forecast and alias. observations: what was seen
 # (the backtest's; none from the forward example until its data is public). scores: per forecast and observation.
-forecast_tables <- function(frozen, backtest, tic, signal, cfg) {
+forecast_tables <- function(frozen, backtest, tic, signal, cfg, extra = NULL) {
+  # `extra`: a second frozen forward forecast read back by forecast_read_frozen() (plan 0027's exofop one, in its own file
+  # with its own hash); its rows and components are added to the forward example, each row carrying that file's hash.
   fw <- frozen$forecasts
   fw$frozen_sha256 <- rep(frozen$sha256, nrow(fw))
+  fcomp_fw <- frozen$components
+  if (!is.null(extra)) {
+    ex <- extra$forecasts
+    ex$frozen_sha256 <- rep(extra$sha256, nrow(ex))
+    fw <- dplyr::bind_rows(fw, ex)
+    fcomp_fw <- dplyr::bind_rows(fcomp_fw, extra$components)
+  }
   bt <- backtest$forecasts
   if (nrow(bt) > 0L) {
     bt$star <- tic
@@ -529,7 +538,7 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg) {
   forecasts$inner <- cfg$forecast_inner
   forecasts$outer <- cfg$forecast_outer
   fcomp <- dplyr::bind_rows(
-    dplyr::bind_cols(tibble::tibble(example = rep("s110_forward", nrow(frozen$components))), frozen$components),
+    dplyr::bind_cols(tibble::tibble(example = rep("s110_forward", nrow(fcomp_fw))), fcomp_fw),
     if (nrow(backtest$components) > 0L) {
       dplyr::bind_cols(tibble::tibble(example = rep("s98_backtest", nrow(backtest$components))),
                        backtest$components[, c("source", "cycle", "alias", "weight", "mean", "sd")])
