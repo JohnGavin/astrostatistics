@@ -1,0 +1,3 @@
+"request","url","status","http","bytes","sha256","fetched_utc","message"
+"help","https://exofop.ipac.caltech.edu/tess/","fetched",200,15784,"49626c7c808fe84059ba75705a57d550c937fdc0c972498c2628ba5ee8aebbe2","2026-11-10T11:50:17Z",
+"target",,"refused",,,,,"no documented URL for this request"

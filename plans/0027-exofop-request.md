@@ -59,3 +59,38 @@ forecast.
 ## Dated notes
 
 (none yet; the URLs for requests 1 and 2 are appended here after request 0)
+
+### 2026-11-10: request 0 made; the page documents no machine-readable URL; outcome INDETERMINATE (no documented URL), stopped
+
+Branch `s110-exofop`, after the owner's "go" (#35). The parser, the tests and the
+fetch code were committed first (R/exofop.R, tests/testthat/test-exofop.R; commit
+before this note).
+
+- **Request 0** was one GET, by `exofop_fetch_cached()`, of
+  `https://exofop.ipac.caltech.edu/tess/`. This plan names "ExoFOP's own download
+  help page" but gives no address, and the repository held none, so the address is
+  the one ExoFOP page that is certain to exist: its front page (`exofop_help_url`
+  in config.R). HTTP 200, 15,784 bytes, sha256
+  `49626c7c808fe84059ba75705a57d550c937fdc0c972498c2628ba5ee8aebbe2`, fetched
+  2026-11-10T11:50:17Z, cached in gitignored `data/exofop/help.html`, logged in
+  `plans/run_log.csv` (stage `exofop`). Generic User-Agent, no email, no account,
+  no cookies, no key.
+- **What the page says** (read as untrusted data). It is the ExoFOP-TESS front page:
+  menus and links to HTML table views (`view_toi.php`, `view_ctoi.php`,
+  `search_tois.php`), a bulk download of the TESS Candidate Target List
+  (`CTL_v8_ExoFOP-TESS.csv.gz`, not a TOI table), and one link whose text is
+  "ExoFOP Download Functions" (`Introduction_to_ExoFOP_php_functions.php`). It states
+  no URL for a target record or for the TOI table in any machine-readable form.
+- **Therefore** requests 1 and 2 have no documented URL. This plan says no URL is
+  guessed, so neither was made: `exofop_target_url` and `exofop_toi_table_url` stay
+  NA in config.R, and the fetch refuses. Outcome: **INDETERMINATE (no documented
+  URL)**, recorded in `plans/exofop_outcome.csv`, `plans/exofop_requests.csv` and
+  the empty `plans/exofop_rows.csv`, written by the pipeline. No exofop forecast
+  exists and nothing was frozen: `plans/forecast_s110_exofop.*` do not exist.
+- **Requests made: 1 of at most 3.** Requests 1 and 2 remain in the budget.
+- **Needs the owner:** the page most likely to document the downloads (not read, so
+  unverified) is `Introduction_to_ExoFOP_php_functions.php`, linked from request 0's reply. Fetching
+  it would be an extra request: with it, requests 1 and 2 could not both stay inside this plan's "at most three", so it was not
+  made. A later dated note can authorise it (it would replace request 0's role) and
+  then requests 1 and 2 follow as written. The NASA Exoplanet Archive fallback needs
+  its own amendment (see "Not in this plan").
