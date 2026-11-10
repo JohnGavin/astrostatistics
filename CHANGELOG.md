@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-10 (branch s110-signal-b: signal B search, gate, outcome "no B forecast")
+
+### Completed
+- ISSUES.md #34: plan 0026's "Signal B" section run as written. A's transits masked at every alias with weight of at least 0.001; BLS over 10-12.5 d on Sectors 6, 32 and 98; gate SNR at or above the `threshold` target's `flipped_q99` (52), period within 0.05 d of 11.13 d, in 2 of 3 sectors. Outcome: no B forecast (0 of 3; SNR about 11, 4, 9). `plans/signal_b_search.csv` and `plans/signal_b_outcome.csv` hold the values; dated note on plan 0026. `plans/forecast_s110.csv` unchanged (sha256 f49544e0...; its hash check passed in the run).
+- New: `R/signal_b.R` (mask, search, gate, forecast, own freeze), `R/prereg_b.R` (B entry of the pre-registered record), config group `signal_b_*`, targets `signal_b_*`, B rows in `forecast_tables()` under the example `s110_forward_b` (the page reads `..._forward` as A's, so B is in the export but not drawn). Tests: `tests/testthat/test-signal-b.R`.
+- Their B times are INDETERMINATE: the record's ZIP is not kept, so no request-free read was possible.
+- Local store: the worktree's `_targets/` (970 MB) and `data/` (6 GB) are APFS clones of main's (copy on write, no extra disk); both gitignored.
+
 ## 2026-11-08 (branch text-size: bigger default text, A+ that visibly works)
 
 ### Completed
