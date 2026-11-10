@@ -433,6 +433,18 @@ terms:
       - {label: "TESS Archive Manual (STScI)", url: "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"}
     see_also: [period, phase-fold, events-with-data]
 
+  - id: btjd
+    term: BTJD
+    aka: TESS Barycentric Julian Date
+    category: Search method
+    short: "The time stamp of TESS data: a day count measured at the centre of the Sun, with 2457000 days taken off to keep the numbers short."
+    body: |
+      BTJD is the barycentric Julian date minus 2457000. Barycentric means the arrival time is corrected as if the light were seen from the Sun's centre, which removes the Earth's motion. The dashboard shows each forecast in BTJD and as a calendar date and time in UTC; the calendar reading here does not apply the barycentric correction (up to about eight minutes), so it is not a timing claim.
+    links:
+      - {label: "TESS Archive Manual (STScI)", url: "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"}
+      - {label: "Wikipedia: Julian day", url: "https://en.wikipedia.org/wiki/Julian_day"}
+    see_also: [epoch-t0, period, tess]
+
   - id: duration
     term: Duration
     category: Search method
@@ -498,6 +510,31 @@ terms:
     links:
       - {label: "Wikipedia: Aliasing", url: "https://en.wikipedia.org/wiki/Aliasing"}
     see_also: [period, peak-rank, odd-even-test, positive-control]
+
+  - id: cycle-count
+    term: Cycle count
+    category: Search method
+    short: "How many whole orbits fit between two observed transits; if the gap is long, more than one count fits the data."
+    body: |
+      Two transits years apart fix the period only if you know how many orbits lie between them. A planet seen in one sector and again in another, with no observations in between, fits several counts: each gives a slightly different [period](#term-period) that matches both sectors. The counts are the [aliases](#term-cycle-alias) of the ephemeris.
+
+      The forecast of the next transits weighs each count by how well it fits the measured times, so its uncertainty includes the counts the data cannot yet separate.
+    links:
+      - {label: "Wikipedia: Ephemeris", url: "https://en.wikipedia.org/wiki/Ephemeris"}
+      - {label: "Wikipedia: Orbital period", url: "https://en.wikipedia.org/wiki/Orbital_period"}
+    see_also: [cycle-alias, period, epoch-t0, predictive-interval]
+
+  - id: cycle-alias
+    term: Alias (cycle count)
+    category: Search method
+    short: "One of the cycle counts that fits the measured transit times about as well as the best one."
+    body: |
+      Each [cycle count](#term-cycle-count) gives its own line of transit time against orbit number: its own period and its own reference time. Close to the observed sectors the lines agree; far from them they drift apart, by roughly one orbit's worth of period change per orbit counted. An alias is therefore a rival forecast, not an error bar: the next transit is predicted at several distinct times, each with a weight.
+
+      This is a different aliasing from the half and double period of the search ([harmonic alias](#term-harmonic-alias)).
+    links:
+      - {label: "Wikipedia: Aliasing", url: "https://en.wikipedia.org/wiki/Aliasing"}
+    see_also: [cycle-count, harmonic-alias, predictive-interval, pit]
 
   - id: flipped-light-curve
     term: Flipped light curve
@@ -591,6 +628,31 @@ terms:
     links:
       - {label: "Wikipedia: Preregistration", url: "https://en.wikipedia.org/wiki/Preregistration_(science)"}
     see_also: [zenodo, positive-control, indeterminate]
+
+  - id: predictive-interval
+    term: Predictive interval
+    category: Statistics and checks
+    short: "A range of times in which a stated share of repeats of the forecast should place the transit, if the forecast is honest."
+    body: |
+      The inner interval holds the stated central share of the forecast's probability, the outer a larger one. Here the forecast is a mixture of the [cycle-count](#term-cycle-count) [aliases](#term-cycle-alias), so an interval can be wide and need not be centred on the median: with rival aliases it spans the gaps between them.
+
+      An interval is scored afterwards by the [PIT](#term-pit) of the observed time and by whether that time fell inside.
+    links:
+      - {label: "Wikipedia: Prediction interval", url: "https://en.wikipedia.org/wiki/Prediction_interval"}
+    see_also: [pit, cycle-alias, cycle-count, pre-registration]
+
+  - id: pit
+    term: PIT
+    aka: probability integral transform
+    category: Statistics and checks
+    short: "The forecast's cumulative probability at the value that was observed; for an honest forecast these values spread evenly between zero and one."
+    body: |
+      Take the forecast as a distribution and ask how much of its probability lies below the time actually observed. That share is the PIT. Close to one half means the observation fell near the middle of the forecast; close to zero or one means it fell in a tail, which an honest forecast rarely does.
+
+      One star gives few, correlated PIT values (every transit of a signal shares one ephemeris), so they test the machinery and say nothing about calibration. Calibration needs many independent forecasts. The outcome of the sector's epoch is PASS when its PIT lies inside a band fixed beforehand, FAIL outside it, and INDETERMINATE when there is no epoch to score.
+    links:
+      - {label: "Wikipedia: Probability integral transform", url: "https://en.wikipedia.org/wiki/Probability_integral_transform"}
+    see_also: [predictive-interval, cycle-alias, pre-registration, indeterminate]
 
   # ---------------------------------------------------------------- Stellar and planet physics
   - id: parallax

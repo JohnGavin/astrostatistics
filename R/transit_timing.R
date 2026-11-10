@@ -253,7 +253,24 @@ timing_fit_ephemeris <- function(times, seeds, fit_sectors, claimed_period, tol,
        chi2_red = if (dof > 0) best$chi2 / dof else NA_real_,
        n_hyp = length(fits), n_alias = sum(chi <= chi[o[1L]] + cfg$timing_alias_dchi2),
        dchi2_second = if (length(chi) > 1L) chi[o[2L]] - chi[o[1L]] else NA_real_,
-       cycles = best$offsets, epoch0_sector = first$sector, epoch0_k = first$k)
+       cycles = best$offsets, epoch0_sector = first$sector, epoch0_k = first$k,
+       # plan 0026: every hypothesis, in the order they were fitted (RAW errors: not scaled by `scale`), for the forecast
+       hypotheses = timing_hypotheses_table(fits, fit_sectors))
+}
+
+# The per-hypothesis list of timing_fit_ephemeris() as a table (plan 0026): one row per cycle-count hypothesis with its
+# line (t0, period), the variance and covariance of those (unscaled), chi-squared, and the cycle offset of each fitted
+# sector in columns off_<sector>.
+timing_hypotheses_table <- function(fits, fit_sectors) {
+  offs <- do.call(rbind, lapply(fits, function(f) unname(f$offsets[as.character(fit_sectors)])))
+  colnames(offs) <- paste0("off_", fit_sectors)
+  dplyr::bind_cols(
+    tibble::tibble(hyp = seq_along(fits),
+                   t0 = vapply(fits, `[[`, numeric(1), "t0"), period = vapply(fits, `[[`, numeric(1), "period"),
+                   var_t0 = vapply(fits, `[[`, numeric(1), "var_t0"), var_p = vapply(fits, `[[`, numeric(1), "var_p"),
+                   cov = vapply(fits, `[[`, numeric(1), "cov"), chi2 = vapply(fits, `[[`, numeric(1), "chi2")),
+    tibble::as_tibble(offs)
+  )
 }
 
 # ---- the hold-out -----------------------------------------------------------------------

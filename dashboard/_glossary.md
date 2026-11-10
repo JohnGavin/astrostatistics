@@ -10,8 +10,8 @@
 <div class="tablist" role="tablist" aria-label="Categories">
 <button type="button" class="tab" role="tab" id="gl-1-tab" aria-controls="gl-1-panel" aria-selected="true" tabindex="0">Catalogues and archives <span class="tab-count">17</span></button>
 <button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">11</span></button>
-<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">13</span></button>
-<button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">7</span></button>
+<button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">16</span></button>
+<button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">9</span></button>
 <button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">12</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
 <button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">11</span></button>
@@ -363,6 +363,16 @@
 <p class="links"><strong>Read more:</strong> <a href="https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview" rel="noopener">TESS Archive Manual (STScI)</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-period">Period</a>, <a class="gl" href="#term-phase-fold">Phase fold</a>, <a class="gl" href="#term-events-with-data">Events with data</a></p>
 </article>
+<article class="term" id="term-btjd">
+<h3><span class="term-name">BTJD</span> <a class="permalink" href="#term-btjd" aria-label="Link to BTJD">#</a></h3>
+<p class="aka">TESS Barycentric Julian Date</p>
+<p class="short">The time stamp of TESS data: a day count measured at the centre of the Sun, with 2457000 days taken off to keep the numbers short.</p>
+<div class="body">
+<p>BTJD is the barycentric Julian date minus 2457000. Barycentric means the arrival time is corrected as if the light were seen from the Sun's centre, which removes the Earth's motion. The dashboard shows each forecast in BTJD and as a calendar date and time in UTC; the calendar reading here does not apply the barycentric correction (up to about eight minutes), so it is not a timing claim.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview" rel="noopener">TESS Archive Manual (STScI)</a> &middot; <a href="https://en.wikipedia.org/wiki/Julian_day" rel="noopener">Wikipedia: Julian day</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-epoch-t0">Epoch (t0)</a>, <a class="gl" href="#term-period">Period</a>, <a class="gl" href="#term-tess">TESS</a></p>
+</article>
 <article class="term" id="term-duration">
 <h3><span class="term-name">Duration</span> <a class="permalink" href="#term-duration" aria-label="Link to Duration">#</a></h3>
 <p class="short">How long one transit lasts, in days; here the width of the fitted box.</p>
@@ -420,6 +430,26 @@
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Aliasing" rel="noopener">Wikipedia: Aliasing</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-period">Period</a>, <a class="gl" href="#term-peak-rank">Peak and rank</a>, <a class="gl" href="#term-odd-even-test">Odd-even test</a>, <a class="gl" href="#term-positive-control">Positive control (TIC 4206066)</a></p>
+</article>
+<article class="term" id="term-cycle-count">
+<h3><span class="term-name">Cycle count</span> <a class="permalink" href="#term-cycle-count" aria-label="Link to Cycle count">#</a></h3>
+<p class="short">How many whole orbits fit between two observed transits; if the gap is long, more than one count fits the data.</p>
+<div class="body">
+<p>Two transits years apart fix the period only if you know how many orbits lie between them. A planet seen in one sector and again in another, with no observations in between, fits several counts: each gives a slightly different <a class="gl" href="#term-period">period</a> that matches both sectors. The counts are the <a class="gl" href="#term-cycle-alias">aliases</a> of the ephemeris.</p>
+<p>The forecast of the next transits weighs each count by how well it fits the measured times, so its uncertainty includes the counts the data cannot yet separate.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Ephemeris" rel="noopener">Wikipedia: Ephemeris</a> &middot; <a href="https://en.wikipedia.org/wiki/Orbital_period" rel="noopener">Wikipedia: Orbital period</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-cycle-alias">Alias (cycle count)</a>, <a class="gl" href="#term-period">Period</a>, <a class="gl" href="#term-epoch-t0">Epoch (t0)</a>, <a class="gl" href="#term-predictive-interval">Predictive interval</a></p>
+</article>
+<article class="term" id="term-cycle-alias">
+<h3><span class="term-name">Alias (cycle count)</span> <a class="permalink" href="#term-cycle-alias" aria-label="Link to Alias (cycle count)">#</a></h3>
+<p class="short">One of the cycle counts that fits the measured transit times about as well as the best one.</p>
+<div class="body">
+<p>Each <a class="gl" href="#term-cycle-count">cycle count</a> gives its own line of transit time against orbit number: its own period and its own reference time. Close to the observed sectors the lines agree; far from them they drift apart, by roughly one orbit's worth of period change per orbit counted. An alias is therefore a rival forecast, not an error bar: the next transit is predicted at several distinct times, each with a weight.</p>
+<p>This is a different aliasing from the half and double period of the search (<a class="gl" href="#term-harmonic-alias">harmonic alias</a>).</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Aliasing" rel="noopener">Wikipedia: Aliasing</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-cycle-count">Cycle count</a>, <a class="gl" href="#term-harmonic-alias">Harmonic and alias (half and double period)</a>, <a class="gl" href="#term-predictive-interval">Predictive interval</a>, <a class="gl" href="#term-pit">PIT</a></p>
 </article>
 <article class="term" id="term-flipped-light-curve">
 <h3><span class="term-name">Flipped light curve</span> <a class="permalink" href="#term-flipped-light-curve" aria-label="Link to Flipped light curve">#</a></h3>
@@ -503,6 +533,27 @@
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Preregistration_(science)" rel="noopener">Wikipedia: Preregistration</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-zenodo">Zenodo</a>, <a class="gl" href="#term-positive-control">Positive control (TIC 4206066)</a>, <a class="gl" href="#term-indeterminate">INDETERMINATE</a></p>
+</article>
+<article class="term" id="term-predictive-interval">
+<h3><span class="term-name">Predictive interval</span> <a class="permalink" href="#term-predictive-interval" aria-label="Link to Predictive interval">#</a></h3>
+<p class="short">A range of times in which a stated share of repeats of the forecast should place the transit, if the forecast is honest.</p>
+<div class="body">
+<p>The inner interval holds the stated central share of the forecast's probability, the outer a larger one. Here the forecast is a mixture of the <a class="gl" href="#term-cycle-count">cycle-count</a> <a class="gl" href="#term-cycle-alias">aliases</a>, so an interval can be wide and need not be centred on the median: with rival aliases it spans the gaps between them.</p>
+<p>An interval is scored afterwards by the <a class="gl" href="#term-pit">PIT</a> of the observed time and by whether that time fell inside.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Prediction_interval" rel="noopener">Wikipedia: Prediction interval</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-pit">PIT</a>, <a class="gl" href="#term-cycle-alias">Alias (cycle count)</a>, <a class="gl" href="#term-cycle-count">Cycle count</a>, <a class="gl" href="#term-pre-registration">Pre-registration</a></p>
+</article>
+<article class="term" id="term-pit">
+<h3><span class="term-name">PIT</span> <a class="permalink" href="#term-pit" aria-label="Link to PIT">#</a></h3>
+<p class="aka">probability integral transform</p>
+<p class="short">The forecast's cumulative probability at the value that was observed; for an honest forecast these values spread evenly between zero and one.</p>
+<div class="body">
+<p>Take the forecast as a distribution and ask how much of its probability lies below the time actually observed. That share is the PIT. Close to one half means the observation fell near the middle of the forecast; close to zero or one means it fell in a tail, which an honest forecast rarely does.</p>
+<p>One star gives few, correlated PIT values (every transit of a signal shares one ephemeris), so they test the machinery and say nothing about calibration. Calibration needs many independent forecasts. The outcome of the sector's epoch is PASS when its PIT lies inside a band fixed beforehand, FAIL outside it, and INDETERMINATE when there is no epoch to score.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Probability_integral_transform" rel="noopener">Wikipedia: Probability integral transform</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-predictive-interval">Predictive interval</a>, <a class="gl" href="#term-cycle-alias">Alias (cycle count)</a>, <a class="gl" href="#term-pre-registration">Pre-registration</a>, <a class="gl" href="#term-indeterminate">INDETERMINATE</a></p>
 </article>
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-5-panel" aria-labelledby="gl-5-tab">

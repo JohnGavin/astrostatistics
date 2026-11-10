@@ -37,8 +37,30 @@ issues stay in numeric order underneath it.
 | — | #24 — the noise cutoff at CCD scale is set by a heavy tail of flipped signals — CLOSED 2026-11-09 | Search | — | Medium |
 | — | #26 — gaps against the published vetting of TIC 4206066 — CLOSED 2026-11-09 (pending items moved to #27) | Search | — | Medium |
 | — | #27 — Sector 110 out-of-sample test and the 11.13 d signal | Search | Sector 110 release (check MAST from early December) | Medium |
+| — | #28 — the backtest PASS cannot fail: its forecast is wider than the period | Forecast | — | Small |
+| — | #29 — the naive forecast uses scaled errors; plan 0026 says unscaled | Forecast | — | Small |
+| — | #30 — the uncertainty of the pre-registered times is unknown | Forecast | A request plan for one re-download | Small |
+| — | #31 — the Predictions page is not browser-checked and the artifact is stale | Output | #33 | Small |
+| — | #32 — dated note on plan 0026: too-wide forecasts are INDETERMINATE; naive deviation | Forecast | — | Small |
+| — | #33 — draw the forecast as weighted peaks, not one dot with bars | Output | — | Small |
+| — | #34 — signal B (11.13 d) search and frozen forecast (owner "go" 2026-11-10) | Forecast | Must freeze before the Sector 110 release | Medium |
+| — | #35 — ExoFOP requests under plan 0027 (owner "go" 2026-11-10) | Forecast | — | Small |
+| — | #36 — point-in-time record of every forecast, to measure drift | Forecast | — | Medium |
 
-## Groups by similarity, in priority order (2026-11-09)
+## Groups by similarity, in priority order (2026-11-10)
+
+Open issues: #1-#7, #27-#36.
+
+| Group | Theme | Issues | Next step | Why this rank |
+|---|---|---|---|---|
+| 1 | Forecasts frozen before the Sector 110 release | #34, #35 | Running (owner "go" 2026-11-10) | Hard deadline: worthless once the data is public |
+| 2 | Forecast scoring rules | #32 (fixes #28, #29), #30 | Write #32's note before any Sector 110 fetch | A rule written after the data is post hoc |
+| 3 | Forecast history | #36 | Design the vintage table | Needed before the forecast changes again |
+| 4 | Predictions page | #33, then #31 | Peak chart, rebuild, browser check, publish | Publishing waits on #33 |
+| 5 | Out-of-sample test | #27 | Check MAST weekly from early December | Blocked by the data release |
+| 6 | Scale, hosting, reference | #7, #3, #4, #5, #1, #2, #6 | As in the 2026-11-09 table | Blocked by owner decisions |
+
+## Groups by similarity, in priority order (2026-11-09, superseded)
 
 Open issues: #1, #2, #3, #4, #5, #6, #7, #27. Local issues 0001-0005 are
 closed (`issues/INDEX.md`).
@@ -1312,3 +1334,121 @@ Opened 2026-11-09 when #26 was closed, so its two pending items keep a home.
 
 Done when: item 1 is run and scored, and item 2 has an outcome (done, or
 deferred with a reason).
+
+## 28. The backtest PASS cannot fail: its forecast is wider than the period
+
+Opened 2026-11-10. Plan 0026 example 2 fits Sectors 6 and 32 only and forecasts
+Sector 98. That forecast's 95% interval is about ±9 d, nearly three periods of
+3.18 d, so the mixture is close to flat over any one orbit and the PIT
+(probability integral transform: the forecast's cumulative probability at the
+observed time) lands near 0.5 wherever the transit falls. The plan's must-go-red
+test (shift the observed times by half a period) gives PIT 0.42 on the real
+fit, still a PASS. A check that cannot go red is not a check.
+
+Done when: #32's rule is in place and the backtest reports INDETERMINATE (too
+wide to test) with its log score, and a test shows the rule going red on a
+sharp synthetic forecast.
+
+## 29. The naive forecast uses scaled errors; plan 0026 says unscaled
+
+Opened 2026-11-10. Plan 0026 method step 5 defines the naive forecast as the
+best alias "with unscaled errors". `forecast_naive_components()` in
+`R/forecast.R` takes `t0_err` and `period_err`, which plan 0025's fit already
+scales by sqrt(chi-squared / degrees of freedom) when that is above 1. The
+naive forecast is a labelled contrast and never the score of record, so no
+score changes.
+
+Done when: #32 records the deviation, and either the code computes unscaled
+errors or the label says "scaled, best alias only".
+
+## 30. The uncertainty of the pre-registered times is unknown
+
+Opened 2026-11-10. The parser for `ephemeris_final.json` (Zenodo 23175179)
+keeps only the period, the reference time and the epochs. Whether the record
+states errors is unknown, so its times are scored as point forecasts (absolute
+error, no PIT). Finding out needs the raw file; the original request plan
+covered one download only.
+
+Done when: a request plan for one re-download is committed, the parser keeps
+any error fields, and the outcome is FOUND (errors, scored like ours) or
+NONE_STATED (point forecast stays).
+
+## 31. The Predictions page is not browser-checked and the artifact is stale
+
+Opened 2026-11-10. The dashboard artifact on disk predates the last manifest
+change on branch `s110-forecast`. The Predictions page has not been opened in a
+browser at phone or desktop width, in light or dark mode.
+
+Done when: after #33, the artifact is rebuilt, checked in a browser (both
+widths, both themes, no console errors), each published file is read, and it
+is republished to the same URL.
+
+## 32. Dated note on plan 0026: too-wide forecasts are INDETERMINATE; naive deviation
+
+Opened 2026-11-10. Append (never edit) a dated note to
+`plans/0026-s110-forecast.md`:
+
+1. A forecast whose 95% interval is wider than half the period is too wide to
+   test: its outcome is INDETERMINATE (reason: too wide), not PASS or FAIL.
+   Such forecasts are still scored by the log score, which rewards sharpness.
+2. For Sector 110 the rule is set before the data exists. For the Sector 98
+   backtest it is set after the result was seen, and the note says so.
+3. The naive forecast uses already-scaled errors (#29).
+
+Must be committed before any Sector 110 fetch. Fixes #28 and #29.
+
+## 33. Draw the forecast as weighted peaks, not one dot with bars
+
+Opened 2026-11-10. Our Sector 110 forecast is four sharp peaks about 13 h
+apart (one per cycle count), each about ±45 min wide, with weights from the
+frozen file. The Predictions page draws one dot at the mixture median with 68%
+and 95% bars. The median falls between peaks, where the forecast puts almost
+no probability, and the bars hide the shape.
+
+Done when: each transit's chart shows every component with weight at or above
+the cut as a mark sized or shaded by weight, the pre-registered and ExoFOP
+times and the observed time beside them, all values read from the tables
+(`data-fact`), and a test fails if the chart draws a single interval for a
+multi-peak forecast.
+
+## 34. Signal B (11.13 d) search and frozen forecast
+
+Opened 2026-11-10; owner "go" 2026-11-10. Run plan 0026's "Signal B" section
+as written: mask A at every alias, BLS (box least squares) search over 10-12.5
+d on Sectors 6, 32 and 98, the fixed detection gate, then timing and the alias
+mixture. A B forecast counts only if frozen before the Sector 110 data is
+public. The A file `plans/forecast_s110.csv` is already frozen and is not
+rewritten; B goes in its own frozen file, recorded in a dated note on plan
+0026.
+
+Done when: the outcome is a frozen B forecast, or "no B forecast" with the gate
+values that decided it.
+
+## 35. ExoFOP requests under plan 0027
+
+Opened 2026-11-10; owner "go" 2026-11-10. Make plan 0027's at most three
+requests, with the URLs for requests 1 and 2 copied from ExoFOP's help page
+into a dated note first. Outcome FOUND, NOT_A_TOI or INDETERMINATE.
+
+Done when: the outcome is recorded; if FOUND before the Sector 110 release,
+the ExoFOP forecast is frozen in its own file.
+
+## 36. Point-in-time record of every forecast, to measure drift
+
+Opened 2026-11-10 (owner). "PIT" here means point in time: every pipeline run
+that computes a forecast records it, stamped with the run time, the git commit,
+the code and settings hash, and the data each input came from. The forecast can
+then be followed over time as the model, its parameters and the data change,
+and each change can be traced to one of those causes. The frozen file stays the
+forecast of record; the history sits beside it.
+
+The scoring code uses "PIT" for the probability integral transform. That
+clash needs resolving: the score is renamed (for example `cdf_at_obs`), so
+"PIT" means only point in time.
+
+Done when: a `forecast_history` table (append-only, one row per run, forecast
+and component) is written by the single database writer and kept under a
+committed home that survives rebuilds (the database itself is derived); the
+dashboard shows each transit's median and peak weights against run date; a
+test fails if a run with a changed setting adds no new row or a rerun with
+nothing changed adds a duplicate.

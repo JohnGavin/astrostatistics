@@ -19,9 +19,14 @@
 
 ARTIFACT_DIR <- "dashboard/_artifact"
 ARTIFACT_TITLE <- "Transit Search Dashboard"
-# The tables the dashboard reads (dashboard/lib/dash.js TABLES; a test keeps the two equal).
-ARTIFACT_TABLES <- c("stars", "signals", "events", "calibration", "threshold", "manifest",
-                     "controls", "control_signals", "control_events", "control_cadences")
+# The tables the dashboard reads (dashboard/lib/dash.js TABLES; a test keeps the two equal): the staged dataset's
+# tables, then the project database's (the Predictions page; plans/0026), which come from the project database.
+ARTIFACT_STAGED_TABLES <- c("stars", "signals", "events", "calibration", "threshold", "manifest",
+                            "controls", "control_signals", "control_events", "control_cadences")
+ARTIFACT_FORECAST_TABLES <- c("forecasts", "forecast_components", "observations", "scores")
+ARTIFACT_TABLES <- c(ARTIFACT_STAGED_TABLES, ARTIFACT_FORECAST_TABLES)
+# The manifest's source of a database table (it has no Hugging Face commit).
+ARTIFACT_FORECAST_SOURCE <- "pipeline: the project database (forecast_db target)"
 # Light curves are packed into chunk files, each a JSON text file of at most about
 # this many bytes (a page opens the chunk of the star it shows, never all of them).
 # The host serves no binary type, so the packed float32 bytes travel base64-encoded
@@ -94,7 +99,7 @@ artifact_table_json <- function(df) {
   list(n = jsonlite::unbox(nrow(df)), columns = cols)
 }
 
-artifact_export_tables <- function(stage_dir, data_dir, tables = ARTIFACT_TABLES) {
+artifact_export_tables <- function(stage_dir, data_dir, tables = ARTIFACT_STAGED_TABLES) {
   rows <- lapply(tables, function(t) {
     src <- file.path(stage_dir, paste0(t, ".parquet"))
     if (!file.exists(src)) {
@@ -103,6 +108,36 @@ artifact_export_tables <- function(stage_dir, data_dir, tables = ARTIFACT_TABLES
     df <- as.data.frame(nanoparquet::read_parquet(src))
     artifact_write_json(artifact_table_json(df), file.path(data_dir, paste0(t, ".json")), auto_unbox = FALSE)
     data.frame(file = file.path("data", paste0(t, ".json")), source_file = basename(src), rows = nrow(df), stringsAsFactors = FALSE)
+  })
+  do.call(rbind, rows)
+}
+
+# The project database's tables as JSON, like the staged ones. `forecast_tables`: a named list of data frames
+# (forecast_db_read()); NULL writes the four tables empty, so a build without a database still has the files and the
+# page says the snapshot holds no forecast.
+artifact_export_forecast_tables <- function(forecast_tables, data_dir) {
+  empty <- list(
+    forecasts = data.frame(example = character(), star = numeric(), signal = character(), source = character(),
+                           sector = integer(), cycle = integer(), median = numeric(), lo68 = numeric(), hi68 = numeric(),
+                           lo95 = numeric(), hi95 = numeric(), scale_s = numeric(), n_alias = integer(),
+                           frozen_sha256 = character(), median_utc = character(), inner = numeric(), outer = numeric()),
+    forecast_components = data.frame(example = character(), source = character(), cycle = integer(), alias = integer(),
+                                     weight = numeric(), mean = numeric(), sd = numeric()),
+    observations = data.frame(example = character(), star = numeric(), signal = character(), kind = character(),
+                              sector = integer(), cycle = integer(), t_obs = numeric(), sigma_obs = numeric(),
+                              status = character(), t_obs_utc = character()),
+    scores = data.frame(example = character(), source = character(), kind = character(), sector = integer(),
+                        cycle = integer(), pit = numeric(), log_score = numeric(), abs_error = numeric(),
+                        inside_68 = logical(), inside_95 = logical(), outcome = character(), reason = character(),
+                        pit_lo = numeric(), pit_hi = numeric()))
+  rows <- lapply(ARTIFACT_FORECAST_TABLES, function(t) {
+    df <- if (is.null(forecast_tables)) empty[[t]] else as.data.frame(forecast_tables[[t]])
+    if (is.null(df)) {
+      cli::cli_abort(c("x" = "The forecast table {.val {t}} is missing from the database export."))
+    }
+    artifact_write_json(artifact_table_json(df), file.path(data_dir, paste0(t, ".json")), auto_unbox = FALSE)
+    data.frame(file = file.path("data", paste0(t, ".json")), source_file = "project database", rows = nrow(df),
+               stringsAsFactors = FALSE)
   })
   do.call(rbind, rows)
 }
@@ -417,7 +452,7 @@ artifact_js_files <- function(root) {
 # manifest; the checks are artifact_problems(), run by the script after the build.
 build_dashboard_artifact <- function(root = ".", stage_dir = file.path(root, "data", "hf_stage"),
                                      out_dir = file.path(root, ARTIFACT_DIR), repo, bin_minutes,
-                                     hub = TRUE, now = Sys.time()) {
+                                     hub = TRUE, now = Sys.time(), forecast_tables = NULL) {
   if (basename(out_dir) != "_artifact") {
     cli::cli_abort("The output folder must be named {.file _artifact}: it is emptied and rebuilt.")
   }
@@ -433,11 +468,12 @@ build_dashboard_artifact <- function(root = ".", stage_dir = file.path(root, "da
   file.copy(file.path(root, "dashboard", "lib", artifact_js_files(root)), file.path(out_dir, "lib"))
   file.copy(file.path(root, c(GLOSSARY_JSON_PATH, "dashboard/catalogue.csv")), out_dir)
 
-  tables <- artifact_export_tables(stage_dir, data_dir)
+  tables <- rbind(artifact_export_tables(stage_dir, data_dir), artifact_export_forecast_tables(forecast_tables, data_dir))
   stars <- as.data.frame(nanoparquet::read_parquet(file.path(stage_dir, "stars.parquet")))
   lc <- artifact_pack_lightcurves(file.path(stage_dir, paste0(ARTIFACT_LC_BIN_SOURCE, ".parquet")), data_dir,
                                   tics = stars$tic_id[!is.na(stars$cad_offset)], bin_minutes = bin_minutes)
   manifest <- artifact_manifest(out_dir, rbind(tables, lc$files), repo, hub_state, stage_manifest)
+  manifest$source[manifest$file %in% file.path("data", paste0(ARTIFACT_FORECAST_TABLES, ".json"))] <- ARTIFACT_FORECAST_SOURCE
   utils::write.csv(manifest, file.path(data_dir, "MANIFEST.csv"), row.names = FALSE, na = "")
 
   artifact_write_json(list(
@@ -648,7 +684,7 @@ artifact_problems <- function(dir, allow_path) {
   add("typed number in prose", "index.html", sprintf("line %d: %s", h$line, h$text))
   s <- find_stacked_cards(html)
   add("stacked cards", "index.html", sprintf("%s card at character %d", s$kind, s$at))
-  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "calibration", "glossary", "details"), nav_pages))
+  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "predictions", "calibration", "glossary", "details"), nav_pages))
 
   for (f in names(js)) {
     add("external host", file.path("lib", f), artifact_js_host_problems(js[[f]]))

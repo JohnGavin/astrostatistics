@@ -1,0 +1,186 @@
+# 0026: frozen Sector 110 forecasts for TIC 4206066 with uncertainty, scored by PIT, held in a project database and shown on the dashboard
+
+Written and committed before any code for it exists, before any forecast in
+this form was computed, and before any Sector 110 data is public (this file,
+first commit of the branch `s110-forecast`, 2026-11-09). Issue: ISSUES.md #27.
+Plans 0024 and 0025 stay as they are; nothing in their pre-registered text is
+edited.
+
+## Question
+
+Sector 110 observes TIC 4206066 from 2026-10-31 to 2026-11-26, and its data is
+expected on MAST from December. Before then, we want to state our own forecast
+of each signal-A transit in that window, with an honest uncertainty. The
+forecast is frozen in git and scored when the data arrives, against what
+happened and against other people's forecasts. The scoring uses the PIT
+(probability integral transform: the forecast's cumulative probability at the
+observed time; a well-calibrated forecast gives PIT values spread evenly
+between 0 and 1).
+
+## Diagnosis: why our dates differ from the pre-registered ones by about 14 h
+
+Read 2026-11-09 from main's committed `plans/transit_times.csv` and
+`plans/transit_epoch_ephemeris.csv`, and from the `prereg_ephemeris` target
+(`tar_read`, read only). It used a throwaway script; nothing was written.
+
+- Our all-sector ephemeris (plan 0025, fit `all`) has period 3.17725 d. The
+  pre-registered one (Zenodo 23175179, `ephemeris_final.json`) has 3.18278 d,
+  with its reference time inside Sector 98.
+- The two periods differ by 0.0055 d. That is exactly one cycle-count alias step
+  between Sector 32 (2020) and Sector 98 (2025): (period squared) / (gap) =
+  3.18^2 / 1839 d = 0.0055 d. The two ephemerides count one orbit more or one
+  orbit fewer between 2020 and 2025. Both fit Sectors 32 and 98 equally well:
+  the mean residual is under 0.5 h in each sector for either one.
+- Carried about 110 cycles from Sector 98 to Sector 110, that one-cycle
+  difference becomes 110 x 0.0055 d = about 14.6 h. That is the gap seen.
+- Sector 6 (2018) should break the tie, but it has one timed transit. Neither
+  ephemeris fits it: the residual is +21 h for ours and -25 h for theirs. So
+  our choice of alias rests on one weak 2018 time, which is why plan 0025
+  calls the cycle count not settled. The fit's reduced chi-squared is 43.
+- Sector 98 on its own gives period 3.1821 +/- 0.0016 d. That is about 3
+  standard errors from ours and well within 1 of theirs. So the most precise
+  sector on its own leans towards their alias.
+- Our quoted 1-sigma of about 2 h is therefore wrong as a forecast uncertainty.
+  It is conditional on one alias, and it ignores a fit whose scatter is far
+  larger than its error bars. The forecast below fixes both.
+
+## Examples first (at most three)
+
+The full loop (forecast, freeze, observe, score, store, show) is built for three
+examples before any wider use:
+
+1. **Signal A, Sector 110 (forward).** Nine transits, frozen now, scored from
+   December.
+2. **Signal A, Sector 98 held out (backtest).** The same method fitted to
+   Sectors 6 and 32 only, forecasting Sector 98's timed transits. This can be
+   scored now, so the scoring code is exercised and can go red before December.
+3. **Signal B (11.13 d), Sector 110 (forward).** Only if the B plan below
+   produces a forecast before the data is public. Otherwise the outcome is
+   "no B forecast", which is recorded, not hidden.
+
+PIT values from one star are correlated, because all nine transits share one
+ephemeris. These examples test the machinery and give one forecast-versus-truth
+comparison. They do not test calibration. A PIT histogram needs many
+independent forecasts (many stars), which is later work.
+
+## Forecast method (signal A)
+
+1. **Cycle-count hypotheses.** Take the hypotheses plan 0025 already
+   enumerates for the fit (`n_hyp` in `transit_epoch_ephemeris.csv`). Each
+   hypothesis i gives a weighted linear ephemeris: t0_i, P_i, their covariance
+   and chi-squared chi2_i. The same code and settings are used, unchanged.
+2. **Scatter scale.** s^2 = max(1, reduced chi-squared of the best hypothesis).
+   The fit's errors are multiplied by s, so the forecast admits the scatter the
+   data actually show.
+3. **Alias weights.** w_i is proportional to exp(-(chi2_i - chi2_min) / (2 s^2)).
+   Hypotheses with w_i < 0.001 are dropped and the rest renormalised.
+4. **Forecast of transit n.** A mixture of normals: the sum over i of
+   w_i N(t0_i + n P_i, s^2 var_i(n)), where
+   var_i(n) = var(t0_i) + n^2 var(P_i) + 2 n cov_i.
+   It is reported as the mixture median, the central 68% and 95% intervals,
+   and every component's mean, sd and weight.
+5. **Naive forecast, for contrast only.** The best hypothesis with unscaled
+   errors (what the 2026-11-09 table showed). It is stored and shown labelled
+   "naive", and is never the score of record.
+6. **Other forecasts.** The pre-registered times (Zenodo 23175179, signal A)
+   are stored as given. If that record states no uncertainty, they are a point
+   forecast: scored by absolute error, with no PIT. An ExoFOP (TESS follow-up
+   site) ephemeris enters only through plan 0027 and is scored the same way as
+   ours if it gives errors.
+
+## Freezing
+
+- The forward forecast (examples 1 and, if any, 3) is written once to
+  `plans/forecast_s110.csv`. Its sha256 goes in `plans/forecast_s110.sha256`,
+  and both are committed before 2026-12-01 and before any Sector 110 fetch.
+- A target reads the frozen file and checks its hash. It never rewrites it. If
+  the file is missing it writes it once, and that commit is the freeze. If the
+  hash differs, the pipeline stops.
+- A second check recomputes the forecast from the current code and reports any
+  difference from the frozen file as drift. Drift is shown, but the frozen
+  values stay the forecast of record.
+
+## Observation and scoring (from December, under #27 item 1)
+
+- Sector 110 is timed with plan 0024's per-transit timing and plan 0025's
+  sector epoch, with settings unchanged. Each timed transit gives t_obs and
+  sigma_obs.
+- **PIT** for a transit is the sum over i of
+  w_i Phi((t_obs - mu_i) / sqrt(s^2 var_i + sigma_obs^2)).
+  It is also computed for the Sector 110 sector epoch. That one is the primary
+  score, because it is one independent unit.
+- **Also recorded:** the log score (log predictive density at t_obs), the
+  absolute error of the median, and whether t_obs is inside the 68% and 95%
+  intervals. The pre-registered times get the absolute error and their own
+  four-outcome rule (#27).
+- **Which alias:** after Sector 110, the weights are recomputed with the new
+  times added. The alias that takes over is reported, together with whether it
+  is ours, theirs or another.
+- **Outcome for our forecast (primary, sector epoch):** PASS if the sector
+  epoch's PIT is in [0.025, 0.975]; FAIL if it is outside; INDETERMINATE
+  (with its reason) if Sector 110 gives no sector epoch.
+- **Must go red once:** a test shifts the backtest's observed times by one
+  period / 2 and must give PIT outside [0.025, 0.975] (FAIL), and a test with
+  an empty mixture must give INDETERMINATE.
+
+## Storage: one project database
+
+- `data/astro.duckdb` is gitignored and derived. It is written only by the
+  `forecast_db` target, the single writer, and rebuilt every run from committed
+  files and targets. It holds:
+  - `forecasts`: star, signal, source (ours / ours_naive / prereg / exofop),
+    sector, cycle n, median, the 68% and 95% bounds, frozen_sha256
+  - `forecast_components`: per forecast and alias: weight, mean, sd
+  - `observations`: star, signal, sector, cycle n, t_obs, sigma_obs, status
+  - `scores`: forecast and observation keys, PIT, log score, absolute error,
+    inside_68, inside_95, outcome
+- The homes are the committed frozen CSV and the pipeline's tables. The
+  database is a derived view and is never edited by hand.
+
+## Dashboard
+
+A "Predictions" page, built from an export of the four tables:
+
+- per transit: date and time (UTC) and BTJD (BJD - 2457000); our median with
+  68% and 95% intervals and alias weights; the pre-registered time; ExoFOP when
+  present; the observed time and the PIT when present
+- an interval chart per transit: one row per source, a dot at the median, bars
+  for 68% and 95%, and the observed time when present
+- the backtest panel (example 2) with its PIT now
+- one sentence on why the sources differ, with every number taken from the
+  tables (`data-fact`)
+- glossary links: PIT, alias, cycle count, BTJD, predictive interval
+
+## Signal B (11.13 d): how a forecast would be made
+
+No B search output has been looked at for this plan. The 11.12 d peak seen as
+the top Sector 6 peak in a post hoc variant (#9) means this search is not blind
+to B. The result says so.
+
+1. **Mask A.** Mask A's transits at every alias with w_i >= 0.001 (the window
+   is +/- 1.5 durations).
+2. **Search.** Run the same BLS search and settings on Sectors 6, 32 and 98,
+   with periods restricted to 10 to 12.5 d. Record the peak nearest 11.13 d in
+   each sector.
+3. **Detection gate (fixed now).** SNR at or above the project's threshold
+   (the `threshold` target), with period within 0.05 d of 11.13 d, in at least
+   2 of the 3 sectors. Otherwise the outcome is "no B forecast".
+4. **Timing and ephemeris.** Use plan 0024's timing and plan 0025's sector
+   epoch, unchanged, with B's depth and duration as seed. Then the cycle-count
+   hypotheses and the mixture forecast exactly as for A. The alias step between
+   2020 and 2025 is about 11.13^2 / 1839 = 0.067 d, so a wide, many-alias
+   forecast is expected and is reported as it is.
+5. **Their B times.** The parser for the already-fetched ZIP is extended to read
+   their B transits. No new request.
+6. **Deadline.** A B forecast counts only if frozen (as for A) before the
+   Sector 110 data is public. A later one is labelled post hoc and is not
+   scored.
+
+## Limits
+
+- This is one star. These results are not a calibration claim.
+- The scale s assumes the excess scatter is the same for every transit. If
+  Sector 6's single time is wrong, rather than noisy, this is too generous to
+  aliases that fit it badly.
+- Settings come from config.R (`cfg_forecast`, new); no value in this plan is
+  typed into code.

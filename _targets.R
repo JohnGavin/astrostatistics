@@ -62,6 +62,7 @@ list(
   tar_target(cfg_timing_prediction, CFG_TIMING_PREDICTION),
   tar_target(cfg_timing_epoch, CFG_TIMING_EPOCH),
   tar_target(cfg_timing_epoch_prediction, CFG_TIMING_EPOCH_PREDICTION),
+  tar_target(cfg_forecast, CFG_FORECAST),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -529,6 +530,87 @@ list(
   ),
   tar_target(timing_epoch_negative_status, timing_epoch_assert_negative(timing_epoch_result$negative)),
   rec_out_targets("timing_epoch_result", "transit_epoch", c("stacks", "ephemeris", "holdout", "matches", "negative")),
+
+  # 10g. the frozen Sector 110 forecast of signal A, its backtest, and the project database (plans/0026-s110-forecast.md,
+  #      ISSUES.md #27). Reads plans 0024 and 0025's tables and the pre-registered times; nothing here is fetched.
+  #      forecast_freeze_files writes plans/forecast_s110.{csv,sha256} once (the freeze) and afterwards only checks the hash
+  #      (a mismatch stops the run); forecast_freeze_status reports drift of the current code from the frozen file;
+  #      forecast_db is the single writer of data/astro.duckdb, rebuilt on every run.
+  tar_target(
+    forecast_in,
+    forecast_inputs(timing_prepared, timing_result$times, timing_epoch_result$stacks,
+                    control_claims$claimed_period_days, cfg_timing$inj_tolerance, cfg_timing)
+  ),
+  tar_target(
+    forecast_fit_all,
+    {
+      e <- forecast_fit(forecast_in, sort(forecast_in$seeds$sector), control_claims$claimed_period_days,
+                        cfg_timing$inj_tolerance, cfg_timing, cfg_timing_epoch)
+      forecast_assert_fit_matches(e, timing_epoch_result$ephemeris, "all")
+      e
+    }
+  ),
+  tar_target(
+    forecast_fit_bt,
+    {
+      e <- forecast_fit(forecast_in, cfg_forecast$forecast_backtest_fit_sectors, control_claims$claimed_period_days,
+                        cfg_timing$inj_tolerance, cfg_timing, cfg_timing_epoch)
+      forecast_assert_fit_matches(e, timing_epoch_result$ephemeris, sprintf("holdout_s%d", cfg_forecast$forecast_backtest_held_sector))
+      e
+    }
+  ),
+  tar_target(
+    forecast_fwd,
+    forecast_forward(forecast_fit_all, prereg_ephemeris, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)
+  ),
+  tar_target(forecast_table, forecast_frozen_table(forecast_fwd, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)),
+  tar_target(
+    forecast_freeze_files,
+    {
+      stem <- file.path(cfg_plans$plans_dir, cfg_forecast$forecast_frozen_stem)
+      forecast_freeze(forecast_table, paste0(stem, ".csv"), paste0(stem, ".sha256"), cfg_forecast)$files
+    },
+    format = "file"
+  ),
+  tar_target(forecast_freeze_status, forecast_freeze(forecast_table, forecast_freeze_files[1], forecast_freeze_files[2], cfg_forecast)),
+  tar_target(forecast_frozen, forecast_read_frozen(forecast_freeze_files[1], forecast_freeze_files[2])),
+  tar_target(
+    forecast_s98_epoch,
+    forecast_sector_epoch(timing_prepared, control_claims$claimed_period_days, cfg_timing$inj_tolerance,
+                          cfg_forecast$forecast_backtest_held_sector, cfg_timing, cfg_timing_epoch)
+  ),
+  tar_target(
+    forecast_bt,
+    forecast_backtest(forecast_fit_bt, timing_result$times, forecast_s98_epoch, cfg_forecast$forecast_backtest_held_sector,
+                      control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)
+  ),
+  # PASS / FAIL / INDETERMINATE: the backtest's observed times moved by half a period must be scored FAIL (plan 0026)
+  tar_target(
+    forecast_shift_status,
+    forecast_shift_check(forecast_fit_bt, timing_result$times, forecast_s98_epoch, cfg_forecast$forecast_backtest_held_sector,
+                         control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)
+  ),
+  tar_target(
+    forecast_bt_tables,
+    list(forecasts = forecast_bt$forecasts, components = forecast_bt$components, observations = forecast_bt$observations,
+         scores = forecast_bt$scores)
+  ),
+  rec_out_targets("forecast_bt_tables", "forecast_backtest", c("forecasts", "components", "observations", "scores")),
+  tar_target(
+    forecast_report,
+    list(drift = forecast_freeze_status$drift,
+         checks = tibble::tibble(check = c("freeze", "shift_by_half_period"),
+                                 status = c(forecast_freeze_status$status, forecast_shift_status$status),
+                                 reason = c(sprintf("sha256 %s", forecast_freeze_status$sha256), forecast_shift_status$reason)))
+  ),
+  rec_out_targets("forecast_report", "forecast", c("drift", "checks")),
+  tar_target(
+    forecast_db,
+    forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast),
+                      file.path(cfg_output$data_dir, cfg_forecast$forecast_db_file)),
+    format = "file",
+    cue = tar_cue(mode = "always")
+  ),
 
   # 10c. cross-star findings on the undocumented QUALITY bits (they replace scripts/flag_findings.R). Reads the stored quality
   #      cadences, stars and per-bit accounting; written with NA as the text "NA", as before.

@@ -112,7 +112,7 @@ try {
   const starHash = await cdp.eval("location.hash");
   const tic = (/^#star-([0-9]+)$/.exec(starHash) || [])[1];
   record("default star chosen", "star", tic ? "PASS" : "FAIL", starHash);
-  const pages = [["sector", "#sector"], ["star", "#star"], ["signal", `#signal-${tic}-1`], ["control", "#control"],
+  const pages = [["sector", "#sector"], ["star", "#star"], ["signal", `#signal-${tic}-1`], ["control", "#control"], ["predictions", "#predictions"],
     ["calibration", "#calibration"], ["glossary", "#glossary"], ["details", "#details"]];
   for (const [name, hash] of pages) {
     await open(hash);

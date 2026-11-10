@@ -443,6 +443,7 @@ a[title], th[title], button[title], td[title], .chip[title], .pill[title], svg[t
 .s-muted { fill: var(--ink-3); stroke: var(--ink-3); }
 .l-primary { fill: none; stroke: var(--primary); }
 .l-secondary { fill: none; stroke: var(--secondary); }
+.l-accent { fill: none; stroke: var(--accent); }
 .l-muted { fill: none; stroke: var(--ink-3); }
 .s-rule { stroke: var(--ink-3); stroke-dasharray: 4 3; }
 .plot-host [aria-label="tip"] path { fill: var(--surface); stroke: var(--line); }
