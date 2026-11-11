@@ -5,6 +5,10 @@
 #                                                    "test-" and ".R") matches the regex
 #   Rscript scripts/run_tests.R --all                also run dashboard-timing (CI does)
 #   Rscript scripts/run_tests.R --dir <tests dir>    another test directory (the runner's own tests)
+#   Rscript scripts/run_tests.R --by-file <csv path> also write one row per test file to that CSV:
+#                                                    file, passed, failed, skipped, error (the same
+#                                                    test_dir() result as TOTALS, which they sum to;
+#                                                    a header-only file when the run gave no results)
 #
 # The last line is always
 #   TOTALS failed=<n> error=<n> skipped=<n> passed=<n>
@@ -32,6 +36,7 @@ args <- commandArgs(trailingOnly = TRUE)
 all_files <- FALSE
 dir <- NULL
 user_filter <- NULL
+by_file <- NULL
 i <- 1L
 while (i <= length(args)) {
   a <- args[[i]]
@@ -40,8 +45,11 @@ while (i <= length(args)) {
   } else if (a == "--dir" && i < length(args)) {
     i <- i + 1L
     dir <- args[[i]]
+  } else if (a == "--by-file" && i < length(args)) {
+    i <- i + 1L
+    by_file <- args[[i]]
   } else if (startsWith(a, "--")) {
-    cat("usage: Rscript scripts/run_tests.R [--all] [--dir <tests dir>] [filter regex]\n")
+    cat("usage: Rscript scripts/run_tests.R [--all] [--dir <tests dir>] [--by-file <csv path>] [filter regex]\n")
     cat("TOTALS failed=NA error=NA skipped=NA passed=NA\n")
     quit(save = "no", status = 2L)
   } else {
@@ -73,6 +81,21 @@ res <- tryCatch(
     NULL
   }
 )
+
+# One row per test file from the same result: the counts TOTALS adds up. `skipped` and `error` count tests, as in TOTALS.
+write_by_file <- function(res, path) {
+  tab <- if (is.null(res) || nrow(res) == 0L) {
+    data.frame(file = character(), passed = integer(), failed = integer(), skipped = integer(), error = integer())
+  } else {
+    do.call(rbind, lapply(split(res, res$file), function(d) {
+      data.frame(file = d$file[1L], passed = sum(d$passed), failed = sum(d$failed), skipped = sum(d$skipped), error = sum(d$error))
+    }))
+  }
+  utils::write.csv(tab, path, row.names = FALSE)
+}
+if (!is.null(by_file)) {
+  write_by_file(res, by_file)
+}
 
 if (is.null(res)) {
   cat("TOTALS failed=NA error=NA skipped=NA passed=NA\n")
