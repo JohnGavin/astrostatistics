@@ -277,6 +277,19 @@ CONFIG <- list(
     date = c("date", "tessdisposition", "modified", "lastmodified", "created")
   ),
 
+  # --- signal B (11.13 d): search and frozen forecast (plans/0026-s110-forecast.md section "Signal B", ISSUES.md #34) ---
+  # Values written in the plan before any B search output was looked at; not tuned. The search uses the search settings
+  # (cfg_search) and the timing, epoch and forecast settings (cfg_timing, cfg_timing_epoch, cfg_forecast) unchanged.
+  signal_b_signal = "B", # the signal's label in the forecast tables
+  signal_b_example = "s110_forward_b", # the example's label (the Predictions page reads "..._forward" as signal A's)
+  signal_b_period_d = 11.13, # MANUAL: no source. The plan's period of B (days); the centre of the match and the seed of the timing
+  signal_b_period_min_d = 10, # the search is restricted to periods from this ...
+  signal_b_period_max_d = 12.5, # ... to this (days)
+  signal_b_mask_half_width_durations = 1.5, # signal A's transits are masked within this many of A's durations of each alias' time
+  signal_b_match_tol_d = 0.05, # a sector's peak counts when its period is within this of the plan's (days)
+  signal_b_min_sectors = 2L, # the gate: the peak counts in at least this many sectors
+  signal_b_frozen_stem = "forecast_s110_b", # plans/<stem>.csv, plans/<stem>.sha256 (A's freeze predates B, so B has its own file)
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -464,6 +477,10 @@ CONFIG_STAGES <- list(
   exofop = c("exofop_help_url", "exofop_target_url", "exofop_target_ext", "exofop_toi_table_url", "exofop_user_agent",
              "exofop_min_gap_s", "exofop_max_bytes", "exofop_timeout_s", "exofop_cache_dir", "exofop_log_stage",
              "exofop_bjd_min", "exofop_frozen_stem", "exofop_columns", "data_dir", "run_log_csv"),
+  # signal B's search, gate and forecast (plans/0026 "Signal B"): the stage also reads the search, timing, epoch and forecast
+  # settings as arguments, so editing one of these outdates the signal_b targets only
+  signal_b = c("signal_b_signal", "signal_b_example", "signal_b_period_d", "signal_b_period_min_d", "signal_b_period_max_d",
+               "signal_b_mask_half_width_durations", "signal_b_match_tol_d", "signal_b_min_sectors", "signal_b_frozen_stem"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
@@ -845,6 +862,7 @@ PIPELINE_NETWORK_TARGETS <- list(
     "other_fetched",      # one QLP light-curve download per planned sector
     "control_fetched",    # one QLP light-curve download per control star
     "control_stellar",    # TIC stellar-parameter request per control star
+    "prereg_ephemeris_b", # signal B's entry of the same record (one more request: the ZIP is not kept)
     "followup_tic",       # TIC row of the follow-up star
     "followup_ids",       # Gaia DR3 id (TAP)
     "followup_params",    # Gaia DR3 parameters (TAP)

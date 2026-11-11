@@ -510,9 +510,11 @@ forecast_read_frozen <- function(csv, sha_path) {
 # forecasts: star, signal, source, sector, cycle, median and bounds, frozen_sha256 (the forward rows only), plus the
 # example, the scale and the alias count. forecast_components: per forecast and alias. observations: what was seen
 # (the backtest's; none from the forward example until its data is public). scores: per forecast and observation.
-forecast_tables <- function(frozen, backtest, tic, signal, cfg, extra = NULL) {
-  # `extra`: a second frozen forward forecast read back by forecast_read_frozen() (plan 0027's exofop one, in its own file
-  # with its own hash); its rows and components are added to the forward example, each row carrying that file's hash.
+# `extra`: a second frozen forward forecast read back by forecast_read_frozen() (plan 0027's exofop one, in its own file
+# with its own hash); its rows and components are added to the forward example, each row carrying that file's hash.
+# `frozen_b` (forecast_read_frozen() of signal B's own file, or NULL when there is no B forecast) adds signal B's forward
+# rows under the example `cfg_b$signal_b_example`, labelled with their signal (plan 0026, "Signal B"); `cfg_b` is cfg_signal_b.
+forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL, cfg_b = NULL, extra = NULL) {
   fw <- frozen$forecasts
   fw$frozen_sha256 <- rep(frozen$sha256, nrow(fw))
   fcomp_fw <- frozen$components
@@ -521,6 +523,12 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, extra = NULL) {
     ex$frozen_sha256 <- rep(extra$sha256, nrow(ex))
     fw <- dplyr::bind_rows(fw, ex)
     fcomp_fw <- dplyr::bind_rows(fcomp_fw, extra$components)
+  }
+  fb <- NULL
+  if (!is.null(frozen_b)) {
+    fb <- frozen_b$forecasts
+    fb$example <- rep(cfg_b$signal_b_example, nrow(fb))
+    fb$frozen_sha256 <- rep(frozen_b$sha256, nrow(fb))
   }
   bt <- backtest$forecasts
   if (nrow(bt) > 0L) {
@@ -531,7 +539,7 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, extra = NULL) {
   }
   cols <- c("example", "star", "signal", "source", "sector", "cycle", "median", "lo68", "hi68", "lo95", "hi95",
             "scale_s", "n_alias", "frozen_sha256")
-  forecasts <- dplyr::bind_rows(fw[, cols], if (nrow(bt) > 0L) bt[, cols])
+  forecasts <- dplyr::bind_rows(fw[, cols], if (nrow(bt) > 0L) bt[, cols], if (!is.null(fb)) fb[, cols])
   # the calendar reading is derived here, once (the dashboard shows these strings and converts nothing)
   forecasts$median_utc <- forecast_utc_text(forecasts$median, cfg)
   # the interval shares and the PIT band are settings (config.R); they travel with the rows so no page types them
@@ -542,6 +550,9 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, extra = NULL) {
     if (nrow(backtest$components) > 0L) {
       dplyr::bind_cols(tibble::tibble(example = rep("s98_backtest", nrow(backtest$components))),
                        backtest$components[, c("source", "cycle", "alias", "weight", "mean", "sd")])
+    },
+    if (!is.null(fb)) {
+      dplyr::bind_cols(tibble::tibble(example = rep(cfg_b$signal_b_example, nrow(frozen_b$components))), frozen_b$components)
     })
   obs <- backtest$observations
   observations <- if (nrow(obs) > 0L) obs[, c("example", "star", "signal", "kind", "sector", "cycle", "t_obs", "sigma_obs", "status")] else

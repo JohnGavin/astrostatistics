@@ -43,7 +43,7 @@ issues stay in numeric order underneath it.
 | — | #31 — the Predictions page is not browser-checked and the artifact is stale | Output | #33 | Small |
 | — | #32 — dated note on plan 0026: too-wide forecasts are INDETERMINATE; naive deviation | Forecast | — | Small |
 | — | #33 — draw the forecast as weighted peaks, not one dot with bars | Output | — | Small |
-| — | #34 — signal B (11.13 d) search and frozen forecast (owner "go" 2026-11-10) | Forecast | Must freeze before the Sector 110 release | Medium |
+| — | #34 — signal B (11.13 d) search and frozen forecast: DONE 2026-11-10, outcome "no B forecast" (awaiting owner close) | Forecast | — | Medium |
 | — | #35 — ExoFOP requests under plan 0027 (owner "go" 2026-11-10) | Forecast | — | Small |
 | — | #36 — point-in-time record of every forecast, to measure drift | Forecast | — | Medium |
 
@@ -53,7 +53,7 @@ Open issues: #1-#7, #27-#36.
 
 | Group | Theme | Issues | Next step | Why this rank |
 |---|---|---|---|---|
-| 1 | Forecasts frozen before the Sector 110 release | #34, #35 | Running (owner "go" 2026-11-10) | Hard deadline: worthless once the data is public |
+| 1 | Forecasts frozen before the Sector 110 release | #34 (done, no B forecast), #35 | #35 running (owner "go" 2026-11-10) | Hard deadline: worthless once the data is public |
 | 2 | Forecast scoring rules | #32 (fixes #28, #29), #30 | Write #32's note before any Sector 110 fetch | A rule written after the data is post hoc |
 | 3 | Forecast history | #36 | Design the vintage table | Needed before the forecast changes again |
 | 4 | Predictions page | #33, then #31 | Peak chart, rebuild, browser check, publish | Publishing waits on #33 |
@@ -1423,6 +1423,15 @@ rewritten; B goes in its own frozen file, recorded in a dated note on plan
 
 Done when: the outcome is a frozen B forecast, or "no B forecast" with the gate
 values that decided it.
+
+Result 2026-11-10 (branch `s110-signal-b`): no B forecast. No sector passes the
+gate: the peaks nearest 11.13 d have SNR about 11 (Sector 6), 4 (Sector 32) and
+9 (Sector 98), against a cutoff of 52 (`flipped_q99` of the `threshold` target).
+Values: `plans/signal_b_search.csv`, `plans/signal_b_outcome.csv`; dated note on
+plan 0026. The search is not blind to B (the 11.12 d Sector 6 peak was seen
+post hoc, #9). Open item: the pre-registered record's B times are INDETERMINATE,
+because its ZIP is not kept; one request through the target `prereg_ephemeris_b`
+reads them (R/prereg_b.R), and would belong in the request plan of #30.
 
 ## 35. ExoFOP requests under plan 0027
 
