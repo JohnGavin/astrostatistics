@@ -667,6 +667,20 @@ list(
     exofop_fetch_cached(cfg_exofop$exofop_help_url, exofop_paths(cfg_exofop)$help, cfg_exofop, "help"),
     deployment = "main"
   ),
+  # request 0b: the page linked as cfg_exofop$exofop_functions_link_text from request 0's reply; its address is read from that
+  # reply by code and resolved against the front page (same site only), never typed
+  tar_target(exofop_functions_link, exofop_link_url(exofop_read_reply(exofop_help_file), cfg_exofop$exofop_functions_link_text,
+                                                    cfg_exofop$exofop_help_url)),
+  tar_target(
+    exofop_functions_file,
+    exofop_fetch_cached(exofop_functions_link$url, exofop_paths(cfg_exofop)$functions, cfg_exofop, "functions",
+                        max_bytes = cfg_exofop$exofop_max_bytes),
+    deployment = "main"
+  ),
+  tar_target(
+    exofop_documented,
+    exofop_documented_urls(exofop_read_reply(exofop_functions_file), exofop_functions_link$url)
+  ),
   tar_target(
     exofop_target_file,
     exofop_fetch_cached(exofop_target_url_for(control_claims$tic_id[1], cfg_exofop), exofop_paths(cfg_exofop)$target,
@@ -698,13 +712,14 @@ list(
   tar_target(
     exofop_tables,
     list(rows = exofop_result$rows,
-         outcome = exofop_outcome_table(exofop_result, list(exofop_help_file, exofop_target_file, exofop_toi_file)),
+         outcome = exofop_outcome_table(exofop_result, list(exofop_help_file, exofop_functions_file, exofop_target_file, exofop_toi_file)),
+         urls = exofop_documented,
          requests = exofop_request_table(
-           list(help = exofop_help_file, target = exofop_target_file, toi_table = exofop_toi_file),
-           list(help = cfg_exofop$exofop_help_url, target = exofop_target_url_for(control_claims$tic_id[1], cfg_exofop),
+           list(help = exofop_help_file, functions = exofop_functions_file, target = exofop_target_file, toi_table = exofop_toi_file),
+           list(help = cfg_exofop$exofop_help_url, functions = exofop_functions_link$url, target = exofop_target_url_for(control_claims$tic_id[1], cfg_exofop),
                 toi_table = cfg_exofop$exofop_toi_table_url)))
   ),
-  rec_out_targets("exofop_tables", "exofop", c("rows", "outcome", "requests")),
+  rec_out_targets("exofop_tables", "exofop", c("rows", "outcome", "urls", "requests")),
   tar_target(
     exofop_fwd,
     exofop_forward(exofop_result$chosen, forecast_fit_all, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)

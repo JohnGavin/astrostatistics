@@ -279,3 +279,72 @@ test_that("forecast_tables adds the exofop rows with their own hash, and leaves 
   expect_equal(sum(with$forecast_components$source == "exofop"), nrow(f$components))
   expect_true(all(!is.na(e$median_utc)))
 })
+
+# ---- request 0b: the "ExoFOP Download Functions" page (plan 0027, dated note 2026-11-11) -----------------------------------
+BASE <- "https://exofop.ipac.caltech.edu/tess/"
+# the shape of ExoFOP's front page: a menu whose last anchor is not closed (the text runs to the next tag)
+menu <- paste0('<ul><li><a href="view_toi.php">TOI table</a></li>\n',
+               '<li><a href="Introduction_to_ExoFOP_php_functions.php">ExoFOP Download Functions</li></ul>')
+
+test_that("the link's address is read from the reply and resolved against the front page; nothing is typed", {
+  r <- exofop_link_url(menu, "ExoFOP Download Functions", BASE)
+  expect_identical(r$url, "https://exofop.ipac.caltech.edu/tess/Introduction_to_ExoFOP_php_functions.php")
+  expect_true(is.na(r$reason))
+  # case and spacing of the link text do not matter
+  expect_identical(exofop_link_url(menu, "  exofop   download FUNCTIONS ", BASE)$url, r$url)
+  # a root-relative and an absolute address on the same site
+  expect_identical(exofop_link_url('<a href="/tess/f.php">F</a>', "F", BASE)$url, "https://exofop.ipac.caltech.edu/tess/f.php")
+  expect_identical(exofop_link_url('<a href="https://exofop.ipac.caltech.edu/x/f.php">F</a>', "F", BASE)$url,
+                   "https://exofop.ipac.caltech.edu/x/f.php")
+})
+
+test_that("a missing link, two different targets, another site or a non-https address give NA with a reason, never a URL", {
+  bad <- list(
+    missing = exofop_link_url(menu, "No Such Link", BASE),
+    no_links = exofop_link_url("plain text", "x", BASE),
+    na_reply = exofop_link_url(NA_character_, "x", BASE),
+    two = exofop_link_url('<a href="a.php">F</a><a href="b.php">F</a>', "F", BASE),
+    other_site = exofop_link_url('<a href="https://evil.example.org/f.php">F</a>', "F", BASE),
+    http = exofop_link_url('<a href="http://exofop.ipac.caltech.edu/tess/f.php">F</a>', "F", BASE),
+    script = exofop_link_url('<a href="javascript:void(0)">F</a>', "F", BASE),
+    up = exofop_link_url('<a href="../../etc/f.php">F</a>', "F", BASE),
+    scheme_relative_other = exofop_link_url('<a href="//evil.example.org/f.php">F</a>', "F", BASE)
+  )
+  for (nm in names(bad)) {
+    expect_true(is.na(bad[[nm]]$url), info = nm)
+    expect_true(nzchar(bad[[nm]]$reason), info = nm)
+  }
+  # the same link twice with the same target is one link
+  expect_identical(exofop_link_url('<a href="a.php">F</a> <a href="a.php">F</a>', "F", BASE)$url, "https://exofop.ipac.caltech.edu/tess/a.php")
+})
+
+test_that("a link that cannot be resolved means no request: the fetch is refused and writes nothing", {
+  d <- withr::local_tempdir()
+  cfg <- utils::modifyList(cfg_x, list(data_dir = d, run_log_csv = file.path(d, "run_log.csv"), exofop_min_gap_s = 0))
+  link <- exofop_link_url(menu, "No Such Link", BASE)
+  f <- exofop_fetch_cached(link$url, exofop_paths(cfg)$functions, cfg, "functions", max_bytes = cfg$exofop_max_bytes)
+  expect_identical(f$status, "refused")
+  expect_false(file.exists(exofop_paths(cfg)$functions))
+  expect_false(file.exists(cfg$run_log_csv))
+})
+
+test_that("documented addresses are listed from hrefs and from text, only on the page's own site, and nothing is judged", {
+  page <- paste0('<html><body><p>Get the TOI table: download_toi.php?sort=toi&amp;output=csv (CSV) or ',
+                 'https://exofop.ipac.caltech.edu/tess/download_target.php?id=TICID&output=json.</p>',
+                 '<a href="view_toi.php">view</a> <a href="https://evil.example.org/x.php">other site</a>',
+                 '<p>see https://evil.example.org/y.csv</p></body></html>')
+  u <- exofop_documented_urls(page, "https://exofop.ipac.caltech.edu/tess/Introduction.php")
+  expect_true(all(startsWith(u$url, "https://exofop.ipac.caltech.edu/")))
+  expect_true("https://exofop.ipac.caltech.edu/tess/view_toi.php" %in% u$url)
+  expect_true(any(grepl("download_toi.php?sort=toi&amp;output=csv", u$url, fixed = TRUE)))
+  expect_true(any(grepl("download_target.php?id=TICID&output=json", u$url, fixed = TRUE)))
+  expect_false(any(grepl("evil", u$url)))
+  expect_setequal(names(u), c("url", "found_as", "context"))
+  expect_equal(nrow(exofop_documented_urls(NA_character_, BASE)), 0L)
+  expect_equal(nrow(exofop_documented_urls("no links here", BASE)), 0L)
+})
+
+test_that("request 0b is one of the exofop requests: its file is in the cache paths, and its target is a network target", {
+  expect_match(exofop_paths(cfg_x)$functions, "functions\\.html$")
+  expect_true("exofop_functions_file" %in% PIPELINE_NETWORK_TARGETS$main)
+})

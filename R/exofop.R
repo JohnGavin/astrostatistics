@@ -100,8 +100,104 @@ exofop_read_reply <- function(fetch) {
 exofop_paths <- function(cfg) {
   dir <- file.path(cfg$data_dir, cfg$exofop_cache_dir)
   ext <- if (is.na(cfg$exofop_target_ext)) "unknown" else cfg$exofop_target_ext
-  list(help = file.path(dir, "help.html"), target = file.path(dir, paste0("target.", ext)),
-       toi_table = file.path(dir, "toi_table.csv"))
+  list(help = file.path(dir, "help.html"), functions = file.path(dir, "functions.html"),
+       target = file.path(dir, paste0("target.", ext)), toi_table = file.path(dir, "toi_table.csv"))
+}
+
+# The host of an https URL ("https://exofop.ipac.caltech.edu/tess/" -> "exofop.ipac.caltech.edu"); NA for anything else.
+exofop_host <- function(url) {
+  if (length(url) != 1L || is.na(url) || !grepl("^https://[^/?#]+", url)) {
+    return(NA_character_)
+  }
+  tolower(sub("^https://([^/?#]+).*$", "\\1", url))
+}
+
+# `href` (as written in a page fetched from `base_url`) as an absolute https URL on the SAME host as `base_url`; NA when it
+# is not (another host, another scheme, a fragment or script link, empty). The page is untrusted data: it can name only
+# addresses of the site it came from.
+exofop_resolve_href <- function(href, base_url) {
+  href <- trimws(href)
+  host <- exofop_host(base_url)
+  if (length(href) != 1L || is.na(href) || !nzchar(href) || is.na(host) || grepl("^(#|javascript:|mailto:)", href, ignore.case = TRUE)) {
+    return(NA_character_)
+  }
+  base_dir <- sub("[?#].*$", "", base_url)
+  base_dir <- sub("[^/]*$", "", base_dir)
+  abs <- if (grepl("^[a-z][a-z0-9+.-]*:", href, ignore.case = TRUE)) {
+    href
+  } else if (startsWith(href, "//")) {
+    paste0("https:", href)
+  } else if (startsWith(href, "/")) {
+    paste0("https://", host, href)
+  } else {
+    paste0(base_dir, sub("^\\./", "", href))
+  }
+  if (!identical(exofop_host(abs), host) || grepl("\\.\\./", abs)) {
+    return(NA_character_)
+  }
+  abs
+}
+
+# The one link of `html` whose text is `link_text` (whitespace and case ignored), as an absolute URL resolved against
+# `base_url`. list(url, reason): url NA with the reason when there is no such link, more than one with different targets,
+# or its address is not on the page's own site. Written for ExoFOP's page, whose anchors are not always closed: the text
+# runs up to the next "<".
+exofop_link_url <- function(html, link_text, base_url) {
+  none <- function(why) list(url = NA_character_, reason = why)
+  if (length(html) != 1L || is.na(html) || !nzchar(html)) {
+    return(none("there is no reply to read the link from"))
+  }
+  m <- gregexpr("<a\\s[^>]*?href\\s*=\\s*[\"']([^\"']*)[\"'][^>]*>([^<]*)", html, ignore.case = TRUE, perl = TRUE)[[1L]]
+  if (m[1L] == -1L) {
+    return(none("the reply has no links"))
+  }
+  pieces <- regmatches(html, list(m))[[1L]]
+  hrefs <- sub("(?s)^.*?href\\s*=\\s*[\"']([^\"']*)[\"'].*$", "\\1", pieces, ignore.case = TRUE, perl = TRUE)
+  texts <- trimws(gsub("\\s+", " ", sub("^[^>]*>", "", pieces)))
+  hit <- which(tolower(texts) == tolower(trimws(gsub("\\s+", " ", link_text))))
+  if (length(hit) == 0L) {
+    return(none(sprintf("the reply has no link with the text '%s'", link_text)))
+  }
+  urls <- unique(vapply(hrefs[hit], exofop_resolve_href, character(1), base_url = base_url))
+  if (length(urls) != 1L) {
+    return(none(sprintf("the link '%s' has %d different targets", link_text, length(urls))))
+  }
+  if (is.na(urls)) {
+    return(none("the link's address is not an address on the page's own site"))
+  }
+  list(url = urls, reason = NA_character_)
+}
+
+# Every address a page documents, as a table (url, how it was found, the text around it). Found: each href, and each
+# "name.php?query" or https address written in the text (a page that documents a function writes its address as text).
+# Only addresses on the page's own site are kept. Nothing is requested and nothing is judged: which address is a target
+# record and which the TOI table is read from this table, by the owner or a dated note, never guessed here.
+exofop_documented_urls <- function(html, base_url, width = 80L) {
+  empty <- tibble::tibble(url = character(), found_as = character(), context = character())
+  if (length(html) != 1L || is.na(html) || !nzchar(html)) {
+    return(empty)
+  }
+  plain <- gsub("\\s+", " ", gsub("<[^>]*>", " ", html))
+  grab <- function(rx, hay, found_as) {
+    m <- gregexpr(rx, hay, ignore.case = TRUE, perl = TRUE)[[1L]]
+    if (m[1L] == -1L) {
+      return(empty)
+    }
+    len <- attr(m, "match.length")
+    raw <- substring(hay, m, m + len - 1L)
+    val <- if (identical(found_as, "href")) sub("(?s)^.*?[\"']([^\"']*)[\"'].*$", "\\1", raw, perl = TRUE) else raw
+    val <- sub("[.,;:)]+$", "", val)
+    ctx <- trimws(substring(hay, pmax(1L, m - width), m + len - 1L + width))
+    url <- vapply(val, exofop_resolve_href, character(1), base_url = base_url, USE.NAMES = FALSE)
+    keep <- !is.na(url)
+    tibble::tibble(url = url[keep], found_as = rep(found_as, sum(keep)), context = ctx[keep])
+  }
+  out <- dplyr::bind_rows(
+    grab("href\\s*=\\s*[\"'][^\"']*[\"']", gsub("\\s+", " ", html), "href"),
+    grab("https://[^\\s\"'<>()]+", plain, "text"),
+    grab("(?<![A-Za-z0-9_/.:-])[A-Za-z0-9_/-]+\\.php\\?[^\\s\"'<>()]+", plain, "text")
+  )
+  out[!duplicated(out[c("url", "found_as")]), , drop = FALSE]
 }
 
 # The target URL for a TIC id ({id} filled with the digits); NA when the setting is NA.

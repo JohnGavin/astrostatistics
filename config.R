@@ -251,6 +251,7 @@ CONFIG <- list(
   # <data_dir>/<exofop_cache_dir>/ and re-runs read the cache. The two URLs after the help page are copied from the help
   # page by the dated note of plan 0027 (never guessed); until then they are NA and the fetch refuses.
   exofop_help_url = "https://exofop.ipac.caltech.edu/tess/", # request 0: ExoFOP-TESS's front page, which links its download help (see plan 0027, dated note)
+  exofop_functions_link_text = "ExoFOP Download Functions", # request 0b (plan 0027, note 2026-11-11): the text of the link in request 0's reply whose href is requested; the address is read from the reply by code
   exofop_target_url = NA_character_, # request 1: the target record; {id} is the TIC id
   exofop_target_ext = NA_character_, # "csv" or "json": the form request 1's URL returns
   exofop_toi_table_url = NA_character_, # request 2: the TOI table (CSV)
@@ -474,7 +475,7 @@ CONFIG_STAGES <- list(
                "forecast_unix_epoch_jd", "forecast_tdb_minus_utc_s", "forecast_db_file"),
   # the ExoFOP request (plans/0027): the stage also reads cfg_forecast (the BTJD offset, the window) and cfg_timing
   # (the tolerance of the claimed period) as arguments
-  exofop = c("exofop_help_url", "exofop_target_url", "exofop_target_ext", "exofop_toi_table_url", "exofop_user_agent",
+  exofop = c("exofop_help_url", "exofop_functions_link_text", "exofop_target_url", "exofop_target_ext", "exofop_toi_table_url", "exofop_user_agent",
              "exofop_min_gap_s", "exofop_max_bytes", "exofop_timeout_s", "exofop_cache_dir", "exofop_log_stage",
              "exofop_bjd_min", "exofop_frozen_stem", "exofop_columns", "data_dir", "run_log_csv"),
   # signal B's search, gate and forecast (plans/0026 "Signal B"): the stage also reads the search, timing, epoch and forecast
@@ -869,6 +870,7 @@ PIPELINE_NETWORK_TARGETS <- list(
     "followup_vari",      # Gaia DR3 variability tables (TAP, one request per table)
     "followup_exofop",    # ExoFOP TOI and CTOI tables
     "exofop_help_file",   # plans/0027 request 0: ExoFOP-TESS's help page
+    "exofop_functions_file", # plans/0027 request 0b (owner, 2026-11-11): the "ExoFOP Download Functions" page linked from request 0's reply
     "exofop_target_file", # plans/0027 request 1: the target record of the control star
     "exofop_toi_file"     # plans/0027 request 2: the TOI table (only when request 1 settles nothing)
   ),
