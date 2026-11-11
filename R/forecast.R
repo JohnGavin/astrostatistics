@@ -186,7 +186,30 @@ forecast_prereg_b_rows <- function(prereg_b, tic, cfg, cfg_b, no_b_forecast) {
   tibble::tibble(example = cfg_b$signal_b_example, star = tic, signal = cfg_b$signal_b_signal, source = "prereg",
                  sector = as.integer(cfg$forecast_s110_sector), cycle = e$epoch, median = e$tc_btjd, lo68 = NA_real_, hi68 = NA_real_,
                  lo95 = NA_real_, hi95 = NA_real_, scale_s = NA_real_, n_alias = NA_integer_, frozen_sha256 = NA_character_,
-                 note = if (no_b_forecast) cfg_b$signal_b_prereg_note_none else cfg_b$signal_b_prereg_note)
+                 note = if (no_b_forecast) cfg_b$signal_b_prereg_note_none else cfg_b$signal_b_prereg_note,
+                 ours_label = if (no_b_forecast) cfg$forecast_b_none_label else NA_character_)
+}
+
+# The pre-registered times as one-component forecasts: for each forecast row of source "prereg", the stated sigma (days) of the
+# record's epoch of the same signal whose time is within cfg$forecast_prereg_match_tol_d of it. A time with no such epoch, or
+# with no finite sigma, gets no component (the page then shows the time without a bar). Zero rows when `unc` is NULL or empty.
+forecast_prereg_components <- function(forecasts, unc, cfg) {
+  empty <- tibble::tibble(example = character(), source = character(), cycle = integer(), alias = integer(),
+                          weight = numeric(), mean = numeric(), sd = numeric())
+  if (is.null(unc) || is.null(unc$epochs) || nrow(unc$epochs) == 0L) {
+    return(empty)
+  }
+  pre <- forecasts[forecasts$source == "prereg" & is.finite(forecasts$median), , drop = FALSE]
+  rows <- lapply(seq_len(nrow(pre)), function(i) {
+    e <- unc$epochs[unc$epochs$signal == pre$signal[i] & is.finite(unc$epochs$sigma_d) &
+                      abs(unc$epochs$tc_btjd - pre$median[i]) <= cfg$forecast_prereg_match_tol_d, , drop = FALSE]
+    if (nrow(e) != 1L) {
+      return(NULL)
+    }
+    tibble::tibble(example = pre$example[i], source = "prereg", cycle = as.integer(pre$cycle[i]), alias = 1L, weight = 1,
+                   mean = pre$median[i], sd = e$sigma_d)
+  })
+  dplyr::bind_rows(empty, rows)
 }
 
 # ---- scoring ---------------------------------------------------------------------------------------------------------
@@ -210,13 +233,13 @@ forecast_logscore <- function(t_obs, sigma_obs, comp) {
 
 # The outcome of the sector epoch's PIT (plan 0026): PASS inside [lo, hi], FAIL outside, INDETERMINATE (with the reason)
 # when there is no PIT. Returns list(outcome, reason).
-forecast_outcome <- function(pit, cfg, why_missing = "no PIT could be computed") {
+forecast_outcome <- function(pit, cfg, why_missing = "no CDF at the observed time could be computed") {
   if (!is.finite(pit)) {
     return(list(outcome = "INDETERMINATE", reason = why_missing))
   }
   inside <- pit >= cfg$forecast_pit_lo && pit <= cfg$forecast_pit_hi
   list(outcome = if (inside) "PASS" else "FAIL",
-       reason = sprintf("PIT %.3f is %s [%g, %g]", pit, if (inside) "inside" else "outside", cfg$forecast_pit_lo, cfg$forecast_pit_hi))
+       reason = sprintf("CDF at the observed time %.3f is %s [%g, %g]", pit, if (inside) "inside" else "outside", cfg$forecast_pit_lo, cfg$forecast_pit_hi))
 }
 
 # One score row: forecast `fc` (a forecasts row) with its components, against one observation. A point forecast (no
@@ -227,7 +250,7 @@ forecast_score_row <- function(fc, comp, obs, cfg) {
   # the naive forecast is never the score of record (plan 0026 item 5): it gets the numbers but no outcome
   primary <- identical(obs$kind, "epoch") && identical(fc$source, "ours")
   oc <- if (primary && !point) {
-    forecast_outcome(pit, cfg, if (nrow(comp) == 0L) "the mixture has no components" else "no PIT could be computed")
+    forecast_outcome(pit, cfg, if (nrow(comp) == 0L) "the mixture has no components" else "no CDF at the observed time could be computed")
   } else {
     list(outcome = NA_character_, reason = NA_character_)
   }
@@ -537,8 +560,14 @@ forecast_read_frozen <- function(csv, sha_path) {
 # rows under the example `cfg_b$signal_b_example`, labelled with their signal (plan 0026, "Signal B"); `cfg_b` is cfg_signal_b.
 # `prereg_b` (prereg_b_from_text()'s result) adds the pre-registered record's own signal B times under the same example,
 # source "prereg", with no bounds (point forecasts) and a `note` on each row, saying so and whether a B forecast of ours exists
-# (plans/0028). Every other row has `note` NA.
-forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL, cfg_b = NULL, extra = NULL, prereg_b = NULL) {
+# (plans/0028). Every other row has `note` NA. `ours_label` is the short text the Predictions page puts in the "ours" lane of a
+# signal B time that has no forecast of ours (cfg$forecast_b_none_label); NA on every other row.
+# `prereg_unc` (parse_prereg_uncertainty()'s result) gives each pre-registered time its stated 1-sigma: the time becomes one
+# component (weight 1, mean their time, sd their sigma, used as given) in forecast_components, as plan 0026's note of 2026-11-11
+# scores it. Every component carries its calendar reading (`mean_utc`) and the weight cut it passed (`weight_cut`), so the
+# Predictions page types neither.
+forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL, cfg_b = NULL, extra = NULL, prereg_b = NULL,
+                            prereg_unc = NULL) {
   fw <- frozen$forecasts
   fw$frozen_sha256 <- rep(frozen$sha256, nrow(fw))
   fcomp_fw <- frozen$components
@@ -565,10 +594,12 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
             "scale_s", "n_alias", "frozen_sha256")
   pb <- forecast_prereg_b_rows(prereg_b, tic, cfg, cfg_b, no_b_forecast = is.null(fb))
   forecasts <- dplyr::bind_rows(fw[, cols], if (nrow(bt) > 0L) bt[, cols], if (!is.null(fb)) fb[, cols], pb)
-  if (!"note" %in% names(forecasts)) {
-    forecasts$note <- rep(NA_character_, nrow(forecasts))
+  for (extra_col in c("note", "ours_label")) {
+    if (!extra_col %in% names(forecasts)) {
+      forecasts[[extra_col]] <- rep(NA_character_, nrow(forecasts))
+    }
   }
-  forecasts <- forecasts[, c(cols, "note")]
+  forecasts <- forecasts[, c(cols, "note", "ours_label")]
   # the calendar reading is derived here, once (the dashboard shows these strings and converts nothing)
   forecasts$median_utc <- forecast_utc_text(forecasts$median, cfg)
   # the interval shares and the PIT band are settings (config.R); they travel with the rows so no page types them
@@ -583,6 +614,9 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
     if (!is.null(fb)) {
       dplyr::bind_cols(tibble::tibble(example = rep(cfg_b$signal_b_example, nrow(frozen_b$components))), frozen_b$components)
     })
+  fcomp <- dplyr::bind_rows(fcomp, forecast_prereg_components(forecasts, prereg_unc, cfg))
+  fcomp$mean_utc <- forecast_utc_text(fcomp$mean, cfg)
+  fcomp$weight_cut <- rep(cfg$forecast_weight_cut, nrow(fcomp))
   obs <- backtest$observations
   observations <- if (nrow(obs) > 0L) obs[, c("example", "star", "signal", "kind", "sector", "cycle", "t_obs", "sigma_obs", "status")] else
     tibble::tibble(example = character(), star = numeric(), signal = character(), kind = character(), sector = integer(),

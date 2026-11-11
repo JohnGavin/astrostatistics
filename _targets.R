@@ -664,7 +664,7 @@ list(
     forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
                                       extra = exofop_frozen,
                                       frozen_b = if (length(signal_b_frozen) > 0L) signal_b_frozen, cfg_b = cfg_signal_b,
-                                      prereg_b = prereg_ephemeris_b),
+                                      prereg_b = prereg_ephemeris_b, prereg_unc = prereg_uncertainty),
                       file.path(cfg_output$data_dir, cfg_forecast$forecast_db_file)),
     format = "file",
     cue = tar_cue(mode = "always")
