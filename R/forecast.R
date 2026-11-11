@@ -231,9 +231,21 @@ forecast_logscore <- function(t_obs, sigma_obs, comp) {
   forecast_mixture_logpdf(t_obs, comp$mean, sqrt(comp$sd^2 + sigma_obs^2), comp$weight)
 }
 
-# The outcome of the sector epoch's PIT (plan 0026): PASS inside [lo, hi], FAIL outside, INDETERMINATE (with the reason)
-# when there is no PIT. Returns list(outcome, reason).
-forecast_outcome <- function(pit, cfg, why_missing = "no CDF at the observed time could be computed") {
+# The outcome of the sector epoch's PIT (plan 0026, dated note 2026-11-11 item 3): INDETERMINATE (reason "too wide") when the
+# central outer interval (width_d, days) is wider than cfg$forecast_wide_period_share of the period (period_d, days), because
+# such a forecast cannot be contradicted; otherwise PASS inside [lo, hi] and FAIL outside; INDETERMINATE (with the reason)
+# when there is no PIT or the width cannot be judged. Returns list(outcome, reason).
+forecast_outcome <- function(pit, cfg, why_missing = "no CDF at the observed time could be computed", width_d = NA_real_,
+                             period_d = NA_real_) {
+  if (!is.finite(width_d) || !is.finite(period_d)) {
+    return(list(outcome = "INDETERMINATE", reason = "the width of the forecast, or the period it is compared with, is not known"))
+  }
+  limit <- cfg$forecast_wide_period_share * period_d
+  if (width_d > limit) {
+    return(list(outcome = "INDETERMINATE",
+                reason = sprintf("too wide: the central %g%% interval is %.2f d, wider than %g of the period (%.2f d)",
+                                 100 * cfg$forecast_outer, width_d, cfg$forecast_wide_period_share, limit)))
+  }
   if (!is.finite(pit)) {
     return(list(outcome = "INDETERMINATE", reason = why_missing))
   }
@@ -243,14 +255,17 @@ forecast_outcome <- function(pit, cfg, why_missing = "no CDF at the observed tim
 }
 
 # One score row: forecast `fc` (a forecasts row) with its components, against one observation. A point forecast (no
-# bounds) gets the absolute error only. `primary` marks the sector epoch, the only row that carries an outcome.
-forecast_score_row <- function(fc, comp, obs, cfg) {
+# bounds) gets the absolute error only. `primary` marks the sector epoch, the only row that carries an outcome. `period_d`
+# is the period the interval width is compared with; `post_hoc` says the width rule was set after the result was seen (the
+# Sector 98 backtest), and is recorded on every row that carries an outcome.
+forecast_score_row <- function(fc, comp, obs, cfg, period_d = NA_real_, post_hoc = FALSE) {
   point <- is.na(fc$lo68)
   pit <- if (point) NA_real_ else forecast_pit(obs$t_obs, obs$sigma_obs, comp)
   # the naive forecast is never the score of record (plan 0026 item 5): it gets the numbers but no outcome
   primary <- identical(obs$kind, "epoch") && identical(fc$source, "ours")
   oc <- if (primary && !point) {
-    forecast_outcome(pit, cfg, if (nrow(comp) == 0L) "the mixture has no components" else "no CDF at the observed time could be computed")
+    forecast_outcome(pit, cfg, if (nrow(comp) == 0L) "the mixture has no components" else "no CDF at the observed time could be computed",
+                     width_d = fc$hi95 - fc$lo95, period_d = period_d)
   } else {
     list(outcome = NA_character_, reason = NA_character_)
   }
@@ -260,18 +275,18 @@ forecast_score_row <- function(fc, comp, obs, cfg) {
     abs_error = abs(obs$t_obs - fc$median),
     inside_68 = if (point) NA else obs$t_obs >= fc$lo68 && obs$t_obs <= fc$hi68,
     inside_95 = if (point) NA else obs$t_obs >= fc$lo95 && obs$t_obs <= fc$hi95,
-    outcome = oc$outcome, reason = oc$reason
+    outcome = oc$outcome, reason = oc$reason, post_hoc = isTRUE(post_hoc) && !is.na(oc$outcome)
   )
 }
 
 # Score every observation (rows of `obs`: kind, sector, t_obs, sigma_obs, cycle, example) against the forecasts of its
 # cycle, for every source that has one. `fc`: forecast rows; `comps`: components. Returns the scores table.
-forecast_score_all <- function(fc, comps, obs, cfg) {
+forecast_score_all <- function(fc, comps, obs, cfg, period_d = NA_real_, post_hoc = FALSE) {
   rows <- lapply(seq_len(nrow(obs)), function(i) {
     f <- fc[fc$cycle == obs$cycle[i], , drop = FALSE]
     dplyr::bind_rows(lapply(seq_len(nrow(f)), function(j) {
       cm <- comps[comps$source == f$source[j] & comps$cycle == f$cycle[j], , drop = FALSE]
-      forecast_score_row(f[j, ], cm, obs[i, ], cfg)
+      forecast_score_row(f[j, ], cm, obs[i, ], cfg, period_d, post_hoc)
     }))
   })
   dplyr::bind_rows(rows)
@@ -307,7 +322,7 @@ forecast_backtest <- function(eph, times, epoch, sector, tic, signal, cfg, shift
   fcs <- forecast_cycles(eph, al, sort(unique(obs$cycle[have])), cfg)
   fc <- fcs$forecasts
   fc$example <- rep("s98_backtest", nrow(fc))
-  scores <- if (nrow(fc) > 0L) forecast_score_all(fc, fcs$components, obs[have, , drop = FALSE], cfg) else tibble::tibble()
+  scores <- if (nrow(fc) > 0L) forecast_score_all(fc, fcs$components, obs[have, , drop = FALSE], cfg, period_d = eph$period, post_hoc = TRUE) else tibble::tibble()
   # the epoch with no usable time (no stack) or no mixture: INDETERMINATE, never silently absent
   missing_epoch <- obs$kind == "epoch" & !have
   if (any(missing_epoch) || (!isTRUE(al$ok) && any(obs$kind == "epoch"))) {
@@ -315,29 +330,28 @@ forecast_backtest <- function(eph, times, epoch, sector, tic, signal, cfg, shift
     scores <- dplyr::bind_rows(scores, tibble::tibble(example = "s98_backtest", source = "ours", kind = "epoch",
                                                       sector = as.integer(sector), cycle = NA_integer_, pit = NA_real_,
                                                       log_score = NA_real_, abs_error = NA_real_, inside_68 = NA,
-                                                      inside_95 = NA, outcome = "INDETERMINATE", reason = why))
+                                                      inside_95 = NA, outcome = "INDETERMINATE", reason = why,
+                                                      post_hoc = FALSE))
   }
   list(ok = isTRUE(al$ok), reason = al$reason, forecasts = fc, components = fcs$components, observations = obs,
        scores = scores, aliases = al)
 }
 
 # The check that the scoring can go red (plan 0026 "Must go red once"): the backtest's observed times moved by a share
-# of a period (cfg$forecast_shift_period_fraction) must leave the epoch's PIT outside [lo, hi]. Returns
-# list(status, reason): PASS when the shifted epoch is FAIL, FAIL when it still PASSes (the forecast is too wide to be
-# contradicted by that shift), INDETERMINATE when the shifted run has no epoch outcome.
+# of a period (cfg$forecast_shift_period_fraction) must leave the epoch's PIT outside [lo, hi]. It judges the PIT itself, not
+# the outcome, so the too-wide rule (which makes the outcome INDETERMINATE) does not hide whether the shift is detected.
+# Returns list(status, reason): PASS when the shifted epoch's PIT is outside the band, FAIL when it is still inside (the
+# forecast is too wide to be contradicted by that shift), INDETERMINATE when the shifted run has no PIT for the epoch.
 forecast_shift_check <- function(eph, times, epoch, sector, tic, signal, cfg) {
   shift <- cfg$forecast_shift_period_fraction * eph$period
   bt <- forecast_backtest(eph, times, epoch, sector, tic, signal, cfg, shift = shift)
-  oc <- bt$scores$outcome[bt$scores$kind == "epoch" & bt$scores$source == "ours"]
-  oc <- oc[!is.na(oc)]
-  if (length(oc) == 0L) {
-    return(list(status = "INDETERMINATE", reason = "the shifted backtest has no outcome for the sector epoch"))
+  pit <- bt$scores$pit[bt$scores$kind == "epoch" & bt$scores$source == "ours"]
+  pit <- pit[is.finite(pit)]
+  if (length(pit) == 0L) {
+    return(list(status = "INDETERMINATE", reason = "the shifted backtest has no CDF at the observed time for the sector epoch"))
   }
-  if (identical(oc[1], "INDETERMINATE")) {
-    return(list(status = "INDETERMINATE", reason = bt$scores$reason[bt$scores$kind == "epoch" & bt$scores$source == "ours"][1]))
-  }
-  pit <- bt$scores$pit[bt$scores$kind == "epoch" & bt$scores$source == "ours"][1]
-  if (identical(oc[1], "FAIL")) {
+  pit <- pit[1]
+  if (pit < cfg$forecast_pit_lo || pit > cfg$forecast_pit_hi) {
     list(status = "PASS", reason = sprintf("shifted by %g of a period, the epoch's PIT is %.4f: outside [%g, %g], FAIL as it must",
                                            cfg$forecast_shift_period_fraction, pit, cfg$forecast_pit_lo, cfg$forecast_pit_hi))
   } else {
@@ -603,6 +617,7 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
   # the calendar reading is derived here, once (the dashboard shows these strings and converts nothing)
   forecasts$median_utc <- forecast_utc_text(forecasts$median, cfg)
   # the interval shares and the PIT band are settings (config.R); they travel with the rows so no page types them
+  forecasts$source_label <- ifelse(forecasts$source == "ours_naive", cfg$forecast_naive_label, NA_character_)
   forecasts$inner <- cfg$forecast_inner
   forecasts$outer <- cfg$forecast_outer
   fcomp <- dplyr::bind_rows(

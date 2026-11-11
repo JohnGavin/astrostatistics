@@ -96,13 +96,53 @@ test_that("the PIT is 0.5 at a symmetric mixture's centre, widens with the obser
 })
 
 test_that("the outcome: PASS inside [lo, hi], FAIL outside, INDETERMINATE with a reason when there is no PIT", {
-  expect_equal(forecast_outcome(0.5, cfg_f)$outcome, "PASS")
-  expect_equal(forecast_outcome(cfg_f$forecast_pit_lo, cfg_f)$outcome, "PASS")
-  expect_equal(forecast_outcome(cfg_f$forecast_pit_lo - 1e-6, cfg_f)$outcome, "FAIL")
-  expect_equal(forecast_outcome(cfg_f$forecast_pit_hi + 1e-6, cfg_f)$outcome, "FAIL")
-  na <- forecast_outcome(NA_real_, cfg_f, "the mixture has no components")
+  oc <- function(pit, ...) forecast_outcome(pit, cfg_f, width_d = 0.1, period_d = 3, ...)
+  expect_equal(oc(0.5)$outcome, "PASS")
+  expect_equal(oc(cfg_f$forecast_pit_lo)$outcome, "PASS")
+  expect_equal(oc(cfg_f$forecast_pit_lo - 1e-6)$outcome, "FAIL")
+  expect_equal(oc(cfg_f$forecast_pit_hi + 1e-6)$outcome, "FAIL")
+  na <- oc(NA_real_, why_missing = "the mixture has no components")
   expect_equal(na$outcome, "INDETERMINATE")
   expect_equal(na$reason, "the mixture has no components")
+})
+
+test_that("a forecast whose central 95% interval is wider than half the period is INDETERMINATE (too wide), however good its PIT", {
+  period <- 3
+  limit <- cfg_f$forecast_wide_period_share * period
+  expect_equal(cfg_f$forecast_wide_period_share, 0.5)
+  sharp <- forecast_outcome(0.5, cfg_f, width_d = limit - 0.01, period_d = period)
+  expect_equal(sharp$outcome, "PASS")
+  wide <- forecast_outcome(0.5, cfg_f, width_d = limit + 0.01, period_d = period)
+  expect_equal(wide$outcome, "INDETERMINATE")
+  expect_match(wide$reason, "too wide")
+  expect_equal(forecast_outcome(0.9999, cfg_f, width_d = limit + 0.01, period_d = period)$outcome, "INDETERMINATE")
+  # a width or period that is not known cannot be passed
+  expect_equal(forecast_outcome(0.5, cfg_f, width_d = NA_real_, period_d = period)$outcome, "INDETERMINATE")
+  expect_equal(forecast_outcome(0.5, cfg_f, width_d = 0.1)$outcome, "INDETERMINATE")
+})
+
+test_that("a sharp synthetic forecast scores PASS in range and FAIL outside; a wide one INDETERMINATE (too wide); post_hoc is recorded", {
+  ep <- tibble::tibble(example = "x", kind = "epoch", sector = 1L, t_obs = 10, sigma_obs = 0.01)
+  mk <- function(sd) {
+    lo <- 10 - stats::qnorm(0.975) * sd
+    hi <- 10 + stats::qnorm(0.975) * sd
+    tibble::tibble(source = "ours", cycle = 1L, median = 10, lo68 = 10 - sd, hi68 = 10 + sd, lo95 = lo, hi95 = hi)
+  }
+  comp <- function(mu, sd) tibble::tibble(weight = 1, mean = mu, sd = sd)
+  pass <- forecast_score_row(mk(0.05), comp(10, 0.05), ep, cfg_f, period_d = 3)
+  expect_equal(pass$outcome, "PASS")
+  expect_false(pass$post_hoc)
+  fail <- forecast_score_row(mk(0.05), comp(10.5, 0.05), ep, cfg_f, period_d = 3)   # observed 10 is 10 sd below the mean
+  expect_equal(fail$outcome, "FAIL")
+  wide <- forecast_score_row(mk(1), comp(10, 1), ep, cfg_f, period_d = 3, post_hoc = TRUE)   # 95% width 3.92 d > 1.5 d
+  expect_equal(wide$outcome, "INDETERMINATE")
+  expect_match(wide$reason, "too wide")
+  expect_true(is.finite(wide$log_score))                      # still scored by the log score
+  expect_true(wide$post_hoc)
+  # a row with no outcome (a transit) is not post hoc, whatever the flag
+  tr <- ep
+  tr$kind <- "transit"
+  expect_false(forecast_score_row(mk(0.05), comp(10, 0.05), tr, cfg_f, period_d = 3, post_hoc = TRUE)$post_hoc)
 })
 
 test_that("an empty mixture is INDETERMINATE, not a pass (the check can come out indeterminate)", {
@@ -110,11 +150,11 @@ test_that("an empty mixture is INDETERMINATE, not a pass (the check can come out
   expect_true(is.na(forecast_pit(1, 0.1, empty)))
   fc <- tibble::tibble(source = "ours", cycle = 1L, median = 1, lo68 = 0, hi68 = 2, lo95 = -1, hi95 = 3)
   obs <- tibble::tibble(example = "x", kind = "epoch", sector = 1L, t_obs = 1, sigma_obs = 0.1)
-  sc <- forecast_score_row(fc, empty, obs, cfg_f)
+  sc <- forecast_score_row(fc, empty, obs, cfg_f, period_d = 100)
   expect_equal(sc$outcome, "INDETERMINATE")
   expect_match(sc$reason, "no components")
   # the control: the same score with a mixture is a PASS, so the outcome does vary with the mixture
-  ok <- forecast_score_row(fc, tibble::tibble(weight = 1, mean = 1, sd = 0.5), obs, cfg_f)
+  ok <- forecast_score_row(fc, tibble::tibble(weight = 1, mean = 1, sd = 0.5), obs, cfg_f, period_d = 100)
   expect_equal(ok$outcome, "PASS")
 })
 
@@ -153,8 +193,40 @@ test_that("the backtest scores the observed transits and the epoch, which PASSes
   expect_equal(sort(unique(bt$forecasts$cycle)), 200:204)
   ep <- bt$scores[bt$scores$kind == "epoch" & bt$scores$source == "ours", ]
   expect_equal(ep$outcome, "PASS")
+  expect_true(ep$post_hoc)
   expect_equal(ep$pit, 0.5, tolerance = 1e-6)
   expect_equal(nrow(bt$scores), 2L * 6L)                   # six observations, two sources
+})
+
+test_that("the backtest's epoch is INDETERMINATE (too wide, post hoc) when its forecast is wider than half the period, and still scored by log score", {
+  b <- bt_fixture()
+  b$eph$hypotheses$var_t0 <- 4
+  b$eph$t0_err <- 2
+  bt <- forecast_backtest(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
+  e <- bt$scores[bt$scores$kind == "epoch" & bt$scores$source == "ours", ]
+  expect_equal(e$outcome, "INDETERMINATE")
+  expect_match(e$reason, "too wide")
+  expect_true(e$post_hoc)
+  expect_true(is.finite(e$log_score))
+  expect_false(any(bt$scores$post_hoc[is.na(bt$scores$outcome)]))
+})
+
+test_that("the committed Sector 98 backtest is INDETERMINATE (too wide), post hoc, and the rule reproduces that from its own forecast", {
+  rd <- function(f) utils::read.csv(file.path(project_root, "plans", f), stringsAsFactors = FALSE)
+  sc <- rd("forecast_backtest_scores.csv")
+  fc <- rd("forecast_backtest_forecasts.csv")
+  ob <- rd("forecast_backtest_observations.csv")
+  e <- sc[sc$source == "ours" & sc$kind == "epoch", ]
+  expect_equal(nrow(e), 1L)
+  expect_equal(e$outcome, "INDETERMINATE")
+  expect_match(e$reason, "too wide")
+  expect_true(e$post_hoc)
+  expect_true(is.finite(e$log_score))
+  # recomputed from the committed forecast of the epoch's cycle and the period read off the observed transits
+  tr <- ob[ob$kind == "transit", ]
+  period <- stats::median(diff(tr$t_obs) / diff(tr$cycle))
+  f <- fc[fc$source == "ours" & fc$cycle == e$cycle, ]
+  expect_equal(forecast_outcome(e$pit, cfg_f, width_d = f$hi95 - f$lo95, period_d = period)$outcome, "INDETERMINATE")
 })
 
 test_that("shifting the observed times by half a period must be scored FAIL, and the unshifted ones PASS", {
@@ -364,6 +436,11 @@ test_that("the four tables are written to the database and read back; the writer
   frozen <- forecast_read_frozen(file.path(d, "f.csv"), file.path(d, "f.sha256"))
   tabs <- forecast_tables(frozen, bt, 1, "A", cfg_f)
   expect_setequal(names(tabs), c("forecasts", "forecast_components", "observations", "scores"))
+  # the naive forecast's label comes from config.R (plan 0026 note 2026-11-11 item 4) and travels with its rows
+  expect_equal(cfg_f$forecast_naive_label, "best alias, scaled errors")
+  expect_true(all(tabs$forecasts$source_label[tabs$forecasts$source == "ours_naive"] == cfg_f$forecast_naive_label))
+  expect_true(all(is.na(tabs$forecasts$source_label[tabs$forecasts$source != "ours_naive"])))
+  expect_true("post_hoc" %in% names(tabs$scores))
   expect_true(all(tabs$forecasts$frozen_sha256[tabs$forecasts$example == "s110_forward"] == fr$sha256))
   expect_true(all(is.na(tabs$forecasts$frozen_sha256[tabs$forecasts$example == "s98_backtest"])))
   path <- file.path(d, "sub", "astro.duckdb")

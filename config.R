@@ -236,6 +236,8 @@ CONFIG <- list(
   forecast_outer = 0.95, # central probability of the outer interval
   forecast_pit_lo = 0.025, # the outcome is PASS when the sector epoch's PIT is inside [lo, hi]
   forecast_pit_hi = 0.975,
+  forecast_wide_period_share = 0.5, # plan 0026 note 2026-11-11 item 3: a forecast whose central outer interval is wider than this share of the period is INDETERMINATE (too wide)
+  forecast_naive_label = "best alias, scaled errors", # plan 0026 note 2026-11-11 item 4: what the page calls the naive forecast
   forecast_shift_period_fraction = 0.5, # the falsification test shifts observed times by this share of a period
   forecast_quantile_tol_d = 1e-9, # tolerance of the mixture quantile root search (days)
   forecast_prereg_match_tol_d = 1e-6, # a pre-registered time and the record's epoch with its stated sigma are the same when they differ by less (days)
@@ -493,6 +495,7 @@ CONFIG_STAGES <- list(
   forecast = c("forecast_signal", "forecast_s110_sector", "forecast_s110_start_utc", "forecast_s110_end_utc",
                "forecast_backtest_fit_sectors", "forecast_backtest_held_sector", "forecast_scale_floor",
                "forecast_weight_cut", "forecast_inner", "forecast_outer", "forecast_pit_lo", "forecast_pit_hi",
+               "forecast_wide_period_share", "forecast_naive_label",
                "forecast_shift_period_fraction", "forecast_quantile_tol_d", "forecast_drift_tol_d", "forecast_prereg_match_tol_d", "forecast_b_none_label",
                "forecast_frozen_stem", "forecast_freeze_deadline", "forecast_btjd_offset",
                "forecast_unix_epoch_jd", "forecast_tdb_minus_utc_s", "forecast_db_file"),
