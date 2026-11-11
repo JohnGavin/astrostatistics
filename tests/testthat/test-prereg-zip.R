@@ -135,3 +135,97 @@ test_that("the ZIP's settings are one home: the stage lists them, and the fetch 
   expect_false("prereg_ephemeris_b" %in% PIPELINE_NETWORK_TARGETS$main)    # it now reads the kept copy
   expect_match(CONFIG$prereg_zip_earlier_md5, "^[0-9a-f]{32}$")
 })
+
+# ---- the uncertainty the file states (ISSUES.md #30) -----------------------------------------------------------------------
+# A fixture in the real file's structure: A has epochs with sigma_pred_min and a 2x2 covariance from which the sigma follows;
+# B has epochs with sigma_pred_min and no covariance. Values synthetic: V = [[4e-6, 1e-9], [1e-9, 2e-11]], n = 100 gives
+# sqrt(4e-6 + 2*100*1e-9 + 100^2*2e-11) days.
+V <- matrix(c(4e-6, 1e-9, 1e-9, 2e-11), 2, byrow = TRUE)
+sig_cov_min <- function(n) sqrt(V[1, 1] + 2 * n * V[1, 2] + n^2 * V[2, 2]) * cfg_z$prereg_minutes_per_day
+unc_json <- function(sig_a = sig_cov_min(c(100, 101)), sig_b = c(4.0, 4.1), cov = list(list(V[1, 1], V[1, 2]), list(V[2, 1], V[2, 2]))) {
+  as.character(jsonlite::toJSON(list(
+    A = list(P = 3.18, T0 = 4000, cov_T0_P = cov,
+             epochs = list(list(epoch = 100L, tc_btjd = 4318, sigma_pred_min = sig_a[1]),
+                           list(epoch = 101L, tc_btjd = 4321.18, sigma_pred_min = sig_a[2]))),
+    B = list(P = 11.1, T0 = 4001, epochs = list(list(epoch = 30L, tc_btjd = 4334, sigma_pred_min = sig_b[1]),
+                                                list(epoch = 31L, tc_btjd = 4345.1, sigma_pred_min = sig_b[2])))), auto_unbox = TRUE, null = "null"))
+}
+
+test_that("the stated uncertainty is kept: per-epoch sigma for both signals in days, A's covariance, and the sigma recomputed from it agrees", {
+  u <- parse_prereg_uncertainty(unc_json(), cfg_z)
+  expect_identical(u$status, "ok")
+  expect_equal(nrow(u$epochs), 4L)
+  expect_equal(u$epochs$sigma_d[u$epochs$signal == "B"], c(4.0, 4.1) / 1440)
+  expect_equal(u$cov$v_T0, c(4e-6, 1e-9))
+  expect_equal(u$cov$v_P, c(1e-9, 2e-11))
+  expect_identical(u$check$verdict, c("CONSISTENT", "CONSISTENT"))
+  expect_identical(u$outcome$outcome, c("FOUND", "FOUND"))
+  expect_identical(u$outcome$n_sigma, c(2L, 2L))
+})
+
+test_that("NONE_STATED when no epoch has a sigma, INCONSISTENT when the stated sigma disagrees with the covariance, a bad file is a status", {
+  none <- parse_prereg_uncertainty(unc_json(sig_a = c(NA, NA), sig_b = c(NA, NA)), cfg_z)
+  expect_identical(none$outcome$outcome, c("NONE_STATED", "NONE_STATED"))
+  expect_match(none$outcome$reason[1], "no epoch has a finite")
+  expect_identical(none$check$verdict, c("INDETERMINATE", "INDETERMINATE"))          # nothing stated, so nothing to agree with
+  bad <- parse_prereg_uncertainty(unc_json(sig_a = sig_cov_min(c(100, 101)) + 1), cfg_z)
+  expect_identical(bad$check$verdict, c("INCONSISTENT", "INCONSISTENT"))
+  expect_gt(min(bad$check$abs_diff_min), 0.9)
+  nocov <- parse_prereg_uncertainty(unc_json(cov = NULL), cfg_z)
+  expect_equal(nrow(nocov$check), 0L)                                                # no covariance: no check, and sigma is still kept
+  expect_identical(nocov$outcome$outcome, c("FOUND", "FOUND"))
+  notjson <- parse_prereg_uncertainty("not json", cfg_z)
+  expect_identical(notjson$status, "bad_reply")
+  expect_equal(nrow(notjson$epochs), 0L)
+  nosig <- parse_prereg_uncertainty('{"A": {"P": 3, "T0": 1, "epochs": []}}', cfg_z)
+  expect_identical(nosig$outcome$outcome, c("NONE_STATED", "NONE_STATED"))           # a signal with no epochs is not FOUND
+})
+
+test_that("signal B's pre-registered times become point-forecast rows with a note; without them, or outside the window, nothing is added", {
+  cfg_f <- stage_cfg(CONFIG, CONFIG_STAGES$forecast)
+  cfg_b <- stage_cfg(CONFIG, CONFIG_STAGES$signal_b)
+  start <- forecast_utc_to_btjd(cfg_f$forecast_s110_start_utc, cfg_f)
+  pb <- list(status = "ok", present = TRUE, epochs_b = tibble::tibble(epoch = c(5L, 6L, 7L), tc_btjd = c(start - 5, start + 1, start + 12),
+                                                                      tc_utc_calendar = c("a", "b", "c")))
+  r <- forecast_prereg_b_rows(pb, 4206066, cfg_f, cfg_b, no_b_forecast = TRUE)
+  expect_equal(nrow(r), 2L)                                                          # the one before the window is not a Sector 110 time
+  expect_identical(unique(r$source), "prereg")
+  expect_identical(unique(r$signal), cfg_b$signal_b_signal)
+  expect_identical(unique(r$example), cfg_b$signal_b_example)
+  expect_equal(r$cycle, c(6L, 7L))
+  expect_true(all(is.na(c(r$lo68, r$hi68, r$lo95, r$hi95))))                         # a point forecast
+  expect_identical(unique(r$note), cfg_b$signal_b_prereg_note_none)
+  expect_match(r$note[1], "no forecast of ours exists for signal B")
+  # with a B forecast of ours the note does not say there is none
+  expect_identical(unique(forecast_prereg_b_rows(pb, 4206066, cfg_f, cfg_b, no_b_forecast = FALSE)$note), cfg_b$signal_b_prereg_note)
+  expect_false(grepl("no forecast of ours", cfg_b$signal_b_prereg_note))
+  # nothing: NULL, a failed read, no B in the record, or no time in the window
+  expect_null(forecast_prereg_b_rows(NULL, 1, cfg_f, cfg_b, TRUE))
+  expect_null(forecast_prereg_b_rows(list(status = "no_zip", present = NA), 1, cfg_f, cfg_b, TRUE))
+  expect_null(forecast_prereg_b_rows(utils::modifyList(pb, list(present = FALSE)), 1, cfg_f, cfg_b, TRUE))
+  expect_null(forecast_prereg_b_rows(utils::modifyList(pb, list(epochs_b = pb$epochs_b[1, ])), 1, cfg_f, cfg_b, TRUE))
+})
+
+test_that("forecast_tables carries the B rows and a note column (NA on every other row); the frozen rows are untouched", {
+  cfg_f <- stage_cfg(CONFIG, CONFIG_STAGES$forecast)
+  cfg_b <- stage_cfg(CONFIG, CONFIG_STAGES$signal_b)
+  start <- forecast_utc_to_btjd(cfg_f$forecast_s110_start_utc, cfg_f)
+  fa <- list(forecasts = tibble::tibble(example = "s110_forward", star = 1, signal = "A", source = "ours", sector = 110L, cycle = 1L,
+                                        median = start + 2, lo68 = start + 1.9, hi68 = start + 2.1, lo95 = start + 1.8, hi95 = start + 2.2,
+                                        scale_s = 1, n_alias = 2L),
+             components = tibble::tibble(source = "ours", cycle = 1L, alias = 1L, weight = 1, mean = start + 2, sd = 0.1), sha256 = "abc")
+  bt <- list(forecasts = tibble::tibble(), components = tibble::tibble(), observations = tibble::tibble(), scores = tibble::tibble())
+  pb <- list(status = "ok", present = TRUE, epochs_b = tibble::tibble(epoch = 6L, tc_btjd = start + 1, tc_utc_calendar = "b"))
+  base <- forecast_tables(fa, bt, 1, "A", cfg_f)
+  with_b <- forecast_tables(fa, bt, 1, "A", cfg_f, NULL, cfg_b, prereg_b = pb)
+  expect_true("note" %in% names(base$forecasts))
+  expect_true(all(is.na(base$forecasts$note)))
+  expect_equal(nrow(with_b$forecasts), nrow(base$forecasts) + 1L)
+  b <- with_b$forecasts[with_b$forecasts$signal == cfg_b$signal_b_signal, ]
+  expect_equal(nrow(b), 1L)
+  expect_identical(b$source, "prereg")
+  expect_match(b$note, "no forecast of ours exists for signal B")
+  expect_true(is.na(b$median_utc) == FALSE)                                          # the calendar reading is derived for it too
+  expect_true(all(is.na(with_b$forecasts$note[with_b$forecasts$signal == "A"])))
+  expect_identical(with_b$forecasts[with_b$forecasts$signal == "A", ], base$forecasts)
+})

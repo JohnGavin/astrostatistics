@@ -1373,6 +1373,15 @@ Done when: a request plan for one re-download is committed, the parser keeps
 any error fields, and the outcome is FOUND (errors, scored like ours) or
 NONE_STATED (point forecast stays).
 
+Result 2026-11-11 (branch `s110-exofop`, plan 0028): outcome FOUND. One download
+of the record's ZIP (size and md5 unchanged since the earlier read, so the
+record has not changed); `ephemeris_final.json` states each epoch's
+`sigma_pred_min` (both signals) and A's covariance `cov_T0_P`, consistent with
+each other. The parser keeps them (`plans/prereg_uncertainty_*.csv`). Open: a
+dated note on plan 0026 that adopts the stated sigma for scoring, before any
+Sector 110 data is public. The frozen A file still holds their A times as
+point forecasts.
+
 ## 31. The Predictions page is not browser-checked and the artifact is stale
 
 Opened 2026-11-10. The dashboard artifact on disk predates the last manifest
@@ -1424,6 +1433,11 @@ rewritten; B goes in its own frozen file, recorded in a dated note on plan
 Done when: the outcome is a frozen B forecast, or "no B forecast" with the gate
 values that decided it.
 
+Update 2026-11-11 (plan 0028): the open item is closed. The record's B times
+(3, all inside the Sector 110 window; first BTJD 4345.98098, 2026-11-01 11:31)
+are read from the kept ZIP and are in the database as point forecasts labelled
+as theirs, with a note that no B forecast of ours exists.
+
 Result 2026-11-10 (branch `s110-signal-b`): no B forecast. No sector passes the
 gate: the peaks nearest 11.13 d have SNR about 11 (Sector 6), 4 (Sector 32) and
 9 (Sector 98), against a cutoff of 52 (`flipped_q99` of the `threshold` target).
@@ -1441,6 +1455,14 @@ into a dated note first. Outcome FOUND, NOT_A_TOI or INDETERMINATE.
 
 Done when: the outcome is recorded; if FOUND before the Sector 110 release,
 the ExoFOP forecast is frozen in its own file.
+
+Result 2026-11-11 (owner raised the cap to 4; 3 requests made): FOUND. The
+"ExoFOP Download Functions" page documented `target.php?id=<TIC>&json`; the
+record for TIC 4206066 is TOI-7930, with TOI 7930.02 (P 3.18278784 d, the
+signal A row) and TOI 7930.01 (P 11.13272674 d, the signal B row). The exofop
+forecast is frozen in `plans/forecast_s110_exofop.csv` (own hash). On
+2026-11-05 ExoFOP's page for the star said "No TOIs"; the TOI rows are dated
+2026-11-07. Notes on plan 0027.
 
 ## 36. Point-in-time record of every forecast, to measure drift
 

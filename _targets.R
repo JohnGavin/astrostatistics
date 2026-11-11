@@ -260,6 +260,9 @@ list(
   rec_out_targets("prereg_zip_tables", "prereg_zip", c("check", "fields")),
   # signal B's entry of the record (R/prereg_b.R; plans/0026 "Signal B" item 5), read from the kept copy
   tar_target(prereg_ephemeris_b, prereg_b_from_text(prereg_zip_json)),
+  # the uncertainty the file states (ISSUES.md #30): per-epoch sigma for both signals and A's covariance, with a check of the one against the other
+  tar_target(prereg_uncertainty, parse_prereg_uncertainty(prereg_zip_json$text, cfg_prereg_zip)),
+  rec_out_targets("prereg_uncertainty", "prereg_uncertainty", c("epochs", "cov", "check", "outcome")),
   # the claimed radius against the article's supporting-data record: only the
   # ZIP that holds the radius file is fetched (size checked first), md5 checked
   tar_target(prereg_radius, fetch_prereg_radius(cfg_prereg_radius)),
@@ -660,7 +663,8 @@ list(
     forecast_db,
     forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
                                       extra = exofop_frozen,
-                                      frozen_b = if (length(signal_b_frozen) > 0L) signal_b_frozen, cfg_b = cfg_signal_b),
+                                      frozen_b = if (length(signal_b_frozen) > 0L) signal_b_frozen, cfg_b = cfg_signal_b,
+                                      prereg_b = prereg_ephemeris_b),
                       file.path(cfg_output$data_dir, cfg_forecast$forecast_db_file)),
     format = "file",
     cue = tar_cue(mode = "always")

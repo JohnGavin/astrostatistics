@@ -168,6 +168,27 @@ forecast_prereg_rows <- function(prereg, eph) {
                  n_alias = NA_integer_)
 }
 
+# The pre-registered record's signal B times (prereg_b_from_text()'s result) as forecast rows: signal B, the same example as
+# our B rows, source "prereg", cycle = the record's own epoch number (there is no ephemeris of ours for B to label them),
+# no bounds (a point forecast), inside the Sector 110 window, and a `note` on the row (cfg_b: signal_b_prereg_note when a B
+# forecast of ours exists, signal_b_prereg_note_none when it does not). Zero rows when the record was not read or has no B.
+forecast_prereg_b_rows <- function(prereg_b, tic, cfg, cfg_b, no_b_forecast) {
+  if (is.null(prereg_b) || !identical(prereg_b$status, "ok") || !isTRUE(prereg_b$present) || nrow(prereg_b$epochs_b) == 0L) {
+    return(NULL)
+  }
+  start <- forecast_utc_to_btjd(cfg$forecast_s110_start_utc, cfg)
+  end <- forecast_utc_to_btjd(cfg$forecast_s110_end_utc, cfg)
+  e <- prereg_b$epochs_b
+  e <- e[e$tc_btjd >= start & e$tc_btjd <= end, , drop = FALSE]
+  if (nrow(e) == 0L) {
+    return(NULL)
+  }
+  tibble::tibble(example = cfg_b$signal_b_example, star = tic, signal = cfg_b$signal_b_signal, source = "prereg",
+                 sector = as.integer(cfg$forecast_s110_sector), cycle = e$epoch, median = e$tc_btjd, lo68 = NA_real_, hi68 = NA_real_,
+                 lo95 = NA_real_, hi95 = NA_real_, scale_s = NA_real_, n_alias = NA_integer_, frozen_sha256 = NA_character_,
+                 note = if (no_b_forecast) cfg_b$signal_b_prereg_note_none else cfg_b$signal_b_prereg_note)
+}
+
 # ---- scoring ---------------------------------------------------------------------------------------------------------
 
 # The PIT of an observation (t_obs, sigma_obs) under a mixture: sum_i w_i Phi((t_obs - mu_i) / sqrt(sd_i^2 + sigma_obs^2)).
@@ -514,7 +535,10 @@ forecast_read_frozen <- function(csv, sha_path) {
 # with its own hash); its rows and components are added to the forward example, each row carrying that file's hash.
 # `frozen_b` (forecast_read_frozen() of signal B's own file, or NULL when there is no B forecast) adds signal B's forward
 # rows under the example `cfg_b$signal_b_example`, labelled with their signal (plan 0026, "Signal B"); `cfg_b` is cfg_signal_b.
-forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL, cfg_b = NULL, extra = NULL) {
+# `prereg_b` (prereg_b_from_text()'s result) adds the pre-registered record's own signal B times under the same example,
+# source "prereg", with no bounds (point forecasts) and a `note` on each row, saying so and whether a B forecast of ours exists
+# (plans/0028). Every other row has `note` NA.
+forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL, cfg_b = NULL, extra = NULL, prereg_b = NULL) {
   fw <- frozen$forecasts
   fw$frozen_sha256 <- rep(frozen$sha256, nrow(fw))
   fcomp_fw <- frozen$components
@@ -539,7 +563,12 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
   }
   cols <- c("example", "star", "signal", "source", "sector", "cycle", "median", "lo68", "hi68", "lo95", "hi95",
             "scale_s", "n_alias", "frozen_sha256")
-  forecasts <- dplyr::bind_rows(fw[, cols], if (nrow(bt) > 0L) bt[, cols], if (!is.null(fb)) fb[, cols])
+  pb <- forecast_prereg_b_rows(prereg_b, tic, cfg, cfg_b, no_b_forecast = is.null(fb))
+  forecasts <- dplyr::bind_rows(fw[, cols], if (nrow(bt) > 0L) bt[, cols], if (!is.null(fb)) fb[, cols], pb)
+  if (!"note" %in% names(forecasts)) {
+    forecasts$note <- rep(NA_character_, nrow(forecasts))
+  }
+  forecasts <- forecasts[, c(cols, "note")]
   # the calendar reading is derived here, once (the dashboard shows these strings and converts nothing)
   forecasts$median_utc <- forecast_utc_text(forecasts$median, cfg)
   # the interval shares and the PIT band are settings (config.R); they travel with the rows so no page types them

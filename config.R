@@ -292,6 +292,9 @@ CONFIG <- list(
   signal_b_match_tol_d = 0.05, # a sector's peak counts when its period is within this of the plan's (days)
   signal_b_min_sectors = 2L, # the gate: the peak counts in at least this many sectors
   signal_b_frozen_stem = "forecast_s110_b", # plans/<stem>.csv, plans/<stem>.sha256 (A's freeze predates B, so B has its own file)
+  # the note on the rows of the pre-registered record's own B times in the database's forecasts table (plans/0028; R/forecast.R)
+  signal_b_prereg_note_none = "point forecast: the pre-registered time of signal B (Zenodo 23175179), no bounds; no forecast of ours exists for signal B (plan 0026: the gate failed). cycle is the record's own epoch number",
+  signal_b_prereg_note = "point forecast: the pre-registered time of signal B (Zenodo 23175179), no bounds; our own B forecast is the rows with source ours. cycle is the record's own epoch number",
 
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
@@ -324,6 +327,14 @@ CONFIG <- list(
   prereg_zip_timeout_s = 600,
   prereg_zip_expected_bytes = 13824518, # the size the record listed on 2026-11-05 (plans/0011, amendment of that date)
   prereg_zip_earlier_md5 = "bf056d035ec93bd0cb9aeb185c85cac0", # the md5 fetch_prereg_ephemeris() recorded on 2026-11-10 (the target prereg_ephemeris), after checking it against the record's own
+  # The uncertainty the file states (plans/0028, note 2026-11-11; ISSUES.md #30): the names are the file's, read from the field table
+  # plans/prereg_zip_fields.csv: each epoch's `sigma_pred_min` (minutes) for both signals, and signal A's 2x2 covariance `cov_T0_P`.
+  prereg_signals = c("A", "B"),
+  prereg_sigma_field = "sigma_pred_min",
+  prereg_minutes_per_day = 1440, # unit conversion: minutes in a day
+  prereg_cov_signal = "A",
+  prereg_cov_field = "cov_T0_P",
+  prereg_sigma_check_tol_min = 0.01, # stated sigma and the sigma recomputed from the covariance agree within this (minutes; the sigmas are about 4)
   # Zenodo record 22999133 (the article's supporting data: a README and three
   # ZIPs). Its README maps the radius to r03_derived.json, which one ZIP holds;
   # only that member is read, as data. A ZIP over the size limit is not
@@ -491,7 +502,8 @@ CONFIG_STAGES <- list(
   # signal B's search, gate and forecast (plans/0026 "Signal B"): the stage also reads the search, timing, epoch and forecast
   # settings as arguments, so editing one of these outdates the signal_b targets only
   signal_b = c("signal_b_signal", "signal_b_example", "signal_b_period_d", "signal_b_period_min_d", "signal_b_period_max_d",
-               "signal_b_mask_half_width_durations", "signal_b_match_tol_d", "signal_b_min_sectors", "signal_b_frozen_stem"),
+               "signal_b_mask_half_width_durations", "signal_b_match_tol_d", "signal_b_min_sectors", "signal_b_frozen_stem",
+               "signal_b_prereg_note_none", "signal_b_prereg_note"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
@@ -499,6 +511,8 @@ CONFIG_STAGES <- list(
              "download_tries", "download_timeout_s"),
   prereg_zip = c("prereg_record_url", "prereg_file_key", "prereg_member", "prereg_zip_cache_dir", "prereg_zip_log_stage",
                  "prereg_zip_max_bytes", "prereg_zip_timeout_s", "prereg_zip_expected_bytes", "prereg_zip_earlier_md5",
+                 "prereg_signals", "prereg_sigma_field", "prereg_minutes_per_day", "prereg_cov_signal", "prereg_cov_field",
+                 "prereg_sigma_check_tol_min",
                  "data_dir", "run_log_csv"),
   prereg_radius = c("prereg_radius_record_url", "prereg_radius_zip_key", "prereg_radius_member",
                     "prereg_radius_json_key", "prereg_radius_max_zip_bytes", "data_dir",

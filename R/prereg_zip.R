@@ -141,3 +141,74 @@ prereg_json_fields <- function(text) {
   for (nm in names(j)) walk(j[[nm]], nm, "")
   dplyr::bind_rows(rows)
 }
+
+# ---- the uncertainty the file states (ISSUES.md #30) ------------------------------------------------------------------
+# The field table (prereg_json_fields()) showed two kinds of stated uncertainty in ephemeris_final.json: per epoch,
+# `epochs[].sigma_pred_min` (the 1-sigma uncertainty of the predicted transit time, in minutes; signals A and B), and for
+# signal A the 2x2 covariance `cov_T0_P` of (T0, P) in days and days squared, from which A's per-epoch sigma follows as
+# sqrt(V00 + 2 n V01 + n^2 V11) for epoch number n (tc = T0 + n P). Written after the file was read: the names are the file's.
+
+# The uncertainty tables from the ephemeris JSON (text). Returns list(status, message, epochs, cov, check, outcome):
+#   epochs   signal, epoch, tc_btjd, sigma_pred_min (as stated), sigma_d (days: minutes / 1440)
+#   cov      signal A's covariance as rows: param (T0, P), then the matrix entries v_T0, v_P (days^2)
+#   check    for signal A: the sigma recomputed from the covariance against the stated one, per epoch, with a verdict
+#            CONSISTENT (within cfg$prereg_sigma_check_tol_min) or INCONSISTENT; INDETERMINATE without a covariance
+#   outcome  per signal: FOUND (at least one finite stated sigma) or NONE_STATED, with the fields that were looked for
+# A text that is not the expected JSON is a status with its reason and empty tables, never an error.
+parse_prereg_uncertainty <- function(text, cfg) {
+  e_epochs <- tibble::tibble(signal = character(), epoch = integer(), tc_btjd = numeric(), sigma_pred_min = numeric(), sigma_d = numeric())
+  e_cov <- tibble::tibble(param = character(), v_T0 = numeric(), v_P = numeric())
+  e_check <- tibble::tibble(signal = character(), epoch = integer(), sigma_from_cov_min = numeric(), sigma_stated_min = numeric(),
+                            abs_diff_min = numeric(), verdict = character())
+  e_out <- tibble::tibble(signal = character(), outcome = character(), n_epochs = integer(), n_sigma = integer(), fields = character(),
+                          reason = character())
+  fail <- function(status, message) {
+    list(status = status, message = message, epochs = e_epochs, cov = e_cov, check = e_check, outcome = e_out)
+  }
+  j <- tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE), error = function(e) e)
+  if (inherits(j, "error") || !is.list(j)) {
+    return(fail("bad_reply", "the ephemeris file is not JSON"))
+  }
+  num <- function(x) if (is.null(x) || length(x) != 1L || is.list(x)) NA_real_ else suppressWarnings(as.numeric(x))
+  rows <- list()
+  outs <- list()
+  for (sg in cfg$prereg_signals) {
+    s <- j[[sg]]
+    ep <- if (is.list(s)) s$epochs else NULL
+    if (length(ep) == 0L) {
+      outs[[sg]] <- tibble::tibble(signal = sg, outcome = "NONE_STATED", n_epochs = 0L, n_sigma = 0L,
+                                   fields = cfg$prereg_sigma_field, reason = "the file has no epochs for this signal")
+      next
+    }
+    d <- tibble::tibble(signal = sg, epoch = vapply(ep, function(e) as.integer(num(e$epoch)), integer(1)),
+                        tc_btjd = vapply(ep, function(e) num(e$tc_btjd), numeric(1)),
+                        sigma_pred_min = vapply(ep, function(e) num(e[[cfg$prereg_sigma_field]]), numeric(1)))
+    d$sigma_d <- d$sigma_pred_min / cfg$prereg_minutes_per_day
+    rows[[sg]] <- d
+    n_sig <- sum(is.finite(d$sigma_pred_min))
+    outs[[sg]] <- tibble::tibble(signal = sg, outcome = if (n_sig > 0L) "FOUND" else "NONE_STATED", n_epochs = nrow(d), n_sigma = n_sig,
+                                 fields = cfg$prereg_sigma_field,
+                                 reason = if (n_sig > 0L) NA_character_ else paste0("no epoch has a finite ", cfg$prereg_sigma_field))
+  }
+  epochs <- if (length(rows) == 0L) e_epochs else dplyr::bind_rows(rows)
+  outcome <- if (length(outs) == 0L) e_out else dplyr::bind_rows(outs)
+  # signal A's covariance, when the file has it, and the check of the stated sigma against it
+  a <- j[[cfg$prereg_cov_signal]]
+  cv <- if (is.list(a)) a[[cfg$prereg_cov_field]] else NULL
+  cov_ok <- is.list(cv) && length(cv) == 2L && all(vapply(cv, function(r) is.list(r) && length(r) == 2L, logical(1)))
+  m <- if (cov_ok) matrix(vapply(unlist(cv, recursive = FALSE), num, numeric(1)), nrow = 2L, byrow = TRUE) else NULL
+  if (!is.null(m) && all(is.finite(m)) && isTRUE(all.equal(m[1L, 2L], m[2L, 1L]))) {
+    cov <- tibble::tibble(param = c("T0", "P"), v_T0 = m[, 1L], v_P = m[, 2L])
+    da <- epochs[epochs$signal == cfg$prereg_cov_signal, , drop = FALSE]
+    from_cov <- sqrt(m[1L, 1L] + 2 * da$epoch * m[1L, 2L] + da$epoch^2 * m[2L, 2L]) * cfg$prereg_minutes_per_day
+    diff <- abs(from_cov - da$sigma_pred_min)
+    check <- tibble::tibble(signal = da$signal, epoch = da$epoch, sigma_from_cov_min = from_cov, sigma_stated_min = da$sigma_pred_min,
+                            abs_diff_min = diff,
+                            verdict = ifelse(is.finite(diff) & diff <= cfg$prereg_sigma_check_tol_min, "CONSISTENT",
+                                             ifelse(is.finite(diff), "INCONSISTENT", "INDETERMINATE")))
+  } else {
+    cov <- e_cov
+    check <- e_check
+  }
+  list(status = "ok", message = NA_character_, epochs = epochs, cov = cov, check = check, outcome = outcome)
+}

@@ -72,4 +72,38 @@ things were never read:
 
 Nothing above this heading is edited. Each note is dated and only appended.
 
-(none yet)
+### 2026-11-11: the one download made; the record is unchanged; signal B's times read; the file states its uncertainty (FOUND)
+
+- **The request** was one GET, by `prereg_zip_fetch()` through the target `prereg_zip_file`, of
+  `https://zenodo.org/api/records/23175179/files/tic4206066_S110_prereg_final.zip/content`: HTTP 200, 13,824,518 bytes,
+  sha256 `d1ef51d55b8fce25b41d5deb94a60c26c2af6c4eeb5bc5a4567a1a7717cd6f21`, md5 `bf056d035ec93bd0cb9aeb185c85cac0`, fetched
+  2026-11-11T16:24:26Z, kept as `data/prereg/tic4206066_S110_prereg_final.zip`, logged in `plans/run_log.csv` (stage `prereg`).
+  No metadata request, no retry. The dry run with `--offline` before it named `prereg_zip_file` as the only network target.
+  Every later run reads the kept copy (the run log has no second fetch row).
+- **Against the earlier record** (`plans/prereg_zip_check.csv`): bytes **SAME** (13,824,518 listed on 2026-11-05 and now);
+  md5 **SAME** (`bf056d03...` recorded on 2026-11-10 and now). The file has not changed. There is no earlier sha256 to compare;
+  this is the first one recorded. The signal A period, T0 and all 9 epoch times read from the kept copy equal the values the
+  older target `prereg_ephemeris` stored (difference 0 for the period, T0 and the largest epoch time).
+- **Signal B's times** (target `prereg_ephemeris_b`, now reading the kept copy; `R/prereg_b.R`): present, period 11.13274538 d,
+  3 epochs in the record: epochs 31, 32, 33 at BTJD 4345.98098, 4357.11373 and 4368.24647 (the record's calendar labels:
+  2026-11-01 11:31:27.554, 2026-11-12 14:42:36.754, 2026-11-23 17:53:45.955). All 3 are inside the Sector 110 window; the first
+  is 2026-11-01 11:31 (BTJD 4345.98098). They are in the database `forecasts` table as 3 rows (`example = s110_forward_b`,
+  `signal = B`, `source = prereg`, no bounds), each with a `note` that says they are point forecasts and that **no forecast of
+  ours exists for signal B** (plan 0026: the gate failed). The new `note` column is NA on every other row.
+- **Uncertainty (#30): FOUND.** The field table (`plans/prereg_zip_fields.csv`, from `prereg_json_fields()`) shows two stated
+  uncertainties: for both signals each epoch's `sigma_pred_min` (the 1-sigma uncertainty of the predicted time, in minutes), and
+  for signal A the 2x2 covariance `cov_T0_P` of (T0, P). The file's own text says A's per-epoch sigma follows from that
+  covariance ("per-epoch sigma from the full (T0, P) covariance, no extra factor (errors are injection-calibrated)"), and B's is
+  "1.5 x the joint-fit MCMC per-epoch sigma ... (B timing errors are not injection-calibrated)". The parser
+  (`parse_prereg_uncertainty()`, R/prereg_zip.R) keeps them in `plans/prereg_uncertainty_epochs.csv` (minutes and days),
+  `_cov.csv` and `_outcome.csv` (A: FOUND, 9 of 9 epochs; B: FOUND, 3 of 3). Check (`plans/prereg_uncertainty_check.csv`): the
+  sigma recomputed from the covariance, sqrt(V00 + 2 n V01 + n^2 V11) for epoch number n, equals the stated one at all 9 A
+  epochs (verdict CONSISTENT, difference below the tolerance `prereg_sigma_check_tol_min`). A's stated sigma is about 4.10 to
+  4.15 min; B's is 4.07 to 4.11 min, i.e. about 0.0028 d.
+- **What changed for scoring.** Their times can be scored like ours (a Normal predictive with the stated sigma, PIT) instead of by
+  absolute error only. That scoring rule is not written yet and nothing was changed for it: the frozen A file
+  `plans/forecast_s110.csv` (sha256 `f49544e0c980152fa443f1e6d52002b68e7efe4afcc1b4a0ae4c41a2958a4bca`, byte-identical) still holds
+  their A times as point forecasts, and the database rows stay point forecasts as the task set. Open: a dated note on plan 0026
+  that adopts the stated sigma for scoring, before any Sector 110 data is public.
+- **Not done:** the older target `prereg_ephemeris` was not changed (it feeds the frozen forecast); it still downloads and deletes
+  its temporary copy if it is rebuilt.
