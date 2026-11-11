@@ -308,6 +308,15 @@ exofop_rows <- function(blocks, tic, source, cfg, btjd_offset) {
     get <- function(field) if (is.na(cols[[field]])) rep(NA_character_, nrow(d)) else d[[cols[[field]]]]
     epoch <- to_num(get("epoch"))
     is_bjd <- !is.na(epoch) & epoch > cfg$exofop_bjd_min
+    # a row with neither a period nor an epoch is not an ephemeris row (ExoFOP's target record has a provenance row of
+    # empty fields at the head of its parameters): it is dropped here, so it is never listed as a TOI
+    has_eph <- !is.na(to_num(get("period"))) | !is.na(epoch)
+    d <- d[has_eph, , drop = FALSE]
+    if (nrow(d) == 0L) {
+      next
+    }
+    epoch <- epoch[has_eph]
+    is_bjd <- is_bjd[has_eph]
     out[[length(out) + 1L]] <- tibble::tibble(
       id = get("id"), tic_id = rep(tic, nrow(d)), period_d = to_num(get("period")), period_err_d = to_num(get("period_err")),
       epoch_input = epoch, epoch_scale = ifelse(is.na(epoch), NA_character_, ifelse(is_bjd, "BJD", "BTJD")),
@@ -424,13 +433,34 @@ exofop_need_toi_table <- function(fetch1, r1) {
   identical(r1$outcome, "INDETERMINATE") && fetch1$status %in% c("fetched", "cached")
 }
 
+# The requests the run log records (stage cfg$exofop_log_stage, step "fetch:<label> http:<code> sha256:<hash>"): the record of
+# every request ever made, whatever a later build of the tables sees (a cached reply reports no fetch time). One row per
+# logged request: label, http, sha256, bytes, fetched_utc.
+exofop_logged_fetches <- function(cfg) {
+  empty <- tibble::tibble(label = character(), http = integer(), sha256 = character(), bytes = numeric(), fetched_utc = character())
+  if (!file.exists(cfg$run_log_csv)) {
+    return(empty)
+  }
+  log <- utils::read.csv(cfg$run_log_csv, stringsAsFactors = FALSE,
+                         colClasses = c(stage = "character", run = "character", step = "character", timestamp_utc = "character"))
+  hit <- log$stage == cfg$exofop_log_stage & startsWith(log$step, "fetch:")
+  if (!any(hit)) {
+    return(empty)
+  }
+  l <- log[hit, , drop = FALSE]
+  tibble::tibble(label = sub("^fetch:(\\S+) .*$", "\\1", l$step), http = as.integer(sub("^.* http:(\\d+) .*$", "\\1", l$step)),
+                 sha256 = sub("^.* sha256:(\\S+)$", "\\1", l$step), bytes = as.numeric(l$bytes_in), fetched_utc = l$timestamp_utc)
+}
+
 # The outcome as a one-row table (what plans/exofop_outcome.csv holds): the outcome, its reason, where it came from, the
-# requests' facts, and the chosen ephemeris when FOUND.
-exofop_outcome_table <- function(res, fetches) {
+# requests' facts, and the chosen ephemeris when FOUND. `logged` (exofop_logged_fetches()) gives the number of requests ever
+# made; without it, only the fetches of this build are counted.
+exofop_outcome_table <- function(res, fetches, logged = NULL) {
   ch <- res$chosen
   tibble::tibble(
     outcome = res$outcome, reason = res$reason, from = res$from,
-    requests_made = sum(vapply(fetches, function(f) !is.null(f) && identical(f$status, "fetched"), logical(1))),
+    requests_made = if (is.null(logged)) sum(vapply(fetches, function(f) !is.null(f) && identical(f$status, "fetched"), logical(1)))
+                    else nrow(logged),
     id = if (is.null(ch)) NA_character_ else ch$id,
     period_d = if (is.null(ch)) NA_real_ else ch$period_d,
     period_err_d = if (is.null(ch)) NA_real_ else ch$period_err_d,
@@ -438,15 +468,26 @@ exofop_outcome_table <- function(res, fetches) {
     epoch_err_d = if (is.null(ch)) NA_real_ else ch$epoch_err_d)
 }
 
-# The request log as a table: one row per request that has a fetch result (status, HTTP status, bytes, sha256, time).
-exofop_request_table <- function(fetches, urls) {
+# The request log as a table: one row per request that has a fetch result (status, HTTP status, bytes, sha256, time). A
+# reply read from the cache has no fetch of its own, so its HTTP status and time come from the run log (`logged`) when the
+# logged sha256 is the cached file's; otherwise they stay NA (the file is not the one that was logged).
+exofop_request_table <- function(fetches, urls, logged = NULL) {
   rows <- lapply(names(fetches), function(nm) {
     f <- fetches[[nm]]
     if (is.null(f)) {
       return(NULL)
     }
-    tibble::tibble(request = nm, url = urls[[nm]], status = f$status, http = f$http, bytes = f$bytes, sha256 = f$sha256,
-                   fetched_utc = f$fetched_utc, message = f$message)
+    http <- f$http
+    at <- f$fetched_utc
+    if (!is.null(logged) && identical(f$status, "cached") && !is.na(f$sha256)) {
+      m <- logged[logged$label == nm & logged$sha256 == f$sha256, , drop = FALSE]
+      if (nrow(m) >= 1L) {
+        http <- m$http[1L]
+        at <- m$fetched_utc[1L]
+      }
+    }
+    tibble::tibble(request = nm, url = urls[[nm]], status = f$status, http = http, bytes = f$bytes, sha256 = f$sha256,
+                   fetched_utc = at, message = f$message)
   })
   dplyr::bind_rows(rows)
 }

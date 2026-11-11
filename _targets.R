@@ -712,12 +712,14 @@ list(
   tar_target(
     exofop_tables,
     list(rows = exofop_result$rows,
-         outcome = exofop_outcome_table(exofop_result, list(exofop_help_file, exofop_functions_file, exofop_target_file, exofop_toi_file)),
+         outcome = exofop_outcome_table(exofop_result, list(exofop_help_file, exofop_functions_file, exofop_target_file, exofop_toi_file),
+                                        exofop_logged_fetches(cfg_exofop)),
          urls = exofop_documented,
          requests = exofop_request_table(
            list(help = exofop_help_file, functions = exofop_functions_file, target = exofop_target_file, toi_table = exofop_toi_file),
            list(help = cfg_exofop$exofop_help_url, functions = exofop_functions_link$url, target = exofop_target_url_for(control_claims$tic_id[1], cfg_exofop),
-                toi_table = cfg_exofop$exofop_toi_table_url)))
+                toi_table = cfg_exofop$exofop_toi_table_url),
+           exofop_logged_fetches(cfg_exofop)))
   ),
   rec_out_targets("exofop_tables", "exofop", c("rows", "outcome", "urls", "requests")),
   tar_target(

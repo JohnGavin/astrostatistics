@@ -264,7 +264,9 @@ CONFIG <- list(
   exofop_bjd_min = 2.4e6, # an epoch above this is a BJD (converted to BTJD with forecast_btjd_offset); below, already BTJD
   exofop_frozen_stem = "forecast_s110_exofop", # plans/<stem>.csv, plans/<stem>.sha256 (its own write-once freeze)
   # Header names of the reply, per kept field: matched after lower-casing and dropping everything but letters and digits,
-  # first candidate present wins. The one home of ExoFOP's column names.
+  # first candidate present wins. The one home of ExoFOP's column names. The last candidate of duration, depth, disposition
+  # and date ("dur", "depp", "disp", "pdate") and the match of period/epoch/their errors ("per", "per_e", "epoch", "epoch_e")
+  # are the names of the real target record (planet_parameters of target.php?id=...&json, 2026-11-11; dur in hours, depp in ppm).
   exofop_columns = list(
     tic = c("ticid", "tic", "ticidentifier"),
     id = c("toi", "ctoi", "toiid", "name", "toiitem"),
@@ -272,10 +274,10 @@ CONFIG <- list(
     period_err = c("perioddayserr", "perioderr", "pererr", "pere", "perioddayserror", "perioderror", "periodunc"),
     epoch = c("epochbjd", "transitepochbjd", "epoch", "tc", "transitmidpointbjd", "transitepoch"),
     epoch_err = c("epochbjderr", "transitepochbjderr", "epocherr", "epoche", "tcerr", "epochbjderror", "epochunc"),
-    duration = c("durationhours", "duration", "durationh", "transitdurationhours"),
-    depth = c("depthppm", "depth", "depthmmag", "transitdepth"),
-    disposition = c("tfopwgdisposition", "disposition", "userdisposition", "tfopdisposition"),
-    date = c("date", "tessdisposition", "modified", "lastmodified", "created")
+    duration = c("durationhours", "duration", "durationh", "transitdurationhours", "dur"),
+    depth = c("depthppm", "depth", "depthmmag", "transitdepth", "depp"),
+    disposition = c("tfopwgdisposition", "disposition", "userdisposition", "tfopdisposition", "disp"),
+    date = c("date", "tessdisposition", "modified", "lastmodified", "created", "pdate")
   ),
 
   # --- signal B (11.13 d): search and frozen forecast (plans/0026-s110-forecast.md section "Signal B", ISSUES.md #34) ---

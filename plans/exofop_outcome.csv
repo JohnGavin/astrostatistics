@@ -1,2 +1,2 @@
 "outcome","reason","from","requests_made","id","period_d","period_err_d","epoch_btjd","epoch_err_d"
-"INDETERMINATE","no reply (refused): no documented URL for this request","target_record",1,,,,,
+"FOUND","1 row(s); ephemeris of TOI 7930.02","target_record",3,"TOI 7930.02",3.18278784028707,3.98352786391674e-06,4040.11396900006,0.00182488069122871

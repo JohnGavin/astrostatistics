@@ -373,3 +373,74 @@ test_that("the addresses of requests 1 and 2 are ones the Download Functions pag
   expect_true(CONFIG$exofop_toi_table_url %in% doc$url)
   expect_match(CONFIG$exofop_toi_table_url, "^https://")
 })
+
+cfg_json <- utils::modifyList(cfg_x, list(exofop_target_ext = "json"))
+
+# ---- the shape of the real target record (target.php?id=<TIC>&json, plan 0027 request 1) ----------------------------------
+# Synthetic values in the real structure: basic_info, tois (rows with the dispositions), planet_parameters (a provenance row
+# of empty fields, then one row per TOI with per, per_e, epoch (BJD), epoch_e, dur (hours), dep_p (ppm), disp, pdate).
+real_shape <- function(params) {
+  jsonlite::toJSON(list(basic_info = list(tic_id = sprintf("%.0f", TIC)),
+                        tois = list(list(toi = "TOI 1.01", disp_tess = "PC")), planet_units = list(per = "days"),
+                        planet_parameters = params, stellar_parameters = list(list(prov = "x", teff = "5000"))),
+                   auto_unbox = TRUE, null = "null")
+}
+prov <- list(prov = "toi", prov_title = "TOIs (TESS Project)", prov_num = "2")
+toi_a <- list(name = "TIC 1.02", toi = "TOI 1.02", disp = "", epoch = sprintf("%.1f", OFFSET + 4300.5), epoch_e = ".0021", per = "3.18", per_e = ".000004",
+              dur = "1.8", dep_p = "460", pdate = "2026-11-07 12:03:49")
+toi_b <- list(name = "TIC 1.01", toi = "TOI 1.01", disp = "", epoch = sprintf("%.1f", OFFSET + 4310.5), epoch_e = ".0019", per = "11.13", per_e = ".000013",
+              dur = "1.5", dep_p = "910", pdate = "2026-11-07 12:03:49")
+
+test_that("the real target record's shape: the provenance row is dropped, the row nearest the claimed period is chosen, all fields are read", {
+  r <- classify(real_shape(list(prov, toi_a, toi_b)), kind = "target", cfg = cfg_json)
+  expect_identical(r$outcome, "FOUND")
+  expect_equal(nrow(r$rows), 2L)                                  # the provenance row (no period, no epoch) is not a TOI row
+  expect_false(any(is.na(r$rows$id)))
+  expect_identical(r$chosen$id, "TOI 1.02")                       # 3.18 d is the claim; the 11.13 d row is the other signal
+  expect_equal(r$chosen$period_d, 3.18)
+  expect_equal(r$chosen$period_err_d, 4e-6)
+  expect_equal(r$chosen$epoch_btjd, 4300.5)
+  expect_identical(r$chosen$epoch_scale, "BJD")
+  expect_equal(r$chosen$epoch_err_d, 0.0021)
+  expect_equal(r$chosen$duration_h, 1.8)
+  expect_equal(r$chosen$depth, 460)
+  expect_identical(r$chosen$source_date, "2026-11-07 12:03:49")
+  # the 11.13 d row is chosen when that is the claim
+  expect_identical(classify(real_shape(list(prov, toi_a, toi_b)), kind = "target", claim = 11.13, cfg = cfg_json)$chosen$id, "TOI 1.01")
+})
+
+test_that("a record with only the provenance row is never FOUND: no TOI row means INDETERMINATE with a reason", {
+  r <- classify(real_shape(list(prov)), kind = "target", cfg = cfg_json)
+  expect_identical(r$outcome, "INDETERMINATE")
+  expect_equal(nrow(r$rows), 0L)
+  expect_true(nzchar(r$reason))
+})
+
+test_that("the run log is the record of every request: the outcome counts them, and a cached reply gets its logged HTTP status and time", {
+  d <- withr::local_tempdir()
+  src <- file.path(d, "r.html")
+  writeLines("<html>x</html>", src)
+  cfg <- utils::modifyList(cfg_x, list(data_dir = d, run_log_csv = file.path(d, "run_log.csv"), exofop_min_gap_s = 0))
+  expect_equal(nrow(exofop_logged_fetches(cfg)), 0L)                                 # no log yet: none, not an error
+  path <- file.path(d, "exofop", "help.html")
+  f1 <- exofop_fetch_cached(paste0("file://", src), path, cfg, "help", git_sha = "abc123")
+  f2 <- exofop_fetch_cached(paste0("file://", src), path, cfg, "help", git_sha = "abc123")      # now cached: no fetch time of its own
+  expect_identical(f2$status, "cached")
+  expect_true(is.na(f2$fetched_utc))
+  lg <- exofop_logged_fetches(cfg)
+  expect_equal(nrow(lg), 1L)
+  expect_identical(lg$label, "help")
+  expect_identical(lg$sha256, f1$sha256)
+  expect_equal(lg$bytes, f1$bytes)
+  expect_identical(lg$fetched_utc, f1$fetched_utc)
+  tab <- exofop_request_table(list(help = f2), list(help = "u"), lg)
+  expect_identical(tab$fetched_utc, f1$fetched_utc)                                   # the time of the real request, from the log
+  expect_equal(tab$http, lg$http)                                                     # (a file:// request logs status 0)
+  # a cached file that is not the one that was logged keeps NA: the log is not claimed for another file
+  other <- utils::modifyList(f2, list(sha256 = strrep("0", 64)))
+  expect_true(is.na(exofop_request_table(list(help = other), list(help = "u"), lg)$fetched_utc))
+  # requests_made is the number ever made (logged), not the number of this build
+  res <- list(outcome = "INDETERMINATE", reason = "r", from = "target_record", chosen = NULL)
+  expect_equal(exofop_outcome_table(res, list(f2), lg)$requests_made, 1L)
+  expect_equal(exofop_outcome_table(res, list(f2))$requests_made, 0L)                 # without the log, this build fetched none
+})

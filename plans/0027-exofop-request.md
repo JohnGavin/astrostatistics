@@ -152,3 +152,41 @@ Committed before request 1.
 - **A bookkeeping effect of the committed tables:** `plans/exofop_requests.csv` and `plans/exofop_outcome.csv` describe the
   latest build, so request 0 now shows status `cached` and no fetch time there; its fetch facts (HTTP 200, 15,784 bytes,
   sha256 `49626c7c...`, 2026-11-10T11:50:17Z) stay in `plans/run_log.csv`, which is the record of every request.
+
+### 2026-11-11 (c): request 1 made; outcome FOUND; the exofop forecast frozen; request 2 not needed
+
+- **Request 1** was one GET, by the target `exofop_target_file`, of
+  `https://exofop.ipac.caltech.edu/tess/target.php?id=4206066&json` (the documented form, note (b)): HTTP 200, 15,194 bytes,
+  sha256 `00600311555c22ae97e5c64273ff1cbba37fc819edbded81fff620d935cbf0fe`, fetched 2026-11-11T16:11:39Z, cached in
+  gitignored `data/exofop/target.json`, logged in `plans/run_log.csv`. Request 2 (the TOI table) was **not made**: request 1
+  settled the question (`exofop_need_toi_table()` is false after FOUND). **Requests made in all: 3 of at most 4** (the
+  run log holds all three; `plans/exofop_outcome.csv` now reports `requests_made` from it).
+- **Outcome: FOUND** (`plans/exofop_outcome.csv`; every value below is from the parser's tables `plans/exofop_rows.csv`
+  and `plans/exofop_outcome.csv`). TIC 4206066 is a TOI, TOI-7930, with two rows in the record's planet parameters:
+
+| id | period (d) | period error (d) | epoch (BJD) | epoch (BTJD) | epoch error (d) | duration (h) | depth (ppm) |
+|---|---|---|---|---|---|---|---|
+| TOI 7930.02 | 3.18278784 | 3.9835e-06 | 2461040.113969 | 4040.113969 | 0.00182488 | 1.7752 | 461.53 |
+| TOI 7930.01 | 11.13272674 | 1.2582e-05 | 2461034.264547 | 4034.264547 | 0.00181286 | 1.5207 | 910.28 |
+
+  The row nearest the claimed period of signal A (3.18 d, within `inj_tolerance`) is TOI 7930.02, so that is the ephemeris
+  of record for this plan. The other row, 11.13 d, is the period of signal B; it is kept in `plans/exofop_rows.csv` and no
+  forecast is made from it (plan 0026 has no B forecast). Both rows carry the record's date, 2026-11-07 12:03:49.
+- **Parser against the real reply.** The first run on the real record chose the right row but also listed a provenance row
+  of empty fields at the head of `planet_parameters` (no period, no epoch) as a TOI row, and left duration, depth and date
+  empty because the header names differ from the candidates written before any reply was seen. Fixed in committed code,
+  with tests on a synthetic record of the same shape: rows with neither a period nor an epoch are dropped, and the
+  candidates `dur`, `depp` (depth in ppm), `disp`, `pdate` were added to `exofop_columns` in config.R, from the real header
+  as the parser listed it. The disposition of each TOI is in the record's separate `tois` list (`disp_tess`, `disp_tfop`),
+  not in the parameter rows, so the `disposition` column stays empty; it is not used by any outcome.
+- **The exofop forecast** of Sector 110 was computed with plan 0026's formula (one component, weight 1, unscaled: mean
+  t0 + n P, sd sqrt(t0_err^2 + n^2 P_err^2)) for the 9 transits in the window, and **frozen** in its own write-once file
+  `plans/forecast_s110_exofop.csv`, sha256 `1bdb58923dc9f9bc39462a4bd6e797ec43c631ea8e25155a931ce13af9979e87`
+  (`plans/forecast_s110_exofop.sha256`), on 2026-11-11, before the freeze deadline (2026-12-01) and before any Sector 110
+  data is public, so it counts as frozen with the others. `plans/forecast_s110.csv` was not touched (sha256 beginning
+  `f49544e0`, unchanged). The database table `forecasts` now carries 9 rows with `source = exofop`, each with that file's hash.
+- **Caveat on independence.** The ExoFOP record is dated 2026-11-07 (a date, not a statement of how it was made), and its TOI notes say "potential multi; variable host" with source `qlp-s98-ffi`. Whether
+  it was derived independently of the pre-registered ephemeris cannot be told from the reply. The forecast is labelled
+  with its source and fetch date and is scored as plan 0026 says.
+- **Request 0b's address by code.** For the record: the address of request 0b was produced by `exofop_link_url()` from the
+  cached reply of request 0, as stated in the note of the same date.
