@@ -94,3 +94,32 @@ before this note).
   made. A later dated note can authorise it (it would replace request 0's role) and
   then requests 1 and 2 follow as written. The NASA Exoplanet Archive fallback needs
   its own amendment (see "Not in this plan").
+
+### 2026-11-11: the owner raised the cap from 3 to 4 requests; request 0b is one GET of the "ExoFOP Download Functions" page
+
+Owner "go" 2026-11-11 (ISSUES.md #35). This note is committed before the request.
+
+- **The cap is now 4 requests.** The extra one, **request 0b**, is one GET of the page that request 0's reply links as
+  "ExoFOP Download Functions". Requests 1 and 2 stay as written above (the target record, and the TOI table only if
+  request 1 settles nothing), each made only if request 0b documents a machine-readable address for it. Requests made
+  so far: 1 (request 0, 2026-11-10). With 0b that is 2 of at most 4.
+- **The address is not typed here.** It is read from the cached reply of request 0 (`data/exofop/help.html`) by
+  `exofop_link_url()` (R/exofop.R): the one anchor whose text is `exofop_functions_link_text` in config.R, its href
+  resolved against `exofop_help_url`, and accepted only when it is an https address on the same host as the front page.
+  The page it gives, by that code on the cached reply, is
+  `https://exofop.ipac.caltech.edu/tess/Introduction_to_ExoFOP_php_functions.php` (the href as written in the reply is
+  `Introduction_to_ExoFOP_php_functions.php`, relative). That is the address the target `exofop_functions_link` computes; a
+  different address would be a different request and needs its own note.
+- **Rules as for request 0:** by the target `exofop_functions_file` (committed code), no account, no key, no cookies, the
+  generic User-Agent, at least 5 s after the previous request, cached in gitignored `data/exofop/functions.html`, sha256
+  and fetch time in `plans/run_log.csv`, refused above 20 MB (`exofop_max_bytes`), never repeated.
+- **The reply is untrusted data.** It is read only by the committed function `exofop_documented_urls()`, which lists every
+  address the page writes (hrefs and text) that is on the same site, with the text around it, into
+  `plans/exofop_urls.csv`. Nothing on the page is executed or followed by the pipeline.
+- **What happens next:** if that table documents an address that returns one target's record by TIC and/or the TOI table
+  in a machine-readable form, a further dated note quotes the address(es) from `plans/exofop_urls.csv`, is committed, and
+  only then are requests 1 and (if needed) 2 made. If it documents none, the outcome stays INDETERMINATE (no documented
+  URL), with that reason, and nothing more is requested.
+- The older follow-up stage (plan 0016) holds two ExoFOP download addresses in config.R (`exofop_toi_url`,
+  `exofop_ctoi_url`). They came from an earlier plan, are not documented by anything read for this one, and are not used by
+  this plan.
