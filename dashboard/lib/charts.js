@@ -595,7 +595,7 @@ async function renderNoise() {
 // forecast_components, observations, scores); the page types none. fact() marks a figure that the
 // pipeline owns as <span data-fact="key">, so its one home stays the table it is read from.
 const fact = (key, text) => el("span", { "data-fact": key }, text);
-const SOURCE_LABEL = { ours: "our alias mixture", ours_naive: "naive, best alias only", prereg: "pre-registered" };
+const SOURCE_LABEL = { ours: "our alias mixture", ours_naive: "naive forecast", prereg: "pre-registered" };
 const SOURCE_COLOUR = { ours: "primary", ours_naive: "secondary", prereg: "accent" };
 const SOURCE_TERM = { ours: "cycle-alias", ours_naive: "cycle-count", prereg: "pre-registration" };
 const hours = (d) => (Number.isFinite(d) ? d * 24 : null);
@@ -605,6 +605,9 @@ const yesNo = (v) => (v === null || v === undefined ? "" : v ? "yes" : "no");
 async function predictionData() {
   const [fc, comps, obs, sc] = await Promise.all([loadTable("forecasts"), loadTable("forecast_components"), loadTable("observations"), loadTable("scores")]);
   if (fc.length === 0) throw new Error("this snapshot holds no forecast: run the forecast_db target and rebuild the page");
+  // the naive forecast's label is a setting (config.R forecast_naive_label); it travels with its rows
+  const named = fc.find((r) => r.source === "ours_naive" && r.source_label);
+  if (named) SOURCE_LABEL.ours_naive = named.source_label;
   const fwd = fc.filter((r) => r.example.endsWith("_forward")).sort((a, b) => a.cycle - b.cycle);
   const bt = fc.filter((r) => r.example.endsWith("_backtest"));
   if (fwd.length === 0) throw new Error("the forecasts table has no forward forecast");
@@ -647,7 +650,7 @@ async function renderPredictionTable() {
     ], rows, { sortKey: "cycle" }),
     caption: el("span", {}, `n = ${fmt.int(rows.length)} transits of signal ${first.signal} of `, gl("tic", "TIC"), ` ${fmt.id(first.star)} in `, gl("sector", "sector"), ` ${fmt.int(first.sector)}, frozen under `,
       gl("checksum", "checksum"), ` `, fact("frozen_sha256", String(first.frozen_sha256 ?? "").slice(0, 12)), `. Method: transit times from earlier sectors fit several `, gl("cycle-alias", "cycle-count aliases"),
-      `; ours weights them by fit and gives the median and the central ${inner}% range of that mixture (the ${outer}% range is in the next tab), the naive forecast keeps the best alias alone, and the pre-registered times come from the published ephemeris. `,
+      `; ours weights them by fit and gives the median and the central ${inner}% range of that mixture (the ${outer}% range is in the next tab), the naive forecast (${SOURCE_LABEL.ours_naive}) keeps the best alias alone, and the pre-registered times come from the published ephemeris. `,
       medGap === null ? null : `The pre-registered times fall a median ${fmt.fixed(1)(Math.abs(medGap))} h ${medGap >= 0 ? "later" : "earlier"} than ours. `,
       ratio === null ? null : `Our range is ${fmt.fixed(0)(ratio)} times the naive one, which ignores the rival aliases. `,
       `Caveat: the scale of the fit is ${first.scale_s === null ? "not stated" : fmt.fixed(2)(first.scale_s)}, so the fit is worse than its stated errors and the ranges are widened to match; the forecast stays unscored until the sector's data is public. Times are UTC, converted from `,
@@ -672,12 +675,20 @@ const MARK_LABEL = { ours: "our peaks (size and shade: weight)", prereg: "pre-re
 const MARK_COLOUR = { ours: "primary", prereg: "accent", exofop: "secondary", observed: "muted" };
 const MARK_TERM = { ours: "cycle-alias", prereg: "pre-registration", exofop: "exofop", observed: "transit" };
 
+// The x-axis title; on a narrow chart it is a line of the page under the figure (an in-chart title is cut off at the edges).
+const X_TITLE = "Hours from our heaviest peak →";
+
 async function renderPredictionIntervals() {
   const [Plot, { fwd, other, comps, obs }] = await Promise.all([getPlot(), predictionData()]);
   const { panels, marks } = peakMarks({ forecasts: [...fwd, ...other], components: comps, observations: obs });
   const drawn = marks.filter((m) => m.kind !== "note");
   const lanes = Object.keys(MARK_COLOUR).filter((k) => marks.some((m) => m.lane === k));
   const peaks = marks.filter((m) => m.kind === "peak");
+  const narrow = plotWidth() < LABEL_MIN_WIDTH_PX;
+  // a lane note ("no forecast of ours ...") is drawn in its lane on a wide chart; on a narrow one it would overprint the
+  // row labels, so its text (from the table) is said once under the legend instead
+  const noteTexts = [...new Set(marks.filter((m) => m.kind === "note").map((m) => m.text))];
+  const noteSignals = [...new Set(marks.filter((m) => m.kind === "note").map((m) => m.signal))];
   const layers = [Plot.ruleX([0], cls("s-rule"))];
   for (const k of lanes) {
     const d = drawn.filter((m) => m.lane === k), c = MARK_COLOUR[k];
@@ -687,16 +698,16 @@ async function renderPredictionIntervals() {
   }
   layers.push(
     Plot.text(plotWidth() >= LABEL_MIN_WIDTH_PX ? peaks : [], { y: "lane", fy: "panel", x: "x", text: "label", dy: -16, ...cls("s-label") }),
-    Plot.text(marks.filter((m) => m.kind === "note"), { y: "lane", fy: "panel", text: "text", frameAnchor: "left", dx: 6, lineWidth: Math.floor((plotWidth() / chartPx()) * NOTE_SHARE), ...cls("s-label") }),
+    Plot.text(narrow ? [] : marks.filter((m) => m.kind === "note"), { y: "lane", fy: "panel", text: "text", frameAnchor: "left", dx: 6, lineWidth: Math.floor((plotWidth() / chartPx()) * NOTE_SHARE), ...cls("s-label") }),
     Plot.tip(drawn, Plot.pointer({ x: "x", y: "lane", fy: "panel", title: (d) => [
       `${MARK_LABEL[d.lane] ?? d.lane}, ${d.panel}`, `${d.mean_utc} UTC`, `BTJD ${fmt.fixed(4)(d.mean)}`,
       d.weight !== null && d.kind === "peak" ? `weight ${d.weight_text}` : null, Number.isFinite(d.sd_h) ? `one sd ${fmt.fixed(2)(d.sd_h)} h` : "no stated error",
       `${fmt.fixed(2)(d.x)} h from the reference`].filter(Boolean).join("\n") })));
   const figure = Plot.plot({
     ...baseOpts(), height: Math.max(340, 36 * lanes.length * panels.length + 90),
-    x: { label: "Hours from our heaviest peak →", grid: true },
+    x: { label: narrow ? null : X_TITLE, grid: true },
     y: { axis: null, domain: lanes },
-    fy: { label: "Signal and transit cycle ↓", domain: panels },
+    fy: { label: narrow ? null : "Signal and transit cycle ↓", domain: panels },
     marks: layers,
   });
   const nPanels = panels.length, cut = peaks.length ? fmt.fixed(3)(comps[0].weight_cut) : "n/a";
@@ -704,7 +715,9 @@ async function renderPredictionIntervals() {
   const nOther = new Set(other.map((r) => r.cycle)).size;
   const rows = drawn.map((m) => ({ ...m, lane_label: MARK_LABEL[m.lane] ?? m.lane }));
   return {
-    figure: el("div", {}, legend(lanes.map((k) => [k === "observed" ? "triangle" : "circle", `s-${MARK_COLOUR[k]}`, MARK_LABEL[k], MARK_TERM[k]])), figure),
+    figure: el("div", {}, legend(lanes.map((k) => [k === "observed" ? "triangle" : "circle", `s-${MARK_COLOUR[k]}`, MARK_LABEL[k], MARK_TERM[k]])),
+      narrow && noteTexts.length ? el("p", { class: "chart-note" }, `In the signal ${noteSignals.join(" and ")} panels, our row says: ${noteTexts.join("; ")}.`) : null, figure,
+      narrow ? el("p", { class: "chart-note", style: "text-align:center" }, X_TITLE) : null),
     caption: el("span", {}, `n = ${fmt.int(nPanels)} transit panels (${fmt.int(nPanels - nOther)} of signal A, ${fmt.int(nOther)} of signal B), ${fmt.int(peaks.length)} peaks in all, a median of ${fmt.int(perPanel)} per panel. `,
       `Each peak is one `, gl("cycle-alias", "cycle-count alias"), ` of our forecast whose weight is at least ${cut}: the dot is its mean, the bar one `, gl("standard-deviation", "standard deviation"),
       ` each side, and its size and shade follow its weight (labelled when the weight is at least ${fmt.fixed(2)(LABEL_MIN_SHARE)}; the tooltip always gives it). The other rows are the pre-registered time with the error the record states, the `, gl("exofop", "ExoFOP"), ` time with its published error, and the observed time once it exists. `,
@@ -749,11 +762,11 @@ async function renderPredictionBacktest() {
   const nOurs = rows.filter((r) => r.source === "ours" && r.kind === "transit").length;
   return {
     figure: el("div", {}, legend([["circle", "s-primary", "ours: one transit", "cdf-at-obs"], ["triangle", "s-primary", "ours: the sector's epoch", "cdf-at-obs"],
-      ["circle", "s-secondary", "naive: one transit", "cycle-count"], ["triangle", "s-secondary", "naive: the sector's epoch", "cycle-count"]]), figure),
+      [ "circle", "s-secondary", `${SOURCE_LABEL.ours_naive}: one transit`, "cycle-count"], ["triangle", "s-secondary", `${SOURCE_LABEL.ours_naive}: the sector's epoch`, "cycle-count"]]), figure),
     caption: el("span", {}, `n = ${fmt.int(nOurs)} timed transits and one stacked epoch of the held-out `, gl("sector", "sector"), `. Method: the fit sees only the earlier sectors; each observed time is placed on the forecast's cumulative distribution (its `,
       gl("cdf-at-obs", "CDF at the observed time"), `), and the dashed lines are the limits ${fmt.fixed(3)(lo)} and ${fmt.fixed(3)(hi)}, fixed beforehand. `,
-      epoch ? el("strong", {}, `Outcome on the epoch: `, fact("backtest_outcome", epoch.outcome ?? "INDETERMINATE"), `. `) : null, epoch?.reason ? `${epoch.reason} ` : null,
-      `Caveat: one star gives few correlated values of the CDF at the observed time, so this tests the machinery and says nothing about calibration; a value near one half also comes from a forecast so wide that nothing could contradict it.`),
+      epoch ? el("strong", {}, `Outcome on the epoch${epoch.post_hoc ? " (a rule set after this result was seen: post hoc)" : ""}: `, fact("backtest_outcome", epoch.outcome ?? "INDETERMINATE"), `. `) : null, epoch?.reason ? el("span", {}, fact("backtest_reason", epoch.reason), ` `) : null,
+      `Caveat: one star gives few correlated values of the CDF at the observed time, so this tests the machinery and says nothing about calibration; a value near one half also comes from a forecast so wide that nothing could contradict it, which is why such a forecast is INDETERMINATE and is judged by its log score.`),
     table: { columns: [
       { key: "cycle", label: "Cycle", term: "cycle-count", num: true, fmt: fmt.int },
       { key: "source", label: "Source", term: "cycle-alias", cell: (r) => SOURCE_LABEL[r.source] ?? r.source, sortValue: (r) => r.source },
@@ -764,7 +777,8 @@ async function renderPredictionBacktest() {
       { key: "log_score", label: "Log score", term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
       { key: "inside_68", label: "Inside inner range", term: "predictive-interval", cell: (r) => yesNo(r.inside_68), sortValue: (r) => r.inside_68 },
       { key: "inside_95", label: "Inside outer range", term: "predictive-interval", cell: (r) => yesNo(r.inside_95), sortValue: (r) => r.inside_95 },
-      { key: "outcome", label: "Outcome", term: "indeterminate" }], rows, sortKey: "cycle" },
+      { key: "outcome", label: "Outcome", term: "indeterminate" },
+      { key: "reason", label: "Reason", term: "indeterminate" }], rows, sortKey: "cycle" },
     openTable: true,
   };
 }
@@ -778,8 +792,8 @@ async function predictionChips() {
     { label: "forecast sector", term: "sector", value: fmt.int(first.sector), hint: "The sector whose transits are forecast" },
     { label: "transits forecast", term: "cycle-count", value: fmt.int(new Set(fwd.map((r) => r.cycle)).size), hint: "One per orbit counted from the last observed sector" },
     { label: "aliases kept", term: "cycle-alias", value: fmt.int(ours?.n_alias), hint: "Cycle counts that stay in the mixture after the weight cut" },
-    { label: "frozen", term: "checksum", value: String(first.frozen_sha256 ?? "").slice(0, 12), hint: "First characters of the checksum of the frozen forecast file" },
-    { label: "backtest outcome", term: "cdf-at-obs", value: epoch ? (epoch.outcome ?? "INDETERMINATE") : (bt.length ? "not scored" : "no backtest"), accent: epoch?.outcome === "PASS", hint: epoch?.reason ?? "The rule is fixed before the observations are seen" },
+    { label: "frozen", term: "checksum", value: String(first.frozen_sha256 ?? "").slice(0, 12), hint: `Checksum of the frozen forecast file: ${first.frozen_sha256 ?? "n/a"}` },
+    { label: epoch?.post_hoc ? "backtest outcome, post hoc" : "backtest outcome", term: "cdf-at-obs", value: epoch ? (epoch.outcome ?? "INDETERMINATE") : (bt.length ? "not scored" : "no backtest"), accent: epoch?.outcome === "PASS", hint: epoch?.reason ?? "The rule is fixed before the observations are seen" },
   ]);
 }
 
