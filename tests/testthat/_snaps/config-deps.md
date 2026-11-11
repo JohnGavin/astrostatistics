@@ -87,25 +87,28 @@
       [163] "control_alias_factors"              "control_cutoff_metric"             
       [165] "control_radius_nsigma"              "tic_api_url"                       
       [167] "prereg_record_url"                  "prereg_file_key"                   
-      [169] "prereg_member"                      "prereg_radius_record_url"          
-      [171] "prereg_radius_zip_key"              "prereg_radius_member"              
-      [173] "prereg_radius_json_key"             "prereg_radius_max_zip_bytes"       
-      [175] "other_years_provenance"             "followup_tic_id"                   
-      [177] "followup_rank"                      "gaia_tap_url"                      
-      [179] "gaia_adql_dr3_id"                   "gaia_param_columns"                
-      [181] "gaia_adql_params"                   "gaia_adql_vari"                    
-      [183] "gaia_vari_tables"                   "exofop_toi_url"                    
-      [185] "exofop_ctoi_url"                    "followup_tries"                    
-      [187] "followup_retry_wait_s"              "data_dir"                          
-      [189] "run_log_csv"                        "control_log_stage"                 
-      [191] "plans_dir"                          "plan_files"                        
-      [193] "hf_repo"                            "hf_stage_dir"                      
-      [195] "hf_row_group"                       "hf_star_columns"                   
-      [197] "read_one_star_target_s"             "read_speed_reps"                   
-      [199] "metrics_db"                         "metrics_csv"                       
-      [201] "metrics_seconds"                    "disk_min_free_gib"                 
-      [203] "disk_hard_floor_gib"                "disk_poll_seconds"                 
-      [205] "disk_per_star_parents"             
+      [169] "prereg_member"                      "prereg_zip_cache_dir"              
+      [171] "prereg_zip_log_stage"               "prereg_zip_max_bytes"              
+      [173] "prereg_zip_timeout_s"               "prereg_zip_expected_bytes"         
+      [175] "prereg_zip_earlier_md5"             "prereg_radius_record_url"          
+      [177] "prereg_radius_zip_key"              "prereg_radius_member"              
+      [179] "prereg_radius_json_key"             "prereg_radius_max_zip_bytes"       
+      [181] "other_years_provenance"             "followup_tic_id"                   
+      [183] "followup_rank"                      "gaia_tap_url"                      
+      [185] "gaia_adql_dr3_id"                   "gaia_param_columns"                
+      [187] "gaia_adql_params"                   "gaia_adql_vari"                    
+      [189] "gaia_vari_tables"                   "exofop_toi_url"                    
+      [191] "exofop_ctoi_url"                    "followup_tries"                    
+      [193] "followup_retry_wait_s"              "data_dir"                          
+      [195] "run_log_csv"                        "control_log_stage"                 
+      [197] "plans_dir"                          "plan_files"                        
+      [199] "hf_repo"                            "hf_stage_dir"                      
+      [201] "hf_row_group"                       "hf_star_columns"                   
+      [203] "read_one_star_target_s"             "read_speed_reps"                   
+      [205] "metrics_db"                         "metrics_csv"                       
+      [207] "metrics_seconds"                    "disk_min_free_gib"                 
+      [209] "disk_hard_floor_gib"                "disk_poll_seconds"                 
+      [211] "disk_per_star_parents"             
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -235,6 +238,14 @@
       [1] "prereg_record_url"  "prereg_file_key"    "prereg_member"     
       [4] "download_tries"     "download_timeout_s"
       
+      $prereg_zip
+       [1] "prereg_record_url"         "prereg_file_key"          
+       [3] "prereg_member"             "prereg_zip_cache_dir"     
+       [5] "prereg_zip_log_stage"      "prereg_zip_max_bytes"     
+       [7] "prereg_zip_timeout_s"      "prereg_zip_expected_bytes"
+       [9] "prereg_zip_earlier_md5"    "data_dir"                 
+      [11] "run_log_csv"              
+      
       $prereg_radius
       [1] "prereg_radius_record_url"    "prereg_radius_zip_key"      
       [3] "prereg_radius_member"        "prereg_radius_json_key"     
@@ -342,6 +353,9 @@
       
       $cfg_prereg_radius
       [1] "CFG_PREREG_RADIUS"
+      
+      $cfg_prereg_zip
+      [1] "CFG_PREREG_ZIP"
       
       $cfg_quality_findings
       [1] "CFG_QUALITY_FINDINGS"

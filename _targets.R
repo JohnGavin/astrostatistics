@@ -69,6 +69,7 @@ list(
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
   tar_target(cfg_prereg_radius, CFG_PREREG_RADIUS),
+  tar_target(cfg_prereg_zip, CFG_PREREG_ZIP),
   tar_target(cfg_other_years, CFG_OTHER_YEARS),
   tar_target(cfg_followup, CFG_FOLLOWUP),
   tar_target(cfg_plans, CFG_PLANS),
@@ -246,9 +247,19 @@ list(
   # the claims' period and prediction window checked against a machine-readable
   # source (ISSUES.md #9); a failed fetch is INDETERMINATE with its reason
   tar_target(prereg_ephemeris, fetch_prereg_ephemeris(cfg_prereg)),
-  # signal B's entry of the same record (R/prereg_b.R; plans/0026 "Signal B" item 5). Not read by the frozen forecasts yet:
-  # it needs one request, because the ZIP of the line above is not kept
-  tar_target(prereg_ephemeris_b, fetch_prereg_ephemeris_b(cfg_prereg)),
+  # plans/0028-prereg-redownload.md (ISSUES.md #34, #30): the same record's ZIP downloaded ONCE and kept under data/prereg/
+  # (never deleted, never fetched again; sha256 and time in plans/run_log.csv). Signal B's times and any stated uncertainty are
+  # read from the kept copy, so every later run is offline. prereg_ephemeris above is left as it was: it feeds the frozen forecast.
+  tar_target(prereg_zip_file, prereg_zip_fetch(cfg_prereg_zip), deployment = "main"),
+  tar_target(prereg_zip_json, prereg_zip_member_text(prereg_zip_file, cfg_prereg_zip$prereg_member)),
+  tar_target(
+    prereg_zip_tables,
+    list(check = prereg_zip_check(prereg_zip_file, cfg_prereg_zip),
+         fields = prereg_json_fields(prereg_zip_json$text))
+  ),
+  rec_out_targets("prereg_zip_tables", "prereg_zip", c("check", "fields")),
+  # signal B's entry of the record (R/prereg_b.R; plans/0026 "Signal B" item 5), read from the kept copy
+  tar_target(prereg_ephemeris_b, prereg_b_from_text(prereg_zip_json)),
   # the claimed radius against the article's supporting-data record: only the
   # ZIP that holds the radius file is fetched (size checked first), md5 checked
   tar_target(prereg_radius, fetch_prereg_radius(cfg_prereg_radius)),

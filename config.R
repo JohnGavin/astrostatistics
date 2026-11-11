@@ -316,6 +316,14 @@ CONFIG <- list(
   prereg_record_url = "https://zenodo.org/api/records/23175179",
   prereg_file_key = "tic4206066_S110_prereg_final.zip",
   prereg_member = "tic4206066_S110_prereg_final/ephemeris_final.json",
+  # The same record's ZIP kept after ONE download (plans/0028-prereg-redownload.md; R/prereg_zip.R): under <data_dir>/<cache_dir>/,
+  # never deleted, never fetched again; its sha256 and time go in the run log under the stage below.
+  prereg_zip_cache_dir = "prereg",
+  prereg_zip_log_stage = "prereg",
+  prereg_zip_max_bytes = 3e7, # refused above this (the record lists the file at 13.8 MB)
+  prereg_zip_timeout_s = 600,
+  prereg_zip_expected_bytes = 13824518, # the size the record listed on 2026-11-05 (plans/0011, amendment of that date)
+  prereg_zip_earlier_md5 = "bf056d035ec93bd0cb9aeb185c85cac0", # the md5 fetch_prereg_ephemeris() recorded on 2026-11-10 (the target prereg_ephemeris), after checking it against the record's own
   # Zenodo record 22999133 (the article's supporting data: a README and three
   # ZIPs). Its README maps the radius to r03_derived.json, which one ZIP holds;
   # only that member is read, as data. A ZIP over the size limit is not
@@ -489,6 +497,9 @@ CONFIG_STAGES <- list(
               "download_tries", "download_timeout_s"),
   prereg = c("prereg_record_url", "prereg_file_key", "prereg_member",
              "download_tries", "download_timeout_s"),
+  prereg_zip = c("prereg_record_url", "prereg_file_key", "prereg_member", "prereg_zip_cache_dir", "prereg_zip_log_stage",
+                 "prereg_zip_max_bytes", "prereg_zip_timeout_s", "prereg_zip_expected_bytes", "prereg_zip_earlier_md5",
+                 "data_dir", "run_log_csv"),
   prereg_radius = c("prereg_radius_record_url", "prereg_radius_zip_key", "prereg_radius_member",
                     "prereg_radius_json_key", "prereg_radius_max_zip_bytes", "data_dir",
                     "download_tries", "download_timeout_s"),
@@ -865,7 +876,7 @@ PIPELINE_NETWORK_TARGETS <- list(
     "other_fetched",      # one QLP light-curve download per planned sector
     "control_fetched",    # one QLP light-curve download per control star
     "control_stellar",    # TIC stellar-parameter request per control star
-    "prereg_ephemeris_b", # signal B's entry of the same record (one more request: the ZIP is not kept)
+    "prereg_zip_file",    # plans/0028: ONE download of the pre-registered record's ZIP, kept; B's times and any uncertainty are read from the kept copy
     "followup_tic",       # TIC row of the follow-up star
     "followup_ids",       # Gaia DR3 id (TAP)
     "followup_params",    # Gaia DR3 parameters (TAP)
