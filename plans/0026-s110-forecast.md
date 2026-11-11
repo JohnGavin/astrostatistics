@@ -184,3 +184,51 @@ to B. The result says so.
   aliases that fit it badly.
 - Settings come from config.R (`cfg_forecast`, new); no value in this plan is
   typed into code.
+
+## Dated notes
+
+Nothing above this heading is edited. Each note is dated and only appended.
+
+### 2026-11-10: signal B searched as written; outcome "no B forecast"
+
+The "Signal B" section was run exactly as written, for TIC 4206066, by the
+targets `signal_b_search_result` and `signal_b_fc` (ISSUES.md #34). Settings are
+in `config.R` under `signal_b_*`; the search, timing and forecast settings are
+the project's, unchanged. The values are in `plans/signal_b_search.csv` (one row
+per sector) and the outcome in `plans/signal_b_outcome.csv`.
+
+- Mask: signal A's transits at every alias with weight of at least 0.001, within
+  1.5 of A's durations of each time (A's duration in that sector, from the
+  search spectrum the timing already uses).
+- Search: the same BLS settings on Sectors 6, 32 and 98, periods 10 to 12.5 d.
+  The peak nearest 11.13 d among the three the search reports, per sector:
+
+| Sector | Peak period (d) | SNR | Depth (ppm) | Duration (d) |
+|---|---|---|---|---|
+| 6 | 11.12 | 11 | 1100 | 0.05 |
+| 32 | 11.51 (the strongest trial period within 0.05 d of 11.13 d is 11.09, SNR 4) | 4 | 560 | 0.03 |
+| 98 | 11.13 | 9 | 940 | 0.05 |
+
+- Gate (fixed in this plan): SNR at or above the project's threshold, within
+  0.05 d of 11.13 d, in at least 2 of 3 sectors. The threshold is the
+  `flipped_q99` row of the `threshold` target, the cutoff the controls use: 52.
+  No sector passes (0 of 3), so the outcome is **no B forecast**. The outcome
+  would be the same under the 95th-percentile row (14): the two sectors with a
+  peak at the right period (6 and 98) stay below it.
+- No B forecast was computed or frozen, so no file `plans/forecast_s110_b.csv`
+  exists. Had the gate passed, B would have been frozen in that file and not in
+  `plans/forecast_s110.csv`, because A's freeze (sha256 beginning f49544e0)
+  predates B and is never rewritten; the pipeline checks A's hash on every run
+  and it matched.
+- This search is not blind to B. The 11.12 d peak in Sector 6 is the one seen as
+  the top Sector 6 peak in the post hoc variant (ISSUES.md #9), before this plan
+  was written. Its SNR here, with A masked, is far under the cutoff, so the
+  result is a failed gate, not a missed one.
+- The pre-registered record's B transits: not read. The record's ZIP is
+  downloaded to a temporary file and deleted after signal A is read, so no copy
+  is held locally and no request was made. `parse_prereg_ephemeris_b()` and the
+  target `prereg_ephemeris_b` (R/prereg_b.R) read B from the same ZIP member
+  after one request; the outcome for this item is INDETERMINATE until then.
+- Not exercised on real data: B's timing, sector epoch and mixture forecast,
+  because the gate failed. Those paths are tested on stand-in fits only
+  (`tests/testthat/test-signal-b.R`).

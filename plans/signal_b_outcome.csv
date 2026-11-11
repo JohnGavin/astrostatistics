@@ -1,0 +1,2 @@
+"signal","gate_outcome","gate_reason","outcome","reason","freeze_status","sha256","n_forecast_transits"
+"B","no B forecast","0 of 3 sectors have a peak with SNR at least 52.04 within 0.05 d of 11.13 d; 2 are needed","no B forecast","the detection gate: 0 of 3 sectors have a peak with SNR at least 52.04 within 0.05 d of 11.13 d; 2 are needed","none",,0
