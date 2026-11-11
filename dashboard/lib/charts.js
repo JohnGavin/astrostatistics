@@ -17,7 +17,7 @@ import {
   median, normalise, thin, sliceRange, fold, binMeans, parityDepth, histogram,
   wilson, parseId, toPpm, jitter, epochOf, WILSON_PCT, BTJD_OFFSET, controlLimits, nTestsStatus, signalSummary,
 } from "./astro.js";
-import { peakMarks, peakSummary, BAR_WIDTH } from "./peaks.js";
+import { peakMarks, peakSummary, BAR_WIDTH, LABEL_MIN_SHARE, LABEL_MIN_WIDTH_PX, NOTE_SHARE } from "./peaks.js";
 
 // The noise cutoffs come from the `threshold` table by metric name; the
 // percentage shown is derived from the same constant (one home).
@@ -686,15 +686,15 @@ async function renderPredictionIntervals() {
       Plot.dot(d, { y: "lane", fy: "panel", x: "x", r: { value: "radius", scale: null }, fillOpacity: { value: "opacity", scale: null }, symbol: k === "observed" ? "triangle" : "circle", ...cls(`s-${c}`) }));
   }
   layers.push(
-    Plot.text(peaks, { y: "lane", fy: "panel", x: "x", text: "label", dy: -16, ...cls("s-label") }),
-    Plot.text(marks.filter((m) => m.kind === "note"), { y: "lane", fy: "panel", text: "text", frameAnchor: "left", dx: 6, ...cls("s-label") }),
+    Plot.text(plotWidth() >= LABEL_MIN_WIDTH_PX ? peaks : [], { y: "lane", fy: "panel", x: "x", text: "label", dy: -16, ...cls("s-label") }),
+    Plot.text(marks.filter((m) => m.kind === "note"), { y: "lane", fy: "panel", text: "text", frameAnchor: "left", dx: 6, lineWidth: Math.floor((plotWidth() / chartPx()) * NOTE_SHARE), ...cls("s-label") }),
     Plot.tip(drawn, Plot.pointer({ x: "x", y: "lane", fy: "panel", title: (d) => [
       `${MARK_LABEL[d.lane] ?? d.lane}, ${d.panel}`, `${d.mean_utc} UTC`, `BTJD ${fmt.fixed(4)(d.mean)}`,
-      d.weight !== null && d.kind === "peak" ? `weight ${d.label}` : null, Number.isFinite(d.sd_h) ? `one sd ${fmt.fixed(2)(d.sd_h)} h` : "no stated error",
+      d.weight !== null && d.kind === "peak" ? `weight ${d.weight_text}` : null, Number.isFinite(d.sd_h) ? `one sd ${fmt.fixed(2)(d.sd_h)} h` : "no stated error",
       `${fmt.fixed(2)(d.x)} h from the reference`].filter(Boolean).join("\n") })));
   const figure = Plot.plot({
-    ...baseOpts(), height: Math.max(340, 24 * lanes.length * panels.length + 90),
-    x: { label: "Hours from the heaviest alias's mean (signal B: from its pre-registered time) →", grid: true },
+    ...baseOpts(), height: Math.max(340, 36 * lanes.length * panels.length + 90),
+    x: { label: "Hours from our heaviest peak →", grid: true },
     y: { axis: null, domain: lanes },
     fy: { label: "Signal and transit cycle ↓", domain: panels },
     marks: layers,
@@ -707,7 +707,7 @@ async function renderPredictionIntervals() {
     figure: el("div", {}, legend(lanes.map((k) => [k === "observed" ? "triangle" : "circle", `s-${MARK_COLOUR[k]}`, MARK_LABEL[k], MARK_TERM[k]])), figure),
     caption: el("span", {}, `n = ${fmt.int(nPanels)} transit panels (${fmt.int(nPanels - nOther)} of signal A, ${fmt.int(nOther)} of signal B), ${fmt.int(peaks.length)} peaks in all, a median of ${fmt.int(perPanel)} per panel. `,
       `Each peak is one `, gl("cycle-alias", "cycle-count alias"), ` of our forecast whose weight is at least ${cut}: the dot is its mean, the bar one `, gl("standard-deviation", "standard deviation"),
-      ` each side, and its size and shade follow its weight (the label). The other rows are the pre-registered time with the error the record states, the `, gl("exofop", "ExoFOP"), ` time with its published error, and the observed time once it exists. `,
+      ` each side, and its size and shade follow its weight (labelled when the weight is at least ${fmt.fixed(2)(LABEL_MIN_SHARE)}; the tooltip always gives it). The other rows are the pre-registered time with the error the record states, the `, gl("exofop", "ExoFOP"), ` time with its published error, and the observed time once it exists. `,
       `Method: every position is in hours from the mean of our heaviest peak in that panel (a signal B panel: from its pre-registered time, because we have no forecast of ours); hover a mark for its UTC time and `, gl("btjd", "BTJD"),
       `. Caveat: the peaks are rival cycle counts, so the forecast is not one interval; a time between two peaks has almost no probability under ours, and being near a peak says nothing until the sector's data is public.`),
     table: { columns: [

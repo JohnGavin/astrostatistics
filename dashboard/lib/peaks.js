@@ -12,6 +12,9 @@ export const MIN_R = 3.5;               // design: pixels
 export const MAX_R = 9;                 // design: pixels
 export const MIN_OPACITY = 0.3;         // design: share
 export const SIG_DIGITS = 2;            // design: significant digits of a weight label
+export const LABEL_MIN_SHARE = 0.01;    // design: a peak lighter than this is labelled in its tooltip only, so labels do not overprint
+export const LABEL_MIN_WIDTH_PX = 600;  // design: below this chart width the weight labels are left to the tooltip (they would overprint)
+export const NOTE_SHARE = 0.45;         // design: the share of the chart width a lane note may use before it wraps
 export const BAR_WIDTH = 6;             // design: pixels
 export const POINT_R = 4.5;             // design: pixels, a pre-registered, ExoFOP or observed time (a single value, not a weighted peak)
 
@@ -63,7 +66,7 @@ export function peakMarks({ forecasts, components, observations = [] }) {
       for (const c of ours) {
         marks.push({ ...base, lane: "ours", source: "ours", kind: "peak", alias: c.alias, weight: c.weight, mean: c.mean, mean_utc: c.mean_utc,
           x: hours(c.mean - ref), lo: hours(c.mean - c.sd - ref), hi: hours(c.mean + c.sd - ref), sd_h: hours(c.sd),
-          label: weightLabel(c.weight), radius: radius(c.weight), opacity: opacity(c.weight) });
+          weight_text: weightLabel(c.weight), label: c.weight >= LABEL_MIN_SHARE ? weightLabel(c.weight) : "", radius: radius(c.weight), opacity: opacity(c.weight) });
       }
       for (const source of ["prereg", "exofop"]) {
         const row = here.find((r) => r.source === source);
