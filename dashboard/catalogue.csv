@@ -15,5 +15,5 @@ control_folded,control,star,point,time;flux;period;t0;duration,Does the light cu
 control_events,control,star,dot,time;snr;depth;n_in;edge_distance_days,Which single transits make up the signal?,Transits,transit,no,none
 control_snr,control,star,dot,snr;flipped_best_snr;cutoff_snr,Is the signal stronger than the noise the search makes?,Versus noise,noise-cutoff,no,none
 predictions_table,predictions,star,table,source;cycle;median;median_utc;lo68;hi68;lo95;hi95;scale_s;n_alias,When will the next transits of this signal happen?,Forecast,predictive-interval,no,none
-predictions_intervals,predictions,star,dot,source;cycle;median;lo68;hi68;lo95;hi95,How uncertain is each forecast transit time?,Intervals,predictive-interval,no,none
-predictions_backtest,predictions,star,dot,source;kind;cycle;pit;pit_lo;pit_hi;outcome,Would the method have forecast a sector it had not seen?,Backtest,pit,no,none
+predictions_intervals,predictions,star,dot,source;cycle;alias;weight;mean;sd;median;ours_label,Which transit times does each forecast favour?,Peaks,cycle-alias,no,none
+predictions_backtest,predictions,star,dot,source;kind;cycle;pit;pit_lo;pit_hi;outcome,Would the method have forecast a sector it had not seen?,Backtest,cdf-at-obs,no,none

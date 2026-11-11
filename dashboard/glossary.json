@@ -662,15 +662,27 @@
         }
       ]
     },
-    "pit": {
-      "term": "PIT",
+    "cdf-at-obs": {
+      "term": "CDF at observed time",
       "category": "Statistics and checks",
-      "short": "The forecast's cumulative probability at the value that was observed; for an honest forecast these values spread evenly between zero and one.",
-      "aka": "probability integral transform",
+      "short": "The share of the forecast's probability that lies before the time actually observed; for an honest forecast these values spread evenly between zero and one.",
+      "aka": "cumulative distribution function of the forecast, taken at the time that was observed",
       "links": [
         {
           "label": "Wikipedia: Probability integral transform",
           "url": "https://en.wikipedia.org/wiki/Probability_integral_transform"
+        }
+      ]
+    },
+    "standard-deviation": {
+      "term": "Standard deviation",
+      "category": "Statistics and checks",
+      "short": "A measure of how far values typically fall from their centre; for a bell-shaped forecast about two thirds of the probability lies within one standard deviation either side.",
+      "aka": "sd, one-sigma error",
+      "links": [
+        {
+          "label": "Wikipedia: Standard deviation",
+          "url": "https://en.wikipedia.org/wiki/Standard_deviation"
         }
       ]
     },

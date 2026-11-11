@@ -534,7 +534,7 @@ terms:
       This is a different aliasing from the half and double period of the search ([harmonic alias](#term-harmonic-alias)).
     links:
       - {label: "Wikipedia: Aliasing", url: "https://en.wikipedia.org/wiki/Aliasing"}
-    see_also: [cycle-count, harmonic-alias, predictive-interval, pit]
+    see_also: [cycle-count, harmonic-alias, predictive-interval, cdf-at-obs]
 
   - id: flipped-light-curve
     term: Flipped light curve
@@ -636,23 +636,36 @@ terms:
     body: |
       The inner interval holds the stated central share of the forecast's probability, the outer a larger one. Here the forecast is a mixture of the [cycle-count](#term-cycle-count) [aliases](#term-cycle-alias), so an interval can be wide and need not be centred on the median: with rival aliases it spans the gaps between them.
 
-      An interval is scored afterwards by the [PIT](#term-pit) of the observed time and by whether that time fell inside.
+      An interval is scored afterwards by the [CDF at the observed time](#term-cdf-at-obs) and by whether that time fell inside.
     links:
       - {label: "Wikipedia: Prediction interval", url: "https://en.wikipedia.org/wiki/Prediction_interval"}
-    see_also: [pit, cycle-alias, cycle-count, pre-registration]
+    see_also: [cdf-at-obs, standard-deviation, cycle-alias, cycle-count, pre-registration]
 
-  - id: pit
-    term: PIT
-    aka: probability integral transform
+  - id: cdf-at-obs
+    term: CDF at observed time
+    aka: cumulative distribution function of the forecast, taken at the time that was observed
     category: Statistics and checks
-    short: "The forecast's cumulative probability at the value that was observed; for an honest forecast these values spread evenly between zero and one."
+    short: "The share of the forecast's probability that lies before the time actually observed; for an honest forecast these values spread evenly between zero and one."
     body: |
-      Take the forecast as a distribution and ask how much of its probability lies below the time actually observed. That share is the PIT. Close to one half means the observation fell near the middle of the forecast; close to zero or one means it fell in a tail, which an honest forecast rarely does.
+      A forecast is a distribution of times. Its CDF (cumulative distribution function) at a time is the probability that the transit comes no later than that time. Evaluated at the time actually observed, it is a number between zero and one. Close to one half means the observation fell near the middle of the forecast; close to zero or one means it fell in a tail, which an honest forecast rarely does. Statisticians also call this number the probability integral transform. It has nothing to do with the project's "point in time" record of each forecast run.
 
-      One star gives few, correlated PIT values (every transit of a signal shares one ephemeris), so they test the machinery and say nothing about calibration. Calibration needs many independent forecasts. The outcome of the sector's epoch is PASS when its PIT lies inside a band fixed beforehand, FAIL outside it, and INDETERMINATE when there is no epoch to score.
+      One star gives few, correlated values (every transit of a signal shares one ephemeris), so they test the machinery and say nothing about calibration. Calibration needs many independent forecasts. The outcome of the sector's epoch is PASS when this value lies inside a band fixed beforehand, FAIL outside it, and INDETERMINATE when there is no epoch to score.
     links:
       - {label: "Wikipedia: Probability integral transform", url: "https://en.wikipedia.org/wiki/Probability_integral_transform"}
     see_also: [predictive-interval, cycle-alias, pre-registration, indeterminate]
+
+  - id: standard-deviation
+    term: Standard deviation
+    aka: sd, one-sigma error
+    category: Statistics and checks
+    short: "A measure of how far values typically fall from their centre; for a bell-shaped forecast about two thirds of the probability lies within one standard deviation either side."
+    body: |
+      On the Predictions page each peak of a forecast is a bell-shaped (normal) curve, and its bar runs one standard deviation either side of its mean. The pre-registered record states such an error for each of its times, and ExoFOP publishes one for its own.
+
+      A small standard deviation is a sharp forecast. A sharp forecast on the wrong cycle count scores worse than a wide one, which is why the peaks are drawn with their weights.
+    links:
+      - {label: "Wikipedia: Standard deviation", url: "https://en.wikipedia.org/wiki/Standard_deviation"}
+    see_also: [predictive-interval, cycle-alias, pre-registration]
 
   # ---------------------------------------------------------------- Stellar and planet physics
   - id: parallax

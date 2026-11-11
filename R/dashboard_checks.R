@@ -9,6 +9,8 @@
 #   css_token_problems()      a colour outside the tokens, or a token with no dark value
 #   css_type_scale_problems() a text size outside the type scale, or under 12 pt (16 px)
 #   find_unlinked_labels()    a column head, chip or legend entry with no glossary term
+#   find_interval_draw_js()   the peak chart drawing a forecast as one interval (a lo68/hi68/lo95/hi95 bar) instead of its peaks
+#   find_literal_numbers_js() a number typed into dashboard/lib/peaks.js code (only 0, 1 and lines marked "unit:" or "design:" pass)
 # check_dashboard() runs them over a dashboard directory and its rendered site.
 
 # ---- stacked cards ------------------------------------------------------------------------
@@ -498,6 +500,42 @@ css_token_problems <- function(css) {
   p
 }
 
+# ---- the peak chart: peaks, not one interval; no typed values ----------------------------------
+# Plan 0026 / ISSUES.md #33: our forecast is a mixture of cycle-count aliases, so the chart draws one mark per component.
+# A renderer that reads the interval columns (lo68, hi68, lo95, hi95) of a forecast row draws it as one interval, which
+# hides the shape (the median falls between peaks, where there is almost no probability).
+# Returns data.frame(line, text) for each line of the named renderer's body that mentions an interval column.
+find_interval_draw_js <- function(lines, renderer = "renderPredictionIntervals") {
+  start <- grep(sprintf("^(async )?function %s\\(", renderer), lines)
+  empty <- data.frame(line = integer(), text = character(), stringsAsFactors = FALSE)
+  if (length(start) != 1L) {
+    return(empty)
+  }
+  end <- grep("^}", lines)
+  end <- end[end > start][1]
+  if (is.na(end)) end <- length(lines)
+  at <- seq(start, end)
+  hit <- grepl("\\b(lo|hi)(68|95)\\b", lines[at])
+  data.frame(line = at[hit], text = trimws(lines[at][hit]), stringsAsFactors = FALSE)
+}
+
+# Number literals in the code of a pure chart-data module. 0 and 1 (identity, bounds) pass; any other number is a
+# typed value unless its line says why: "// unit:" (a unit conversion) or "// design:" (a drawing size, not data).
+find_literal_numbers_js <- function(lines) {
+  code <- gsub("(?s)/\\*.*?\\*/", " ", paste(lines, collapse = "\n"), perl = TRUE)
+  code <- strsplit(code, "\n", fixed = TRUE)[[1]]
+  marked <- grepl("//\\s*(unit|design):", code)
+  code <- sub("//.*$", "", code)
+  code <- gsub("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`", "\"\"", code, perl = TRUE)   # string and template literals are not code numbers
+  found <- regmatches(code, gregexpr("(?<![A-Za-z0-9_.])[0-9]+(\\.[0-9]+)?(?![A-Za-z0-9_])", code, perl = TRUE))
+  rows <- lapply(seq_along(code), function(i) {
+    v <- setdiff(found[[i]], c("0", "1"))
+    if (length(v) == 0L || marked[i]) NULL else data.frame(line = i, text = paste(v, collapse = ", "), stringsAsFactors = FALSE)
+  })
+  out <- do.call(rbind, rows)
+  if (is.null(out)) data.frame(line = integer(), text = character(), stringsAsFactors = FALSE) else out
+}
+
 # ---- everything, over a dashboard directory ----------------------------------------------------
 # Allow-list of typed numbers: each entry says why it is not a data value.
 DASHBOARD_NUMBER_ALLOW <- no_allow()
@@ -528,6 +566,16 @@ check_dashboard <- function(dir, site = file.path(dir, "_site"),
       h <- find_unlinked_labels(lines, label_allow)
       for (i in seq_len(nrow(h))) add("label without a glossary link", file.path("lib", f), sprintf("line %d: %s", h$line[i], h$label[i]))
     }
+  }
+  charts_js <- file.path(dir, "lib", "charts.js")
+  if (file.exists(charts_js)) {
+    h <- find_interval_draw_js(read(charts_js))
+    for (i in seq_len(nrow(h))) add("a forecast drawn as one interval", file.path("lib", "charts.js"), sprintf("line %d: %s", h$line[i], h$text[i]))
+  }
+  peaks_js <- file.path(dir, "lib", "peaks.js")
+  if (file.exists(peaks_js)) {
+    h <- find_literal_numbers_js(read(peaks_js))
+    for (i in seq_len(nrow(h))) add("typed value in the peak chart data", file.path("lib", "peaks.js"), sprintf("line %d: %s", h$line[i], h$text[i]))
   }
   # a glossary link (prose, script or chart caption) to a term that is not in glossary.json
   gj <- file.path(dir, "glossary.json")
