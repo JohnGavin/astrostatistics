@@ -123,3 +123,32 @@ Owner "go" 2026-11-11 (ISSUES.md #35). This note is committed before the request
 - The older follow-up stage (plan 0016) holds two ExoFOP download addresses in config.R (`exofop_toi_url`,
   `exofop_ctoi_url`). They came from an earlier plan, are not documented by anything read for this one, and are not used by
   this plan.
+
+### 2026-11-11 (b): request 0b made; the page documents both addresses; requests 1 and 2 authorised as written
+
+Committed before request 1.
+
+- **Request 0b** was one GET, by `exofop_fetch_cached()` through the target `exofop_functions_file`, of
+  `https://exofop.ipac.caltech.edu/tess/Introduction_to_ExoFOP_php_functions.php`: HTTP 200, 308,973 bytes, sha256
+  `2ed1856d09e8c49eb0401ab2634a27794f79fb0e65ce30f3c73004339ebd0856`, fetched 2026-11-11T16:07:22Z, cached in
+  gitignored `data/exofop/functions.html`, logged in `plans/run_log.csv` (stage `exofop`, step `functions-20261111T160722`).
+  Generic User-Agent, no email, no account, no cookies, no key. Requests made so far: 2 of at most 4.
+- **What the page documents** (read as untrusted data, only through `exofop_documented_urls()`; every row is in
+  `plans/exofop_urls.csv`, 145 listed addresses on the same site, with the text around each):
+  - **A target record by TIC id, machine-readable:** `target.php?id=[nnnnnnnnn]&json`, "Downloads contents of ExoFOP
+    Overview page in a JSON format", sample call
+    `https://exofop.ipac.caltech.edu/tess/target.php?id=278683844&json`. For request 1 the id is ours, so the address is
+    `https://exofop.ipac.caltech.edu/tess/target.php?id=4206066&json` (`exofop_target_url` in config.R holds the template
+    with `{id}`; `exofop_target_ext` is `json`).
+  - **The TOI table, machine-readable:** the page documents `download_toi.php` with `output=[text|csv|pipe]`, and says the
+    full table "can also be accessed much quicker by downloading pre-built files in multiple formats", one of them
+    `https://exofop.ipac.caltech.edu/tess/json/tois.csv` ("comma-delimited"). Request 2, if it is needed, is that file
+    (`exofop_toi_table_url`), refused if over 20 MB.
+- The test `the addresses of requests 1 and 2 are ones the Download Functions page documents` checks that config.R's two
+  addresses are listed in `plans/exofop_urls.csv` (the template by its documented form, the TOI table exactly).
+- **Next:** request 1 (the target record), by the target `exofop_target_file`. Request 2 only when request 1 got a reply
+  and settled nothing (`exofop_need_toi_table()`), as written above. The extra budget of 0b is used; requests 1 and 2
+  make 4 in all.
+- **A bookkeeping effect of the committed tables:** `plans/exofop_requests.csv` and `plans/exofop_outcome.csv` describe the
+  latest build, so request 0 now shows status `cached` and no fetch time there; its fetch facts (HTTP 200, 15,784 bytes,
+  sha256 `49626c7c...`, 2026-11-10T11:50:17Z) stay in `plans/run_log.csv`, which is the record of every request.

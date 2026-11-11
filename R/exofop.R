@@ -116,7 +116,7 @@ exofop_host <- function(url) {
 # is not (another host, another scheme, a fragment or script link, empty). The page is untrusted data: it can name only
 # addresses of the site it came from.
 exofop_resolve_href <- function(href, base_url) {
-  href <- trimws(href)
+  href <- gsub("&#38;|&amp;", "&", trimws(href), ignore.case = TRUE)   # HTML writes "&" in an attribute as &amp;
   host <- exofop_host(base_url)
   if (length(href) != 1L || is.na(href) || !nzchar(href) || is.na(host) || grepl("^(#|javascript:|mailto:)", href, ignore.case = TRUE)) {
     return(NA_character_)

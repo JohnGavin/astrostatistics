@@ -1,3 +1,4 @@
 "request","url","status","http","bytes","sha256","fetched_utc","message"
-"help","https://exofop.ipac.caltech.edu/tess/","fetched",200,15784,"49626c7c808fe84059ba75705a57d550c937fdc0c972498c2628ba5ee8aebbe2","2026-11-10T11:50:17Z",
+"help","https://exofop.ipac.caltech.edu/tess/","cached",,15784,"49626c7c808fe84059ba75705a57d550c937fdc0c972498c2628ba5ee8aebbe2",,
+"functions","https://exofop.ipac.caltech.edu/tess/Introduction_to_ExoFOP_php_functions.php","fetched",200,308973,"2ed1856d09e8c49eb0401ab2634a27794f79fb0e65ce30f3c73004339ebd0856","2026-11-11T16:07:22Z",
 "target",,"refused",,,,,"no documented URL for this request"

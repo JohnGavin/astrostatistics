@@ -336,7 +336,7 @@ test_that("documented addresses are listed from hrefs and from text, only on the
   u <- exofop_documented_urls(page, "https://exofop.ipac.caltech.edu/tess/Introduction.php")
   expect_true(all(startsWith(u$url, "https://exofop.ipac.caltech.edu/")))
   expect_true("https://exofop.ipac.caltech.edu/tess/view_toi.php" %in% u$url)
-  expect_true(any(grepl("download_toi.php?sort=toi&amp;output=csv", u$url, fixed = TRUE)))
+  expect_true(any(grepl("download_toi.php?sort=toi&output=csv", u$url, fixed = TRUE)))
   expect_true(any(grepl("download_target.php?id=TICID&output=json", u$url, fixed = TRUE)))
   expect_false(any(grepl("evil", u$url)))
   expect_setequal(names(u), c("url", "found_as", "context"))
@@ -347,4 +347,29 @@ test_that("documented addresses are listed from hrefs and from text, only on the
 test_that("request 0b is one of the exofop requests: its file is in the cache paths, and its target is a network target", {
   expect_match(exofop_paths(cfg_x)$functions, "functions\\.html$")
   expect_true("exofop_functions_file" %in% PIPELINE_NETWORK_TARGETS$main)
+})
+
+test_that("an address written in HTML has its &amp; read as &, so the listed address is the one to request", {
+  expect_identical(exofop_resolve_href("target.php?id=1&amp;json", BASE), "https://exofop.ipac.caltech.edu/tess/target.php?id=1&json")
+  expect_identical(exofop_resolve_href("a.php?x=1&#38;y=2", BASE), "https://exofop.ipac.caltech.edu/tess/a.php?x=1&y=2")
+  u <- exofop_documented_urls('<a href="t.php?id=1&amp;json">t</a> t.php?id=2&amp;json', BASE)
+  expect_false(any(grepl("&amp;", u$url, fixed = TRUE)))
+  expect_true(all(c("https://exofop.ipac.caltech.edu/tess/t.php?id=1&json", "https://exofop.ipac.caltech.edu/tess/t.php?id=2&json") %in% u$url))
+})
+
+test_that("the addresses of requests 1 and 2 are ones the Download Functions page documents (plans/exofop_urls.csv), not typed guesses", {
+  skip_if_not(file.exists("plans/exofop_urls.csv") || file.exists("../../plans/exofop_urls.csv"), "no recorded table of documented addresses")
+  path <- if (file.exists("plans/exofop_urls.csv")) "plans/exofop_urls.csv" else "../../plans/exofop_urls.csv"
+  doc <- utils::read.csv(path, stringsAsFactors = FALSE)
+  expect_gt(nrow(doc), 0L)
+  expect_true(all(startsWith(doc$url, "https://exofop.ipac.caltech.edu/")))
+  # request 1: the documented template, with the page's own sample id in place of ours, must be listed
+  sample_id <- regmatches(doc$url, regexpr("target\\.php\\?id=[0-9]+&json", doc$url))
+  expect_gt(length(sample_id), 0L)
+  template <- sub("\\{id\\}", "[nnnnnnnnn]", CONFIG$exofop_target_url)
+  expect_true(any(sub("[0-9]+", "[nnnnnnnnn]", doc$url) == template))
+  expect_identical(CONFIG$exofop_target_ext, "json")                      # the template ends in &json
+  # request 2: listed exactly
+  expect_true(CONFIG$exofop_toi_table_url %in% doc$url)
+  expect_match(CONFIG$exofop_toi_table_url, "^https://")
 })

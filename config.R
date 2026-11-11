@@ -252,9 +252,9 @@ CONFIG <- list(
   # page by the dated note of plan 0027 (never guessed); until then they are NA and the fetch refuses.
   exofop_help_url = "https://exofop.ipac.caltech.edu/tess/", # request 0: ExoFOP-TESS's front page, which links its download help (see plan 0027, dated note)
   exofop_functions_link_text = "ExoFOP Download Functions", # request 0b (plan 0027, note 2026-11-11): the text of the link in request 0's reply whose href is requested; the address is read from the reply by code
-  exofop_target_url = NA_character_, # request 1: the target record; {id} is the TIC id
-  exofop_target_ext = NA_character_, # "csv" or "json": the form request 1's URL returns
-  exofop_toi_table_url = NA_character_, # request 2: the TOI table (CSV)
+  exofop_target_url = "https://exofop.ipac.caltech.edu/tess/target.php?id={id}&json", # request 1: the target record; {id} is the TIC id. Documented by the "ExoFOP Download Functions" page ("target.php?id=[nnnnnnnnn]&json: Downloads contents of ExoFOP Overview page in a JSON format"); copied from plans/exofop_urls.csv (plan 0027, note 2026-11-11 b)
+  exofop_target_ext = "json", # "csv" or "json": the form request 1's URL returns
+  exofop_toi_table_url = "https://exofop.ipac.caltech.edu/tess/json/tois.csv", # request 2: the TOI table (CSV, comma-delimited). Documented on the same page as a pre-built file; copied from plans/exofop_urls.csv
   exofop_user_agent = "astrostatistics research pipeline", # generic: names the project, no personal details
   exofop_min_gap_s = 5, # at least this many seconds between two requests
   exofop_max_bytes = 2e7, # request 2 is refused when its documented size or Content-Length is over this (20 MB)
