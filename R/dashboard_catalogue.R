@@ -52,7 +52,7 @@ DASHBOARD_SCHEMA <- list(
   control_cadences = c("tic_id", "time", "flux", "flux_err", "segment"),
   # the project database's tables (plans/0026; R/forecast.R forecast_tables())
   forecasts = c("example", "star", "signal", "source", "sector", "cycle", "median", "lo68", "hi68", "lo95", "hi95",
-                "scale_s", "n_alias", "frozen_sha256", "median_utc", "inner", "outer"),
+                "scale_s", "n_alias", "frozen_sha256", "note", "median_utc", "inner", "outer"),
   forecast_components = c("example", "source", "cycle", "alias", "weight", "mean", "sd"),
   observations = c("example", "star", "signal", "kind", "sector", "cycle", "t_obs", "sigma_obs", "status", "t_obs_utc"),
   scores = c("example", "source", "kind", "sector", "cycle", "pit", "log_score", "abs_error", "inside_68", "inside_95",

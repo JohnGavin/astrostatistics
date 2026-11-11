@@ -74,3 +74,38 @@ test_that("a filter regex selects files, dashboard-timing is skipped unless --al
   bad <- run_runner("--nope")
   expect_identical(bad$status, 2L)
 })
+
+test_that("--by-file writes one row per test file that sums to TOTALS; the TOTALS line and the exit status do not change", {
+  d <- tiny_tests(list("test-a.R" = c('test_that("one", { expect_true(TRUE) })', 'test_that("two", { expect_equal(1 + 1, 2) })'),
+                       "test-b.R" = c('test_that("ok", { expect_true(TRUE) })', 'test_that("bad", { expect_equal(1, 2) })'),
+                       "test-c.R" = c('test_that("skipped", { skip("no") })', 'test_that("boom", { stop("boom") })')))
+  csv <- file.path(withr::local_tempdir(), "by_file.csv")
+  plain <- run_runner(c("--dir", shQuote(d)))
+  r <- run_runner(c("--dir", shQuote(d), "--by-file", shQuote(csv)))
+  expect_identical(r$last, plain$last)                                    # TOTALS unchanged
+  expect_identical(r$status, plain$status)
+  expect_identical(r$status, 1L)
+  tab <- utils::read.csv(csv, stringsAsFactors = FALSE)
+  expect_identical(names(tab), c("file", "passed", "failed", "skipped", "error"))
+  expect_equal(nrow(tab), 3L)
+  expect_identical(sort(tab$file), c("test-a.R", "test-b.R", "test-c.R"))
+  by <- function(f, col) tab[[col]][tab$file == f]
+  expect_equal(c(by("test-a.R", "passed"), by("test-a.R", "failed")), c(2, 0))
+  expect_equal(c(by("test-b.R", "passed"), by("test-b.R", "failed")), c(1, 1))
+  expect_equal(c(by("test-c.R", "skipped"), by("test-c.R", "error")), c(1, 1))
+  # the rows add up to the TOTALS line
+  tot <- as.numeric(regmatches(r$last, gregexpr("[0-9]+", r$last))[[1L]])      # failed, error, skipped, passed
+  expect_equal(c(sum(tab$failed), sum(tab$error), sum(tab$skipped), sum(tab$passed)), tot)
+})
+
+test_that("--by-file on a run with no results writes a header-only table and still exits 3; --by-file with no path is a usage error", {
+  d <- tiny_tests(list())
+  csv <- file.path(withr::local_tempdir(), "none.csv")
+  r <- run_runner(c("--dir", shQuote(d), "--by-file", shQuote(csv)))
+  expect_identical(r$status, 3L)
+  expect_identical(r$last, "TOTALS failed=NA error=NA skipped=NA passed=NA")
+  expect_true(file.exists(csv))
+  expect_equal(nrow(utils::read.csv(csv)), 0L)
+  expect_identical(names(utils::read.csv(csv)), c("file", "passed", "failed", "skipped", "error"))
+  expect_identical(run_runner(c("--dir", shQuote(d), "--by-file"))$status, 2L)
+})

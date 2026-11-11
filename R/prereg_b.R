@@ -96,3 +96,16 @@ fetch_prereg_ephemeris_b <- function(cfg) {
   }
   c(list(status = "ok", message = NA_character_, title = raw$title, md5 = raw$md5), parsed)
 }
+
+# Signal B's pre-registered times from the kept copy of the ZIP: prereg_zip_member_text()'s result parsed by
+# parse_prereg_ephemeris_b(). No request is made. A member that could not be read is a status with its reason.
+prereg_b_from_text <- function(raw) {
+  if (!identical(raw$status, "ok")) {
+    return(prereg_b_failed(raw$status, raw$message))
+  }
+  parsed <- tryCatch(parse_prereg_ephemeris_b(raw$text), error = function(e) e)
+  if (inherits(parsed, "error")) {
+    return(prereg_b_failed("bad_reply", conditionMessage(parsed)))
+  }
+  c(list(status = "ok", message = NA_character_, title = NA_character_, md5 = NA_character_), parsed)
+}

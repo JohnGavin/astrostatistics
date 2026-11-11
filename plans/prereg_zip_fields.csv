@@ -1,0 +1,29 @@
+"signal","path","class","n","example"
+"note","","character",1,"Frozen ephemeris of the final S110 pre-registration. BTJD = "
+"A","","object",7,
+"A","P","numeric",1,"3.18278444929134"
+"A","T0","numeric",1,"3998.73482718476"
+"A","T14","numeric",1,"0.0779395225851378"
+"A","cov_T0_P","array",2,
+"A","cov_T0_P[]","array",2,
+"A","cov_T0_P[][]","numeric",1,"5.92021537678332e-06"
+"A","source","character",1,"item 03 transit times (T3 rule, B modelled jointly, D13), WL"
+"A","sigma_pred_rule","character",1,"per-epoch sigma from the full (T0, P) covariance, no extra f"
+"A","epochs","array",9,
+"A","epochs[]","object",4,
+"A","epochs[].epoch","integer",1,"109"
+"A","epochs[].tc_btjd","numeric",1,"4345.65833215752"
+"A","epochs[].tc_utc_calendar","character",1,"2026-11-01 03:46:50.716"
+"A","epochs[].sigma_pred_min","numeric",1,"4.09990295733248"
+"B","","object",6,
+"B","P","numeric",1,"11.1327453800391"
+"B","T0","numeric",1,"4000.86587396131"
+"B","T14","numeric",1,"0.069087503573364"
+"B","source","character",1,"joint-fit ephemeris of v1/v2, unchanged (14_signalB/out/sign"
+"B","sigma_pred_rule","character",1,"1.5 x the joint-fit MCMC per-epoch sigma, as in v2 (B timing"
+"B","epochs","array",3,
+"B","epochs[]","object",4,
+"B","epochs[].epoch","integer",1,"31"
+"B","epochs[].tc_btjd","numeric",1,"4345.98098074252"
+"B","epochs[].tc_utc_calendar","character",1,"2026-11-01 11:31:27.554"
+"B","epochs[].sigma_pred_min","numeric",1,"4.065"

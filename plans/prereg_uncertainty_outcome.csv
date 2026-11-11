@@ -1,0 +1,3 @@
+"signal","outcome","n_epochs","n_sigma","fields","reason"
+"A","FOUND",9,9,"sigma_pred_min",
+"B","FOUND",3,3,"sigma_pred_min",

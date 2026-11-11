@@ -72,33 +72,47 @@
       [133] "forecast_frozen_stem"               "forecast_freeze_deadline"          
       [135] "forecast_btjd_offset"               "forecast_unix_epoch_jd"            
       [137] "forecast_tdb_minus_utc_s"           "forecast_db_file"                  
-      [139] "signal_b_signal"                    "signal_b_example"                  
-      [141] "signal_b_period_d"                  "signal_b_period_min_d"             
-      [143] "signal_b_period_max_d"              "signal_b_mask_half_width_durations"
-      [145] "signal_b_match_tol_d"               "signal_b_min_sectors"              
-      [147] "signal_b_frozen_stem"               "control_claims_file"               
-      [149] "control_alias_factors"              "control_cutoff_metric"             
-      [151] "control_radius_nsigma"              "tic_api_url"                       
-      [153] "prereg_record_url"                  "prereg_file_key"                   
-      [155] "prereg_member"                      "prereg_radius_record_url"          
-      [157] "prereg_radius_zip_key"              "prereg_radius_member"              
-      [159] "prereg_radius_json_key"             "prereg_radius_max_zip_bytes"       
-      [161] "other_years_provenance"             "followup_tic_id"                   
-      [163] "followup_rank"                      "gaia_tap_url"                      
-      [165] "gaia_adql_dr3_id"                   "gaia_param_columns"                
-      [167] "gaia_adql_params"                   "gaia_adql_vari"                    
-      [169] "gaia_vari_tables"                   "exofop_toi_url"                    
-      [171] "exofop_ctoi_url"                    "followup_tries"                    
-      [173] "followup_retry_wait_s"              "data_dir"                          
-      [175] "run_log_csv"                        "control_log_stage"                 
-      [177] "plans_dir"                          "plan_files"                        
-      [179] "hf_repo"                            "hf_stage_dir"                      
-      [181] "hf_row_group"                       "hf_star_columns"                   
-      [183] "read_one_star_target_s"             "read_speed_reps"                   
-      [185] "metrics_db"                         "metrics_csv"                       
-      [187] "metrics_seconds"                    "disk_min_free_gib"                 
-      [189] "disk_hard_floor_gib"                "disk_poll_seconds"                 
-      [191] "disk_per_star_parents"             
+      [139] "exofop_help_url"                    "exofop_functions_link_text"        
+      [141] "exofop_target_url"                  "exofop_target_ext"                 
+      [143] "exofop_toi_table_url"               "exofop_user_agent"                 
+      [145] "exofop_min_gap_s"                   "exofop_max_bytes"                  
+      [147] "exofop_timeout_s"                   "exofop_cache_dir"                  
+      [149] "exofop_log_stage"                   "exofop_bjd_min"                    
+      [151] "exofop_frozen_stem"                 "exofop_columns"                    
+      [153] "signal_b_signal"                    "signal_b_example"                  
+      [155] "signal_b_period_d"                  "signal_b_period_min_d"             
+      [157] "signal_b_period_max_d"              "signal_b_mask_half_width_durations"
+      [159] "signal_b_match_tol_d"               "signal_b_min_sectors"              
+      [161] "signal_b_frozen_stem"               "signal_b_prereg_note_none"         
+      [163] "signal_b_prereg_note"               "control_claims_file"               
+      [165] "control_alias_factors"              "control_cutoff_metric"             
+      [167] "control_radius_nsigma"              "tic_api_url"                       
+      [169] "prereg_record_url"                  "prereg_file_key"                   
+      [171] "prereg_member"                      "prereg_zip_cache_dir"              
+      [173] "prereg_zip_log_stage"               "prereg_zip_max_bytes"              
+      [175] "prereg_zip_timeout_s"               "prereg_zip_expected_bytes"         
+      [177] "prereg_zip_earlier_md5"             "prereg_signals"                    
+      [179] "prereg_sigma_field"                 "prereg_minutes_per_day"            
+      [181] "prereg_cov_signal"                  "prereg_cov_field"                  
+      [183] "prereg_sigma_check_tol_min"         "prereg_radius_record_url"          
+      [185] "prereg_radius_zip_key"              "prereg_radius_member"              
+      [187] "prereg_radius_json_key"             "prereg_radius_max_zip_bytes"       
+      [189] "other_years_provenance"             "followup_tic_id"                   
+      [191] "followup_rank"                      "gaia_tap_url"                      
+      [193] "gaia_adql_dr3_id"                   "gaia_param_columns"                
+      [195] "gaia_adql_params"                   "gaia_adql_vari"                    
+      [197] "gaia_vari_tables"                   "exofop_toi_url"                    
+      [199] "exofop_ctoi_url"                    "followup_tries"                    
+      [201] "followup_retry_wait_s"              "data_dir"                          
+      [203] "run_log_csv"                        "control_log_stage"                 
+      [205] "plans_dir"                          "plan_files"                        
+      [207] "hf_repo"                            "hf_stage_dir"                      
+      [209] "hf_row_group"                       "hf_star_columns"                   
+      [211] "read_one_star_target_s"             "read_speed_reps"                   
+      [213] "metrics_db"                         "metrics_csv"                       
+      [215] "metrics_seconds"                    "disk_min_free_gib"                 
+      [217] "disk_hard_floor_gib"                "disk_poll_seconds"                 
+      [219] "disk_per_star_parents"             
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -202,12 +216,23 @@
       [19] "forecast_unix_epoch_jd"         "forecast_tdb_minus_utc_s"      
       [21] "forecast_db_file"              
       
+      $exofop
+       [1] "exofop_help_url"            "exofop_functions_link_text"
+       [3] "exofop_target_url"          "exofop_target_ext"         
+       [5] "exofop_toi_table_url"       "exofop_user_agent"         
+       [7] "exofop_min_gap_s"           "exofop_max_bytes"          
+       [9] "exofop_timeout_s"           "exofop_cache_dir"          
+      [11] "exofop_log_stage"           "exofop_bjd_min"            
+      [13] "exofop_frozen_stem"         "exofop_columns"            
+      [15] "data_dir"                   "run_log_csv"               
+      
       $signal_b
-      [1] "signal_b_signal"                    "signal_b_example"                  
-      [3] "signal_b_period_d"                  "signal_b_period_min_d"             
-      [5] "signal_b_period_max_d"              "signal_b_mask_half_width_durations"
-      [7] "signal_b_match_tol_d"               "signal_b_min_sectors"              
-      [9] "signal_b_frozen_stem"              
+       [1] "signal_b_signal"                    "signal_b_example"                  
+       [3] "signal_b_period_d"                  "signal_b_period_min_d"             
+       [5] "signal_b_period_max_d"              "signal_b_mask_half_width_durations"
+       [7] "signal_b_match_tol_d"               "signal_b_min_sectors"              
+       [9] "signal_b_frozen_stem"               "signal_b_prereg_note_none"         
+      [11] "signal_b_prereg_note"              
       
       $control
       [1] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"
@@ -217,6 +242,17 @@
       $prereg
       [1] "prereg_record_url"  "prereg_file_key"    "prereg_member"     
       [4] "download_tries"     "download_timeout_s"
+      
+      $prereg_zip
+       [1] "prereg_record_url"          "prereg_file_key"           
+       [3] "prereg_member"              "prereg_zip_cache_dir"      
+       [5] "prereg_zip_log_stage"       "prereg_zip_max_bytes"      
+       [7] "prereg_zip_timeout_s"       "prereg_zip_expected_bytes" 
+       [9] "prereg_zip_earlier_md5"     "prereg_signals"            
+      [11] "prereg_sigma_field"         "prereg_minutes_per_day"    
+      [13] "prereg_cov_signal"          "prereg_cov_field"          
+      [15] "prereg_sigma_check_tol_min" "data_dir"                  
+      [17] "run_log_csv"               
       
       $prereg_radius
       [1] "prereg_radius_record_url"    "prereg_radius_zip_key"      
@@ -281,6 +317,9 @@
       $cfg_eb_reproduction
       [1] "CFG_EB_REPRODUCTION"
       
+      $cfg_exofop
+      [1] "CFG_EXOFOP"
+      
       $cfg_fetch
       [1] "CFG_FETCH"
       
@@ -322,6 +361,9 @@
       
       $cfg_prereg_radius
       [1] "CFG_PREREG_RADIUS"
+      
+      $cfg_prereg_zip
+      [1] "CFG_PREREG_ZIP"
       
       $cfg_quality_findings
       [1] "CFG_QUALITY_FINDINGS"
