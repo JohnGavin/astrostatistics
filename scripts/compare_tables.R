@@ -5,7 +5,7 @@
 # table is missing (a missing file is INDETERMINATE, never "same").
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 3) {
-  stop("usage: compare_tables.R <dir A> <dir B> <table>...")
+  cli::cli_abort("usage: compare_tables.R <dir A> <dir B> <table>...")
 }
 rd <- function(d, n) {
   p <- file.path(d, paste0(n, ".parquet"))
