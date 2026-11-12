@@ -232,3 +232,38 @@ per sector) and the outcome in `plans/signal_b_outcome.csv`.
 - Not exercised on real data: B's timing, sector epoch and mixture forecast,
   because the gate failed. Those paths are tested on stand-in fits only
   (`tests/testthat/test-signal-b.R`).
+
+### 2026-11-11: scoring rules fixed before any Sector 110 data (owner "go"; ISSUES.md #30, #32)
+
+Written before any Sector 110 data is public and before any Sector 110 fetch.
+Nothing above is edited; where this note and the text above differ, this note
+governs the Sector 110 scoring.
+
+1. **The pre-registered times are scored with their stated uncertainty (#30).**
+   The re-downloaded record (plan 0028) states a 1-sigma uncertainty for every
+   predicted time of both signals (`sigma_pred_min`; parsed into
+   `plans/prereg_uncertainty_epochs.csv`, outcome FOUND for A and B in
+   `plans/prereg_uncertainty_outcome.csv`). Their forecast of each transit is
+   therefore one normal component, weight 1, mean their time, sd their stated
+   sigma, used as given (not rescaled). It is scored exactly as ours: the
+   cumulative probability at t_obs (the probability integral transform, with
+   sigma_obs added in quadrature), the log score, the absolute error, and
+   inside_68 / inside_95. Their own four-outcome rule (#27) is still reported
+   beside it. The frozen file `plans/forecast_s110.csv` is not rewritten: their
+   rows there keep no bounds, and the sd is joined at scoring time from the
+   parsed table, whose source file sha256 is in `plans/run_log.csv`.
+2. **The ExoFOP forecast** (`plans/forecast_s110_exofop.csv`, plan 0027) is
+   scored the same way, with its published errors, unscaled.
+3. **Too wide to test (#28, #32).** A forecast whose central 95% interval is
+   wider than half the period is too wide to test: its outcome is INDETERMINATE
+   (reason: too wide), not PASS or FAIL. It is still scored by the log score,
+   which rewards a sharp forecast. For Sector 110 this rule is set before the
+   data exists. For the Sector 98 backtest it is set after its result was seen,
+   so the backtest's outcome under this rule is labelled post hoc.
+4. **The naive forecast (#29)** uses plan 0025's already-scaled errors, not
+   unscaled ones as method step 5 says. It stays a labelled contrast and is never
+   the score of record; its label says "best alias, scaled errors".
+5. **Comparison.** With all sources scored on the same rules, the primary
+   comparison is the log score at the Sector 110 sector epoch, per source (ours,
+   prereg, exofop). A sharp forecast on the wrong cycle count scores far worse
+   than a wide one; that is intended.

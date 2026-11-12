@@ -46,6 +46,7 @@ issues stay in numeric order underneath it.
 | — | #34 — signal B (11.13 d) search and frozen forecast: DONE 2026-11-10, outcome "no B forecast" (awaiting owner close) | Forecast | — | Medium |
 | — | #35 — ExoFOP requests under plan 0027 (owner "go" 2026-11-10) | Forecast | — | Small |
 | — | #36 — point-in-time record of every forecast, to measure drift | Forecast | — | Medium |
+| — | #37 — the signal B gate used a survey-wide cutoff, too strict for checking one known signal | Forecast | — | Small |
 
 ## Groups by similarity, in priority order (2026-11-10)
 
@@ -1483,3 +1484,25 @@ committed home that survives rebuilds (the database itself is derived); the
 dashboard shows each transit's median and peak weights against run date; a
 test fails if a run with a changed setting adds no new row or a rerun with
 nothing changed adds a duplicate.
+
+## 37. The signal B gate used a survey-wide cutoff, too strict for checking one known signal
+
+Opened 2026-11-11 (owner "go"). Plan 0026's B gate required SNR at or above the
+project's `threshold` target in 2 of 3 sectors. That cutoff (the `flipped_q99`
+row) is set so that false alarms stay rare across a search of thousands of
+stars and a wide period range. Checking whether one star shows a dip at one
+period already named is a much smaller question: far fewer trials, so a much
+lower SNR is significant. B's peaks were within 0.02 d of 11.13 d in Sectors 6
+and 98 (`plans/signal_b_search.csv`), and ExoFOP now lists the same period as
+TOI 7930.01 (`plans/exofop_rows.csv`). The pre-registered outcome ("no B
+forecast", `plans/signal_b_outcome.csv`) stands; this issue is about the rule
+for next time.
+
+Done when: a confirmation-test cutoff is defined in config.R from a null
+distribution for a single named period (for example, the SNR distribution at
+that period on stars with no known signal, or on time-shuffled light curves),
+with its false-alarm rate stated; a test fails if the confirmation gate reuses
+the survey cutoff; and any new B test is pre-registered before it is run.
+Whether a B forecast can still be frozen before the Sector 110 release is a
+separate owner decision, and any such forecast is labelled post hoc for the
+gate.

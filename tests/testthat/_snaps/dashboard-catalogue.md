@@ -33,6 +33,6 @@
            control     Transits       no    none
            control Versus noise       no    none
        predictions     Forecast       no    none
-       predictions    Intervals       no    none
+       predictions        Peaks       no    none
        predictions     Backtest       no    none
 

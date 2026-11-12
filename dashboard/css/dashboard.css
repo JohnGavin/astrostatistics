@@ -108,6 +108,10 @@ html { font-size: var(--fs-base); scroll-padding-top: env(safe-area-inset-top, 0
 /* At the large text sizes a phone line holds only a few characters: long words and chips wrap instead of widening the page. */
 body { overflow-wrap: anywhere; }
 .chip { max-width: 100%; }
+/* a chip wraps between words, never inside one (the page's anywhere rule would split "frozen" or a hash to the line width) */
+.chip, .chip * { overflow-wrap: break-word; word-break: normal; }
+/* the value and the label drop onto separate lines when they do not fit side by side, instead of one splitting */
+.chip { flex-wrap: wrap; row-gap: 0; }
 
 body {
   margin: 0;
@@ -327,6 +331,7 @@ html:not([data-internals="on"]) [data-internal] { display: none !important; }
   margin-top: var(--sp-2);
 }
 .caption strong { color: var(--ink); }
+.chart-note { margin: 0 0 var(--sp-2); font-size: var(--fs-small); color: var(--ink-2); }
 .signal-summary { max-width: var(--measure); font-size: var(--fs-body); margin: var(--sp-2) 0 var(--sp-3); }
 .plot-host { overflow-x: auto; }
 .plot-host svg { max-width: 100%; height: auto; }
