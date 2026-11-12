@@ -301,17 +301,70 @@ artifact_manifest <- function(root_dir, files, repo, hub, stage_manifest) {
 }
 
 # ---- the page ---------------------------------------------------------------------------------
-# Raw HTML a .qmd writes in its one ```{=html} block.
-qmd_html_block <- function(lines) {
+# The YAML front matter of a .qmd as a list (empty when it has none).
+qmd_front_matter <- function(lines) {
+  if (length(lines) == 0L || !identical(trimws(lines[1]), "---")) {
+    return(list())
+  }
+  close <- which(trimws(lines[-1]) == "---")[1]
+  if (is.na(close)) {
+    cli::cli_abort("The front matter is not closed.")
+  }
+  if (close == 1L) list() else yaml::yaml.load(paste(lines[2:close], collapse = "\n"))
+}
+
+# A page .qmd as Quarto renders it: each `{{< include F >}}` line replaced by the lines of F (relative to `dir`,
+# nested includes expanded the same way), then each `{{< meta key >}}` replaced by the page's front-matter value of
+# `key`, with markdown backslash escapes removed (a value is markdown: `\'` keeps Quarto from curling the
+# apostrophe). The six chart pages share their shell this way (dashboard/_page-*.qmd); the artifact and the checks
+# read what Quarto reads.
+qmd_expand <- function(lines, dir, meta = qmd_front_matter(lines), depth = 0L) {
+  if (depth > 5L) {
+    cli::cli_abort("Includes nest more than five deep; is one including itself?")
+  }
+  inc_re <- "^\\{\\{<\\s*include\\s+(\\S+)\\s*>\\}\\}\\s*$"
+  out <- list()
+  for (ln in lines) {
+    if (grepl(inc_re, ln, perl = TRUE)) {
+      path <- file.path(dir, sub(inc_re, "\\1", ln, perl = TRUE))
+      if (!file.exists(path)) {
+        cli::cli_abort("The included file {.path {path}} does not exist.")
+      }
+      out[[length(out) + 1L]] <- qmd_expand(readLines(path, warn = FALSE, encoding = "UTF-8"), dir, meta = NULL, depth = depth + 1L)
+    } else {
+      out[[length(out) + 1L]] <- ln
+    }
+  }
+  out <- unlist(out)
+  if (is.null(meta)) {
+    return(out)   # an included file: the page that includes it fills the meta values
+  }
+  meta_re <- "\\{\\{<\\s*meta\\s+([A-Za-z0-9_-]+)\\s*>\\}\\}"
+  for (key in unique(sub(meta_re, "\\1", unlist(regmatches(out, gregexpr(meta_re, out, perl = TRUE))), perl = TRUE))) {
+    v <- meta[[key]]
+    if (!is.character(v) || length(v) != 1L) {
+      cli::cli_abort("The page's front matter has no text value {.field {key}}.")
+    }
+    # regmatches<- puts the value in literally (a gsub replacement would read its backslashes as escapes)
+    m <- gregexpr(sprintf("\\{\\{<\\s*meta\\s+%s\\s*>\\}\\}", key), out, perl = TRUE)
+    regmatches(out, m) <- lapply(regmatches(out, m), function(x) rep(gsub("\\\\(.)", "\\1", v), length(x)))
+  }
+  out
+}
+
+# Raw HTML a .qmd writes in its ```{=html} blocks (after qmd_expand(), a page has several), in order.
+qmd_html_blocks <- function(lines) {
   start <- grep("^```\\s*\\{=html\\}", lines)
-  if (length(start) != 1L) {
-    cli::cli_abort("Expected exactly one {.code {{=html}}} block, found {length(start)}.")
+  if (length(start) == 0L) {
+    cli::cli_abort("Expected at least one {.code {{=html}}} block, found none.")
   }
-  end <- start + which(trimws(lines[-seq_len(start)]) == "```")[1]
-  if (is.na(end)) {
-    cli::cli_abort("The {{=html}} block is not closed.")
-  }
-  lines[(start + 1L):(end - 1L)]
+  unlist(lapply(start, function(s) {
+    end <- s + which(trimws(lines[-seq_len(s)]) == "```")[1]
+    if (is.na(end)) {
+      cli::cli_abort("The {{=html}} block is not closed.")
+    }
+    if (end == s + 1L) character() else lines[(s + 1L):(end - 1L)]
+  }))
 }
 
 # Pages in nav order, from the pill links of _nav.html: data.frame(page, label, internal).
@@ -422,7 +475,7 @@ artifact_index_html <- function(root, g, ex, built_with) {
       glossary_fragment(g, ex, dashboard_links = FALSE, usage = usage)
     } else {
       file <- if (p == "details") "details.qmd" else DASHBOARD_PAGES[[p]]$file
-      paste(artifact_rewrite_page(qmd_html_block(rd(file)), p, nav$page), collapse = "\n")
+      paste(artifact_rewrite_page(qmd_html_blocks(qmd_expand(rd(file), dir)), p, nav$page), collapse = "\n")
     }
     artifact_section(p, html)
   }, character(1))

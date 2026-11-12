@@ -563,8 +563,13 @@ check_dashboard <- function(dir, site = file.path(dir, "_site"),
                                              stringsAsFactors = FALSE)
   }
   read <- function(p) readLines(p, warn = FALSE)
+  page_files <- vapply(DASHBOARD_PAGES, function(p) p$file, character(1))
   for (f in list.files(dir, pattern = "\\.qmd$")) {
-    h <- find_typed_numbers_qmd(read(file.path(dir, f)), allow)
+    # a chart page is read with its shared shell filled in (qmd_expand), so the title and question it takes from
+    # its front matter are checked too; line numbers are then those of the expanded page
+    lines <- read(file.path(dir, f))
+    if (f %in% page_files) lines <- qmd_expand(lines, dir)
+    h <- find_typed_numbers_qmd(lines, allow)
     for (i in seq_len(nrow(h))) add("typed number in prose", f, sprintf("line %d: %s", h$line[i], h$text[i]))
   }
   for (f in list.files(file.path(dir, "lib"), pattern = "\\.js$")) {

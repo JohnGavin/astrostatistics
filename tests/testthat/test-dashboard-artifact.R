@@ -125,10 +125,41 @@ test_that("a page's markup loses file links and gets unique ids", {
   expect_false(grepl("glossary.html|star.html", out))
 })
 
-test_that("the html block of a qmd is found, and a missing or unclosed one is refused", {
-  expect_equal(qmd_html_block(c("a", "```{=html}", "<p>x</p>", "```", "b")), "<p>x</p>")
-  expect_error(qmd_html_block(c("a", "b")), "Expected exactly one")
-  expect_error(qmd_html_block(c("```{=html}", "<p>")), "not closed")
+test_that("the html blocks of a qmd are found in order, and a missing or unclosed one is refused", {
+  expect_equal(qmd_html_blocks(c("a", "```{=html}", "<p>x</p>", "```", "b")), "<p>x</p>")
+  expect_equal(qmd_html_blocks(c("```{=html}", "<p>x</p>", "```", "", "```{=html}", "<p>y</p>", "```")), c("<p>x</p>", "<p>y</p>"))
+  expect_error(qmd_html_blocks(c("a", "b")), "at least one")
+  expect_error(qmd_html_blocks(c("```{=html}", "<p>")), "not closed")
+})
+
+test_that("a page is expanded as Quarto does: nested includes, then meta values with escapes removed", {
+  d <- withr::local_tempdir()
+  writeLines(c("<h1>{{< meta title >}}</h1>", "{{< include _b.qmd >}}"), file.path(d, "_a.qmd"))
+  writeLines("<p>{{< meta question >}}</p>", file.path(d, "_b.qmd"))
+  page <- c("---", 'title: "Star"', 'question: "Is this star\\\\\'s dip real?"', "---", "{{< include _a.qmd >}}", "<p>own</p>")
+  out <- qmd_expand(page, d)
+  expect_equal(out[5:7], c("<h1>Star</h1>", "<p>Is this star's dip real?</p>", "<p>own</p>"))
+  expect_false(any(grepl("{{<", out, fixed = TRUE)))
+  expect_error(qmd_expand(c("---", 'title: "x"', "---", "{{< meta question >}}"), d), "no text value")
+  expect_error(qmd_expand("{{< include _missing.qmd >}}", d), "does not exist")
+  writeLines("{{< include _loop.qmd >}}", file.path(d, "_loop.qmd"))
+  expect_error(qmd_expand("{{< include _loop.qmd >}}", d), "five deep")
+})
+
+test_that("every chart page expands to one shell with its own title, question and page id", {
+  dir <- file.path(project_root, "dashboard")
+  for (p in names(DASHBOARD_PAGES)) {
+    lines <- readLines(file.path(dir, DASHBOARD_PAGES[[p]]$file), warn = FALSE)
+    fm <- qmd_front_matter(lines)
+    html <- paste(qmd_html_blocks(qmd_expand(lines, dir)), collapse = "\n")
+    expect_false(grepl("{{<", html, fixed = TRUE))
+    expect_equal(lengths(regmatches(html, gregexpr('<div class="wrap">', html, fixed = TRUE))), 1L)
+    expect_match(html, sprintf("<h1>%s</h1>", fm$title), fixed = TRUE)
+    expect_match(html, sprintf('aria-label="%s charts"', fm$title), fixed = TRUE)
+    expect_match(html, sprintf('<p class="question">%s</p>', gsub("\\\\(.)", "\\1", fm$question)), fixed = TRUE)
+    expect_equal(grepl('id="chips"', html, fixed = TRUE), p != "calibration")
+    expect_match(paste(lines, collapse = "\n"), sprintf('mountPage("%s"', p), fixed = TRUE)
+  }
 })
 
 test_that("the markup check passes on a good page and fails on each planted fault", {

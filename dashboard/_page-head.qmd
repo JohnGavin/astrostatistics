@@ -1,0 +1,7 @@
+```{=html}
+<div class="wrap">
+  <div class="section-head">
+    <h1>{{< meta title >}}</h1>
+    <p class="question">{{< meta question >}}</p>
+  </div>
+```

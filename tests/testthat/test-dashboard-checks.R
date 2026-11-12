@@ -178,6 +178,14 @@ test_that("every page is linked from the nav and rendered; a missing link or pag
   found <- check_dashboard(d)
   expect_identical(found$check, "page not rendered")
   expect_identical(found$file, "control.html")
+  # a page's question lives in its front matter and reaches the page through the shared shell: a number typed
+  # there is still found
+  star <- readLines(file.path(d, "star.qmd"), warn = FALSE)
+  writeLines(sub("^question: \"What", "question: \"In 3 days, what", star), file.path(d, "star.qmd"))
+  found <- check_dashboard(d, site = NULL)
+  expect_identical(found$check, "typed number in prose")
+  expect_identical(found$file, "star.qmd")
+  expect_match(found$detail, "In 3 days", fixed = TRUE)
 })
 
 # ---- one type scale, no text under 12 pt (16 px) ------------------------------------------------

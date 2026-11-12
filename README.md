@@ -176,7 +176,7 @@ tracked files below each folder.
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
-    dashboard/  (39 files)
+    dashboard/  (43 files)
     glossary/  (6 files)
     issues/  (6 files)
     nix/  (1 file)
