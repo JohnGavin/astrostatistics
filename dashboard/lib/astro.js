@@ -170,11 +170,6 @@ export function resultRows(res) {
   return out;
 }
 
-// Period in days, with the hours as the hover hint (plan 0008 "unit hint").
-export function periodHint(days) {
-  return `${(days * 24).toFixed(2)} h`;
-}
-
 // Fractional depth -> parts per million.
 export function toPpm(depth) {
   return depth * 1e6;

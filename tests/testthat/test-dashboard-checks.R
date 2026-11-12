@@ -118,6 +118,20 @@ test_that("css tokens: the shipped sheet is clean, and planted faults are named"
   expect_match(css_token_problems(":root { --a: #fff; }"), "prefers-color-scheme", all = FALSE)
 })
 
+test_that("css tokens: the two dark blocks must agree", {
+  css <- paste(readLines(file.path(dash_dir, "css", "dashboard.css"), warn = FALSE), collapse = "\n")
+  # change one value in the forced block only (its copy is the second occurrence)
+  parts <- strsplit(css, "--ink-3: #b8c1da;", fixed = TRUE)[[1]]
+  expect_length(parts, 3L)
+  skewed <- paste0(parts[1], "--ink-3: #b8c1da;", parts[2], "--ink-3: #b8c1db;", parts[3])
+  found <- css_token_problems(skewed)
+  expect_length(found, 1L)
+  expect_match(found, "--ink-3 differs between the dark blocks", fixed = TRUE)
+  # a token present in one dark block only
+  one_sided <- sub("--accent-ink: #aaf1e5;", "", css, fixed = TRUE)
+  expect_match(css_token_problems(one_sided), "differs between the dark blocks", all = FALSE)
+})
+
 test_that("the shipped dashboard sources pass every build check", {
   found <- check_dashboard(dash_dir, site = NULL)
   expect_identical(nrow(found), 0L, info = paste(found$detail, collapse = "; "))

@@ -490,6 +490,17 @@ css_token_problems <- function(css) {
       }
     }
   }
+  # the two dark blocks (the OS preference and the forced theme) must give every token the same value
+  dark_media <- css_tokens(media)
+  dark_forced <- css_tokens(forced)
+  for (nm in union(names(dark_media), names(dark_forced))) {
+    a <- unname(dark_media[nm])
+    b <- unname(dark_forced[nm])
+    if (is.na(a) || is.na(b) || !identical(a, b)) {
+      p <- c(p, sprintf("token %s differs between the dark blocks: prefers-color-scheme %s, data-theme=dark %s",
+                        nm, if (is.na(a)) "(absent)" else a, if (is.na(b)) "(absent)" else b))
+    }
+  }
   # no literal colour outside the token blocks
   rest <- css
   for (b in c(root, media, forced)) rest <- sub(b, "", rest, fixed = TRUE)

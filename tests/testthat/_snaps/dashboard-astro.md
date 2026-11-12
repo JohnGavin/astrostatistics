@@ -9,8 +9,8 @@
       [10] "fold"                "histogram"           "jitter"             
       [13] "mean"                "median"              "nTestsStatus"       
       [16] "normalise"           "parityDepth"         "parseCsv"           
-      [19] "parseId"             "periodHint"          "phaseDays"          
-      [22] "plainNumber"         "planetDepthLimit"    "resultRows"         
-      [25] "sectorFromRepo"      "signalSummary"       "sliceRange"         
-      [28] "thin"                "toPpm"               "wilson"             
+      [19] "parseId"             "phaseDays"           "plainNumber"        
+      [22] "planetDepthLimit"    "resultRows"          "sectorFromRepo"     
+      [25] "signalSummary"       "sliceRange"          "thin"               
+      [28] "toPpm"               "wilson"             
 
