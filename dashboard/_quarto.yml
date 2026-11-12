@@ -2,7 +2,7 @@ project:
   type: website
   output-dir: _site
   post-render:
-    - /Users/johngavin/docs_gh/llm/.claude/scripts/quarto_post_render_contrast.sh
+    - ../scripts/post_render_contrast.sh
   resources:
     - lib/*.js
     - css/*.css
