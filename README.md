@@ -176,13 +176,13 @@ tracked files below each folder.
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
-    dashboard/  (38 files)
+    dashboard/  (39 files)
     glossary/  (6 files)
     issues/  (6 files)
     nix/  (1 file)
     plans/  (280 files)
-    scripts/  (78 files)
-    tests/  (135 files)
+    scripts/  (79 files)
+    tests/  (136 files)
     .Rprofile
     .gitignore
     CHANGELOG.md
