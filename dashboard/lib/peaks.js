@@ -5,18 +5,18 @@
 // one row per component (kind "peak"), never as one interval.
 
 export const HOURS_PER_DAY = 24;        // unit: days to hours
-export const PERCENT = 100;             // unit: a share to a percentage
+const PERCENT = 100;             // unit: a share to a percentage
 
 // drawing sizes (not data): the radius in pixels of a peak is MIN_R at weight zero and MAX_R at weight one
-export const MIN_R = 3.5;               // design: pixels
-export const MAX_R = 9;                 // design: pixels
-export const MIN_OPACITY = 0.3;         // design: share
-export const SIG_DIGITS = 2;            // design: significant digits of a weight label
+const MIN_R = 3.5;               // design: pixels
+const MAX_R = 9;                 // design: pixels
+const MIN_OPACITY = 0.3;         // design: share
+const SIG_DIGITS = 2;            // design: significant digits of a weight label
 export const LABEL_MIN_SHARE = 0.01;    // design: a peak lighter than this is labelled in its tooltip only, so labels do not overprint
 export const LABEL_MIN_WIDTH_PX = 600;  // design: below this chart width the weight labels are left to the tooltip (they would overprint)
 export const NOTE_SHARE = 0.45;         // design: the share of the chart width a lane note may use before it wraps
 export const BAR_WIDTH = 6;             // design: pixels
-export const POINT_R = 4.5;             // design: pixels, a pre-registered, ExoFOP or observed time (a single value, not a weighted peak)
+const POINT_R = 4.5;             // design: pixels, a pre-registered, ExoFOP or observed time (a single value, not a weighted peak)
 
 const hours = (days) => days * HOURS_PER_DAY;
 const radius = (w) => MIN_R + (MAX_R - MIN_R) * Math.sqrt(Math.max(0, Math.min(1, w)));
