@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-12 (session end: s110-scoring-chart merged; disk minimum and wording on disk-min-wording)
+
+### Completed
+- Merged `s110-scoring-chart` into main (8651b60, pushed): scoring-rules note on plan 0026 (2026-11-11), too-wide rule (backtest outcome INDETERMINATE, post hoc), peak chart, ISSUES #37. Branch suite before merge: 13,600 passed, 0 failed; browser check 118 of 118.
+- Branch `disk-min-wording` (pushed, not merged): start minimum `disk_min_free_gib` 40 -> owner's 25 GiB (hard floor stays 15); the "too wide" reason now names both the limit and the period ("wider than the 1.58 d limit (0.5 x the 3.17 d period)"); its new test assertions failed with the old wording. Suite at be6b2ba: 13,544 passed, 0 failed, 5 skipped. A follow-up agent is adding the 25 GiB value, a fix for a hand-typed "40 GiB" in `scripts/archive/extrapolate_ccd.R`, and `scripts/audit_config_literals.R` (config values typed outside `config.R`).
+- Disk: free space 17 -> 30 GiB after the owner thinned five local Time Machine snapshots. `df` does not count macOS "purgeable" space (163 GB reported by Finder), so the pipeline's check sees only real free space.
+
+### Failed Approaches
+- Planned to free space by deleting rebuildable project outputs: everything rebuildable in the project came to about 13 GB, short of the 23 GiB the old 40 GiB minimum needed, and local snapshots hold deleted blocks anyway. Lowering the minimum and thinning snapshots worked instead.
+
+### Known Limitations
+- Dashboard republish still pending: rebuild forecast tables through `scripts/run_pipeline.R` after `disk-min-wording` merges, then read the 12 changed files and publish. `plans/forecast_backtest_scores.csv` still holds the old "too wide" wording until then.
+- Time Machine backup disk was not connected (`tmutil latestbackup`: "Failed to mount destination").
+- roborev: 4 open above threshold (15554, 15557 high; 15620, 15633 low).
+
 ## 2026-11-10 (branch s110-signal-b: signal B search, gate, outcome "no B forecast")
 
 ### Completed
