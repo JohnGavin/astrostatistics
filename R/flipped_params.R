@@ -14,10 +14,3 @@ ft_stream_seed <- function(par, stream) {
   if (!stream %in% names(par$seed_offsets)) cli::cli_abort("No seed offset named {.val {stream}}.")
   par$seed + par$seed_offsets[[stream]]
 }
-
-# The settings of a list, one row per leaf: name (the path of the leaf, `group.name`; a vector gets a number
-# or its element names appended) and value (as text). `settings`: the ft_* entries of CONFIG_FLIPPED_TAIL.
-ft_parameter_table <- function(settings) {
-  v <- unlist(settings, use.names = TRUE)
-  tibble::tibble(name = names(v), value = unname(as.character(v)))
-}
