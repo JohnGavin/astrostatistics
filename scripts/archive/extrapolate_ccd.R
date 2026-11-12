@@ -75,7 +75,7 @@ ex <- rbind(
   lin("pipeline parquet in data dir [bytes]", r("data_dir_parquet_bytes"), "bytes"),
   lin("staging dir = hosted files [bytes]", hosted_bytes, "bytes"),
   lin("disk growth: store + parquet + staging [bytes]", disk_slice, "bytes"),
-  mk("disk growth [GiB]", disk_slice / GiB, disk_slice * sc_ccd / GiB, disk_slice * sc_sec / GiB, "same, in GiB; headroom = free at start minus the 40 GiB floor"),
+  mk("disk growth [GiB]", disk_slice / GiB, disk_slice * sc_ccd / GiB, disk_slice * sc_sec / GiB, sprintf("same, in GiB; headroom = free at start minus the %g GiB floor", cfg$disk_min_free_gib)),
   mk("disk headroom at start [GiB]", r("free_start") / GiB - cfg$disk_min_free_gib, NA, NA, "free at the run's start minus disk_min_free_gib"),
   lin("peak worker memory [bytes]", peak_rss, "bytes", paste0("linear in stars (the peak target is `", peak_family, "`, which holds the stacked tables); machine RAM is 32 GiB")),
   lin("hosted bytes per file: cadences.parquet [bytes]", man$bytes[man$file == "cadences.parquet"], "bytes"),
