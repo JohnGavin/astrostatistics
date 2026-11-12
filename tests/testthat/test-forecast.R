@@ -115,6 +115,9 @@ test_that("a forecast whose central 95% interval is wider than half the period i
   wide <- forecast_outcome(0.5, cfg_f, width_d = limit + 0.01, period_d = period)
   expect_equal(wide$outcome, "INDETERMINATE")
   expect_match(wide$reason, "too wide")
+  # the reason names the limit AND the period, so the limit is not read as the period
+  expect_match(wide$reason, sprintf("the %.2f d limit", limit), fixed = TRUE)
+  expect_match(wide$reason, sprintf("the %.2f d period", period), fixed = TRUE)
   expect_equal(forecast_outcome(0.9999, cfg_f, width_d = limit + 0.01, period_d = period)$outcome, "INDETERMINATE")
   # a width or period that is not known cannot be passed
   expect_equal(forecast_outcome(0.5, cfg_f, width_d = NA_real_, period_d = period)$outcome, "INDETERMINATE")

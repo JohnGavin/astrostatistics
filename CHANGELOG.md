@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-12 (branch disk-min-wording: disk start minimum 40 -> 15 GiB; "too wide" reason names the period)
+
+- `config.R`: `disk_min_free_gib` 40 -> 15 (owner decision: free disk is about 17 GiB, so 40 blocked every pipeline run). It now equals `disk_hard_floor_gib`. Tests that use 40 set it explicitly in `scratch_cfg()` as a fixture, so they do not depend on the config.
+- `R/forecast.R`: the "too wide" reason now reads "wider than the L d limit (S x the P d period)"; before, the bracketed number was the limit but read as the period. `plans/forecast_backtest_scores.csv` still holds the old text until the pipeline next regenerates it.
+
 ## 2026-11-10 (branch s110-signal-b: signal B search, gate, outcome "no B forecast")
 
 ### Completed

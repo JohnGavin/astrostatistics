@@ -243,8 +243,8 @@ forecast_outcome <- function(pit, cfg, why_missing = "no CDF at the observed tim
   limit <- cfg$forecast_wide_period_share * period_d
   if (width_d > limit) {
     return(list(outcome = "INDETERMINATE",
-                reason = sprintf("too wide: the central %g%% interval is %.2f d, wider than %g of the period (%.2f d)",
-                                 100 * cfg$forecast_outer, width_d, cfg$forecast_wide_period_share, limit)))
+                reason = sprintf("too wide: the central %g%% interval is %.2f d, wider than the %.2f d limit (%g x the %.2f d period)",
+                                 100 * cfg$forecast_outer, width_d, limit, cfg$forecast_wide_period_share, period_d)))
   }
   if (!is.finite(pit)) {
     return(list(outcome = "INDETERMINATE", reason = why_missing))
