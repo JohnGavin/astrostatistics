@@ -117,16 +117,16 @@ hf_http <- function(url, range = NULL, head = FALSE) {
 # status is raised as an error (it is not a statement about the file).
 hf_object_size <- function(url) {
   if (!grepl("^https?://", url)) {
-    if (!file.exists(url)) stop("No such file: ", basename(url), call. = FALSE)
+    if (!file.exists(url)) cli::cli_abort("No such file: {basename(url)}", call = NULL)
     return(as.numeric(file.size(url)))
   }
   r <- hf_http(url, head = TRUE)
-  if (r$status >= 400) stop("HTTP ", r$status, " on HEAD", call. = FALSE)
+  if (r$status >= 400) cli::cli_abort("HTTP {r$status} on HEAD", call = NULL)
   # Only a plain digit string is a length; anything else is "no content-length"
   # (checked explicitly, so no coercion warning is needed or hidden).
   hdr <- unname(r$headers["content-length"]) # NA when the header is absent
   if (length(hdr) != 1L || !grepl("^[0-9]+$", trimws(hdr))) {
-    stop("HTTP HEAD gave no content-length", call. = FALSE)
+    cli::cli_abort("HTTP HEAD gave no content-length", call = NULL)
   }
   as.numeric(trimws(hdr))
 }
@@ -135,14 +135,14 @@ hf_object_size <- function(url) {
 # file reports status 206, as a range-capable server would.
 hf_object_range <- function(url, start, length) {
   if (!grepl("^https?://", url)) {
-    if (!file.exists(url)) stop("No such file: ", basename(url), call. = FALSE)
-    con <- file(url, "rb")
+    if (!file.exists(url)) cli::cli_abort("No such file: {basename(url)}", call = NULL)
+    con <-file(url, "rb")
     on.exit(close(con), add = TRUE)
     seek(con, where = start)
     return(list(status = 206L, bytes = readBin(con, "raw", n = length)))
   }
   r <- hf_http(url, range = sprintf("bytes=%.0f-%.0f", start, start + length - 1))
-  if (r$status >= 400) stop("HTTP ", r$status, " on Range read", call. = FALSE)
+  if (r$status >= 400) cli::cli_abort("HTTP {r$status} on Range read", call = NULL)
   list(status = r$status, bytes = r$body)
 }
 

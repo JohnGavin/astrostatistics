@@ -29,7 +29,7 @@ for (f in c(stars_file, blob_file, args[2])) {
 res <- tryCatch({
   stars <- as.data.frame(nanoparquet::read_parquet(stars_file))
   if (!all(STAR_INDEX_COLUMNS %in% names(stars))) {
-    stop("stars.parquet has no cad_offset / cad_bytes / cad_rows columns")
+    cli::cli_abort("stars.parquet has no cad_offset / cad_bytes / cad_rows columns")
   }
   index <- stars[!is.na(stars$cad_offset), STAR_INDEX_COLUMNS, drop = FALSE]
   verify_star_blob(blob_file, index, args[2], columns = CONFIG$hf_star_columns)
