@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-13 (project review: README, build portability, dashboard shell, two-builds cost)
+
+### Completed
+- Three read-only reviews (plan and layout; code design and reproducibility; dashboard), then fixes on `feat/cc-20261112-185623`. Suite on the merged branch: 13,908 passed, 0 failed, 5 skipped; dashboard JavaScript tests 64 of 64; `_targets.R` parses.
+- README: one status paragraph, one run block with the test command CI (the automated tests on GitHub) uses, a "Where things are" list; the structure block is now tested against `git ls-files` (seen red on a planted wrong count).
+- `dashboard/_quarto.yml` no longer names a script by an absolute path on one laptop: `scripts/post_render_contrast.sh` runs the external contrast checker when present and prints "contrast check SKIPPED" when absent, so the site renders on any machine. A test fails if a tracked build file contains `/Users/`.
+- Dashboard: the six chart pages share one page shell (`dashboard/_page-*.qmd`, filled from front matter); the artifact build expands the includes the same way. Dark `--ink-3` raised to `#cdd3e5` (lightness 0.851, floor 0.85) with a check that fails below the floor; a check fails when the two dark colour blocks differ; chart figures are named by their titles for screen readers; one unused export removed.
+- Two builds (Quarto site and single-file artifact) kept, by owner decision; `scripts/two_builds_cost.R` writes `plans/two_builds_cost.csv` from git history and the run log. First reading: artifact-only files are 22.8% of dashboard line changes over 42 commits.
+- R: `stop()` replaced by `cli::cli_abort()` at seven sites; `ft_parameter_table` (no reference anywhere) removed.
+
+### Failed Approaches
+- "Dead" CSS selectors `.l-accent` and `.used-on` are in use (built by string concatenation and by `R/glossary_build.R`); kept.
+- Defining each dark colour once with CSS `light-dark()` would break the text parser in `css_token_problems()`; kept both blocks and added an agreement check instead.
+- One shared preamble for the scripts: the preambles differ in exit behaviour; not done.
+- Shared Signal and Positive control renderers: already shared (`foldedFigure`, `eventsFigure`, `snrStrip`); nothing to do.
+
+### Known Limitations
+- `dashboard/lib/charts.js` is not split: about ten R helpers and five test files read it by name. The enabling change is to make those helpers follow its `import` lines.
+- The rendered-site and browser checks (118 of 118 last time) were not re-run after the page-shell change; the artifact was compared byte-for-byte by the agent that made the change, the site only up to source-line numbers. The published artifact is not rebuilt.
+- Owner decisions open: amend the charter (issue #1) for the single-star forecast work; pin fetched inputs with hashes; private-tracker references before the repo goes public.
+
 ## 2026-11-12 (session end: s110-scoring-chart merged; disk minimum and wording on disk-min-wording)
 
 ### Completed
