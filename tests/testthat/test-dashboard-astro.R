@@ -36,10 +36,12 @@ test_that("the pure module exports what the pages use", {
                       grep("^export ", readLines(astro_js, warn = FALSE), value = TRUE)))
   # a renamed or removed function shows up here and in the charts that import it
   expect_snapshot(print(exports))
-  charts <- paste(readLines(file.path(project_root, "dashboard", "lib", "charts.js"), warn = FALSE), collapse = " ")
-  imported <- regmatches(charts, regexpr('import \\{[^}]*\\} from "\\./astro\\.js"', charts))
-  names_used <- trimws(strsplit(gsub('import \\{|\\} from "\\./astro\\.js"', "", imported), ",")[[1]])
-  names_used <- names_used[nzchar(names_used)]
+  # every chart source that imports from astro.js (chart_sources(): lib/charts.js and the modules split out of it)
+  charts <- vapply(chart_sources(file.path(project_root, "dashboard")),
+                   function(f) paste(readLines(f, warn = FALSE), collapse = " "), character(1))
+  imported <- unlist(regmatches(charts, regexpr('import \\{[^}]*\\} from "\\./astro\\.js"', charts)))
+  names_used <- trimws(unlist(strsplit(gsub('import \\{|\\} from "\\./astro\\.js"', "", imported), ",")))
+  names_used <- unique(names_used[nzchar(names_used)])
   expect_gt(length(names_used), 5)
   expect_true(all(names_used %in% exports), info = paste(setdiff(names_used, exports), collapse = ", "))
 })

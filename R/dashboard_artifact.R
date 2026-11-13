@@ -411,7 +411,8 @@ artifact_section <- function(page, body) {
   paste0('<section class="page" id="page-', page, '" data-page="', page, '">\n', body, "\n</section>")
 }
 
-# Function name registered for each chart in lib/charts.js: chart_name -> function.
+# Function name registered for each chart in REGISTRY (lib/charts.js): chart_name -> function.
+# `lines` are the chart sources (chart_sources()), one after another.
 artifact_registry_functions <- function(lines) {
   start <- grep("^export const REGISTRY = \\{", lines)
   end <- start + which(grepl("^\\};", lines[-seq_len(start)]))[1]
@@ -440,7 +441,7 @@ artifact_term_usage <- function(root, nav) {
   qmd <- c(vapply(DASHBOARD_PAGES, function(p) p$file, character(1)), details = "details.qmd")
   for (pg in names(qmd)) add(pg, find_glossary_term_refs(rd(qmd[[pg]])))
   add("details", find_glossary_term_refs(rd("lib", "details.js")))
-  charts <- rd("lib", "charts.js")
+  charts <- unlist(lapply(chart_sources(dir), readLines, warn = FALSE))   # REGISTRY and the renderers, wherever they sit
   fn <- artifact_registry_functions(charts)
   cat <- read_catalogue(file.path(dir, "catalogue.csv"))
   for (i in seq_len(nrow(cat))) {

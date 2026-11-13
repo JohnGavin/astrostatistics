@@ -11,6 +11,8 @@
 #   find_unlinked_labels()    a column head, chip or legend entry with no glossary term
 #   find_interval_draw_js()   the peak chart drawing a forecast as one interval (a lo68/hi68/lo95/hi95 bar) instead of its peaks
 #   find_literal_numbers_js() a number typed into dashboard/lib/peaks.js code (only 0, 1 and lines marked "unit:" or "design:" pass)
+#   chart_sources()           the files that hold the charts: lib/charts.js and the charts-*.js modules it imports
+#                             (js_module_closure() follows the imports); every reader of the chart code asks it
 # check_dashboard() runs them over a dashboard directory and its rendered site.
 
 # ---- stacked cards ------------------------------------------------------------------------
@@ -582,6 +584,46 @@ find_literal_numbers_js <- function(lines) {
   if (is.null(out)) data.frame(line = integer(), text = character(), stringsAsFactors = FALSE) else out
 }
 
+# ---- the chart sources ------------------------------------------------------------------------
+# A relative import or re-export at the start of a line: `import ... from "./x.js"`, `import "./x.js"`,
+# `export {...} from "./x.js"`, `export * from "./x.js"`. Group 1 is the path. Bare names, URLs and dynamic
+# import("./x.js") calls do not match.
+JS_LOCAL_IMPORT <- "(?m)^[ \\t]*(?:import[ \\t]*(?:[^;(\"'][^;]*?from[ \\t]*)?|export[ \\t]*(?:\\*|\\{)[^;]*?from[ \\t]*)[\"'](\\.{1,2}/[^\"']+)[\"']"
+
+# The entry module and every local module it imports, transitively: the entry first, then each module in the order it
+# is first reached, each once (so a cycle ends). A missing file is an error naming it and the module that imports it.
+js_module_closure <- function(entry) {
+  if (!file.exists(entry)) {
+    cli::cli_abort(c("x" = "The module {.path {entry}} does not exist."))
+  }
+  found <- normalizePath(entry)
+  i <- 1L
+  while (i <= length(found)) {
+    text <- paste(readLines(found[i], warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+    hits <- regmatches(text, gregexpr(JS_LOCAL_IMPORT, text, perl = TRUE))[[1]]
+    for (spec in sub(JS_LOCAL_IMPORT, "\\1", hits, perl = TRUE)) {
+      path <- file.path(dirname(found[i]), spec)
+      if (!file.exists(path)) {
+        cli::cli_abort(c("x" = "{.path {found[i]}} imports {.val {spec}}, which does not exist."))
+      }
+      path <- normalizePath(path)
+      if (!path %in% found) found <- c(found, path)
+    }
+    i <- i + 1L
+  }
+  found
+}
+
+# The chart sources of a dashboard directory: the entry module every page imports (lib/charts.js) and the modules split
+# out of it (lib/charts-<part>.js) that it reaches. The shared modules it also imports (dash.js, astro.js, peaks.js,
+# prefs.js) are not chart sources: every lib/*.js file has its own scans in check_dashboard().
+CHART_ENTRY <- file.path("lib", "charts.js")
+CHART_MODULE_PATTERN <- "^charts(-[a-z0-9-]+)?\\.js$"
+chart_sources <- function(dir) {
+  found <- js_module_closure(file.path(dir, CHART_ENTRY))
+  found[grepl(CHART_MODULE_PATTERN, basename(found))]
+}
+
 # ---- everything, over a dashboard directory ----------------------------------------------------
 # Allow-list of typed numbers: each entry says why it is not a data value.
 DASHBOARD_NUMBER_ALLOW <- no_allow()
@@ -618,10 +660,11 @@ check_dashboard <- function(dir, site = file.path(dir, "_site"),
       for (i in seq_len(nrow(h))) add("label without a glossary link", file.path("lib", f), sprintf("line %d: %s", h$line[i], h$label[i]))
     }
   }
-  charts_js <- file.path(dir, "lib", "charts.js")
-  if (file.exists(charts_js)) {
-    h <- find_interval_draw_js(read(charts_js))
-    for (i in seq_len(nrow(h))) add("a forecast drawn as one interval", file.path("lib", "charts.js"), sprintf("line %d: %s", h$line[i], h$text[i]))
+  if (file.exists(file.path(dir, CHART_ENTRY))) {
+    for (f in chart_sources(dir)) {
+      h <- find_interval_draw_js(read(f))
+      for (i in seq_len(nrow(h))) add("a forecast drawn as one interval", file.path("lib", basename(f)), sprintf("line %d: %s", h$line[i], h$text[i]))
+    }
   }
   peaks_js <- file.path(dir, "lib", "peaks.js")
   if (file.exists(peaks_js)) {

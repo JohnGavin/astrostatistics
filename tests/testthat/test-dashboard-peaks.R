@@ -4,7 +4,9 @@ testthat::local_edition(3)
 # value on the chart is typed. The pure module is dashboard/lib/peaks.js; its node test is dashboard/tests/peaks.test.mjs.
 peaks_js <- file.path(project_root, "dashboard", "lib", "peaks.js")
 peaks_test <- file.path(project_root, "dashboard", "tests", "peaks.test.mjs")
-charts_js <- file.path(project_root, "dashboard", "lib", "charts.js")
+chart_files <- chart_sources(file.path(project_root, "dashboard"))   # lib/charts.js and the modules split out of it
+# the chart source that holds the Predictions page's peak chart (the planted faults below go there)
+holds_peaks <- function(files) files[vapply(files, function(f) any(grepl("function renderPredictionIntervals(", readLines(f, warn = FALSE), fixed = TRUE)), logical(1))]
 
 run_node <- function(file) suppressWarnings(system2("node", c("--test", shQuote(file)), stdout = TRUE, stderr = TRUE))
 
@@ -40,7 +42,8 @@ test_that("a typed value in the marks fails the node test (planted fault)", {
 })
 
 test_that("the renderer never reads an interval column: the real one passes, a planted interval bar is found", {
-  lines <- readLines(charts_js, warn = FALSE)
+  expect_length(holds_peaks(chart_files), 1L)
+  lines <- readLines(holds_peaks(chart_files), warn = FALSE)
   expect_equal(nrow(find_interval_draw_js(lines)), 0L)
   expect_true(any(grepl("function renderPredictionIntervals\\(", lines)))   # the check found something to look at
   planted <- sub("const { panels, marks } = peakMarks", "const wide = fwd.map((r) => r.hi95); const { panels, marks } = peakMarks", lines, fixed = TRUE)
@@ -68,8 +71,11 @@ test_that("the dashboard build refuses a page that draws one interval", {
   file.copy(list.files(file.path(dash, "css"), full.names = TRUE), file.path(d, "css"))
   clean <- check_dashboard(d, site = NULL)
   expect_false(any(clean$check %in% c("a forecast drawn as one interval", "typed value in the peak chart data")))
-  charts <- readLines(file.path(d, "lib", "charts.js"), warn = FALSE)
+  target <- holds_peaks(chart_sources(d))
+  charts <- readLines(target, warn = FALSE)
   writeLines(sub("const { panels, marks } = peakMarks", "const wide = fwd.map((r) => r.hi95); const { panels, marks } = peakMarks", charts, fixed = TRUE),
-             file.path(d, "lib", "charts.js"))
-  expect_true("a forecast drawn as one interval" %in% check_dashboard(d, site = NULL)$check)
+             target)
+  found <- check_dashboard(d, site = NULL)
+  expect_true("a forecast drawn as one interval" %in% found$check)
+  expect_identical(found$file[found$check == "a forecast drawn as one interval"], file.path("lib", basename(target)))
 })

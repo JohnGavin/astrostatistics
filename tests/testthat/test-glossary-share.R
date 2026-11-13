@@ -121,7 +121,7 @@ test_that("glossary term references are found in prose links and in gl() calls",
 })
 
 test_that("chart captions link glossary terms, every id exists, and an unknown id fails the dashboard checks", {
-  js <- readLines(file.path(gl_root, "dashboard", "lib", "charts.js"), warn = FALSE)
+  js <- unlist(lapply(chart_sources(file.path(gl_root, "dashboard")), readLines, warn = FALSE))   # charts.js and the modules split out of it
   ids <- find_glossary_term_refs(js)
   expect_gte(length(ids), 20L)
   expect_identical(setdiff(ids, gl_ids), character(0))

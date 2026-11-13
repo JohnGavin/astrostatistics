@@ -22,7 +22,7 @@ test_that("the shipped catalogue agrees with the renderers and the pages", {
   expect_no_error(validate_dashboard_catalogue(dash_dir))
   cat <- read_catalogue(file.path(dash_dir, "catalogue.csv"))
   expect_gt(nrow(cat), 5)
-  expect_setequal(registry_names_from_js(file.path(dash_dir, "lib", "charts.js")), cat$chart_name)
+  expect_setequal(registry_names_from_js(chart_sources(dash_dir)), cat$chart_name)
 })
 
 test_that("a good catalogue has no problems, and each planted fault is named", {
