@@ -121,15 +121,31 @@ test_that("css tokens: the shipped sheet is clean, and planted faults are named"
 test_that("css tokens: the two dark blocks must agree", {
   css <- paste(readLines(file.path(dash_dir, "css", "dashboard.css"), warn = FALSE), collapse = "\n")
   # change one value in the forced block only (its copy is the second occurrence)
-  parts <- strsplit(css, "--ink-3: #b8c1da;", fixed = TRUE)[[1]]
+  parts <- strsplit(css, "--ink-3: #cdd3e5;", fixed = TRUE)[[1]]
   expect_length(parts, 3L)
-  skewed <- paste0(parts[1], "--ink-3: #b8c1da;", parts[2], "--ink-3: #b8c1db;", parts[3])
+  skewed <- paste0(parts[1], "--ink-3: #cdd3e5;", parts[2], "--ink-3: #cdd3e6;", parts[3])
   found <- css_token_problems(skewed)
   expect_length(found, 1L)
   expect_match(found, "--ink-3 differs between the dark blocks", fixed = TRUE)
   # a token present in one dark block only
   one_sided <- sub("--accent-ink: #aaf1e5;", "", css, fixed = TRUE)
   expect_match(css_token_problems(one_sided), "differs between the dark blocks", all = FALSE)
+})
+
+test_that("dark mode: every ink token is at or above the lightness floor; a darker one is named", {
+  css <- paste(readLines(file.path(dash_dir, "css", "dashboard.css"), warn = FALSE), collapse = "\n")
+  expect_identical(css_dark_ink_problems(css), character(0))
+  expect_equal(hex_lightness("#ffffff"), 1)
+  expect_equal(hex_lightness("#000000"), 0)
+  # the old secondary ink (lightness about 0.79) in both dark blocks: two problems, each naming --ink-3
+  old <- gsub("--ink-3: #[0-9a-f]{6};", "--ink-3: #b8c1da;", css)   # the light block's copy too; only the dark ones are checked
+  dark_media <- css_tokens(css_block(old, "@media (prefers-color-scheme: dark)"))
+  expect_identical(unname(dark_media[["--ink-3"]]), "#b8c1da")
+  found <- css_dark_ink_problems(old)
+  expect_length(found, 2L)
+  expect_match(found, "^--ink-3: #b8c1da has lightness 0\\.788")
+  # a block the check cannot find is a problem, not a pass
+  expect_match(css_dark_ink_problems(":root { --ink: #000000; }"), "cannot be checked", all = FALSE)
 })
 
 test_that("the shipped dashboard sources pass every build check", {
@@ -178,6 +194,14 @@ test_that("every page is linked from the nav and rendered; a missing link or pag
   found <- check_dashboard(d)
   expect_identical(found$check, "page not rendered")
   expect_identical(found$file, "control.html")
+  # a page's question lives in its front matter and reaches the page through the shared shell: a number typed
+  # there is still found
+  star <- readLines(file.path(d, "star.qmd"), warn = FALSE)
+  writeLines(sub("^question: \"What", "question: \"In 3 days, what", star), file.path(d, "star.qmd"))
+  found <- check_dashboard(d, site = NULL)
+  expect_identical(found$check, "typed number in prose")
+  expect_identical(found$file, "star.qmd")
+  expect_match(found$detail, "In 3 days", fixed = TRUE)
 })
 
 # ---- one type scale, no text under 12 pt (16 px) ------------------------------------------------

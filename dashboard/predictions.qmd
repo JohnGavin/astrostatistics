@@ -1,27 +1,18 @@
 ---
 title: "Predictions"
 title-block-style: none
+question: "When will this star\\'s signal transit next, and would the method have got a sector it had not seen right?"
 ---
 
+{{< include _page-top.qmd >}}
+
 ```{=html}
-<div class="wrap">
-  <div class="section-head">
-    <h1>Predictions</h1>
-    <p class="question">When will this star's signal transit next, and would the method have got a sector it had not seen right?</p>
-  </div>
-  <div id="chips" aria-live="polite"></div>
-  <section id="tabs" class="card" aria-label="Predictions charts"></section>
-  <details>
-    <summary>About this page</summary>
-    <div class="prose">
       <p>The transit times measured in earlier sectors are fitted with a straight line of time against orbit number. Because the sectors are far apart, several <a class="gl" href="glossary.html#term-cycle-count">cycle counts</a> fit about as well; each is an <a class="gl" href="glossary.html#term-cycle-alias">alias</a>, a rival forecast with a weight. The mixture of the aliases is drawn as its peaks, one per alias, and gives a <a class="gl" href="glossary.html#term-predictive-interval">predictive interval</a> for each coming transit.</p>
       <p>The forecast was written to a file and its checksum recorded before the sector's data was public; the pipeline refuses to run if the file changes. The backtest, scored by the <a class="gl" href="glossary.html#term-cdf-at-obs">CDF at the observed time</a>, does the same thing on a sector that is already public, using only earlier sectors. Times are in <a class="gl" href="glossary.html#term-btjd">BTJD</a>, shown here as UTC.</p>
       <p class="callout">One star cannot show that the intervals are calibrated. The backtest checks that the machinery runs and that the rule for passing was fixed first.</p>
-    </div>
-  </details>
-  <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
-</div>
 ```
+
+{{< include _page-end.qmd >}}
 
 ```{ojs}
 //| output: false

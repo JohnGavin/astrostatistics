@@ -1,0 +1,7 @@
+{{< include _page-head.qmd >}}
+
+```{=html}
+  <div id="chips" aria-live="polite"></div>
+```
+
+{{< include _page-tabs.qmd >}}

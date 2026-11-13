@@ -1,0 +1,6 @@
+```{=html}
+  <section id="tabs" class="card" aria-label="{{< meta title >}} charts"></section>
+  <details>
+    <summary>About this page</summary>
+    <div class="prose">
+```

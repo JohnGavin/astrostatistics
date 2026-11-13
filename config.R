@@ -574,6 +574,32 @@ INSPECT <- list(
   duration_factor = CONFIG$inspect_duration_factor
 )
 
+# ---- the cost of keeping two dashboard builds in step (scripts/two_builds_cost.R) ----------------
+# The dashboard is built twice: as a Quarto site and as a single-file artifact. The owner keeps both in step and
+# tracks what the second build adds. A path belongs to the FIRST set below whose pattern matches (perl regex):
+#   artifact  exists only because of the single-file build: delete the artifact build and the file goes with it
+#   site      exists only because of the Quarto site build (the artifact never ships or reads it)
+#   shared    every other dashboard file: the pages, charts, styles and checks both builds read
+# Other files of the repository are not dashboard files and count in no set. Run-log stages: seconds of each build
+# come from plans/run_log.csv (stage dashboard-artifact is written by scripts/build_dashboard_artifact.R; the
+# site's seconds are the render and the checks of stage dashboard; the artifact's staging for a publish counts too).
+DASHBOARD_COST <- list(
+  file_sets = list(
+    artifact = c("^R/dashboard_artifact\\.R$", "^R/artifact_publish\\.R$", "^dashboard/css/artifact\\.css$",
+                 "^dashboard/lib/artifact\\.js$", "^dashboard/lib/backend-snapshot\\.js$", "^scripts/[^/]*artifact[^/]*$",
+                 "^tests/testthat/test-artifact-publish\\.R$", "^tests/testthat/test-dashboard-artifact\\.R$",
+                 "^dashboard/tests/artifact\\.test\\.mjs$"),
+    site = c("^dashboard/_quarto\\.yml$", "^dashboard/lib/backend-live\\.js$", "^scripts/build_dashboard\\.R$",
+             "^scripts/post_render_contrast\\.sh$", "^R/dashboard_build\\.R$", "^tests/testthat/test-post-render-contrast\\.R$"),
+    shared = c("^dashboard/", "^R/dashboard_", "^tests/testthat/test-dashboard-",
+               "^scripts/check_page_chrome\\.mjs$")
+  ),
+  stages = list(
+    artifact = list(stage = c("dashboard-artifact", "artifact-publish"), steps = NULL),
+    site = list(stage = "dashboard", steps = c("dashboard:render", "dashboard:checks"))
+  )
+)
+
 # ---- the one-detector slice (plans/0019-ccd-slice.md, ISSUES.md #7) --------------
 # A SEPARATE targets project (_targets_ccd.R, store _targets_ccd) that fetches,
 # reduces and stages 5,000 random stars of ONE camera/CCD, with no search, to
