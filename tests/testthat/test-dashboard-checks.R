@@ -312,3 +312,9 @@ test_that("the chart sources are lib/charts.js and the charts-*.js modules it re
   # the shipped dashboard: the entry module comes first
   expect_identical(basename(chart_sources(dash_dir))[1], "charts.js")
 })
+
+test_that("every lib/charts*.js file of the shipped dashboard is reached from charts.js, so every scan sees it", {
+  on_disk <- list.files(file.path(dash_dir, "lib"), pattern = CHART_MODULE_PATTERN)
+  expect_gt(length(on_disk), 1)   # the split exists: an entry module and at least one part
+  expect_setequal(basename(chart_sources(dash_dir)), on_disk)
+})
