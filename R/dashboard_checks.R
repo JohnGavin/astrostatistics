@@ -511,6 +511,41 @@ css_token_problems <- function(css) {
   p
 }
 
+# ---- dark-mode text lightness -------------------------------------------------------------------
+# The owner's floor for text in dark mode: every ink-scale token (--ink, --ink-2, --ink-3) of both dark blocks has
+# an HSL lightness of at least this, so secondary text stays readable on the dark surface. One home.
+DARK_INK_MIN_LIGHTNESS <- 0.85
+
+# HSL lightness, (max + min) / 2 of the channels on 0..1, of a #rrggbb colour.
+hex_lightness <- function(hex) {
+  ch <- strtoi(substring(hex, c(2L, 4L, 6L), c(3L, 5L, 7L)), 16L) / 255
+  (max(ch) + min(ch)) / 2
+}
+
+css_dark_ink_problems <- function(css, floor = DARK_INK_MIN_LIGHTNESS) {
+  css <- gsub("(?s)/\\*.*?\\*/", "", paste(css, collapse = "\n"), perl = TRUE)
+  p <- character()
+  for (header in c("@media (prefers-color-scheme: dark)", ':root[data-theme="dark"] {')) {
+    block <- css_block(css, header)
+    if (is.na(block)) {
+      p <- c(p, sprintf("no %s block: the dark ink floor cannot be checked", header))
+      next
+    }
+    tok <- css_tokens(block)
+    ink <- tok[grepl("^--ink(-[0-9]+)?$", names(tok))]
+    if (length(ink) == 0L) p <- c(p, sprintf("the %s block has no --ink tokens", header))
+    for (nm in names(ink)) {
+      v <- unname(ink[[nm]])
+      if (!grepl("^#[0-9a-fA-F]{6}$", v)) {
+        p <- c(p, sprintf("%s: %s is not a #rrggbb colour the check can read (%s)", nm, v, header))
+      } else if (hex_lightness(v) < floor) {
+        p <- c(p, sprintf("%s: %s has lightness %.3f, under the dark-mode floor %.2f (%s)", nm, v, hex_lightness(v), floor, header))
+      }
+    }
+  }
+  p
+}
+
 # ---- the peak chart: peaks, not one interval; no typed values ----------------------------------
 # Plan 0026 / ISSUES.md #33: our forecast is a mixture of cycle-count aliases, so the chart draws one mark per component.
 # A renderer that reads the interval columns (lo68, hi68, lo95, hi95) of a forecast row draws it as one interval, which
@@ -608,6 +643,7 @@ check_dashboard <- function(dir, site = file.path(dir, "_site"),
   v <- js_versions(read(file.path(dir, "lib", "dash.js")))
   for (nm in names(v)[!grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", v)]) add("unpinned CDN version", "lib/dash.js", paste0("VERSIONS.", nm, " = ", v[[nm]]))
   for (p in css_token_problems(read(file.path(dir, "css", "dashboard.css")))) add("css tokens", "css/dashboard.css", p)
+  for (p in css_dark_ink_problems(read(file.path(dir, "css", "dashboard.css")))) add("dark ink lightness", "css/dashboard.css", p)
   css_files <- file.path(dir, "css", c("dashboard.css", "artifact.css"))
   for (p in css_type_scale_problems(unlist(lapply(css_files[file.exists(css_files)], read)))) add("type scale", "css", p)
   if (file.exists(file.path(dir, "catalogue.csv")) && file.exists(gj)) {
