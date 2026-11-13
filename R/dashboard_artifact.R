@@ -496,6 +496,18 @@ artifact_index_html <- function(root, g, ex, built_with) {
     ""), collapse = "\n")
 }
 
+# Run-log rows for one artifact build (scripts/build_dashboard_artifact.R): seconds to build the folder, its size and
+# seconds to check it. Stage "dashboard-artifact", the artifact's half of the two-builds cost (R/two_builds_cost.R,
+# config.R DASHBOARD_COST); the site's half is stage "dashboard" (R/dashboard_build.R).
+artifact_run_log_rows <- function(run, build_seconds, check_seconds, folder_bytes, git_sha, timestamp_utc) {
+  mk <- function(step, secs, bout = NA_real_) {
+    run_log_row("dashboard-artifact", run, step, n_stars = NA_integer_, n_workers = NA_integer_,
+                seconds_sum = secs, bytes_out = bout, timestamp_utc = timestamp_utc, git_sha = git_sha)
+  }
+  dplyr::bind_rows(mk("artifact:build", build_seconds), mk("artifact:folder", NA_real_, bout = folder_bytes),
+                   mk("artifact:checks", check_seconds))
+}
+
 # ---- the build -------------------------------------------------------------------------------------
 artifact_js_files <- function(root) {
   setdiff(list.files(file.path(root, "dashboard", "lib"), pattern = "\\.js$"), names(ARTIFACT_UNSHIPPED_JS))
