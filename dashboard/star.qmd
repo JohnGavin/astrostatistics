@@ -1,25 +1,16 @@
 ---
 title: "Star"
 title-block-style: none
+question: "What does this star\\'s light curve look like, and what did the search find in it?"
 ---
 
+{{< include _page-top.qmd >}}
+
 ```{=html}
-<div class="wrap">
-  <div class="section-head">
-    <h1>Star</h1>
-    <p class="question">What does this star's light curve look like, and what did the search find in it?</p>
-  </div>
-  <div id="chips" aria-live="polite"></div>
-  <section id="tabs" class="card" aria-label="Star charts"></section>
-  <details>
-    <summary>About this page</summary>
-    <div class="prose">
       <p>Open a star from the Sector page; the address carries the star's id. The <a class="gl" href="glossary.html#term-light-curve">light curve</a> is read from the dataset for that star alone, then drawn in this browser. Each signal tab <a class="gl" href="glossary.html#term-phase-fold">folds</a> the light curve at that signal's <a class="gl" href="glossary.html#term-period">period</a>, in this browser.</p>
-    </div>
-  </details>
-  <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
-</div>
 ```
+
+{{< include _page-end.qmd >}}
 
 ```{ojs}
 //| output: false

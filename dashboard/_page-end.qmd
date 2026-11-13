@@ -1,0 +1,6 @@
+```{=html}
+    </div>
+  </details>
+  <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
+</div>
+```

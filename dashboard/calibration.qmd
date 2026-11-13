@@ -1,24 +1,18 @@
 ---
 title: "Calibration"
 title-block-style: none
+question: "How often does the search find a transit that is really there, and how often does noise alone look like one?"
 ---
 
+{{< include _page-head.qmd >}}
+
+{{< include _page-tabs.qmd >}}
+
 ```{=html}
-<div class="wrap">
-  <div class="section-head">
-    <h1>Calibration</h1>
-    <p class="question">How often does the search find a transit that is really there, and how often does noise alone look like one?</p>
-  </div>
-  <section id="tabs" class="card" aria-label="Calibration charts"></section>
-  <details>
-    <summary>About this page</summary>
-    <div class="prose">
       <p>This is an internals page, so its link is hidden until the Internals switch is on. Two checks sit behind the <a class="gl" href="glossary.html#term-noise-cutoff">noise cutoff</a> on the Sector page: transits planted in real light curves (<a class="gl" href="glossary.html#term-injection-recovery">injection-recovery</a>) show how many the search recovers, and <a class="gl" href="glossary.html#term-flipped-light-curve">inverted light curves</a> show how strong a peak noise alone produces.</p>
-    </div>
-  </details>
-  <p class="site-foot">Data: <a href="details.html">sources, versions and licence</a>.</p>
-</div>
 ```
+
+{{< include _page-end.qmd >}}
 
 ```{ojs}
 //| output: false

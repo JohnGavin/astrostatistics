@@ -284,11 +284,14 @@ export function keyValue(pairs) {
 // A chart panel: question as the title, the figure, a caption, and the same
 // data as a table. `r` is what a renderer returns: {figure, caption, table:
 // {columns, rows, maxRows}, openTable}.
+// The figure is named by its title (aria-labelledby), so the question has one home.
+let chartPanelCount = 0;
 export function chartPanel(question, r) {
   const captionNode = el("figcaption", { class: "caption" }, r.caption);
+  const titleId = `chart-title-${++chartPanelCount}`;
   const parts = [
-    el("h3", {}, question),
-    el("figure", {}, el("div", { class: "plot-host" }, r.figure), captionNode),
+    el("h3", { id: titleId }, question),
+    el("figure", { "aria-labelledby": titleId }, el("div", { class: "plot-host" }, r.figure), captionNode),
   ];
   if (r.table) {
     parts.push(el("details", { open: r.openTable ? true : null },

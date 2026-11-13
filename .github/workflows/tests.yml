@@ -10,8 +10,9 @@
 #   snapshot test.
 # - Tests that need the network or the gitignored data/ folder skip themselves
 #   with a reason (skip_if_not / skip_if); no test is switched off here.
-# - This workflow never renders the Quarto dashboard. dashboard/_quarto.yml names
-#   a post-render script on the owner's machine that does not exist on a runner.
+# - This workflow never renders the Quarto dashboard (owner decision); a render on a
+#   runner would now complete, because scripts/post_render_contrast.sh prints a
+#   "contrast check SKIPPED" line and exits 0 where the external checker is absent.
 # - The Nix store (/nix) is cached between runs with nix-community/cache-nix-action,
 #   keyed on the hash of default.nix. Without it the shell's ~60 derivations (R,
 #   duckdb, targets, quarto, ...) were built from source on every run (~61 of ~70

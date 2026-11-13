@@ -46,7 +46,7 @@ function warmEngine() {
 }
 
 let dbPromise = null;
-export function getDb() {
+function getDb() {
   if (!dbPromise) {
     mark("db:start");
     warmEngine();
