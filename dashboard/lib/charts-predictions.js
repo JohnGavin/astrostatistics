@@ -157,16 +157,16 @@ async function renderPredictionBacktest() {
   const seen = new Map(obs.map((o) => [`${o.kind}:${o.cycle}`, o.t_obs_utc]));
   const rows = sc.map((r) => ({ ...r, cycle: String(r.cycle), observed_utc: seen.get(`${r.kind}:${r.cycle}`) ?? "" }))
     .sort((a, b) => Number(a.cycle) - Number(b.cycle));
-  const lo = rows[0].pit_lo, hi = rows[0].pit_hi;
+  const lo = rows[0].cdf_at_obs_lo, hi = rows[0].cdf_at_obs_hi;
   const kinds = [["transit", "circle"], ["epoch", "triangle"]];
   const marks = [Plot.ruleX([lo, hi], cls("s-rule"))];
   for (const s of ["ours", "ours_naive"]) {
     for (const [kind, symbol] of kinds) {
-      const d = rows.filter((r) => r.source === s && r.kind === kind && Number.isFinite(r.pit));
-      if (d.length) marks.push(Plot.dot(d, { x: "pit", y: "cycle", symbol, r: 5, ...cls(`s-${SOURCE_COLOUR[s]}`) }));
+      const d = rows.filter((r) => r.source === s && r.kind === kind && Number.isFinite(r.cdf_at_obs));
+      if (d.length) marks.push(Plot.dot(d, { x: "cdf_at_obs", y: "cycle", symbol, r: 5, ...cls(`s-${SOURCE_COLOUR[s]}`) }));
     }
   }
-  marks.push(Plot.tip(rows, Plot.pointer({ x: "pit", y: "cycle", title: (d) => `${SOURCE_LABEL[d.source] ?? d.source}\n${d.kind} ${d.cycle}\nCDF at observed time ${fmt.fixed(3)(d.pit)}` })));
+  marks.push(Plot.tip(rows, Plot.pointer({ x: "cdf_at_obs", y: "cycle", title: (d) => `${SOURCE_LABEL[d.source] ?? d.source}\n${d.kind} ${d.cycle}\nCDF at observed time ${fmt.fixed(3)(d.cdf_at_obs)}` })));
   const cycles = [...new Set(rows.map((r) => r.cycle))];
   const figure = Plot.plot({
     ...baseOpts(), height: Math.max(320, 30 * cycles.length + 100),
@@ -188,7 +188,7 @@ async function renderPredictionBacktest() {
       { key: "source", label: "Source", term: "cycle-alias", cell: (r) => SOURCE_LABEL[r.source] ?? r.source, sortValue: (r) => r.source },
       { key: "kind", label: "Kind", term: "transit" },
       { key: "observed_utc", label: "Observed UTC", term: "btjd" },
-      { key: "pit", label: "CDF at observed time", term: "cdf-at-obs", num: true, fmt: fmt.fixed(3) },
+      { key: "cdf_at_obs", label: "CDF at observed time", term: "cdf-at-obs", num: true, fmt: fmt.fixed(3) },
       { key: "abs_error", label: "Absolute error d", term: "predictive-interval", num: true, fmt: fmt.fixed(3) },
       { key: "log_score", label: "Log score", term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
       { key: "inside_68", label: "Inside inner range", term: "predictive-interval", cell: (r) => yesNo(r.inside_68), sortValue: (r) => r.inside_68 },

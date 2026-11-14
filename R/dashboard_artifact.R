@@ -128,9 +128,9 @@ artifact_export_forecast_tables <- function(forecast_tables, data_dir) {
                               sector = integer(), cycle = integer(), t_obs = numeric(), sigma_obs = numeric(),
                               status = character(), t_obs_utc = character()),
     scores = data.frame(example = character(), source = character(), kind = character(), sector = integer(),
-                        cycle = integer(), pit = numeric(), log_score = numeric(), abs_error = numeric(),
+                        cycle = integer(), cdf_at_obs = numeric(), log_score = numeric(), abs_error = numeric(),
                         inside_68 = logical(), inside_95 = logical(), outcome = character(), reason = character(), post_hoc = logical(),
-                        pit_lo = numeric(), pit_hi = numeric()))
+                        cdf_at_obs_lo = numeric(), cdf_at_obs_hi = numeric()))
   rows <- lapply(ARTIFACT_FORECAST_TABLES, function(t) {
     df <- if (is.null(forecast_tables)) empty[[t]] else as.data.frame(forecast_tables[[t]])
     if (is.null(df)) {
