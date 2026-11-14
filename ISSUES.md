@@ -1,10 +1,37 @@
 # Open issues
 
-Local tracker. This repo has no GitHub remote yet; it will become a public
-repo, so nothing personal, private or confidential goes in here.
+**Frozen archive (2026-11-14).** Issues now live on GitHub Issues
+(<https://github.com/JohnGavin/astrostatistics/issues>). Nothing new is added
+here. The `#N` numbers in this file and in code comments ("ISSUES.md #9") are
+the old local IDs, not GitHub numbers; the mapping table below gives the
+GitHub issue for each one that was still open. The repo will become public,
+so nothing personal, private or confidential goes in here.
 
-Issue IDs are stable and append-only. The table is the reading order; the
-issues stay in numeric order underneath it.
+The table is the reading order; the issues stay in numeric order underneath it.
+
+## Mapping to GitHub issues (2026-11-14)
+
+Local ID in this archive, and the GitHub issue that carries it forward.
+
+| Local | GitHub | Title |
+|------:|--------|-------|
+| #1 | [#5](https://github.com/JohnGavin/astrostatistics/issues/5) | [local #1] Charter: a reusable transit-search pipeline |
+| #2 | [#6](https://github.com/JohnGavin/astrostatistics/issues/6) | [local #2] TESS data products: categories, sizes, starting layer |
+| #3 | [#7](https://github.com/JohnGavin/astrostatistics/issues/7) | [local #3] Why the search is slow, and the levers |
+| #4 | [#8](https://github.com/JohnGavin/astrostatistics/issues/8) | [local #4] Stack: T over Nix, R first, compiled kernel for the search |
+| #5 | [#9](https://github.com/JohnGavin/astrostatistics/issues/9) | [local #5] Output hierarchy and dashboard |
+| #7 | [#10](https://github.com/JohnGavin/astrostatistics/issues/10) | [local #7] Storage prototype: does parquet + duckdb on Hugging Face scale? |
+| #27 | [#11](https://github.com/JohnGavin/astrostatistics/issues/11) | [local #27] Sector 110 out-of-sample test and the 11.13 d signal (carried over from #26) |
+| #28 | [#12](https://github.com/JohnGavin/astrostatistics/issues/12) | [local #28] The backtest PASS cannot fail: its forecast is wider than the period |
+| #29 | [#13](https://github.com/JohnGavin/astrostatistics/issues/13) | [local #29] The naive forecast uses scaled errors; plan 0026 says unscaled |
+| #30 | [#14](https://github.com/JohnGavin/astrostatistics/issues/14) | [local #30] The uncertainty of the pre-registered times is unknown |
+| #31 | [#15](https://github.com/JohnGavin/astrostatistics/issues/15) | [local #31] The Predictions page is not browser-checked and the artifact is stale |
+| #32 | [#16](https://github.com/JohnGavin/astrostatistics/issues/16) | [local #32] Dated note on plan 0026: too-wide forecasts are INDETERMINATE; naive deviation |
+| #33 | [#17](https://github.com/JohnGavin/astrostatistics/issues/17) | [local #33] Draw the forecast as weighted peaks, not one dot with bars |
+| #34 | [#18](https://github.com/JohnGavin/astrostatistics/issues/18) | [local #34] Signal B (11.13 d) search and frozen forecast |
+| #35 | [#19](https://github.com/JohnGavin/astrostatistics/issues/19) | [local #35] ExoFOP requests under plan 0027 |
+| #36 | [#20](https://github.com/JohnGavin/astrostatistics/issues/20) | [local #36] Point-in-time record of every forecast, to measure drift |
+| #37 | [#21](https://github.com/JohnGavin/astrostatistics/issues/21) | [local #37] The signal B gate used a survey-wide cutoff, too strict for checking one known signal |
 
 ## Priority order (2026-10-21)
 
@@ -202,6 +229,21 @@ gives detection efficiency and false-alarm rate; dashboard shows the
 hierarchy in #5.
 
 **Audience.** Us first; public repo later.
+
+**Amendment 2026-11-14 (owner decision): the single-star forecast is a bounded
+side study.** Since this charter was written, the positive control TIC 4206066
+grew into a forecasting strand (#27-#37: transit-time forecasts for Sector 110
+frozen before its release, their scoring rules, the ExoFOP forecast, the
+forecast history, the Predictions page). That is more than the cheap control
+allowed above, so it is now in scope, with a fixed end:
+
+- It ends once the Sector 110 forecasts are scored under the rules written
+  before the data (plan 0026 and its dated notes). After that, no new forecast
+  work on this star; the work goes back to the pipeline (#3, #4, #5, #7).
+- Until then, new work on this star is limited to what scoring needs: freezing,
+  recording and scoring the forecasts, and showing them.
+- Anything beyond that (new signals, new stars to forecast, other sectors)
+  needs a new owner decision and its own charter line.
 
 ---
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-14 (charter amendment; issues moved to GitHub)
+
+### Completed
+- Merged PR #4 (charts.js split into per-page modules).
+- Owner decisions: the single-star forecast work (local #27-#37) is a bounded side study that ends once the Sector 110 forecasts are scored (amendment on ISSUES.md #1); `.claude/CLAUDE.md` now says private GitHub repo since 2026-11-05, issues on GitHub.
+- `scripts/migrate_issues_to_github.R` (parser and formatting in `R/issues_migration.R`, tested) created GitHub issues #5-#21 for the 17 open local issues (1-5, 7, 27-37); #6 (personal notes, outside the repo) stays in the archive only. A second dry run skips all 17. Map: `plans/issues_md_github_map.csv` and the table at the top of ISSUES.md, which is now a frozen archive; code comments keep citing its local numbers.
+- README points to GitHub Issues. Suite: 14,063 passed, 0 failed, 5 skipped.
+
+### Known Limitations
+- The failed-creation path (exit 1) of the migration script was not exercised against GitHub.
+
 ## 2026-11-13 (project review: README, build portability, dashboard shell, two-builds cost)
 
 ### Completed
