@@ -31,6 +31,7 @@ pipeline_commands <- function() {
 pipeline_env <- function() {
   gl <- stage_cfg_globals(CONFIG, CONFIG_STAGES)
   env <- list2env(list(cfg_plans = gl$CFG_PLANS, cfg_quality_findings = gl$CFG_QUALITY_FINDINGS,
+                       cfg_forecast_history = gl$CFG_FORECAST_HISTORY,
                        rec_path = rec_path), parent = baseenv())
   env
 }

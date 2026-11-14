@@ -435,7 +435,20 @@ test_that("the four tables are written to the database and read back; the writer
   fr <- forecast_freeze(f$table, file.path(d, "f.csv"), file.path(d, "f.sha256"), f$cfg, as.Date("2026-11-09"))
   frozen <- forecast_read_frozen(file.path(d, "f.csv"), file.path(d, "f.sha256"))
   tabs <- forecast_tables(frozen, bt, 1, "A", cfg_f)
-  expect_setequal(names(tabs), c("forecasts", "forecast_components", "observations", "scores"))
+  expect_setequal(names(tabs), c("forecasts", "forecast_components", "observations", "scores", "forecast_history",
+                                 "forecast_history_sources"))
+  expect_equal(nrow(tabs$forecast_history), 0L)       # no history given: empty tables of the same schema
+  # with a history (plan 0029): its rows travel as the table forecast_history, with `changed` derived
+  writeLines("env", file.path(d, "default.nix"))
+  hp <- c(file.path(d, "h.csv"), file.path(d, "hs.csv"))
+  forecast_history_append(f$table, tibble::tibble(source = character(), cycle = integer(), alias = integer(), hyp = integer()),
+                          "code", list(cfg = list(a = 1)), tibble::tibble(input = "claims", part = "file", source = "c.csv", content_hash = "h"),
+                          file.path(d, "default.nix"), fr$sha256, 1e-6, hp[1], hp[2], now = as.POSIXct("2026-11-14", tz = "UTC"),
+                          git = list(git_sha = NA_character_, git_dirty = NA))
+  tabs_h <- forecast_tables(frozen, bt, 1, "A", cfg_f, history = forecast_history_read(hp))
+  expect_equal(nrow(tabs_h$forecast_history), nrow(f$table))
+  expect_equal(unique(tabs_h$forecast_history$changed), "first record")
+  expect_equal(nrow(tabs_h$forecast_history_sources), 1L)
   # the naive forecast's label comes from config.R (plan 0026 note 2026-11-11 item 4) and travels with its rows
   expect_equal(cfg_f$forecast_naive_label, "best alias, scaled errors")
   expect_true(all(tabs$forecasts$source_label[tabs$forecasts$source == "ours_naive"] == cfg_f$forecast_naive_label))
@@ -449,6 +462,13 @@ test_that("the four tables are written to the database and read back; the writer
   expect_equal(nrow(back$forecasts), nrow(tabs$forecasts))
   expect_equal(back$forecasts$median, tabs$forecasts$median)
   expect_equal(nrow(back$scores), nrow(tabs$scores))
+  path_h <- file.path(d, "sub", "astro_h.duckdb")
+  forecast_db_write(tabs_h, path_h)
+  hb <- forecast_db_read(path_h, c("forecast_history", "forecast_history_sources"))
+  expect_equal(nrow(hb$forecast_history), nrow(tabs_h$forecast_history))
+  expect_equal(hb$forecast_history$median_btjd, tabs_h$forecast_history$median_btjd)
+  expect_equal(hb$forecast_history$run_key, tabs_h$forecast_history$run_key)
+  expect_equal(nrow(hb$forecast_history_sources), 1L)
   expect_true(all(grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$", back$forecasts$median_utc)))
   # a second write replaces, not appends
   forecast_db_write(tabs, path)

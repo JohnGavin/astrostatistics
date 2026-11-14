@@ -1,4 +1,4 @@
-# The scan behind test 7 of plans/0029-forecast-history.md: the score is called `cdf_at_obs`, and "PIT" means only
+# The scan behind test 7 of plans/0029-forecast-history.md: the score is called `cdf_at_obs`, and the old three-letter name now means only
 # point in time. The old name is built from fragments so that this file does not contain it and cannot report itself.
 
 score_name_old_token <- function() paste0("p", "i", "t")

@@ -521,12 +521,17 @@ forecast_freeze <- function(table, csv, sha_path, cfg, today = Sys.Date()) {
   list(status = "verified", sha256 = got, files = c(csv, sha_path), drift = forecast_drift(table, csv, cfg))
 }
 
+# The numeric columns of the frozen table that forecast_drift() compares, and that the forecast history hashes
+# (forecast_history_forecast_hash(), R/forecast_history.R): one home for both.
+FORECAST_COMPARED_COLUMNS <- c("weight", "mean_btjd", "sd_d", "median_btjd", "lo68_btjd", "hi68_btjd", "lo95_btjd", "hi95_btjd",
+                               "scale_s")
+
 # The recomputed forward table against the frozen file: one row per differing (row_type, source, cycle, alias) with the
 # column, the frozen and the recomputed value; zero rows = no drift.
 forecast_drift <- function(table, csv, cfg) {
   frozen <- utils::read.csv(csv, stringsAsFactors = FALSE)
   key <- function(x) paste(x$row_type, x$source, x$cycle, x$alias, sep = "|")
-  num <- c("weight", "mean_btjd", "sd_d", "median_btjd", "lo68_btjd", "hi68_btjd", "lo95_btjd", "hi95_btjd", "scale_s")
+  num <- FORECAST_COMPARED_COLUMNS
   kf <- key(frozen)
   kt <- key(table)
   rows <- list()
@@ -580,8 +585,10 @@ forecast_read_frozen <- function(csv, sha_path) {
 # component (weight 1, mean their time, sd their sigma, used as given) in forecast_components, as plan 0026's note of 2026-11-11
 # scores it. Every component carries its calendar reading (`mean_utc`) and the weight cut it passed (`weight_cut`), so the
 # Predictions page types neither.
+# `history` (forecast_history_read()'s result, plan 0029) adds the tables forecast_history (one row per run, forecast and
+# component, with `changed` derived) and forecast_history_sources; empty tables of the same schema when it is NULL.
 forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL, cfg_b = NULL, extra = NULL, prereg_b = NULL,
-                            prereg_unc = NULL) {
+                            prereg_unc = NULL, history = NULL) {
   fw <- frozen$forecasts
   fw$frozen_sha256 <- rep(frozen$sha256, nrow(fw))
   fcomp_fw <- frozen$components
@@ -640,7 +647,11 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
   scores <- backtest$scores
   scores$cdf_at_obs_lo <- rep(cfg$forecast_cdf_at_obs_lo, nrow(scores))
   scores$cdf_at_obs_hi <- rep(cfg$forecast_cdf_at_obs_hi, nrow(scores))
-  list(forecasts = forecasts, forecast_components = fcomp, observations = observations, scores = scores)
+  if (is.null(history)) {
+    history <- forecast_history_empty()
+  }
+  list(forecasts = forecasts, forecast_components = fcomp, observations = observations, scores = scores,
+       forecast_history = history$history, forecast_history_sources = history$sources)
 }
 
 # Write the tables to the database file, replacing them (the database is derived and rebuilt each run). The single
@@ -655,8 +666,8 @@ forecast_db_write <- function(tables, path) {
   path
 }
 
-# The four tables read back from the database (the dashboard export reads them this way).
-forecast_db_read <- function(path, names = c("forecasts", "forecast_components", "observations", "scores")) {
+# The tables read back from the database (the dashboard export reads them this way).
+forecast_db_read <- function(path, names = c("forecasts", "forecast_components", "observations", "scores", "forecast_history")) {
   if (!file.exists(path)) {
     cli::cli_abort(c("x" = "The database {.path {path}} does not exist.", "i" = "Run the forecast_db target first."))
   }

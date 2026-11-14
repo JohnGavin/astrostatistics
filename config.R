@@ -250,6 +250,11 @@ CONFIG <- list(
   forecast_tdb_minus_utc_s = 69.184, # TDB - UTC in seconds: 37 leap seconds + 32.184 (the pre-registered calendar uses it)
   forecast_db_file = "astro.duckdb", # under data_dir; written only by the forecast_db target
 
+  # --- the forecast history (plans/0029-forecast-history.md, GitHub #20): where the committed record lives. These are NOT hashed
+  # into the history's settings_hash (they say where it is written, not what the forecast is).
+  history_stem = "forecast_history", # plans/<stem>.csv: one row per run, forecast and component
+  history_sources_stem = "forecast_history_sources", # plans/<stem>.csv: the inputs of each run
+
   # --- the ExoFOP-TESS request of plans/0027-exofop-request.md (ISSUES.md #35) ---
   # At most three GETs, each made once by R/exofop.R, no account, no key, no cookies. A reply is cached under
   # <data_dir>/<exofop_cache_dir>/ and re-runs read the cache. The two URLs after the help page are copied from the help
@@ -499,6 +504,8 @@ CONFIG_STAGES <- list(
                "forecast_shift_period_fraction", "forecast_quantile_tol_d", "forecast_drift_tol_d", "forecast_prereg_match_tol_d", "forecast_b_none_label",
                "forecast_frozen_stem", "forecast_freeze_deadline", "forecast_btjd_offset",
                "forecast_unix_epoch_jd", "forecast_tdb_minus_utc_s", "forecast_db_file"),
+  # where the forecast history is written (plan 0029); the target also reads cfg_plans and the settings it hashes as arguments
+  forecast_history = c("history_stem", "history_sources_stem"),
   # the ExoFOP request (plans/0027): the stage also reads cfg_forecast (the BTJD offset, the window) and cfg_timing
   # (the tolerance of the claimed period) as arguments
   exofop = c("exofop_help_url", "exofop_functions_link_text", "exofop_target_url", "exofop_target_ext", "exofop_toi_table_url", "exofop_user_agent",
