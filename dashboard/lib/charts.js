@@ -22,7 +22,7 @@ import {
 } from "./charts-control.js";
 import { renderRecovery, renderNoise } from "./charts-calibration.js";
 import {
-  renderPredictionTable, renderPredictionIntervals, renderPredictionBacktest, predictionChips,
+  renderPredictionTable, renderPredictionIntervals, renderPredictionBacktest, renderPredictionHistory, predictionChips,
 } from "./charts-predictions.js";
 
 // ---- registry and page assembly ---------------------------------------------------------
@@ -45,6 +45,7 @@ export const REGISTRY = {
   predictions_table: renderPredictionTable,
   predictions_intervals: renderPredictionIntervals,
   predictions_backtest: renderPredictionBacktest,
+  predictions_history: renderPredictionHistory,
 };
 
 function notice(text, linkText, href) {
@@ -96,7 +97,7 @@ const PAGE_TABLES = {
   signal: ["stars", "signals"],
   calibration: ["calibration"],
   control: ["controls", "control_signals"],
-  predictions: ["forecasts", "forecast_components", "scores", "observations"],
+  predictions: ["forecasts", "forecast_components", "scores", "observations", "forecast_history"],
 };
 
 // Mount a page: chips into `chipsHost` (if the page has them) and the page's

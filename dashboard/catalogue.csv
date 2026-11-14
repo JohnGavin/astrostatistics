@@ -17,3 +17,4 @@ control_snr,control,star,dot,snr;flipped_best_snr;cutoff_snr,Is the signal stron
 predictions_table,predictions,star,table,source;cycle;median;median_utc;lo68;hi68;lo95;hi95;scale_s;n_alias,When will the next transits of this signal happen?,Forecast,predictive-interval,no,none
 predictions_intervals,predictions,star,dot,source;cycle;alias;weight;mean;sd;median;ours_label,Which transit times does each forecast favour?,Peaks,cycle-alias,no,none
 predictions_backtest,predictions,star,dot,source;kind;cycle;cdf_at_obs;cdf_at_obs_lo;cdf_at_obs_hi;outcome,Would the method have forecast a sector it had not seen?,Backtest,cdf-at-obs,no,none
+predictions_history,predictions,star,line,run_utc;cycle;median_btjd;hyp;weight;changed,How has our forecast of each transit moved over the runs?,History,forecast-history,no,none

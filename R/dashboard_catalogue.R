@@ -56,7 +56,14 @@ DASHBOARD_SCHEMA <- list(
   forecast_components = c("example", "source", "cycle", "alias", "weight", "mean", "sd", "mean_utc", "weight_cut"),
   observations = c("example", "star", "signal", "kind", "sector", "cycle", "t_obs", "sigma_obs", "status", "t_obs_utc"),
   scores = c("example", "source", "kind", "sector", "cycle", "cdf_at_obs", "log_score", "abs_error", "inside_68", "inside_95",
-             "outcome", "reason", "cdf_at_obs_lo", "cdf_at_obs_hi")
+             "outcome", "reason", "cdf_at_obs_lo", "cdf_at_obs_hi"),
+  # the forecast history (plan 0029; R/forecast_history.R): one row per run, forecast and component, with `changed` derived.
+  # Typed out because R/ files load in name order, so FORECAST_HISTORY_HEADER does not exist yet here; test-forecast-history.R
+  # fails when this list and that header differ.
+  forecast_history = c("run_key", "run_utc", "git_sha", "git_dirty", "r_version", "code_hash", "settings_hash", "inputs_hash",
+                       "env_hash", "forecast_hash", "frozen_sha256", "row_hash", "row_type", "star", "signal", "source", "sector",
+                       "cycle", "alias", "weight", "mean_btjd", "sd_d", "median_btjd", "lo68_btjd", "hi68_btjd", "lo95_btjd",
+                       "hi95_btjd", "scale_s", "n_alias", "hyp", "changed")
 )
 
 read_catalogue <- function(path) {

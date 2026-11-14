@@ -4,6 +4,7 @@ import { el, gl, fmt, getPlot, loadTable, dataTable, chips } from "./dash.js";
 import { median } from "./astro.js";
 import { peakMarks, peakSummary, BAR_WIDTH, LABEL_MIN_SHARE, LABEL_MIN_WIDTH_PX, NOTE_SHARE } from "./peaks.js";
 import { plotWidth, chartPx, baseOpts, cls, legend } from "./charts-common.js";
+import { transitSeries, hypothesisSeries, runSummary } from "./history.js";
 
 // ---- predictions (plans/0026) --------------------------------------------------------------------
 // The frozen forecast of a star's next transits, the backtest on a sector the method had not seen, and how
@@ -199,6 +200,55 @@ async function renderPredictionBacktest() {
   };
 }
 
+// ---- the forecast history (plans/0029) ------------------------------------------------------------------------
+// How our forecast of each transit moved from run to run, against the forecast of record (the frozen file, the zero line), and
+// the weight of each cycle-count hypothesis. The rows are the table forecast_history; history.js holds the arithmetic.
+const ONE_RUN_PAD_MS = 12 * 3600 * 1000;   // design: with one run the date axis spans a day around it, not a point
+const dateOnly = (iso) => String(iso ?? "").slice(0, 10);
+
+async function renderPredictionHistory() {
+  const [Plot, { fc }, hist] = await Promise.all([getPlot(), predictionData(), loadTable("forecast_history")]);
+  if (hist.length === 0) throw new Error("the forecast history is empty: run the pipeline so that the first run is recorded, then rebuild the page");
+  const transits = transitSeries(hist, fc), weights = hypothesisSeries(hist), sum = runSummary(hist);
+  const t0 = transits[0].date.getTime(), t1 = transits[transits.length - 1].date.getTime();
+  const x = { type: "utc", label: "Run date →", grid: true, ...(sum.n === 1 ? { domain: [new Date(t0 - ONE_RUN_PAD_MS), new Date(t1 + ONE_RUN_PAD_MS)] } : {}) };
+  const lastOf = (rows, key) => [...new Map(rows.map((r) => [r[key], r])).values()];
+  const top = Plot.plot({
+    ...baseOpts(), height: 320, x,
+    y: { label: "↑ Our median minus the frozen median (h)", grid: true },
+    marks: [
+      Plot.ruleY([0], cls("s-rule")),
+      Plot.line(transits, { x: "date", y: "delta_h", z: "cycle", strokeWidth: 1.5, ...cls("l-primary") }),
+      Plot.dot(transits, { x: "date", y: "delta_h", r: 4, ...cls("s-primary") }),
+      Plot.text(lastOf(transits, "cycle"), { x: "date", y: "delta_h", text: (d) => `cycle ${d.cycle}`, dx: 8, textAnchor: "start", ...cls("s-label") }),
+      Plot.tip(transits, Plot.pointer({ x: "date", y: "delta_h", title: (d) => `cycle ${d.cycle}\n${d.run_utc}\n${fmt.fixed(3)(d.delta_h)} h from the frozen median\nchanged: ${d.changed ?? "n/a"}` })),
+    ],
+  });
+  const low = Plot.plot({
+    ...baseOpts(), height: 260, x,
+    y: { label: "↑ Weight of each hypothesis", domain: [0, 1], grid: true },
+    marks: [
+      Plot.line(weights, { x: "date", y: "weight", z: "hyp", strokeWidth: 1.5, ...cls("l-secondary") }),
+      Plot.dot(weights, { x: "date", y: "weight", r: 4, ...cls("s-secondary") }),
+      Plot.text(lastOf(weights, "hyp"), { x: "date", y: "weight", text: (d) => `hypothesis ${d.hyp}`, dx: 8, textAnchor: "start", ...cls("s-label") }),
+      Plot.tip(weights, Plot.pointer({ x: "date", y: "weight", title: (d) => `hypothesis ${d.hyp}\n${d.run_utc}\nweight ${fmt.fixed(3)(d.weight)}` })),
+    ],
+  });
+  const cycles = new Set(transits.map((r) => r.cycle)).size;
+  return {
+    figure: el("div", {}, legend([["circle", "s-primary", "our median of one transit, from the frozen median", "forecast-history"], ["circle", "s-secondary", "weight of one cycle-count hypothesis", "cycle-alias"]]), top, low),
+    caption: el("span", {}, `n = `, fact("history_runs", fmt.int(sum.n)), sum.n === 1 ? ` run recorded so far, so each transit is a single point and there are no lines yet` : ` runs recorded, from `,
+      sum.n === 1 ? null : fact("history_first", dateOnly(sum.first)), sum.n === 1 ? null : ` to `, fact("history_latest", dateOnly(sum.latest)),
+      `, ${fmt.int(cycles)} transits. The `, gl("forecast-history", "forecast history"), ` keeps our recomputed forecast at the point in time of each run that changed it or anything it is made from. The zero line is the frozen forecast of record; a line moves when the code, the settings, the input data or the environment did (the tooltip names which). `,
+      `Latest change: `, fact("history_changed", sum.latestChanged ?? "n/a"), `. Caveat: the history shows how the forecast moved, not whether it is calibrated; a move with changed "none" has a cause that is not recorded; the record starts at its first run (no earlier run is rebuilt).`),
+    table: { columns: [
+      { key: "run_utc", label: "Run (UTC)", term: "forecast-history" },
+      { key: "git_sha", label: "Commit", term: "checksum" },
+      { key: "git_dirty", label: "Uncommitted code", term: "forecast-history", cell: (r) => yesNo(r.git_dirty), sortValue: (r) => r.git_dirty },
+      { key: "changed", label: "Changed", term: "forecast-history" }], rows: sum.runs, sortKey: "run_utc" },
+  };
+}
+
 async function predictionChips() {
   const { fwd, bt, sc } = await predictionData();
   const first = fwd[0], ours = bySource(fwd, "ours")[0];
@@ -213,4 +263,4 @@ async function predictionChips() {
   ]);
 }
 
-export { renderPredictionTable, renderPredictionIntervals, renderPredictionBacktest, predictionChips };
+export { renderPredictionTable, renderPredictionIntervals, renderPredictionBacktest, renderPredictionHistory, predictionChips };
