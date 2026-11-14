@@ -66,10 +66,11 @@ read_catalogue <- function(path) {
   utils::read.csv(path, stringsAsFactors = FALSE, colClasses = "character")
 }
 
-# Renderer names registered in lib/charts.js: the keys of `export const
-# REGISTRY = { name: renderFunction, ... };`
+# Renderer names registered in the chart sources (`path`: one file or several,
+# usually chart_sources(dir)): the keys of `export const REGISTRY = { name:
+# renderFunction, ... };`, which must appear once across them.
 registry_names_from_js <- function(path) {
-  lines <- readLines(path, warn = FALSE)
+  lines <- unlist(lapply(path, readLines, warn = FALSE))
   start <- grep("^export const REGISTRY = \\{", lines)
   if (length(start) != 1L) {
     cli::cli_abort(c("x" = "Expected exactly one REGISTRY block in {.path {path}}."))
@@ -181,7 +182,7 @@ validate_dashboard_catalogue <- function(dir) {
     path <- file.path(dir, f)
     if (file.exists(path)) paste(readLines(path, warn = FALSE), collapse = "\n") else NULL
   })
-  problems <- catalogue_problems(cat, registry_names_from_js(file.path(dir, "lib", "charts.js")), text)
+  problems <- catalogue_problems(cat, registry_names_from_js(chart_sources(dir)), text)
   glossary <- file.path(dir, "glossary.json")
   if (file.exists(glossary)) {
     problems <- unique(c(problems, catalogue_term_problems(cat, names(jsonlite::read_json(glossary)$terms))))

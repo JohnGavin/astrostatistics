@@ -449,7 +449,7 @@ test_that("every label in the shipped scripts is linked or allowed; removing a t
     hits <- find_unlinked_labels(readLines(f, warn = FALSE, encoding = "UTF-8"), allow)
     expect_identical(nrow(hits), 0L, info = paste(basename(f), paste(hits$label, collapse = ", ")))
   }
-  charts <- readLines(file.path(gl_root, "dashboard", "lib", "charts.js"), warn = FALSE, encoding = "UTF-8")
+  charts <- unlist(lapply(chart_sources(file.path(gl_root, "dashboard")), readLines, warn = FALSE, encoding = "UTF-8"))
   # planted fault 1: one column head loses its term
   broken <- sub('label: "Period d", term: "period"', 'label: "Period d"', charts, fixed = TRUE)
   expect_false(identical(broken, charts))
@@ -465,7 +465,7 @@ test_that("the owner's list of Top-signals labels each has a glossary term in th
   need <- c("tic", "peak-rank", "period", "depth", "ppm", "duration", "snr", "phase-fold", "odd-even-test", "noise-cutoff", "flipped-light-curve", "event")
   expect_identical(setdiff(need, gl_ids), character(0))
   # the signal page's chips and tab labels use them
-  charts <- rd_lines("dashboard/lib/charts.js")
+  charts <- paste(unlist(lapply(chart_sources(file.path(gl_root, "dashboard")), readLines, warn = FALSE, encoding = "UTF-8")), collapse = "\n")
   for (id in c("tic", "peak-rank", "period", "depth", "ppm", "duration", "snr")) {
     expect_true(grepl(sprintf('term: "%s"', id), charts, fixed = TRUE), info = id)
   }

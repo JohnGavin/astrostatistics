@@ -244,3 +244,77 @@ test_that("the type scale's floor holds at every base the text-size buttons allo
   floorless <- sub("--fs-xs: max(16px, 0.64rem);", "--fs-xs: 0.5rem;", css, fixed = TRUE)   # 12.5 px at the 25 px minimum, 20 px at the default
   expect_match(css_type_scale_problems(floorless, base_px = lo), "--fs-xs", all = FALSE)
 })
+
+# ---- the chart sources: an entry module and the local modules it imports ----------------------
+write_js <- function(dir, files) {
+  for (f in names(files)) {
+    dir.create(dirname(file.path(dir, f)), recursive = TRUE, showWarnings = FALSE)
+    writeLines(files[[f]], file.path(dir, f))
+  }
+  invisible(dir)
+}
+
+test_that("a module that imports nothing is its own closure", {
+  d <- write_js(withr::local_tempdir(), list(a.js = "export const a = 1;"))
+  expect_identical(basename(js_module_closure(file.path(d, "a.js"))), "a.js")
+})
+
+test_that("a chain of imports and re-exports is followed, in order, each module once", {
+  d <- write_js(withr::local_tempdir(), list(
+    a.js = c("import {", "  b1, b2,", "} from \"./b.js\";", "import { c } from './c.js';", "export const a = b1 + c;"),
+    b.js = c("export { c as b1 } from \"./c.js\";", "export * from \"./sub/d.js\";", "export const b2 = 2;"),
+    c.js = "export const c = 3;",
+    `sub/d.js` = c("import { e } from \"../e.js\";", "export const d = e;"),
+    e.js = "export const e = 5;"))
+  expect_identical(basename(js_module_closure(file.path(d, "a.js"))), c("a.js", "b.js", "c.js", "d.js", "e.js"))
+})
+
+test_that("a cycle ends: each module of the cycle is listed once", {
+  d <- write_js(withr::local_tempdir(), list(
+    a.js = c("import { b } from \"./b.js\";", "export const a = 1;"),
+    b.js = c("import { a } from \"./a.js\";", "export const b = 2;")))
+  expect_identical(basename(js_module_closure(file.path(d, "a.js"))), c("a.js", "b.js"))
+})
+
+test_that("an import of a missing file is an error naming the file and its importer", {
+  d <- write_js(withr::local_tempdir(), list(
+    a.js = c("import { b } from \"./b.js\";"),
+    b.js = c("import { gone } from \"./gone.js\";")))
+  expect_error(js_module_closure(file.path(d, "a.js")), "gone\\.js")
+  expect_error(js_module_closure(file.path(d, "a.js")), "b\\.js")
+  expect_error(js_module_closure(file.path(d, "missing.js")), "missing\\.js")
+})
+
+test_that("bare, URL and dynamic imports, and imports in comments, are not followed", {
+  d <- write_js(withr::local_tempdir(), list(a.js = c(
+    "import test from \"node:test\";",
+    "import * as Plot from \"https://cdn.jsdelivr.net/npm/@observablehq/plot@0.6.16/+esm\";",
+    "import \"lodash\";",
+    "// import { x } from \"./commented.js\";",
+    "const live = () => import(\"./backend-live.js\");",
+    "export { live };")))
+  expect_identical(basename(js_module_closure(file.path(d, "a.js"))), "a.js")
+})
+
+test_that("a side-effect import of a local module is followed", {
+  d <- write_js(withr::local_tempdir(), list(a.js = "import \"./b.js\";", b.js = "window.b = 1;"))
+  expect_identical(basename(js_module_closure(file.path(d, "a.js"))), c("a.js", "b.js"))
+})
+
+test_that("the chart sources are lib/charts.js and the charts-*.js modules it reaches, not the shared helpers", {
+  d <- write_js(withr::local_tempdir(), list(
+    `lib/charts.js` = c("import { el } from \"./dash.js\";", "import { renderX } from \"./charts-x.js\";"),
+    `lib/charts-x.js` = c("import { el } from \"./dash.js\";", "import { y } from \"./charts-y.js\";", "function renderX() {}", "export { renderX };"),
+    `lib/charts-y.js` = "export const y = 1;",
+    `lib/charts-unused.js` = "export const z = 1;",
+    `lib/dash.js` = "export const el = 1;"))
+  expect_identical(basename(chart_sources(d)), c("charts.js", "charts-x.js", "charts-y.js"))
+  # the shipped dashboard: the entry module comes first
+  expect_identical(basename(chart_sources(dash_dir))[1], "charts.js")
+})
+
+test_that("every lib/charts*.js file of the shipped dashboard is reached from charts.js, so every scan sees it", {
+  on_disk <- list.files(file.path(dash_dir, "lib"), pattern = CHART_MODULE_PATTERN)
+  expect_gt(length(on_disk), 1)   # the split exists: an entry module and at least one part
+  expect_setequal(basename(chart_sources(dash_dir)), on_disk)
+})
