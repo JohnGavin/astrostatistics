@@ -217,3 +217,34 @@ checkout's `_targets/` and `data/`; `tar_outdated()` recorded first, and no netw
 ## Dated notes
 
 Nothing above this heading is edited. Each note is dated and only appended.
+
+### 2026-11-14: implementation, red runs, the run and its result
+
+**Where the code differs from the plan (each the smallest change consistent with its intent).**
+1. One extra key, `confirm_n_sectors` (3): the per-sector budget needs n and the plan lists no key for it ("n from the pre-registration", which does not exist when the cutoff is made). The gate refuses a pre-registration whose number of sectors differs from the table's `n_sectors`. A second extra key, `confirm_n_period_bins` (3), for the unjudged by-period report. The stage also reads the shared keys `control_claims_file` (the stars to exclude: every star of the claims file, which includes TIC 4206066, is excluded; read through its own file target, so no `cfg_control` or `control_*` target is upstream) and `sector`.
+2. Statistic: the trial periods of the window and of the masked spectrum are drawn from ONE explicit grid (`confirm_grid()`, Ofir over the range, sized by the unmasked curve's baseline) and passed to astropy through `confirm_spectrum()`, not through `bls_spectrum()`; `bls_spectrum()` sizes its grid from the data it is given, so a masked curve would get a different grid. The plan's "same trial periods drawn from the one grid" asks for this. `mad` is R's `stats::mad` (scaled by 1.4826), as `robust_sd()` is.
+3. One phase draw per star (`t0_u`), shared by the three depths, so power across depths compares the same phase.
+4. The gate refuses a named period whose window is not inside the range (10.05 to 12.45 d), the interval the periods were drawn from, not the bare 10 to 12.5. For an unusable cutoff (FAIL or INDETERMINATE) the gate returns INDETERMINATE with the reason (the plan says both "refuses" and "INDETERMINATE"; structural problems refuse, an unusable cutoff cannot decide).
+5. The crew size is `CONFIG$n_workers` = 8 (the plan's cost section assumed 2). The cutoff table has `range_lo_d`, `range_hi_d` for the plan's `range_d`, and `min_sectors`, `n_sectors`, `scope`, `reason`, `gate_far_class` columns beyond the plan's list.
+6. Test 8's gate item and test 6's "existing result file" are exercised through `confirm_prereg_read(csv, sha, result_csv)` and `confirm_gate_write()`.
+
+**Tests written first.** First run of tests/testthat/test-confirm.R, before R/confirm.R existed: failed=2 error=21 (every error "could not find function confirm_*"; the two failures: no `confirm_cutoffs` target in the graph). Then, with the code written, each test was made red by a named planted fault in a scratch edit (restored after each; `cmp` against the backup identical):
+- Test 1 (b), (c): `signal_b_cutoff_snr` added as a dependency of `confirm_cutoffs` and `signal_b_cutoff(` written into R/confirm.R: "grep(...) not identical to character(0)" and "grepl(...) not FALSE". (a) is red by construction: the survey cutoff, a bare number and a threshold table are each refused ("confirm_cutoffs").
+- Test 2: `confirm_sector_far` returning alpha / n: the binomial equation fails by more than 1e-10 (and p is not 0.059); 25 failures in all, through the check tests that use p.
+- Test 3: acceptance by the point estimate k / n instead of the upper bound: the cutoff, k and "ci_hi <= p" fail.
+- Test 4: class check dropped: "one class alone" is no longer FAIL.
+- Test 5: mask replaced by "keep every cadence": z at depth 1e-2 is no longer above 100 and `zb` is undefined (the unmasked off windows saturate: at depth 1e-2 z is 267.6 with the mask, 44.7 without).
+- Test 8: a stub dropping undefined z in `confirm_cutoff` (8 failures); a stub counting NA as below the cutoff in `confirm_check` (2); the minimum-off-windows rule removed (3); the gate dropping sectors with no verdict (4).
+- Test 6: hash comparison disabled: "changed file" no longer refuses.
+- Test 7: `conf <- 0.95` typed in R/confirm.R: "typed_numbers not identical to numeric(0)".
+Green after restoring: confirm tests failed=0 error=0 passed=142.
+
+**tar_outdated before the run.** Ancestors of the new targets (cadences, stars, variable_flags, search_tables, signals, flipped_signals, manifest, fetched, searched, ... ) were all up to date; the only outdated targets among the new targets and their ancestors were the 13 new ones. `fetched` and `target_list_file` (network targets) are ancestors but not outdated, so `--offline` accepted the run. (Main's store also has 82 outdated targets in the forecast, signal B, exofop and timing families that are older than main's code; none is an ancestor of mine and none was built.)
+
+**Cost.** First 20 stars (50 statistics, each two spectra), 0.15 s per statistic after the first call: projected 0.04 h on 2 workers, 0.01 h on 8, against `confirm_max_wall_hours` 1: no stop. The run: 767 targets built in 135.2 s wall (`plans/run_log.csv`, stage `confirm`); 1,890 statistics, 370 CPU-s.
+
+**Result.** 756 eligible stars (378 derivation, 378 check; the claims file's star is not among them). z is undefined for 70 of 378 derivation stars (18.5%; 151 of 756 overall, 20 of them with a spread of exactly 0: every window has the same best SNR, the single-feature case the floor was written for). The budget is p = 0.0589 per sector (0.01 for 2 of 3), so with 70 undefined counted as exceedances no observed z has an exact upper bound at or below p ("the largest observed z leaves 71 of 378 at or above it"). **There is no cutoff: usable FALSE, verdict INDETERMINATE**, exactly the plan's rule for this case. No gate false-alarm rate of record exists; the by-camera and by-period-bin tables hold counts only; the power table is empty (power is measured against a cutoff). The prediction "70% PASS" did not hold.
+
+**Why, and what is not done.** The floor `confirm_mad_floor` 0.05 was fixed in the plan before any data. The spread of the off windows over their median (mad / median) turns out to have quartiles 0.052, 0.064, 0.078 and 5th percentile 0.036, so the floor falls near its 20th percentile: it removes ordinary stars, not only the degenerate ones. This is a descriptive reading of the committed `plans/confirm_stats.csv`. Changing the floor now would be tuning on these stars, which the plan forbids ("fixed now, not after seeing data"), so it was not changed and no rerun with another value was made. A revised floor (or a different treatment of undefined z) needs an owner decision and a new pre-registered plan; stars to be used for it should then not be these.
+
+**Frozen evidence untouched.** `plans/forecast_s110.sha256` still matches `plans/forecast_s110.csv` (see CHANGELOG for the check run after this note); no `signal_b_*` or `forecast_*` target was built or changed by this work.

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-14 (confirmation cutoff for one named period, plan 0030, GitHub #21)
+
+### Completed
+- `R/confirm.R`, config stage `confirm`, pipeline section 10i, tests `tests/testthat/test-confirm.R` (142 expectations; each seen red on a named planted fault, recorded in plan 0030's dated note). The statistic z is how unusual a named period's best SNR is among the same star's other windows (best box masked); the cutoff comes from half the stars and its false-alarm rate is checked on the other half, overall and per brightness class. `confirm_gate()` and `confirm_prereg_read()` are defined and tested (write-once pre-registration, refuses the survey cutoff, a bare number, a changed hash, a period or brightness outside the calibrated range); no target calls them. Nothing touches TIC 4206066 or `R/signal_b.R`.
+- Run (offline, 135 s wall, 1,890 statistics on 756 Sector 98 stars: 378 derivation, 378 check): **no cutoff**. z is undefined for 70 of 378 derivation stars (18.5%; the plan counts them as exceedances), which exceeds the 5.89% per-sector budget (0.01 for 2 of 3 sectors), so the verdict is INDETERMINATE, usable FALSE. Gate false-alarm rate of record: none. Power table: empty. Camera and period-bin tables hold counts only. Evidence: `plans/confirm_{stats,cutoffs,by_camera,power}.csv`.
+- Frozen evidence untouched: `plans/forecast_s110.csv` hash OK; `tar_outdated()` shows the same 82 targets as before (forecast, signal B, exofop and timing families, older than main's code), none built, none new.
+- Snapshot `config-deps.md` updated for the new stage. Full suite: 14,325 passed, 0 failed, 2 skipped.
+
+### Failed Approaches
+- The plan's undefined-z floor (`confirm_mad_floor` 0.05) sits near the 20th percentile of the off windows' spread / median (quartiles 0.052, 0.064, 0.078), so it removes ordinary stars as well as the 20 with zero spread. Not changed (the plan fixed it before data); a revised floor needs an owner decision and a new pre-registered plan.
+
+### Known Limitations
+- Criterion 1 of #21 is NOT met: no usable cutoff exists for Sector 98 QLP, periods 10 to 12.5 d. Sectors 6 and 32 cutoffs need population light curves not held offline.
+- The 70% PASS prediction did not hold.
+
 ## 2026-11-14 (charter amendment; issues moved to GitHub)
 
 ### Completed
