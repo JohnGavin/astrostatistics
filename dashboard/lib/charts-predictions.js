@@ -237,8 +237,9 @@ async function renderPredictionHistory() {
   const cycles = new Set(transits.map((r) => r.cycle)).size;
   return {
     figure: el("div", {}, legend([["circle", "s-primary", "our median of one transit, from the frozen median", "forecast-history"], ["circle", "s-secondary", "weight of one cycle-count hypothesis", "cycle-alias"]]), top, low),
-    caption: el("span", {}, `n = `, fact("history_runs", fmt.int(sum.n)), sum.n === 1 ? ` run recorded so far, so each transit is a single point and there are no lines yet` : ` runs recorded, from `,
-      sum.n === 1 ? null : fact("history_first", dateOnly(sum.first)), sum.n === 1 ? null : ` to `, fact("history_latest", dateOnly(sum.latest)),
+    caption: el("span", {}, `n = `, fact("history_runs", fmt.int(sum.n)),
+      ...(sum.n === 1 ? [` run recorded so far, on `, fact("history_latest", dateOnly(sum.latest)), `, so each transit is a single point and there are no lines yet`]
+        : [` runs recorded, from `, fact("history_first", dateOnly(sum.first)), ` to `, fact("history_latest", dateOnly(sum.latest))]),
       `, ${fmt.int(cycles)} transits. The `, gl("forecast-history", "forecast history"), ` keeps our recomputed forecast at the point in time of each run that changed it or anything it is made from. The zero line is the frozen forecast of record; a line moves when the code, the settings, the input data or the environment did (the tooltip names which). `,
       `Latest change: `, fact("history_changed", sum.latestChanged ?? "n/a"), `. Caveat: the history shows how the forecast moved, not whether it is calibrated; a move with changed "none" has a cause that is not recorded; the record starts at its first run (no earlier run is rebuilt).`),
     table: { columns: [

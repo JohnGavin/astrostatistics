@@ -301,3 +301,50 @@ signal_b_report, out_timing_epoch_result_holdout, out_timing_result_times, exofo
 plan_0011, forecast_frozen, forecast_s98_epoch, timing_result, out_timing_epoch_result_ephemeris,
 timing_epoch_negative_status, out_prereg_zip_tables_fields, out_exofop_tables_requests, out_forecast_report_checks, out_timing_epoch_result_negative, out_prereg_uncertainty_cov,
 out_exofop_tables_rows, signal_b_search_result, exofop_fwd.
+
+### 2026-11-14: implementation notes (red runs, deviations, first run)
+
+**Red before green.** Each test was run against a named stub (a file overriding one function, sourced after the project code) and
+failed for the stated reason, then passed against the real code:
+- Test 7 (rename): red on the tree before the rename, 68 lines holding the old token across R/, config.R, dashboard/lib, the
+  catalogue, the config-deps snapshot and test-forecast.R; a planted file with the old setting name is reported.
+- Test 1: stub `forecast_history_should_append <- TRUE` (always appends): the bytes changed and a second group appeared.
+- Test 2: stub `run_key = forecast_hash` only: the changed setting added no group (6 failures).
+- Test 3: stub gate "key anywhere in the file": A, B, A gave two groups, not three.
+- Test 4: stub `forecast_history_verify` that checks nothing: the edited row was accepted and the append went ahead (3 failures).
+  Test 4b: stub `forecast_history_append_rows` without the prefix check: the rewrite of earlier bytes was not caught.
+- Test 5: scratch project whose target does not take the cfg_* list (`pass_cfg = FALSE`): the changed setting gave 1 group, not 2.
+  Test 9: target without `format = "file"`: the restored CSV was not noticed. Test 10: target without the `env_file`
+  argument: the default.nix change was not noticed. Each has a control test that asserts the broken behaviour.
+- Test 6: stub with `timing_run` removed from FORECAST_HISTORY_CODE_ROOTS (2 failures), and `_targets.R` with `cfg_timing_epoch`
+  removed from the settings list (3 failures). Test 8: `_targets.R` with `forecast_db` reading the CSV by path (1 failure).
+- Test 11: stub `forecast_history_prefix_check` that always passes: the planted rewrite of an old row, the FAIL case, was not
+  reported (5 failures). Test 12: stub using `as.integer(round(x / tol))`: a median near 4345 BTJD overflowed to NA, so
+  moving it by 1e-3 did not change the hash (3 failures).
+- JavaScript: stub helper that turns a missing frozen median into 0: "Missing expected exception".
+
+**CI and test 11.** `.github/workflows/tests.yml` checks out with `actions/checkout` at its default depth (no `fetch-depth`), so
+`origin/main` does not resolve there: test 11 on the real files is INDETERMINATE (skipped with its reason) in CI, and runs
+locally. No workflow was changed.
+
+**Deviations from the plan (smallest change consistent with its intent).**
+1. `forecast_history_bytes()` writes each text element with its byte length in front (`<n>:<text>`), joined by tabs, so
+   `c("a\tb","c")` and `c("a","b\tc")` differ. Elements of a list are hashed inside the same function, because two functions that
+   call each other (hash and bytes) are a call cycle that `tar_make()` refuses.
+2. The function that builds the inputs table is `forecast_history_collect_inputs()`; the target keeps the plan's name
+   `forecast_history_inputs` (a function and a target of one name would depend on themselves).
+3. The history's two path settings are `history_stem` and `history_sources_stem` (stage `forecast_history`): a key starting
+   `forecast_` is required by test-forecast.R to be in the forecast stage, which would have hashed them into settings_hash.
+4. `DASHBOARD_SCHEMA$forecast_history` is typed out (R/ files load in name order, so `FORECAST_HISTORY_HEADER` does not exist yet
+   in dashboard_catalogue.R); a test fails when it and the header differ.
+5. The glossary term `forecast-history` and the link from `cdf-at-obs` were added in the Part 3 commit, not Part 1 (the term
+   describes a record that did not exist yet).
+6. `tests/testthat/test-frozen-evidence.R` gained `cfg_forecast_history` in its evaluation environment (the new target uses
+   `rec_path()` with that list).
+7. Before the first real run `exofop_toi_file` was outdated again (its upstream `exofop_target_result` depends on `cfg_forecast`,
+   whose keys were renamed). It was rebuilt with `--names`: still NULL, no request (outcome FOUND).
+
+**First run (git_dirty FALSE, commit 78f842b9d49d).** `run_pipeline.R --offline`: 57 built, 0 errored. The history holds one group
+of 99 rows (27 forecast rows, 72 component rows; `hyp` set on the 63 components of ours, none on the 9 naive ones), 6 source rows;
+every median is 0 h from the frozen file's; `plans/forecast_drift.csv` stayed empty. Example 2: a rerun left both files'
+sha256 unchanged. The frozen files were not touched.

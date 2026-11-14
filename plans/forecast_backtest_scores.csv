@@ -1,4 +1,4 @@
-"example","source","kind","sector","cycle","pit","log_score","abs_error","inside_68","inside_95","outcome","reason","post_hoc"
+"example","source","kind","sector","cycle","cdf_at_obs","log_score","abs_error","inside_68","inside_95","outcome","reason","post_hoc"
 "s98_backtest","ours","transit",98,798,0.511671958410656,-2.74741154568588,0.178720335283742,TRUE,TRUE,,,FALSE
 "s98_backtest","ours_naive","transit",98,798,0.664691482159463,-1.63026986506871,0.791309066418307,TRUE,TRUE,,,FALSE
 "s98_backtest","ours","transit",98,802,0.517787117172023,-2.77758071674869,0.277134152921462,TRUE,TRUE,,,FALSE

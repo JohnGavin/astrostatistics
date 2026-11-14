@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-14 (forecast history; score renamed `cdf_at_obs`; Predictions artifact rebuilt) (plan 0029, GitHub #20 and #15)
+
+### Completed
+- Part 1: the score `pit` is now `cdf_at_obs` everywhere (function `forecast_cdf_at_obs()`, scores columns, settings `forecast_cdf_at_obs_lo/_hi` with the same values, dashboard schema, catalogue and chart). "PIT" now means only point in time. A scan (`old_score_name_uses()`) fails on the old name in tracked source; seen red (68 uses) before the rename. Frozen forecast files were not touched and their hash checks pass.
+- Part 2: `plans/forecast_history.csv` and `plans/forecast_history_sources.csv`, written only by `forecast_history_append()` from the target `forecast_history_file`. One run group (the recomputed forward forecast, 99 rows) per run that changed the code, settings, inputs, environment or forecast; each row carries sha256 stamps and its own `row_hash`; an edited past row stops the run, and an append that rewrites earlier bytes is undone. `forecast_db` writes the tables `forecast_history` and `forecast_history_sources`, with `changed` derived. First group recorded from a clean commit (78f842b9d49d); a rerun left both files byte-identical.
+- Part 3: History tab on the Predictions page (our median minus the frozen median in hours per transit, and each hypothesis's weight, against run date); helpers `dashboard/lib/history.js` with node tests; glossary term `forecast-history`.
+- Part 4: pipeline run with `--offline` (57 built, 0 errored); artifact rebuilt (`artifact_problems()` clean, 49 files); browser check 118 of 118 PASS (1280 and 400 px, light and dark, every page and tab including History, no console error, no failed request); History tab opened in Chrome: 4 SVG figures, no error. Staged at `/private/tmp/claude-501/fh_stage` (not published).
+- Files read in Part 4 step 4: all 48 files of the files map were opened and parsed (JSON files parsed, no file contains the old score name); `data/scores.json` has `cdf_at_obs` and no `pit`; `data/forecast_history.json` has n = 99, the CSV's 99 rows.
+- Five cache-first network targets were built once from their caches before the work (all "cached", no request; `exofop_toi_file` NULL).
+
+### Failed Approaches
+- Two functions calling each other (hash and bytes) were a call cycle that `tar_make()` refused; the bytes function now calls itself only.
+- Naming the inputs function like its target would have made the target depend on itself; renamed `forecast_history_collect_inputs()`.
+
+### Known Limitations
+- Test 11 (committed files are a byte prefix at the merge base with `origin/main`) is INDETERMINATE in CI: the checkout is shallow, so `origin/main` does not resolve.
+- The history has one run, so the tab shows single points and no lines yet.
+- Causes outside the four stamps show as `changed = none`. Not published: the Artifact publish and `--record` are the orchestrator's.
+
 ## 2026-11-14 (charter amendment; issues moved to GitHub)
 
 ### Completed
