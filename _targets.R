@@ -65,6 +65,7 @@ list(
   tar_target(cfg_forecast, CFG_FORECAST),
   tar_target(cfg_exofop, CFG_EXOFOP),
   tar_target(cfg_signal_b, CFG_SIGNAL_B),
+  tar_target(cfg_confirm, CFG_CONFIRM),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -669,6 +670,33 @@ list(
     format = "file",
     cue = tar_cue(mode = "always")
   ),
+
+  # 10i. a cutoff for confirming one named period, with a stated false-alarm rate (plans/0030-confirm-cutoff.md; GitHub #21).
+  #      The eligible Sector 98 stars (search status ok, no variable flag, not a positive-control star) are split in two halves;
+  #      each gets one seeded named period in 10 to 12.5 d (cfg_confirm); confirm_stats computes, per star, the statistic z of
+  #      R/confirm.R (the named period's best SNR against the same star's other windows) and, for check stars, the same with a
+  #      box injected at each depth. confirm_cutoffs derives the cutoff on the derivation half and checks its false-alarm rate
+  #      on the other half, overall and per brightness class; confirm_gate() and confirm_prereg_read() are defined and tested
+  #      but no target calls them. Nothing upstream reads the survey cutoff, any control setting or the control stars'
+  #      light curves (tests/testthat/test-confirm.R checks the graph); nothing downstream is read by an earlier stage.
+  tar_target(confirm_claims_file, cfg_confirm$control_claims_file, format = "file"),
+  tar_target(confirm_exclude, read_control_claims(confirm_claims_file)$tic_id),
+  tar_target(confirm_ids, confirm_eligible(stars, variable_flags, confirm_exclude, cfg_confirm)),
+  # one light curve per star (as split_injection_lcs() does), so no worker is sent the whole cadences table
+  tar_target(confirm_lcs, split_injection_lcs(cadences, confirm_ids), iteration = "list"),
+  tar_target(
+    confirm_stats,
+    confirm_stats_one(confirm_ids, confirm_lcs, cfg_search, cfg_calibrate, cfg_confirm),
+    pattern = map(confirm_ids, confirm_lcs)
+  ),
+  tar_target(confirm_cutoffs, confirm_cutoffs_tables(confirm_stats, confirm_ids, cfg_confirm, cfg_search)),
+  tar_target(confirm_verdict, confirm_verdict_row(confirm_cutoffs$cutoffs)),
+  tar_target(
+    confirm_tables,
+    list(stats = confirm_stats, cutoffs = confirm_cutoffs$cutoffs, by_camera = confirm_cutoffs$by_camera,
+         power = confirm_cutoffs$power)
+  ),
+  rec_out_targets("confirm_tables", "confirm", c("stats", "cutoffs", "by_camera", "power"), na = "NA"),
 
   # 10h. the ExoFOP-TESS request (plans/0027-exofop-request.md, ISSUES.md #35): at most three GETs, each made once, by
   #      code, cached under data/exofop/ (a rerun reads the cache) and logged in plans/run_log.csv with the reply's

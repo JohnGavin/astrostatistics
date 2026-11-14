@@ -300,6 +300,26 @@ CONFIG <- list(
   signal_b_prereg_note_none = "point forecast: the pre-registered time of signal B (Zenodo 23175179), no bounds; no forecast of ours exists for signal B (plan 0026: the gate failed). cycle is the record's own epoch number",
   signal_b_prereg_note = "point forecast: the pre-registered time of signal B (Zenodo 23175179), no bounds; our own B forecast is the rows with source ours. cycle is the record's own epoch number",
 
+  # --- confirmation cutoff for one named period (plans/0030-confirm-cutoff.md, GitHub #21) ---
+  # Values written in the plan before any run; not tuned. R/confirm.R reads them as cfg_confirm and types none of them.
+  confirm_far = 0.01, # the false-alarm rate the whole gate (at least confirm_min_sectors of confirm_n_sectors) may have
+  confirm_min_sectors = 2L, # the gate: at least this many sectors pass
+  confirm_n_sectors = 3L, # the sectors the gate combines; the per-sector budget is solved for it (plan: n = 3, k = 2; the plan names it "n from the pre-registration" and lists no key)
+  confirm_window_d = 0.05, # half-width of a named period's window (days): plan 0026's match tolerance
+  confirm_grid_oversample = 10, # Ofir grid oversampling inside the range
+  confirm_conf = 0.95, # confidence of every one-sided exact binomial bound
+  confirm_range_d = c(10, 12.5), # periods the cutoff is calibrated for (days)
+  confirm_period_seed = 3098L, # arbitrary, fixed before any run: the named period drawn for each star
+  confirm_split_seed = 4098L, # arbitrary, fixed before any run: the derivation / check split
+  confirm_inject_seed = 5098L, # arbitrary, fixed before any run: the injected box's phase
+  confirm_n_classes = 3L, # brightness classes (terciles of TESS magnitude)
+  confirm_min_off_windows = 15L, # fewer finite off windows than this: z is undefined
+  confirm_mad_floor = 0.05, # a spread of the off windows below this share of their median: z is undefined
+  confirm_mask_pad_durations = 1, # the best box's cadences are removed with this many durations of padding on each side
+  confirm_max_wall_hours = 1, # the run stops if the first timed spectra project more than this
+  confirm_prereg_stem = "confirm_prereg", # plans/<stem>_<test>.csv and .sha256: a future plan's pre-registration
+  confirm_n_period_bins = 3L, # equal-width period bins of the unjudged by-period report (plan: "exceedances by period bin")
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -509,6 +529,12 @@ CONFIG_STAGES <- list(
   signal_b = c("signal_b_signal", "signal_b_example", "signal_b_period_d", "signal_b_period_min_d", "signal_b_period_max_d",
                "signal_b_mask_half_width_durations", "signal_b_match_tol_d", "signal_b_min_sectors", "signal_b_frozen_stem",
                "signal_b_prereg_note_none", "signal_b_prereg_note"),
+  # the confirmation cutoff (plans/0030): it also reads `control_claims_file` (the stars it must not compute on) and `sector`
+  # (the cutoff's label); both are shared keys. It reads no `control_*` setting and no survey cutoff.
+  confirm = c("confirm_far", "confirm_min_sectors", "confirm_n_sectors", "confirm_window_d", "confirm_grid_oversample",
+              "confirm_conf", "confirm_range_d", "confirm_period_seed", "confirm_split_seed", "confirm_inject_seed",
+              "confirm_n_classes", "confirm_min_off_windows", "confirm_mad_floor", "confirm_mask_pad_durations",
+              "confirm_max_wall_hours", "confirm_prereg_stem", "confirm_n_period_bins", "control_claims_file", "sector"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
