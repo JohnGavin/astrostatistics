@@ -18,9 +18,9 @@ reduced, hosted and searched in shards; no whole sector has been run. No
 detection is claimed: the signals found so far are candidates, and the
 test that could confirm them waits for the release of Sector 110 data.
 Results and the noise cutoff may still change. The open work is in
-[ISSUES.md](ISSUES.md) (see its “Groups by similarity” table), the
-numbered plans and their evidence tables are in [plans/](plans/), and
-what changed last is at the top of [CHANGELOG.md](CHANGELOG.md).
+[GitHub Issues](https://github.com/JohnGavin/astrostatistics/issues),
+the numbered plans and their evidence tables are in [plans/](plans/),
+and what changed last is at the top of [CHANGELOG.md](CHANGELOG.md).
 
 Version: 0.1.0 (the `VERSION` file is its only home).
 
@@ -84,8 +84,10 @@ search that fits a repeating box-shaped dip to a light curve); QLP
   tests.
 - `glossary/`: the glossary of technical terms that the dashboard links
   to.
-- `ISSUES.md`: the local issue tracker. `CHANGELOG.md`: what changed,
-  newest first.
+- `ISSUES.md`: the old local issue tracker, frozen on 2026-11-14 (issues
+  are now on GitHub). Code comments cite its local numbers (“ISSUES.md
+  \#9”); its mapping table gives the GitHub issue for each one still
+  open. `CHANGELOG.md`: what changed, newest first.
 
 ## Running the pipeline: disk guard and run metrics
 
@@ -172,7 +174,7 @@ tracked files below each folder.
 
     .claude/  (1 file)
     .github/  (1 file)
-    R/  (74 files)
+    R/  (75 files)
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
@@ -180,9 +182,9 @@ tracked files below each folder.
     glossary/  (6 files)
     issues/  (6 files)
     nix/  (1 file)
-    plans/  (282 files)
-    scripts/  (80 files)
-    tests/  (137 files)
+    plans/  (283 files)
+    scripts/  (81 files)
+    tests/  (139 files)
     .Rprofile
     .gitignore
     CHANGELOG.md
