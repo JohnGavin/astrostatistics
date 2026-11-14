@@ -255,3 +255,21 @@ The artifact was last published on the last version in `plans/artifact_published
 ## Dated notes
 
 Nothing above this heading is edited. Each note is dated and only appended.
+
+### 2026-11-14: implementation stopped before any code (network targets outdated)
+
+Before any change, `targets::tar_outdated()` in this worktree (APFS clone of main's `_targets/`) listed 70 targets. Five
+of them are in `PIPELINE_NETWORK_TARGETS$main` (config.R), which the plan's "Where it runs" says must not happen:
+
+- `prereg_zip_file`
+- `exofop_help_file`
+- `exofop_functions_file`
+- `exofop_target_file`
+- `exofop_toi_file`
+
+`fetched`, `control_fetched`, `other_fetched` and `prereg_ephemeris` are not outdated. The other outdated targets are the
+forecast, exofop, prereg-zip, signal-B and timing-epoch ones that plans 0026-0028 added after main's store was last built
+(including `forecast_table`, `forecast_db`, `forecast_freeze_status`). `scripts/run_pipeline.R --offline` would refuse
+(exit 2, naming the five). No code was written; Parts 1-4 are not started. Needs an owner decision: either allow those five
+network downloads once (they are write-once caches of ExoFOP pages and the pre-registered ZIP), or provide a store in which
+they are already built.
