@@ -1,10 +1,13 @@
 # Open issues
 
-Local tracker. This repo has no GitHub remote yet; it will become a public
-repo, so nothing personal, private or confidential goes in here.
+**Frozen archive (2026-11-14).** Issues now live on GitHub Issues
+(<https://github.com/JohnGavin/astrostatistics/issues>). Nothing new is added
+here. The `#N` numbers in this file and in code comments ("ISSUES.md #9") are
+the old local IDs, not GitHub numbers; the mapping table below gives the
+GitHub issue for each one that was still open. The repo will become public,
+so nothing personal, private or confidential goes in here.
 
-Issue IDs are stable and append-only. The table is the reading order; the
-issues stay in numeric order underneath it.
+The table is the reading order; the issues stay in numeric order underneath it.
 
 ## Priority order (2026-10-21)
 
@@ -202,6 +205,21 @@ gives detection efficiency and false-alarm rate; dashboard shows the
 hierarchy in #5.
 
 **Audience.** Us first; public repo later.
+
+**Amendment 2026-11-14 (owner decision): the single-star forecast is a bounded
+side study.** Since this charter was written, the positive control TIC 4206066
+grew into a forecasting strand (#27-#37: transit-time forecasts for Sector 110
+frozen before its release, their scoring rules, the ExoFOP forecast, the
+forecast history, the Predictions page). That is more than the cheap control
+allowed above, so it is now in scope, with a fixed end:
+
+- It ends once the Sector 110 forecasts are scored under the rules written
+  before the data (plan 0026 and its dated notes). After that, no new forecast
+  work on this star; the work goes back to the pipeline (#3, #4, #5, #7).
+- Until then, new work on this star is limited to what scoring needs: freezing,
+  recording and scoring the forecasts, and showing them.
+- Anything beyond that (new signals, new stars to forecast, other sectors)
+  needs a new owner decision and its own charter line.
 
 ---
 
