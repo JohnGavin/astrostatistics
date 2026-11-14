@@ -273,3 +273,31 @@ forecast, exofop, prereg-zip, signal-B and timing-epoch ones that plans 0026-002
 (exit 2, naming the five). No code was written; Parts 1-4 are not started. Needs an owner decision: either allow those five
 network downloads once (they are write-once caches of ExoFOP pages and the pre-registered ZIP), or provide a store in which
 they are already built.
+
+### 2026-11-14: proceeding on owner instruction; the five network targets are built once from their caches
+
+Owner instruction 2026-11-14 to proceed without stopping. The five targets (`prereg_zip_file`, `exofop_help_file`,
+`exofop_functions_file`, `exofop_target_file`, `exofop_toi_file`) are cache-first and their caches exist
+(`data/exofop/{help.html,functions.html,target.json}`, `data/prereg/tic4206066_S110_prereg_final.zip`). They are built
+once with `--names` and without `--offline`, and the run is accepted only if every one reports status "cached" (no
+request). If any reports "fetched", "request_failed" or "refused", work stops and the reason is recorded here.
+
+Result of the run (`scripts/run_pipeline.R --names=...`, no `--offline`; "10 built, 4 skipped, 0 errored"): `tar_read()` status
+of `prereg_zip_file` = cached, `exofop_help_file` = cached, `exofop_functions_file` = cached, `exofop_target_file` =
+cached. `exofop_toi_file` is NULL: the fetcher was not called, because the target request is not INDETERMINATE
+(`exofop_need_toi_table` is FALSE). No request was made. `tar_outdated()` afterwards lists 72 targets and none of
+`PIPELINE_NETWORK_TARGETS$main`, so `--offline` passes. Remaining outdated (all derived, no network): out_forecast_report_drift,
+out_signal_b_report_outcome, out_forecast_bt_tables_forecasts, plan_0024, out_timing_result_holdout, forecast_report,
+plan_0025, exofop_toi_result, out_prereg_uncertainty_epochs, prereg_uncertainty, forecast_in, prereg_zip_json, forecast_db,
+timing_epoch_result, timing_negative_ok, exofop_documented, out_forecast_bt_tables_observations, cfg_signal_b,
+out_prereg_uncertainty_check, signal_b_freeze_status, out_exofop_tables_outcome, forecast_fit_bt, forecast_freeze_files,
+out_quality_flag_findings_findings, prereg_zip_tables, out_signal_b_report_search, out_forecast_bt_tables_scores,
+out_quality_flag_findings_by_camera, signal_b_stem, forecast_fwd, exofop_tables, signal_b_freeze_files,
+out_timing_epoch_result_stacks, out_prereg_uncertainty_outcome, exofop_frozen, forecast_table, out_timing_result_matches,
+forecast_fit_all, forecast_bt, forecast_bt_tables, forecast_freeze_status, quality_flag_findings, signal_b_frozen,
+out_forecast_bt_tables_components, signal_b_fc, forecast_shift_status, out_prereg_zip_tables_check, signal_b_cutoff_snr,
+exofop_freeze_files, in_run_log, out_exofop_tables_urls, prereg_ephemeris_b, out_timing_epoch_result_matches,
+signal_b_report, out_timing_epoch_result_holdout, out_timing_result_times, exofop_result, out_timing_result_ephemeris,
+plan_0011, forecast_frozen, forecast_s98_epoch, timing_result, out_timing_epoch_result_ephemeris,
+timing_epoch_negative_status, out_prereg_zip_tables_fields, out_exofop_tables_requests, out_forecast_report_checks, out_timing_epoch_result_negative, out_prereg_uncertainty_cov,
+out_exofop_tables_rows, signal_b_search_result, exofop_fwd.
