@@ -44,6 +44,26 @@ rec_out_targets <- function(parent, stem, parts, na = "", prefix = paste0("out_"
   })
 }
 
+# The per-sector targets of plan 0031 (static branching without tarchetypes): for each sector in `sectors`, the sector's QLP
+# target list (a file), its table and a random sample of stars, never a claimed star or a star of the Sector 98 sample
+# (confirm_fresh_sample()). Their names end in the sector number; the values are those of CFG_CONFIRM_FRESH, none typed here.
+confirm_fresh_sector_targets <- function(sectors) {
+  nm <- function(stem, s) paste0("confirm_fresh_", stem, "_s", s)
+  per_sector <- lapply(sectors, function(s) {
+    list(
+      tar_target_raw(nm("listfile", s), bquote(download_target_list(
+        sprintf(cfg_confirm_fresh$confirm_target_list_pattern, .(s)), cfg_list_file$data_dir)), format = "file"),
+      tar_target_raw(nm("list", s), bquote(read_target_list(.(as.name(nm("listfile", s)))))),
+      tar_target_raw(nm("sample", s), bquote(confirm_fresh_sample(
+        .(as.name(nm("list", s))), confirm_fresh_exclude, sampled_tic, cfg_confirm_fresh$confirm_fresh_n,
+        cfg_confirm_fresh$confirm_fresh_seed)))
+    )
+  })
+  stack <- tar_target_raw("confirm_fresh_stacked", bquote(
+    confirm_fresh_stack(.(sectors), ..(lapply(sectors, function(s) as.name(nm("sample", s))))), splice = TRUE))
+  list(per_sector, stack)
+}
+
 list(
   # 0. settings, one small target per stage. These are the ONLY targets that
   #    read CONFIG; every other target gets a stage's list as an argument, so
@@ -67,6 +87,7 @@ list(
   tar_target(cfg_exofop, CFG_EXOFOP),
   tar_target(cfg_signal_b, CFG_SIGNAL_B),
   tar_target(cfg_confirm, CFG_CONFIRM),
+  tar_target(cfg_confirm_fresh, CFG_CONFIRM_FRESH),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -730,6 +751,57 @@ list(
          power = confirm_cutoffs$power)
   ),
   rec_out_targets("confirm_tables", "confirm", c("stats", "cutoffs", "by_camera", "power"), na = "NA"),
+
+  # 10i-b. the same cutoff with a capped spread, on fresh sectors (plans/0031-confirm-cap.md; GitHub #21). Plan 0030's targets
+  #      above are not changed (they stay the record of the "undefined" rule). Part B (cutoffs of record): for each sector of
+  #      cfg_confirm_fresh$confirm_fresh_sectors a random sample of its QLP target list (never a claimed star or a Sector 98
+  #      sample star) is fetched, prepared with the segment minimum scaled to the cadence, and the cutoff and its held-out check are
+  #      made as in plan 0030 with z following cfg_confirm_fresh$confirm_spread_rule. Part A (post hoc, never usable): the cap
+  #      applied to plan 0030's committed Sector 98 statistics. Nothing upstream reads the survey cutoff or a control setting,
+  #      and no target calls the gate (tests/testthat/test-confirm-fresh.R checks the graph).
+  # the claims file's stars are excluded through targets of this plan's own (plan 0030's confirm_exclude is not an ancestor)
+  tar_target(confirm_fresh_claims_file, cfg_confirm$control_claims_file, format = "file"),
+  tar_target(confirm_fresh_exclude, read_control_claims(confirm_fresh_claims_file)$tic_id),
+  confirm_fresh_sector_targets(CFG_CONFIRM_FRESH$confirm_fresh_sectors),
+  tar_target(confirm_fresh_stars, confirm_fresh_stacked$stars),
+  tar_target(confirm_fresh_removed, confirm_fresh_stacked$removed),
+  # one fetch per star (a failure is a recorded status); branches, so no worker receives a whole sector
+  tar_target(
+    confirm_fresh_fetched, confirm_fresh_fetch_one(confirm_fresh_stars, cfg_fetch),
+    pattern = map(confirm_fresh_stars), iteration = "list"
+  ),
+  tar_target(
+    confirm_fresh_prep, confirm_fresh_prep_one(confirm_fresh_fetched, cfg_search, cfg_confirm_fresh),
+    pattern = map(confirm_fresh_fetched)
+  ),
+  tar_target(confirm_fresh_status, confirm_fresh_sector_status(confirm_fresh_prep, cfg_confirm_fresh)),
+  tar_target(confirm_fresh_ids, confirm_fresh_eligible(confirm_fresh_prep, confirm_fresh_status, cfg_confirm)),
+  tar_target(confirm_fresh_lcs, confirm_fresh_lc_list(confirm_fresh_fetched, confirm_fresh_ids), iteration = "list"),
+  tar_target(
+    confirm_fresh_stats,
+    confirm_fresh_stats_one(confirm_fresh_ids, confirm_fresh_lcs, cfg_search, cfg_calibrate, cfg_confirm, cfg_confirm_fresh),
+    pattern = map(confirm_fresh_ids, confirm_fresh_lcs)
+  ),
+  tar_target(
+    confirm_fresh_cutoffs,
+    confirm_fresh_cutoff_tables(confirm_fresh_stats, confirm_fresh_ids, confirm_fresh_prep, confirm_fresh_removed, cfg_confirm,
+                                cfg_confirm_fresh, cfg_search)
+  ),
+  tar_target(
+    confirm_fresh_tables,
+    list(stats = confirm_fresh_stats, cutoffs = confirm_fresh_cutoffs$cutoffs, by_camera = confirm_fresh_cutoffs$by_camera,
+         power = confirm_fresh_cutoffs$power, report = confirm_fresh_cutoffs$report, fetch = confirm_fresh_prep)
+  ),
+  rec_out_targets("confirm_fresh_tables", "confirm_fresh", c("stats", "cutoffs", "by_camera", "power", "report", "fetch"), na = "NA"),
+  # Part A: plan 0030's committed statistics and class bounds (files), recomputed with the cap; no light curve is read
+  tar_target(confirm_posthoc_stats_file, rec_path(cfg_plans$plans_dir, "confirm_stats"), format = "file"),
+  tar_target(confirm_posthoc_cutoffs_file, rec_path(cfg_plans$plans_dir, "confirm_cutoffs"), format = "file"),
+  tar_target(
+    confirm_posthoc,
+    confirm_posthoc_tables(confirm_posthoc_stats_file, confirm_posthoc_cutoffs_file, cfg_confirm, cfg_search, cfg_confirm_fresh,
+                           "post hoc: rule chosen after seeing these stars")
+  ),
+  rec_out_targets("confirm_posthoc", "confirm_posthoc", c("cutoffs", "power"), na = "NA"),
 
   # 10h. the ExoFOP-TESS request (plans/0027-exofop-request.md, ISSUES.md #35): at most three GETs, each made once, by
   #      code, cached under data/exofop/ (a rerun reads the cache) and logged in plans/run_log.csv with the reply's
