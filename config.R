@@ -325,6 +325,18 @@ CONFIG <- list(
   confirm_prereg_stem = "confirm_prereg", # plans/<stem>_<test>.csv and .sha256: a future plan's pre-registration
   confirm_n_period_bins = 3L, # equal-width period bins of the unjudged by-period report (plan: "exceedances by period bin")
 
+  # --- the cutoff with a capped spread, on fresh sectors (plans/0031-confirm-cap.md, GitHub #21) ---
+  # Values written in the plan before any run; not tuned. confirm_mad_floor above is unchanged: under the "cap" rule it is the
+  # floor of the spread (a share of the median), not the limit below which z is undefined. R/confirm_fresh.R types none of them.
+  confirm_spread_rule = "cap", # "undefined" = plan 0030 (a spread under the floor makes z undefined), "cap" = plan 0031 (the spread is floored)
+  confirm_fresh_sectors = c(6L, 32L), # the sectors whose cutoffs are of record (never seen by this project)
+  confirm_fresh_n = 1000L, # stars taken from each sector's QLP target list
+  confirm_fresh_seed = 4031L, # arbitrary, fixed before any run: the shuffle of each target list
+  confirm_target_list_pattern = "https://archive.stsci.edu/hlsps/qlp/target_lists/s%04d.csv", # sprintf pattern of a sector's QLP target list
+  confirm_fetch_max_hours = 2, # the run stops if the first 50 timed fetches project more than this
+  confirm_fetch_max_fail_share = 0.2, # more failed fetches (or fetched stars without a TESSMAG) than this share: the sector is not scored
+  confirm_ref_exptime_s = 200, # the cadence (s) the search settings were written for; segment minima are scaled to it
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -542,6 +554,11 @@ CONFIG_STAGES <- list(
               "confirm_conf", "confirm_range_d", "confirm_period_seed", "confirm_split_seed", "confirm_inject_seed",
               "confirm_n_classes", "confirm_min_off_windows", "confirm_mad_floor", "confirm_mask_pad_durations",
               "confirm_max_wall_hours", "confirm_prereg_stem", "confirm_n_period_bins", "control_claims_file", "sector"),
+  # the capped-spread confirmation on fresh sectors (plans/0031): its targets also read `confirm` (as cfg_confirm), the fetch and
+  # search settings and the target-list directory (cfg_list_file) as arguments; the plan 0030 targets read none of these keys
+  confirm_fresh = c("confirm_spread_rule", "confirm_fresh_sectors", "confirm_fresh_n", "confirm_fresh_seed",
+                    "confirm_target_list_pattern", "confirm_fetch_max_hours", "confirm_fetch_max_fail_share",
+                    "confirm_ref_exptime_s"),
   control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),

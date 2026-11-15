@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-15 (confirmation cutoff with a capped spread, on fresh Sectors 6 and 32, plan 0031, GitHub #21)
+
+### Completed
+- `R/confirm_fresh.R` (new; `R/confirm.R` is byte-identical to `origin/main`), config stage `confirm_fresh`, pipeline section 10i-b, tests `tests/testthat/test-confirm-fresh.R`. One change from plan 0030: z's denominator is `max(mad, 0.05 * median)` of the star's other windows (the spread is floored instead of the star being dropped); undefined only with fewer than 15 finite off windows or a non-positive median. Each test seen red on a named planted fault (recorded in plan 0031's dated note).
+- Part B (the evidence): fresh random samples of 1,000 stars from the QLP target lists of Sectors 6 and 32 (never a claimed star or a Sector 98 sample star), fetched by the pipeline's own code (0 failures, 0 without TESSMAG, 276 MB, 537 s), prepared with the segment minimum scaled to the cadence, same cutoff rule and held-out check as plan 0030. **Sector 6 (QLP 1800 s): cutoff z 5.811, check 21 of 499 exceedances (0.042; interval 0.028 to 0.060), PASS, gate false-alarm rate of record 0.022. Sector 32 (QLP 600 s): cutoff z 3.392, 24 of 499 (0.048; 0.033 to 0.067), PASS, rate of record 0.026.** Predictions (70% and 55% PASS) both came out PASS. Camera, period-bin, capped / not capped, power and fetch tables committed (`plans/confirm_fresh_*.csv`).
+- Part A (post hoc, labelled so): Sector 98 with the cap, from the committed statistics: cutoff z 6.582, PASS, `usable` FALSE ("post hoc: rule chosen after seeing these stars"); the unchanged `confirm_gate()` returns INDETERMINATE for it (`plans/confirm_posthoc_{cutoffs,power}.csv`).
+- Plan 0030 untouched: its 13 targets' commands equal origin/main's, all 3,491 targets of the store are unchanged after the run, no `signal_b_*` or `forecast_*` target built, `plans/forecast_s110.sha256` still matches. Plan 0030's test 7 now accepts a `confirm_` key in either stage; config-deps snapshot reviewed (only the new keys, stage and `cfg_confirm_fresh`). Full suite: 14,843 passed, 0 failed, 2 skipped (`TOTALS failed=0 error=0 skipped=2 passed=14843`).
+
+### Failed Approaches
+- The first run recorded three stars that fetched ok but kept no cadence with the reason "fetch ok: no message" (no branch for them); a test was written, seen red, the text fixed, Part B rerun from the cached fetches (statistics and cutoff rows unchanged).
+
+### Known Limitations
+- Applying the gate to signal B is still a separate owner decision and pre-registration; no gate was run. A future test needs one cutoff table holding every pre-registered sector, and only Sectors 6 and 32 have usable cutoffs here.
+- Among check stars the exceedance rate is higher where the cap binds (Sector 6 capped 11 of 150 against 10 of 349; Sector 32 10 of 90, interval 0.062 to 0.181, against 14 of 409), unjudged by the plan; no variable-star exclusion in Sectors 6 and 32; Sector 6 power is optimistic (the box is not smeared over the 30-minute exposure).
+- Plan 0030's computed targets show as outdated in a clone of main's store both before and after (plan 0030 ran in a worktree store), so "none outdated" is shown by unchanged definitions and store entries instead.
+
 ## 2026-11-14 (forecast history; score renamed `cdf_at_obs`; Predictions artifact rebuilt) (plan 0029, GitHub #20 and #15)
 
 ### Completed

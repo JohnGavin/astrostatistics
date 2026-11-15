@@ -522,7 +522,8 @@ test_that("the wall-time projection compares the first timed spectra with the li
 test_that("every confirm_ key is in the confirm stage, and no setting value is typed in R/confirm.R", {
   keys <- grep("^confirm_", names(CONFIG), value = TRUE)
   expect_gt(length(keys), 10L)
-  expect_identical(setdiff(keys, CONFIG_STAGES$confirm), character(0))
+  # plan 0031 added the stage confirm_fresh with its own confirm_ keys; the two stages together hold every confirm_ key
+  expect_identical(setdiff(keys, c(CONFIG_STAGES$confirm, CONFIG_STAGES$confirm_fresh)), character(0))
   expect_identical(setdiff(grep("^confirm_", CONFIG_STAGES$confirm, value = TRUE), keys), character(0))
   # the stage reads no control setting and no survey cutoff
   expect_identical(grep("cutoff|threshold", CONFIG_STAGES$confirm, value = TRUE), character(0))
