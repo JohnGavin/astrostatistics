@@ -1,6 +1,6 @@
 testthat::local_edition(3)
 
-# plans/0026-s110-forecast.md: the alias mixture, its scoring by PIT, the freeze, the database.
+# plans/0026-s110-forecast.md: the alias mixture, its scoring by CDF at the observed time, the freeze, the database.
 cfg_f <- stage_cfg(CONFIG, CONFIG_STAGES$forecast)
 
 # A fit shaped like timing_fit_ephemeris()'s result, with a hypotheses table. Offsets of two fitted sectors (10 and 20).
@@ -76,37 +76,37 @@ test_that("an unusable fit gives no forecast and says why: INDETERMINATE downstr
   expect_equal(nrow(fc$forecasts), 0L)
 })
 
-test_that("the PIT is 0.5 at a symmetric mixture's centre, widens with the observation's error, and is uniform for draws", {
+test_that("the CDF at the observed time is 0.5 at a symmetric mixture's centre, widens with the observation's error, and is uniform for draws", {
   comp <- tibble::tibble(weight = c(0.5, 0.5), mean = c(-1, 1), sd = c(0.3, 0.3))
-  expect_equal(forecast_pit(0, 0.1, comp), 0.5)
-  expect_lt(forecast_pit(5, 0.1, comp), 1 + 1e-12)
-  expect_equal(forecast_pit(5, 0.1, comp), 1)
-  wide <- forecast_pit(1.4, 5, comp)
-  narrow <- forecast_pit(1.4, 0.001, comp)
-  expect_lt(abs(wide - 0.5), abs(narrow - 0.5))            # a large observation error pulls the PIT to the middle
+  expect_equal(forecast_cdf_at_obs(0, 0.1, comp), 0.5)
+  expect_lt(forecast_cdf_at_obs(5, 0.1, comp), 1 + 1e-12)
+  expect_equal(forecast_cdf_at_obs(5, 0.1, comp), 1)
+  wide <- forecast_cdf_at_obs(1.4, 5, comp)
+  narrow <- forecast_cdf_at_obs(1.4, 0.001, comp)
+  expect_lt(abs(wide - 0.5), abs(narrow - 0.5))            # a large observation error pulls the CDF at the observed time to the middle
   set.seed(1)
   n <- 4000
   k <- sample(1:2, n, TRUE, prob = comp$weight)
   y <- stats::rnorm(n, comp$mean[k], sqrt(comp$sd[k]^2 + 0.05^2))
-  p <- vapply(y, forecast_pit, numeric(1), sigma_obs = 0.05, comp = comp)
+  p <- vapply(y, forecast_cdf_at_obs, numeric(1), sigma_obs = 0.05, comp = comp)
   expect_gt(stats::ks.test(p, "punif")$p.value, 0.001)
   # the log score is the log of the widened mixture density
   expect_equal(forecast_logscore(0.2, 0.05, comp),
                log(sum(comp$weight * stats::dnorm(0.2, comp$mean, sqrt(comp$sd^2 + 0.05^2)))))
 })
 
-test_that("the outcome: PASS inside [lo, hi], FAIL outside, INDETERMINATE with a reason when there is no PIT", {
-  oc <- function(pit, ...) forecast_outcome(pit, cfg_f, width_d = 0.1, period_d = 3, ...)
+test_that("the outcome: PASS inside [lo, hi], FAIL outside, INDETERMINATE with a reason when there is no CDF at the observed time", {
+  oc <- function(cdf_at_obs, ...) forecast_outcome(cdf_at_obs, cfg_f, width_d = 0.1, period_d = 3, ...)
   expect_equal(oc(0.5)$outcome, "PASS")
-  expect_equal(oc(cfg_f$forecast_pit_lo)$outcome, "PASS")
-  expect_equal(oc(cfg_f$forecast_pit_lo - 1e-6)$outcome, "FAIL")
-  expect_equal(oc(cfg_f$forecast_pit_hi + 1e-6)$outcome, "FAIL")
+  expect_equal(oc(cfg_f$forecast_cdf_at_obs_lo)$outcome, "PASS")
+  expect_equal(oc(cfg_f$forecast_cdf_at_obs_lo - 1e-6)$outcome, "FAIL")
+  expect_equal(oc(cfg_f$forecast_cdf_at_obs_hi + 1e-6)$outcome, "FAIL")
   na <- oc(NA_real_, why_missing = "the mixture has no components")
   expect_equal(na$outcome, "INDETERMINATE")
   expect_equal(na$reason, "the mixture has no components")
 })
 
-test_that("a forecast whose central 95% interval is wider than half the period is INDETERMINATE (too wide), however good its PIT", {
+test_that("a forecast whose central 95% interval is wider than half the period is INDETERMINATE (too wide), however good its CDF at the observed time", {
   period <- 3
   limit <- cfg_f$forecast_wide_period_share * period
   expect_equal(cfg_f$forecast_wide_period_share, 0.5)
@@ -147,7 +147,7 @@ test_that("a sharp synthetic forecast scores PASS in range and FAIL outside; a w
 
 test_that("an empty mixture is INDETERMINATE, not a pass (the check can come out indeterminate)", {
   empty <- tibble::tibble(weight = numeric(), mean = numeric(), sd = numeric())
-  expect_true(is.na(forecast_pit(1, 0.1, empty)))
+  expect_true(is.na(forecast_cdf_at_obs(1, 0.1, empty)))
   fc <- tibble::tibble(source = "ours", cycle = 1L, median = 1, lo68 = 0, hi68 = 2, lo95 = -1, hi95 = 3)
   obs <- tibble::tibble(example = "x", kind = "epoch", sector = 1L, t_obs = 1, sigma_obs = 0.1)
   sc <- forecast_score_row(fc, empty, obs, cfg_f, period_d = 100)
@@ -158,7 +158,7 @@ test_that("an empty mixture is INDETERMINATE, not a pass (the check can come out
   expect_equal(ok$outcome, "PASS")
 })
 
-test_that("the naive forecast and a transit (not the epoch) carry no outcome; a point forecast has no PIT", {
+test_that("the naive forecast and a transit (not the epoch) carry no outcome; a point forecast has no CDF at the observed time", {
   comp <- tibble::tibble(weight = 1, mean = 1, sd = 0.5)
   fc <- tibble::tibble(source = "ours_naive", cycle = 1L, median = 1, lo68 = 0.5, hi68 = 1.5, lo95 = 0, hi95 = 2)
   ep <- tibble::tibble(example = "x", kind = "epoch", sector = 1L, t_obs = 1, sigma_obs = 0.1)
@@ -170,7 +170,7 @@ test_that("the naive forecast and a transit (not the epoch) carry no outcome; a 
   expect_true(is.na(forecast_score_row(fo, comp, tr, cfg_f)$outcome))
   pt <- tibble::tibble(source = "prereg", cycle = 1L, median = 1.2, lo68 = NA_real_, hi68 = NA_real_, lo95 = NA_real_, hi95 = NA_real_)
   s <- forecast_score_row(pt, comp[0, ], ep, cfg_f)
-  expect_true(is.na(s$pit))
+  expect_true(is.na(s$cdf_at_obs))
   expect_equal(s$abs_error, 0.2)
   expect_true(is.na(s$inside_68))
 })
@@ -194,7 +194,7 @@ test_that("the backtest scores the observed transits and the epoch, which PASSes
   ep <- bt$scores[bt$scores$kind == "epoch" & bt$scores$source == "ours", ]
   expect_equal(ep$outcome, "PASS")
   expect_true(ep$post_hoc)
-  expect_equal(ep$pit, 0.5, tolerance = 1e-6)
+  expect_equal(ep$cdf_at_obs, 0.5, tolerance = 1e-6)
   expect_equal(nrow(bt$scores), 2L * 6L)                   # six observations, two sources
 })
 
@@ -226,7 +226,7 @@ test_that("the committed Sector 98 backtest is INDETERMINATE (too wide), post ho
   tr <- ob[ob$kind == "transit", ]
   period <- stats::median(diff(tr$t_obs) / diff(tr$cycle))
   f <- fc[fc$source == "ours" & fc$cycle == e$cycle, ]
-  expect_equal(forecast_outcome(e$pit, cfg_f, width_d = f$hi95 - f$lo95, period_d = period)$outcome, "INDETERMINATE")
+  expect_equal(forecast_outcome(e$cdf_at_obs, cfg_f, width_d = f$hi95 - f$lo95, period_d = period)$outcome, "INDETERMINATE")
 })
 
 test_that("shifting the observed times by half a period must be scored FAIL, and the unshifted ones PASS", {
@@ -234,7 +234,7 @@ test_that("shifting the observed times by half a period must be scored FAIL, and
   shifted <- forecast_backtest(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f, shift = cfg_f$forecast_shift_period_fraction * b$eph$period)
   e <- shifted$scores[shifted$scores$kind == "epoch" & shifted$scores$source == "ours", ]
   expect_equal(e$outcome, "FAIL")
-  expect_true(e$pit < cfg_f$forecast_pit_lo || e$pit > cfg_f$forecast_pit_hi)
+  expect_true(e$cdf_at_obs < cfg_f$forecast_cdf_at_obs_lo || e$cdf_at_obs > cfg_f$forecast_cdf_at_obs_hi)
   chk <- forecast_shift_check(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
   expect_equal(chk$status, "PASS")
   # the control: with no shift the check's own backtest passes, so a FAIL above is caused by the shift
@@ -242,7 +242,7 @@ test_that("shifting the observed times by half a period must be scored FAIL, and
   expect_equal(none$scores$outcome[none$scores$kind == "epoch" & none$scores$source == "ours"], "PASS")
 })
 
-test_that("a forecast too wide to be contradicted by the shift makes the shift check FAIL, with its PIT", {
+test_that("a forecast too wide to be contradicted by the shift makes the shift check FAIL, with its CDF at the observed time", {
   b <- bt_fixture()
   b$eph$hypotheses$var_t0 <- 4                              # a 2 day sd: half a period (1.5 d) stays inside
   b$eph$t0_err <- 2
@@ -435,7 +435,20 @@ test_that("the four tables are written to the database and read back; the writer
   fr <- forecast_freeze(f$table, file.path(d, "f.csv"), file.path(d, "f.sha256"), f$cfg, as.Date("2026-11-09"))
   frozen <- forecast_read_frozen(file.path(d, "f.csv"), file.path(d, "f.sha256"))
   tabs <- forecast_tables(frozen, bt, 1, "A", cfg_f)
-  expect_setequal(names(tabs), c("forecasts", "forecast_components", "observations", "scores"))
+  expect_setequal(names(tabs), c("forecasts", "forecast_components", "observations", "scores", "forecast_history",
+                                 "forecast_history_sources"))
+  expect_equal(nrow(tabs$forecast_history), 0L)       # no history given: empty tables of the same schema
+  # with a history (plan 0029): its rows travel as the table forecast_history, with `changed` derived
+  writeLines("env", file.path(d, "default.nix"))
+  hp <- c(file.path(d, "h.csv"), file.path(d, "hs.csv"))
+  forecast_history_append(f$table, tibble::tibble(source = character(), cycle = integer(), alias = integer(), hyp = integer()),
+                          "code", list(cfg = list(a = 1)), tibble::tibble(input = "claims", part = "file", source = "c.csv", content_hash = "h"),
+                          file.path(d, "default.nix"), fr$sha256, 1e-6, hp[1], hp[2], now = as.POSIXct("2026-11-14", tz = "UTC"),
+                          git = list(git_sha = NA_character_, git_dirty = NA))
+  tabs_h <- forecast_tables(frozen, bt, 1, "A", cfg_f, history = forecast_history_read(hp))
+  expect_equal(nrow(tabs_h$forecast_history), nrow(f$table))
+  expect_equal(unique(tabs_h$forecast_history$changed), "first record")
+  expect_equal(nrow(tabs_h$forecast_history_sources), 1L)
   # the naive forecast's label comes from config.R (plan 0026 note 2026-11-11 item 4) and travels with its rows
   expect_equal(cfg_f$forecast_naive_label, "best alias, scaled errors")
   expect_true(all(tabs$forecasts$source_label[tabs$forecasts$source == "ours_naive"] == cfg_f$forecast_naive_label))
@@ -449,6 +462,13 @@ test_that("the four tables are written to the database and read back; the writer
   expect_equal(nrow(back$forecasts), nrow(tabs$forecasts))
   expect_equal(back$forecasts$median, tabs$forecasts$median)
   expect_equal(nrow(back$scores), nrow(tabs$scores))
+  path_h <- file.path(d, "sub", "astro_h.duckdb")
+  forecast_db_write(tabs_h, path_h)
+  hb <- forecast_db_read(path_h, c("forecast_history", "forecast_history_sources"))
+  expect_equal(nrow(hb$forecast_history), nrow(tabs_h$forecast_history))
+  expect_equal(hb$forecast_history$median_btjd, tabs_h$forecast_history$median_btjd)
+  expect_equal(hb$forecast_history$run_key, tabs_h$forecast_history$run_key)
+  expect_equal(nrow(hb$forecast_history_sources), 1L)
   expect_true(all(grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$", back$forecasts$median_utc)))
   # a second write replaces, not appends
   forecast_db_write(tabs, path)

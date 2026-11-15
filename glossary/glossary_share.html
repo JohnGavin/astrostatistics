@@ -543,7 +543,7 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <button type="button" class="tab" role="tab" id="gl-1-tab" aria-controls="gl-1-panel" aria-selected="true" tabindex="0">Catalogues and archives <span class="tab-count">17</span></button>
 <button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">11</span></button>
 <button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">16</span></button>
-<button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">10</span></button>
+<button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">11</span></button>
 <button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">12</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
 <button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">11</span></button>
@@ -1085,7 +1085,19 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
 <p>One star gives few, correlated values (every transit of a signal shares one ephemeris), so they test the machinery and say nothing about calibration. Calibration needs many independent forecasts. The outcome of the sector's epoch is PASS when this value lies inside a band fixed beforehand, FAIL outside it, and INDETERMINATE when there is no epoch to score.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Probability_integral_transform" rel="noopener">Wikipedia: Probability integral transform</a></p>
-<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-predictive-interval">Predictive interval</a>, <a class="gl" href="#term-cycle-alias">Alias (cycle count)</a>, <a class="gl" href="#term-pre-registration">Pre-registration</a>, <a class="gl" href="#term-indeterminate">INDETERMINATE</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-predictive-interval">Predictive interval</a>, <a class="gl" href="#term-cycle-alias">Alias (cycle count)</a>, <a class="gl" href="#term-pre-registration">Pre-registration</a>, <a class="gl" href="#term-indeterminate">INDETERMINATE</a>, <a class="gl" href="#term-forecast-history">Forecast history</a></p>
+</article>
+<article class="term" id="term-forecast-history">
+<h3><span class="term-name">Forecast history</span> <a class="permalink" href="#term-forecast-history" aria-label="Link to Forecast history">#</a></h3>
+<p class="aka">point-in-time record of the forecast</p>
+<p class="short">A record, kept at the point in time of each pipeline run, of what our forecast of each transit was and what it was made from, so that a move in the forecast can be traced to a cause.</p>
+<div class="body">
+<p>The forecast of record for a sector is frozen in a file and never changes. The pipeline also recomputes the same forecast from the current code, settings and data. Each time that recomputed forecast, or anything it is made from, differs from the last record, one group of rows is appended to a committed file. A run that changes nothing adds nothing, and going back to an earlier state is recorded as a new run.</p>
+<p>Each group carries a short fingerprint (a <a class="gl" href="#term-checksum">checksum</a>) of the code, of the settings, of the input data and of the software environment, so the page can say which of them changed. &quot;none&quot; means only the forecast moved: a cause outside those four, such as a file replaced at the same web address. The lines on the History tab are our median for each transit minus the frozen median, in hours; the lower panel is the weight of each cycle-count hypothesis (see <a class="gl" href="#term-cycle-alias">alias</a>).</p>
+<p>Rows are only ever appended, and each carries its own checksum, so an edited past row is caught. The record starts at the first run after the history was built: earlier runs are not reconstructed, because the data they used was not kept. The history shows how the forecast moved, not whether it is calibrated; compare the <a class="gl" href="#term-cdf-at-obs">CDF at the observed time</a>.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Checksum" rel="noopener">Wikipedia: Checksum</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-cdf-at-obs">CDF at observed time</a>, <a class="gl" href="#term-checksum">Checksum</a>, <a class="gl" href="#term-cycle-alias">Alias (cycle count)</a>, <a class="gl" href="#term-predictive-interval">Predictive interval</a></p>
 </article>
 <article class="term" id="term-standard-deviation">
 <h3><span class="term-name">Standard deviation</span> <a class="permalink" href="#term-standard-deviation" aria-label="Link to Standard deviation">#</a></h3>
@@ -2230,6 +2242,18 @@ a.gl:hover, a.gl:focus-visible { text-decoration-style: solid; }
         {
           "label": "Wikipedia: Probability integral transform",
           "url": "https://en.wikipedia.org/wiki/Probability_integral_transform"
+        }
+      ]
+    },
+    "forecast-history": {
+      "term": "Forecast history",
+      "category": "Statistics and checks",
+      "short": "A record, kept at the point in time of each pipeline run, of what our forecast of each transit was and what it was made from, so that a move in the forecast can be traced to a cause.",
+      "aka": "point-in-time record of the forecast",
+      "links": [
+        {
+          "label": "Wikipedia: Checksum",
+          "url": "https://en.wikipedia.org/wiki/Checksum"
         }
       ]
     },

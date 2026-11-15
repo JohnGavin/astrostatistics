@@ -4,6 +4,7 @@ import { el, gl, fmt, getPlot, loadTable, dataTable, chips } from "./dash.js";
 import { median } from "./astro.js";
 import { peakMarks, peakSummary, BAR_WIDTH, LABEL_MIN_SHARE, LABEL_MIN_WIDTH_PX, NOTE_SHARE } from "./peaks.js";
 import { plotWidth, chartPx, baseOpts, cls, legend } from "./charts-common.js";
+import { transitSeries, hypothesisSeries, runSummary } from "./history.js";
 
 // ---- predictions (plans/0026) --------------------------------------------------------------------
 // The frozen forecast of a star's next transits, the backtest on a sector the method had not seen, and how
@@ -157,16 +158,16 @@ async function renderPredictionBacktest() {
   const seen = new Map(obs.map((o) => [`${o.kind}:${o.cycle}`, o.t_obs_utc]));
   const rows = sc.map((r) => ({ ...r, cycle: String(r.cycle), observed_utc: seen.get(`${r.kind}:${r.cycle}`) ?? "" }))
     .sort((a, b) => Number(a.cycle) - Number(b.cycle));
-  const lo = rows[0].pit_lo, hi = rows[0].pit_hi;
+  const lo = rows[0].cdf_at_obs_lo, hi = rows[0].cdf_at_obs_hi;
   const kinds = [["transit", "circle"], ["epoch", "triangle"]];
   const marks = [Plot.ruleX([lo, hi], cls("s-rule"))];
   for (const s of ["ours", "ours_naive"]) {
     for (const [kind, symbol] of kinds) {
-      const d = rows.filter((r) => r.source === s && r.kind === kind && Number.isFinite(r.pit));
-      if (d.length) marks.push(Plot.dot(d, { x: "pit", y: "cycle", symbol, r: 5, ...cls(`s-${SOURCE_COLOUR[s]}`) }));
+      const d = rows.filter((r) => r.source === s && r.kind === kind && Number.isFinite(r.cdf_at_obs));
+      if (d.length) marks.push(Plot.dot(d, { x: "cdf_at_obs", y: "cycle", symbol, r: 5, ...cls(`s-${SOURCE_COLOUR[s]}`) }));
     }
   }
-  marks.push(Plot.tip(rows, Plot.pointer({ x: "pit", y: "cycle", title: (d) => `${SOURCE_LABEL[d.source] ?? d.source}\n${d.kind} ${d.cycle}\nCDF at observed time ${fmt.fixed(3)(d.pit)}` })));
+  marks.push(Plot.tip(rows, Plot.pointer({ x: "cdf_at_obs", y: "cycle", title: (d) => `${SOURCE_LABEL[d.source] ?? d.source}\n${d.kind} ${d.cycle}\nCDF at observed time ${fmt.fixed(3)(d.cdf_at_obs)}` })));
   const cycles = [...new Set(rows.map((r) => r.cycle))];
   const figure = Plot.plot({
     ...baseOpts(), height: Math.max(320, 30 * cycles.length + 100),
@@ -188,7 +189,7 @@ async function renderPredictionBacktest() {
       { key: "source", label: "Source", term: "cycle-alias", cell: (r) => SOURCE_LABEL[r.source] ?? r.source, sortValue: (r) => r.source },
       { key: "kind", label: "Kind", term: "transit" },
       { key: "observed_utc", label: "Observed UTC", term: "btjd" },
-      { key: "pit", label: "CDF at observed time", term: "cdf-at-obs", num: true, fmt: fmt.fixed(3) },
+      { key: "cdf_at_obs", label: "CDF at observed time", term: "cdf-at-obs", num: true, fmt: fmt.fixed(3) },
       { key: "abs_error", label: "Absolute error d", term: "predictive-interval", num: true, fmt: fmt.fixed(3) },
       { key: "log_score", label: "Log score", term: "predictive-interval", num: true, fmt: fmt.fixed(2) },
       { key: "inside_68", label: "Inside inner range", term: "predictive-interval", cell: (r) => yesNo(r.inside_68), sortValue: (r) => r.inside_68 },
@@ -196,6 +197,56 @@ async function renderPredictionBacktest() {
       { key: "outcome", label: "Outcome", term: "indeterminate" },
       { key: "reason", label: "Reason", term: "indeterminate" }], rows, sortKey: "cycle" },
     openTable: true,
+  };
+}
+
+// ---- the forecast history (plans/0029) ------------------------------------------------------------------------
+// How our forecast of each transit moved from run to run, against the forecast of record (the frozen file, the zero line), and
+// the weight of each cycle-count hypothesis. The rows are the table forecast_history; history.js holds the arithmetic.
+const ONE_RUN_PAD_MS = 12 * 3600 * 1000;   // design: with one run the date axis spans a day around it, not a point
+const dateOnly = (iso) => String(iso ?? "").slice(0, 10);
+
+async function renderPredictionHistory() {
+  const [Plot, { fc }, hist] = await Promise.all([getPlot(), predictionData(), loadTable("forecast_history")]);
+  if (hist.length === 0) throw new Error("the forecast history is empty: run the pipeline so that the first run is recorded, then rebuild the page");
+  const transits = transitSeries(hist, fc), weights = hypothesisSeries(hist), sum = runSummary(hist);
+  const t0 = transits[0].date.getTime(), t1 = transits[transits.length - 1].date.getTime();
+  const x = { type: "utc", label: "Run date →", grid: true, ...(sum.n === 1 ? { domain: [new Date(t0 - ONE_RUN_PAD_MS), new Date(t1 + ONE_RUN_PAD_MS)] } : {}) };
+  const lastOf = (rows, key) => [...new Map(rows.map((r) => [r[key], r])).values()];
+  const top = Plot.plot({
+    ...baseOpts(), height: 320, x,
+    y: { label: "↑ Our median minus the frozen median (h)", grid: true },
+    marks: [
+      Plot.ruleY([0], cls("s-rule")),
+      Plot.line(transits, { x: "date", y: "delta_h", z: "cycle", strokeWidth: 1.5, ...cls("l-primary") }),
+      Plot.dot(transits, { x: "date", y: "delta_h", r: 4, ...cls("s-primary") }),
+      Plot.text(lastOf(transits, "cycle"), { x: "date", y: "delta_h", text: (d) => `cycle ${d.cycle}`, dx: 8, textAnchor: "start", ...cls("s-label") }),
+      Plot.tip(transits, Plot.pointer({ x: "date", y: "delta_h", title: (d) => `cycle ${d.cycle}\n${d.run_utc}\n${fmt.fixed(3)(d.delta_h)} h from the frozen median\nchanged: ${d.changed ?? "n/a"}` })),
+    ],
+  });
+  const low = Plot.plot({
+    ...baseOpts(), height: 260, x,
+    y: { label: "↑ Weight of each hypothesis", domain: [0, 1], grid: true },
+    marks: [
+      Plot.line(weights, { x: "date", y: "weight", z: "hyp", strokeWidth: 1.5, ...cls("l-secondary") }),
+      Plot.dot(weights, { x: "date", y: "weight", r: 4, ...cls("s-secondary") }),
+      Plot.text(lastOf(weights, "hyp"), { x: "date", y: "weight", text: (d) => `hypothesis ${d.hyp}`, dx: 8, textAnchor: "start", ...cls("s-label") }),
+      Plot.tip(weights, Plot.pointer({ x: "date", y: "weight", title: (d) => `hypothesis ${d.hyp}\n${d.run_utc}\nweight ${fmt.fixed(3)(d.weight)}` })),
+    ],
+  });
+  const cycles = new Set(transits.map((r) => r.cycle)).size;
+  return {
+    figure: el("div", {}, legend([["circle", "s-primary", "our median of one transit, from the frozen median", "forecast-history"], ["circle", "s-secondary", "weight of one cycle-count hypothesis", "cycle-alias"]]), top, low),
+    caption: el("span", {}, `n = `, fact("history_runs", fmt.int(sum.n)),
+      ...(sum.n === 1 ? [` run recorded so far, on `, fact("history_latest", dateOnly(sum.latest)), `, so each transit is a single point and there are no lines yet`]
+        : [` runs recorded, from `, fact("history_first", dateOnly(sum.first)), ` to `, fact("history_latest", dateOnly(sum.latest))]),
+      `, ${fmt.int(cycles)} transits. The `, gl("forecast-history", "forecast history"), ` keeps our recomputed forecast at the point in time of each run that changed it or anything it is made from. The zero line is the frozen forecast of record; a line moves when the code, the settings, the input data or the environment did (the tooltip names which). `,
+      `Latest change: `, fact("history_changed", sum.latestChanged ?? "n/a"), `. Caveat: the history shows how the forecast moved, not whether it is calibrated; a move with changed "none" has a cause that is not recorded; the record starts at its first run (no earlier run is rebuilt).`),
+    table: { columns: [
+      { key: "run_utc", label: "Run (UTC)", term: "forecast-history" },
+      { key: "git_sha", label: "Commit", term: "checksum" },
+      { key: "git_dirty", label: "Uncommitted code", term: "forecast-history", cell: (r) => yesNo(r.git_dirty), sortValue: (r) => r.git_dirty },
+      { key: "changed", label: "Changed", term: "forecast-history" }], rows: sum.runs, sortKey: "run_utc" },
   };
 }
 
@@ -213,4 +264,4 @@ async function predictionChips() {
   ]);
 }
 
-export { renderPredictionTable, renderPredictionIntervals, renderPredictionBacktest, predictionChips };
+export { renderPredictionTable, renderPredictionIntervals, renderPredictionBacktest, renderPredictionHistory, predictionChips };

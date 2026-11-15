@@ -63,6 +63,7 @@ list(
   tar_target(cfg_timing_epoch, CFG_TIMING_EPOCH),
   tar_target(cfg_timing_epoch_prediction, CFG_TIMING_EPOCH_PREDICTION),
   tar_target(cfg_forecast, CFG_FORECAST),
+  tar_target(cfg_forecast_history, CFG_FORECAST_HISTORY),
   tar_target(cfg_exofop, CFG_EXOFOP),
   tar_target(cfg_signal_b, CFG_SIGNAL_B),
   tar_target(cfg_output, CFG_OUTPUT),
@@ -659,12 +660,44 @@ list(
          outcome = signal_b_outcome_table(signal_b_search_result, signal_b_fc, signal_b_freeze_status, cfg_signal_b))
   ),
   rec_out_targets("signal_b_report", "signal_b", c("search", "outcome")),
+  # 10g'. the forecast history (plans/0029-forecast-history.md, GitHub #20): the recomputed forward forecast, recorded at the
+  #       point in time of each run that changed the forecast or anything it is made from. forecast_history_file is the ONLY
+  #       caller of forecast_history_append(); forecast_db gets the rows through it (so targets runs it after the append).
+  #       Every stamp reaches it as a tracked argument: the cfg_* lists upstream of forecast_table (settings_hash), the code hash,
+  #       the inputs table, default.nix (env_file) and the hash the frozen file is verified against; being a file target, an
+  #       out-of-band change to either CSV makes it outdated, so the current state is re-recorded.
+  tar_target(env_file, "default.nix", format = "file"),
+  tar_target(
+    forecast_history_code,
+    forecast_history_code_hash(FORECAST_HISTORY_CODE_ROOTS),
+    cue = tar_cue(mode = "always"),
+    deployment = "main"
+  ),
+  tar_target(
+    forecast_history_inputs,
+    forecast_history_collect_inputs(timing_prepared, control_claims, control_claims_file, prereg_ephemeris, cfg_fetch, cfg_prereg)
+  ),
+  tar_target(
+    forecast_history_file,
+    forecast_history_append(
+      forecast_table, forecast_fwd$components, forecast_history_code,
+      settings = list(cfg_control = cfg_control, cfg_fetch = cfg_fetch, cfg_forecast = cfg_forecast, cfg_other_years = cfg_other_years,
+                      cfg_prereg = cfg_prereg, cfg_search = cfg_search, cfg_timing = cfg_timing, cfg_timing_epoch = cfg_timing_epoch),
+      inputs = forecast_history_inputs, env_file = env_file, frozen_sha256 = forecast_freeze_status$sha256,
+      tol = cfg_forecast$forecast_drift_tol_d,
+      history_csv = rec_path(cfg_plans$plans_dir, cfg_forecast_history$history_stem),
+      sources_csv = rec_path(cfg_plans$plans_dir, cfg_forecast_history$history_sources_stem)
+    ),
+    format = "file",
+    deployment = "main"
+  ),
   tar_target(
     forecast_db,
     forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
                                       extra = exofop_frozen,
                                       frozen_b = if (length(signal_b_frozen) > 0L) signal_b_frozen, cfg_b = cfg_signal_b,
-                                      prereg_b = prereg_ephemeris_b, prereg_unc = prereg_uncertainty),
+                                      prereg_b = prereg_ephemeris_b, prereg_unc = prereg_uncertainty,
+                                      history = forecast_history_read(forecast_history_file)),
                       file.path(cfg_output$data_dir, cfg_forecast$forecast_db_file)),
     format = "file",
     cue = tar_cue(mode = "always")

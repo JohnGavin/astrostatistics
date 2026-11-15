@@ -32,7 +32,9 @@ export const TABLES = ["stars", "signals", "events", "calibration", "threshold",
   // positive controls (plans/0011): stars with a published signal, kept out of the sample
   "controls", "control_signals", "control_events", "control_cadences",
   // the project database (plans/0026): the frozen forecast, what was observed, how it scored
-  "forecasts", "forecast_components", "observations", "scores"];
+  "forecasts", "forecast_components", "observations", "scores",
+  // the forecast history (plans/0029): our recomputed forecast at the point in time of each run
+  "forecast_history"];
 const PLOT_URL = `https://cdn.jsdelivr.net/npm/@observablehq/plot@${VERSIONS.plot}/+esm`;
 
 export const sector = sectorFromRepo(HF_REPO);

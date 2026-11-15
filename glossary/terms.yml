@@ -652,7 +652,22 @@ terms:
       One star gives few, correlated values (every transit of a signal shares one ephemeris), so they test the machinery and say nothing about calibration. Calibration needs many independent forecasts. The outcome of the sector's epoch is PASS when this value lies inside a band fixed beforehand, FAIL outside it, and INDETERMINATE when there is no epoch to score.
     links:
       - {label: "Wikipedia: Probability integral transform", url: "https://en.wikipedia.org/wiki/Probability_integral_transform"}
-    see_also: [predictive-interval, cycle-alias, pre-registration, indeterminate]
+    see_also: [predictive-interval, cycle-alias, pre-registration, indeterminate, forecast-history]
+
+  - id: forecast-history
+    term: Forecast history
+    aka: point-in-time record of the forecast
+    category: Statistics and checks
+    short: "A record, kept at the point in time of each pipeline run, of what our forecast of each transit was and what it was made from, so that a move in the forecast can be traced to a cause."
+    body: |
+      The forecast of record for a sector is frozen in a file and never changes. The pipeline also recomputes the same forecast from the current code, settings and data. Each time that recomputed forecast, or anything it is made from, differs from the last record, one group of rows is appended to a committed file. A run that changes nothing adds nothing, and going back to an earlier state is recorded as a new run.
+
+      Each group carries a short fingerprint (a [checksum](#term-checksum)) of the code, of the settings, of the input data and of the software environment, so the page can say which of them changed. "none" means only the forecast moved: a cause outside those four, such as a file replaced at the same web address. The lines on the History tab are our median for each transit minus the frozen median, in hours; the lower panel is the weight of each cycle-count hypothesis (see [alias](#term-cycle-alias)).
+
+      Rows are only ever appended, and each carries its own checksum, so an edited past row is caught. The record starts at the first run after the history was built: earlier runs are not reconstructed, because the data they used was not kept. The history shows how the forecast moved, not whether it is calibrated; compare the [CDF at the observed time](#term-cdf-at-obs).
+    links:
+      - {label: "Wikipedia: Checksum", url: "https://en.wikipedia.org/wiki/Checksum"}
+    see_also: [cdf-at-obs, checksum, cycle-alias, predictive-interval]
 
   - id: standard-deviation
     term: Standard deviation

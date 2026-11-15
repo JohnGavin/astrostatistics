@@ -221,7 +221,7 @@ CONFIG <- list(
   epoch_pred_max_holdout_fail = 0L, # prediction 5: at most this many real hold-outs FAIL
   epoch_pred_min_holdout_pass = 1L, # prediction 6: at least this many of the 3 real hold-outs PASS
 
-  # --- frozen Sector 110 forecast, scored by PIT (plans/0026-s110-forecast.md, ISSUES.md #27) ---
+  # --- frozen Sector 110 forecast, scored by the CDF at the observed time (plans/0026-s110-forecast.md, ISSUES.md #27) ---
   # Values written in the plan before any forecast of this form was computed; not tuned. The forecast reads plan
   # 0024's and 0025's settings (cfg_timing, cfg_timing_epoch) unchanged, as arguments.
   forecast_signal = "A", # the signal forecast (the 3.18 d one); B is not part of this stage
@@ -234,8 +234,8 @@ CONFIG <- list(
   forecast_weight_cut = 0.001, # aliases with a weight below this are dropped, the rest renormalised
   forecast_inner = 0.68, # central probability of the inner interval
   forecast_outer = 0.95, # central probability of the outer interval
-  forecast_pit_lo = 0.025, # the outcome is PASS when the sector epoch's PIT is inside [lo, hi]
-  forecast_pit_hi = 0.975,
+  forecast_cdf_at_obs_lo = 0.025, # the outcome is PASS when the sector epoch's CDF at the observed time is inside [lo, hi]
+  forecast_cdf_at_obs_hi = 0.975,
   forecast_wide_period_share = 0.5, # plan 0026 note 2026-11-11 item 3: a forecast whose central outer interval is wider than this share of the period is INDETERMINATE (too wide)
   forecast_naive_label = "best alias, scaled errors", # plan 0026 note 2026-11-11 item 4: what the page calls the naive forecast
   forecast_shift_period_fraction = 0.5, # the falsification test shifts observed times by this share of a period
@@ -249,6 +249,11 @@ CONFIG <- list(
   forecast_unix_epoch_jd = 2440587.5, # Julian date of 1970-01-01 00:00 UTC
   forecast_tdb_minus_utc_s = 69.184, # TDB - UTC in seconds: 37 leap seconds + 32.184 (the pre-registered calendar uses it)
   forecast_db_file = "astro.duckdb", # under data_dir; written only by the forecast_db target
+
+  # --- the forecast history (plans/0029-forecast-history.md, GitHub #20): where the committed record lives. These are NOT hashed
+  # into the history's settings_hash (they say where it is written, not what the forecast is).
+  history_stem = "forecast_history", # plans/<stem>.csv: one row per run, forecast and component
+  history_sources_stem = "forecast_history_sources", # plans/<stem>.csv: the inputs of each run
 
   # --- the ExoFOP-TESS request of plans/0027-exofop-request.md (ISSUES.md #35) ---
   # At most three GETs, each made once by R/exofop.R, no account, no key, no cookies. A reply is cached under
@@ -494,11 +499,13 @@ CONFIG_STAGES <- list(
   # settings as arguments, so editing one of these outdates the forecast targets only
   forecast = c("forecast_signal", "forecast_s110_sector", "forecast_s110_start_utc", "forecast_s110_end_utc",
                "forecast_backtest_fit_sectors", "forecast_backtest_held_sector", "forecast_scale_floor",
-               "forecast_weight_cut", "forecast_inner", "forecast_outer", "forecast_pit_lo", "forecast_pit_hi",
+               "forecast_weight_cut", "forecast_inner", "forecast_outer", "forecast_cdf_at_obs_lo", "forecast_cdf_at_obs_hi",
                "forecast_wide_period_share", "forecast_naive_label",
                "forecast_shift_period_fraction", "forecast_quantile_tol_d", "forecast_drift_tol_d", "forecast_prereg_match_tol_d", "forecast_b_none_label",
                "forecast_frozen_stem", "forecast_freeze_deadline", "forecast_btjd_offset",
                "forecast_unix_epoch_jd", "forecast_tdb_minus_utc_s", "forecast_db_file"),
+  # where the forecast history is written (plan 0029); the target also reads cfg_plans and the settings it hashes as arguments
+  forecast_history = c("history_stem", "history_sources_stem"),
   # the ExoFOP request (plans/0027): the stage also reads cfg_forecast (the BTJD offset, the window) and cfg_timing
   # (the tolerance of the claimed period) as arguments
   exofop = c("exofop_help_url", "exofop_functions_link_text", "exofop_target_url", "exofop_target_ext", "exofop_toi_table_url", "exofop_user_agent",

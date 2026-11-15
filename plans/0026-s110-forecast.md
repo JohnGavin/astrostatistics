@@ -267,3 +267,10 @@ governs the Sector 110 scoring.
    comparison is the log score at the Sector 110 sector epoch, per source (ours,
    prereg, exofop). A sharp forecast on the wrong cycle count scores far worse
    than a wide one; that is intended.
+
+### 2026-11-14: the score is renamed `cdf_at_obs`
+
+"PIT" above means the forecast's cumulative probability at the observed time (the CDF at the observed time). It is now
+called `cdf_at_obs`: the function `forecast_cdf_at_obs()`, the `cdf_at_obs`, `cdf_at_obs_lo` and `cdf_at_obs_hi` columns
+of the scores, and the settings `forecast_cdf_at_obs_lo` / `forecast_cdf_at_obs_hi` (values unchanged, 0.025 and 0.975).
+"PIT" is reserved for "point in time". No frozen file holds a score, so none changed (plan 0029).
