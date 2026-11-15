@@ -1,4 +1,4 @@
-# A frozen forecast of the Sector 110 transits of signal A with an honest uncertainty, scored by PIT
+# A frozen forecast of the Sector 110 transits of signal A with an honest uncertainty, scored by the CDF at the observed time
 # (plans/0026-s110-forecast.md; ISSUES.md #27). Written from scratch for this pipeline.
 #
 # The method: plan 0025's cycle-count hypotheses (timing_fit_ephemeris(), unchanged: it now also returns the list it
@@ -155,7 +155,7 @@ forecast_window_cycles <- function(eph, al, start, end, cfg, slack = 2L) {
 
 # The pre-registered signal-A times (fetch_prereg_ephemeris()'s result) as forecast rows, labelled with the cycle of the
 # best hypothesis nearest in time. They carry no bounds: the parser keeps only P, T0 and the epochs, so they are a
-# point forecast (scored by absolute error, no PIT). Zero rows (and the reason) when the source was not read.
+# point forecast (scored by absolute error, no CDF at the observed time). Zero rows (and the reason) when the source was not read.
 forecast_prereg_rows <- function(prereg, eph) {
   empty <- tibble::tibble(source = character(), cycle = integer(), median = numeric(), lo68 = numeric(), hi68 = numeric(),
                           lo95 = numeric(), hi95 = numeric(), scale_s = numeric(), n_alias = integer())
@@ -214,9 +214,9 @@ forecast_prereg_components <- function(forecasts, unc, cfg) {
 
 # ---- scoring ---------------------------------------------------------------------------------------------------------
 
-# The PIT of an observation (t_obs, sigma_obs) under a mixture: sum_i w_i Phi((t_obs - mu_i) / sqrt(sd_i^2 + sigma_obs^2)).
+# The CDF at the observed time of an observation (t_obs, sigma_obs) under a mixture: sum_i w_i Phi((t_obs - mu_i) / sqrt(sd_i^2 + sigma_obs^2)).
 # NA when the mixture is empty or any input is not finite.
-forecast_pit <- function(t_obs, sigma_obs, comp) {
+forecast_cdf_at_obs <- function(t_obs, sigma_obs, comp) {
   if (nrow(comp) == 0L || !is.finite(t_obs) || !is.finite(sigma_obs)) {
     return(NA_real_)
   }
@@ -231,11 +231,11 @@ forecast_logscore <- function(t_obs, sigma_obs, comp) {
   forecast_mixture_logpdf(t_obs, comp$mean, sqrt(comp$sd^2 + sigma_obs^2), comp$weight)
 }
 
-# The outcome of the sector epoch's PIT (plan 0026, dated note 2026-11-11 item 3): INDETERMINATE (reason "too wide") when the
+# The outcome of the sector epoch's CDF at the observed time (plan 0026, dated note 2026-11-11 item 3): INDETERMINATE (reason "too wide") when the
 # central outer interval (width_d, days) is wider than cfg$forecast_wide_period_share of the period (period_d, days), because
 # such a forecast cannot be contradicted; otherwise PASS inside [lo, hi] and FAIL outside; INDETERMINATE (with the reason)
-# when there is no PIT or the width cannot be judged. Returns list(outcome, reason).
-forecast_outcome <- function(pit, cfg, why_missing = "no CDF at the observed time could be computed", width_d = NA_real_,
+# when there is no CDF at the observed time or the width cannot be judged. Returns list(outcome, reason).
+forecast_outcome <- function(cdf_at_obs, cfg, why_missing = "no CDF at the observed time could be computed", width_d = NA_real_,
                              period_d = NA_real_) {
   if (!is.finite(width_d) || !is.finite(period_d)) {
     return(list(outcome = "INDETERMINATE", reason = "the width of the forecast, or the period it is compared with, is not known"))
@@ -246,12 +246,12 @@ forecast_outcome <- function(pit, cfg, why_missing = "no CDF at the observed tim
                 reason = sprintf("too wide: the central %g%% interval is %.2f d, wider than %g of the period (%.2f d)",
                                  100 * cfg$forecast_outer, width_d, cfg$forecast_wide_period_share, limit)))
   }
-  if (!is.finite(pit)) {
+  if (!is.finite(cdf_at_obs)) {
     return(list(outcome = "INDETERMINATE", reason = why_missing))
   }
-  inside <- pit >= cfg$forecast_pit_lo && pit <= cfg$forecast_pit_hi
+  inside <- cdf_at_obs >= cfg$forecast_cdf_at_obs_lo && cdf_at_obs <= cfg$forecast_cdf_at_obs_hi
   list(outcome = if (inside) "PASS" else "FAIL",
-       reason = sprintf("CDF at the observed time %.3f is %s [%g, %g]", pit, if (inside) "inside" else "outside", cfg$forecast_pit_lo, cfg$forecast_pit_hi))
+       reason = sprintf("CDF at the observed time %.3f is %s [%g, %g]", cdf_at_obs, if (inside) "inside" else "outside", cfg$forecast_cdf_at_obs_lo, cfg$forecast_cdf_at_obs_hi))
 }
 
 # One score row: forecast `fc` (a forecasts row) with its components, against one observation. A point forecast (no
@@ -260,18 +260,18 @@ forecast_outcome <- function(pit, cfg, why_missing = "no CDF at the observed tim
 # Sector 98 backtest), and is recorded on every row that carries an outcome.
 forecast_score_row <- function(fc, comp, obs, cfg, period_d = NA_real_, post_hoc = FALSE) {
   point <- is.na(fc$lo68)
-  pit <- if (point) NA_real_ else forecast_pit(obs$t_obs, obs$sigma_obs, comp)
+  cdf_at_obs <- if (point) NA_real_ else forecast_cdf_at_obs(obs$t_obs, obs$sigma_obs, comp)
   # the naive forecast is never the score of record (plan 0026 item 5): it gets the numbers but no outcome
   primary <- identical(obs$kind, "epoch") && identical(fc$source, "ours")
   oc <- if (primary && !point) {
-    forecast_outcome(pit, cfg, if (nrow(comp) == 0L) "the mixture has no components" else "no CDF at the observed time could be computed",
+    forecast_outcome(cdf_at_obs, cfg, if (nrow(comp) == 0L) "the mixture has no components" else "no CDF at the observed time could be computed",
                      width_d = fc$hi95 - fc$lo95, period_d = period_d)
   } else {
     list(outcome = NA_character_, reason = NA_character_)
   }
   tibble::tibble(
     example = obs$example, source = fc$source, kind = obs$kind, sector = obs$sector, cycle = fc$cycle,
-    pit = pit, log_score = if (point) NA_real_ else forecast_logscore(obs$t_obs, obs$sigma_obs, comp),
+    cdf_at_obs = cdf_at_obs, log_score = if (point) NA_real_ else forecast_logscore(obs$t_obs, obs$sigma_obs, comp),
     abs_error = abs(obs$t_obs - fc$median),
     inside_68 = if (point) NA else obs$t_obs >= fc$lo68 && obs$t_obs <= fc$hi68,
     inside_95 = if (point) NA else obs$t_obs >= fc$lo95 && obs$t_obs <= fc$hi95,
@@ -328,7 +328,7 @@ forecast_backtest <- function(eph, times, epoch, sector, tic, signal, cfg, shift
   if (any(missing_epoch) || (!isTRUE(al$ok) && any(obs$kind == "epoch"))) {
     why <- if (!isTRUE(al$ok)) al$reason else paste("the held-out sector has no sector epoch:", obs$status[missing_epoch][1])
     scores <- dplyr::bind_rows(scores, tibble::tibble(example = "s98_backtest", source = "ours", kind = "epoch",
-                                                      sector = as.integer(sector), cycle = NA_integer_, pit = NA_real_,
+                                                      sector = as.integer(sector), cycle = NA_integer_, cdf_at_obs = NA_real_,
                                                       log_score = NA_real_, abs_error = NA_real_, inside_68 = NA,
                                                       inside_95 = NA, outcome = "INDETERMINATE", reason = why,
                                                       post_hoc = FALSE))
@@ -338,25 +338,25 @@ forecast_backtest <- function(eph, times, epoch, sector, tic, signal, cfg, shift
 }
 
 # The check that the scoring can go red (plan 0026 "Must go red once"): the backtest's observed times moved by a share
-# of a period (cfg$forecast_shift_period_fraction) must leave the epoch's PIT outside [lo, hi]. It judges the PIT itself, not
+# of a period (cfg$forecast_shift_period_fraction) must leave the epoch's CDF at the observed time outside [lo, hi]. It judges the CDF at the observed time itself, not
 # the outcome, so the too-wide rule (which makes the outcome INDETERMINATE) does not hide whether the shift is detected.
-# Returns list(status, reason): PASS when the shifted epoch's PIT is outside the band, FAIL when it is still inside (the
-# forecast is too wide to be contradicted by that shift), INDETERMINATE when the shifted run has no PIT for the epoch.
+# Returns list(status, reason): PASS when the shifted epoch's CDF at the observed time is outside the band, FAIL when it is still inside (the
+# forecast is too wide to be contradicted by that shift), INDETERMINATE when the shifted run has no CDF at the observed time for the epoch.
 forecast_shift_check <- function(eph, times, epoch, sector, tic, signal, cfg) {
   shift <- cfg$forecast_shift_period_fraction * eph$period
   bt <- forecast_backtest(eph, times, epoch, sector, tic, signal, cfg, shift = shift)
-  pit <- bt$scores$pit[bt$scores$kind == "epoch" & bt$scores$source == "ours"]
-  pit <- pit[is.finite(pit)]
-  if (length(pit) == 0L) {
+  cdf_at_obs <- bt$scores$cdf_at_obs[bt$scores$kind == "epoch" & bt$scores$source == "ours"]
+  cdf_at_obs <- cdf_at_obs[is.finite(cdf_at_obs)]
+  if (length(cdf_at_obs) == 0L) {
     return(list(status = "INDETERMINATE", reason = "the shifted backtest has no CDF at the observed time for the sector epoch"))
   }
-  pit <- pit[1]
-  if (pit < cfg$forecast_pit_lo || pit > cfg$forecast_pit_hi) {
-    list(status = "PASS", reason = sprintf("shifted by %g of a period, the epoch's PIT is %.4f: outside [%g, %g], FAIL as it must",
-                                           cfg$forecast_shift_period_fraction, pit, cfg$forecast_pit_lo, cfg$forecast_pit_hi))
+  cdf_at_obs <- cdf_at_obs[1]
+  if (cdf_at_obs < cfg$forecast_cdf_at_obs_lo || cdf_at_obs > cfg$forecast_cdf_at_obs_hi) {
+    list(status = "PASS", reason = sprintf("shifted by %g of a period, the epoch's CDF at the observed time is %.4f: outside [%g, %g], FAIL as it must",
+                                           cfg$forecast_shift_period_fraction, cdf_at_obs, cfg$forecast_cdf_at_obs_lo, cfg$forecast_cdf_at_obs_hi))
   } else {
-    list(status = "FAIL", reason = sprintf("shifted by %g of a period, the epoch's PIT is still %.4f: inside [%g, %g]; this forecast cannot be contradicted by that shift",
-                                           cfg$forecast_shift_period_fraction, pit, cfg$forecast_pit_lo, cfg$forecast_pit_hi))
+    list(status = "FAIL", reason = sprintf("shifted by %g of a period, the epoch's CDF at the observed time is still %.4f: inside [%g, %g]; this forecast cannot be contradicted by that shift",
+                                           cfg$forecast_shift_period_fraction, cdf_at_obs, cfg$forecast_cdf_at_obs_lo, cfg$forecast_cdf_at_obs_hi))
   }
 }
 
@@ -521,12 +521,17 @@ forecast_freeze <- function(table, csv, sha_path, cfg, today = Sys.Date()) {
   list(status = "verified", sha256 = got, files = c(csv, sha_path), drift = forecast_drift(table, csv, cfg))
 }
 
+# The numeric columns of the frozen table that forecast_drift() compares, and that the forecast history hashes
+# (forecast_history_forecast_hash(), R/forecast_history.R): one home for both.
+FORECAST_COMPARED_COLUMNS <- c("weight", "mean_btjd", "sd_d", "median_btjd", "lo68_btjd", "hi68_btjd", "lo95_btjd", "hi95_btjd",
+                               "scale_s")
+
 # The recomputed forward table against the frozen file: one row per differing (row_type, source, cycle, alias) with the
 # column, the frozen and the recomputed value; zero rows = no drift.
 forecast_drift <- function(table, csv, cfg) {
   frozen <- utils::read.csv(csv, stringsAsFactors = FALSE)
   key <- function(x) paste(x$row_type, x$source, x$cycle, x$alias, sep = "|")
-  num <- c("weight", "mean_btjd", "sd_d", "median_btjd", "lo68_btjd", "hi68_btjd", "lo95_btjd", "hi95_btjd", "scale_s")
+  num <- FORECAST_COMPARED_COLUMNS
   kf <- key(frozen)
   kt <- key(table)
   rows <- list()
@@ -580,8 +585,10 @@ forecast_read_frozen <- function(csv, sha_path) {
 # component (weight 1, mean their time, sd their sigma, used as given) in forecast_components, as plan 0026's note of 2026-11-11
 # scores it. Every component carries its calendar reading (`mean_utc`) and the weight cut it passed (`weight_cut`), so the
 # Predictions page types neither.
+# `history` (forecast_history_read()'s result, plan 0029) adds the tables forecast_history (one row per run, forecast and
+# component, with `changed` derived) and forecast_history_sources; empty tables of the same schema when it is NULL.
 forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL, cfg_b = NULL, extra = NULL, prereg_b = NULL,
-                            prereg_unc = NULL) {
+                            prereg_unc = NULL, history = NULL) {
   fw <- frozen$forecasts
   fw$frozen_sha256 <- rep(frozen$sha256, nrow(fw))
   fcomp_fw <- frozen$components
@@ -616,7 +623,7 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
   forecasts <- forecasts[, c(cols, "note", "ours_label")]
   # the calendar reading is derived here, once (the dashboard shows these strings and converts nothing)
   forecasts$median_utc <- forecast_utc_text(forecasts$median, cfg)
-  # the interval shares and the PIT band are settings (config.R); they travel with the rows so no page types them
+  # the interval shares and the CDF-at-the-observed-time band are settings (config.R); they travel with the rows so no page types them
   forecasts$source_label <- ifelse(forecasts$source == "ours_naive", cfg$forecast_naive_label, NA_character_)
   forecasts$inner <- cfg$forecast_inner
   forecasts$outer <- cfg$forecast_outer
@@ -638,9 +645,13 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
                    cycle = integer(), t_obs = numeric(), sigma_obs = numeric(), status = character())
   observations$t_obs_utc <- forecast_utc_text(observations$t_obs, cfg)
   scores <- backtest$scores
-  scores$pit_lo <- rep(cfg$forecast_pit_lo, nrow(scores))
-  scores$pit_hi <- rep(cfg$forecast_pit_hi, nrow(scores))
-  list(forecasts = forecasts, forecast_components = fcomp, observations = observations, scores = scores)
+  scores$cdf_at_obs_lo <- rep(cfg$forecast_cdf_at_obs_lo, nrow(scores))
+  scores$cdf_at_obs_hi <- rep(cfg$forecast_cdf_at_obs_hi, nrow(scores))
+  if (is.null(history)) {
+    history <- forecast_history_empty()
+  }
+  list(forecasts = forecasts, forecast_components = fcomp, observations = observations, scores = scores,
+       forecast_history = history$history, forecast_history_sources = history$sources)
 }
 
 # Write the tables to the database file, replacing them (the database is derived and rebuilt each run). The single
@@ -655,8 +666,8 @@ forecast_db_write <- function(tables, path) {
   path
 }
 
-# The four tables read back from the database (the dashboard export reads them this way).
-forecast_db_read <- function(path, names = c("forecasts", "forecast_components", "observations", "scores")) {
+# The tables read back from the database (the dashboard export reads them this way).
+forecast_db_read <- function(path, names = c("forecasts", "forecast_components", "observations", "scores", "forecast_history")) {
   if (!file.exists(path)) {
     cli::cli_abort(c("x" = "The database {.path {path}} does not exist.", "i" = "Run the forecast_db target first."))
   }

@@ -23,7 +23,7 @@ ARTIFACT_TITLE <- "Transit Search Dashboard"
 # tables, then the project database's (the Predictions page; plans/0026), which come from the project database.
 ARTIFACT_STAGED_TABLES <- c("stars", "signals", "events", "calibration", "threshold", "manifest",
                             "controls", "control_signals", "control_events", "control_cadences")
-ARTIFACT_FORECAST_TABLES <- c("forecasts", "forecast_components", "observations", "scores")
+ARTIFACT_FORECAST_TABLES <- c("forecasts", "forecast_components", "observations", "scores", "forecast_history")
 ARTIFACT_TABLES <- c(ARTIFACT_STAGED_TABLES, ARTIFACT_FORECAST_TABLES)
 # The manifest's source of a database table (it has no Hugging Face commit).
 ARTIFACT_FORECAST_SOURCE <- "pipeline: the project database (forecast_db target)"
@@ -113,7 +113,7 @@ artifact_export_tables <- function(stage_dir, data_dir, tables = ARTIFACT_STAGED
 }
 
 # The project database's tables as JSON, like the staged ones. `forecast_tables`: a named list of data frames
-# (forecast_db_read()); NULL writes the four tables empty, so a build without a database still has the files and the
+# (forecast_db_read()); NULL writes the tables empty, so a build without a database still has the files and the
 # page says the snapshot holds no forecast.
 artifact_export_forecast_tables <- function(forecast_tables, data_dir) {
   empty <- list(
@@ -128,9 +128,10 @@ artifact_export_forecast_tables <- function(forecast_tables, data_dir) {
                               sector = integer(), cycle = integer(), t_obs = numeric(), sigma_obs = numeric(),
                               status = character(), t_obs_utc = character()),
     scores = data.frame(example = character(), source = character(), kind = character(), sector = integer(),
-                        cycle = integer(), pit = numeric(), log_score = numeric(), abs_error = numeric(),
+                        cycle = integer(), cdf_at_obs = numeric(), log_score = numeric(), abs_error = numeric(),
                         inside_68 = logical(), inside_95 = logical(), outcome = character(), reason = character(), post_hoc = logical(),
-                        pit_lo = numeric(), pit_hi = numeric()))
+                        cdf_at_obs_lo = numeric(), cdf_at_obs_hi = numeric()),
+    forecast_history = as.data.frame(forecast_history_empty()$history))
   rows <- lapply(ARTIFACT_FORECAST_TABLES, function(t) {
     df <- if (is.null(forecast_tables)) empty[[t]] else as.data.frame(forecast_tables[[t]])
     if (is.null(df)) {

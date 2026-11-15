@@ -35,4 +35,5 @@
        predictions     Forecast       no    none
        predictions        Peaks       no    none
        predictions     Backtest       no    none
+       predictions      History       no    none
 

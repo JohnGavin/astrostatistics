@@ -674,6 +674,18 @@
         }
       ]
     },
+    "forecast-history": {
+      "term": "Forecast history",
+      "category": "Statistics and checks",
+      "short": "A record, kept at the point in time of each pipeline run, of what our forecast of each transit was and what it was made from, so that a move in the forecast can be traced to a cause.",
+      "aka": "point-in-time record of the forecast",
+      "links": [
+        {
+          "label": "Wikipedia: Checksum",
+          "url": "https://en.wikipedia.org/wiki/Checksum"
+        }
+      ]
+    },
     "standard-deviation": {
       "term": "Standard deviation",
       "category": "Statistics and checks",

@@ -107,3 +107,8 @@ Nothing above this heading is edited. Each note is dated and only appended.
   that adopts the stated sigma for scoring, before any Sector 110 data is public.
 - **Not done:** the older target `prereg_ephemeris` was not changed (it feeds the frozen forecast); it still downloads and deletes
   its temporary copy if it is rebuilt.
+
+### 2026-11-14: naming
+
+"PIT" in this plan's "What changed for scoring" is the CDF at the observed time, now `cdf_at_obs` (plan 0029, and the note
+of the same date on plan 0026).
