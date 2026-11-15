@@ -1,0 +1,5 @@
+"scope","class","sector","cadence","range_lo_d","range_hi_d","window_d","tessmag_lo","tessmag_hi","n_sectors","min_sectors","far_target","sector_far","conf","n_derive","n_undefined_derive","cutoff_z","k","far_hat","far_ci_hi","n_check","n_undefined_check","check_k","check_ci_lo","check_ci_hi","verdict","reason","gate_far_of_record","gate_far_class","usable","source"
+"overall",NA,98,"QLP binned to 10 min",10,12.5,0.05,5.31544,14.997,3,2,0.01,0.0589031357781956,0.95,378,70,NA,NA,NA,NA,NA,NA,NA,NA,NA,"INDETERMINATE","no cutoff: no observed z has an upper bound at or below 0.0589 (the largest observed z leaves 71 of 378 at or above it)",NA,NA,FALSE,"confirm_null"
+"class_1",1,98,"QLP binned to 10 min",10,12.5,0.05,5.31544,12.1501,3,2,0.01,0.0589031357781956,0.95,115,20,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,"confirm_null"
+"class_2",2,98,"QLP binned to 10 min",10,12.5,0.05,12.1501,13.0553333333333,3,2,0.01,0.0589031357781956,0.95,130,23,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,"confirm_null"
+"class_3",3,98,"QLP binned to 10 min",10,12.5,0.05,13.0553333333333,14.997,3,2,0.01,0.0589031357781956,0.95,133,27,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,"confirm_null"
