@@ -572,3 +572,26 @@ confirm-fresh origin/main check, the unbuilt dashboard artifact and `_site`, for
 tests. The 11 rows are the union of those, the Chrome row (static: dashboard-timing's browser tests; this machine has Chrome so the run did not skip them),
 and the two server-start rows. README.qmd and README.md say how a contributor without `data/` runs (`ASTRO_TEST_ENV=ci`); the README structure block
 counts were updated.
+
+### 2026-11-16: step 7, the `tar_outdated()` comparison (F4 applied), and the unchanged-code checks
+
+Two trees under `.scratch/` of this worktree: `tree_main` is `git archive 06c3837` (origin/main) and `tree_branch` is `git archive HEAD` (the commit
+that finished step 6). Into each, main's `_targets/` and `data/` were CLONED with `cp -cRp` (APFS copy-on-write; no symlinks), so nothing can write
+back to the main checkout. Main's `_targets/objects` and `data/` before and after the whole comparison:
+
+| | files | bytes | newest mtime |
+|---|---|---|---|
+| `_targets/objects`, before | 3408 | 1006082831 | 2026-11-08 20:15:13 |
+| `_targets/objects`, after | 3408 | 1006082831 | 2026-11-08 20:15:13 |
+| `data/`, before | 2928 | 6544561118 | 2026-11-15 18:20:46 |
+| `data/`, after | 2928 | 6544561118 | 2026-11-15 18:20:46 |
+
+`shasum` of `_targets/meta/meta` of the main checkout before and after: `41e9d73379e7aa5a1989a837125842c56a9bb97e` both; `git status --short` in the main
+checkout is empty. In each tree, `targets::tar_manifest()`, `tar_network(outdated = FALSE)` and `tar_outdated()` (they run no target) gave: origin/main 300 targets,
+131 outdated; branch 301 targets, 132 outdated. **Set difference: `outdated(branch)` minus `outdated(origin/main)` is exactly `cadences_check`; the reverse
+difference is empty.** None of `fetched`, `control_fetched`, `cadences`, `cadences_file`, `searched`, `stacked` is outdated in either tree, so the criterion is
+decided (not INDETERMINATE: no protected target was outdated in the baseline). The manifests (name and command) differ by one line, the new target
+`cadences_check`, command `assert_cadences(check_cadences(cadences))`; the dependency edges differ by one, `cadences -> cadences_check`. (Which 131 targets are outdated in the
+baseline was not examined here: the comparison needs only that the two sets agree.)
+`git diff --no-ext-diff --name-status origin/main -- R` is one line, `A R/cadence_check.R`; `config.R` is unchanged; `_targets.R` has 5 added lines;
+`plans/forecast_s110.csv` still hashes to the value in `plans/forecast_s110.sha256` (`f49544e0...a4bca`).
