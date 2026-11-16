@@ -337,6 +337,25 @@ CONFIG <- list(
   confirm_fetch_max_fail_share = 0.2, # more failed fetches (or fetched stars without a TESSMAG) than this share: the sector is not scored
   confirm_ref_exptime_s = 200, # the cadence (s) the search settings were written for; segment minima are scaled to it
 
+  # --- the pre-registered test of signal B in Sector 110 (plans/0032-b-s110-test.md, GitHub #21, #11 item 2) ---
+  # Values written in the plan before any Sector 110 data exist; not tuned. R/b110.R reads them as cfg_b110 and types none of
+  # them. The plan's b110_leak_d is not a setting: it is the sum of its two terms from the ExoFOP file (b110_leak_distance()).
+  b110_sector = 110L, # the sector tested
+  b110_n = 8000L, # null stars taken from the Sector 110 QLP target list
+  b110_seed = 5110L, # arbitrary, fixed before any data: the shuffle of the target list
+  b110_mask_seed = 5111L, # arbitrary, fixed before any data: the phase of each null star's comb mask
+  b110_min_sectors = 1L, # the gate for this test: one sector ...
+  b110_n_sectors = 1L, # ... of one, so the per-sector budget is confirm_far itself
+  b110_min_transits = 2L, # fewer predicted transits of B kept than this: INDETERMINATE
+  b110_transit_min_share = 0.5, # a predicted transit is kept with at least this share of the points a full transit holds
+  b110_mask_ratio = 2 / 7, # a null star's comb mask has this ratio to its named period (A and B are near 7:2)
+  b110_step3 = FALSE, # the committed switch: step 3 (B's own light curve) refuses until this is TRUE, set after step 2 is pushed
+  b110_prereg_stem = "confirm_prereg_b_s110", # plans/<stem>.csv and .sha256: the pre-registration of step 2
+  b110_exofop_id_b = "TOI 7930.01", # the row of plans/exofop_rows.csv that is signal B
+  b110_exofop_id_a = "TOI 7930.02", # the row of plans/exofop_rows.csv that is signal A
+  b110_fetch_max_hours = 4, # the run stops if the first 50 timed fetches project more than this
+  b110_fetch_max_fail_share = 0.2, # more failed fetches (or fetched stars without a TESSMAG) than this share: not scored
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -559,7 +578,13 @@ CONFIG_STAGES <- list(
   confirm_fresh = c("confirm_spread_rule", "confirm_fresh_sectors", "confirm_fresh_n", "confirm_fresh_seed",
                     "confirm_target_list_pattern", "confirm_fetch_max_hours", "confirm_fetch_max_fail_share",
                     "confirm_ref_exptime_s"),
-  control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
+  # the pre-registered test of signal B in Sector 110 (plans/0032): its targets also read `confirm` and `confirm_fresh` (as
+  # cfg_confirm, cfg_confirm_fresh), `signal_b` (the mask half-width), `forecast` (the Sector 110 window), the fetch and search
+  # settings and the plans directory as arguments; the earlier stages read none of these keys
+  b110 = c("b110_sector", "b110_n", "b110_seed", "b110_mask_seed", "b110_min_sectors", "b110_n_sectors", "b110_min_transits",
+           "b110_transit_min_share", "b110_mask_ratio", "b110_step3", "b110_prereg_stem", "b110_exofop_id_b",
+           "b110_exofop_id_a", "b110_fetch_max_hours", "b110_fetch_max_fail_share"),
+  control =c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
   prereg = c("prereg_record_url", "prereg_file_key", "prereg_member",

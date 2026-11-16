@@ -88,6 +88,7 @@ list(
   tar_target(cfg_signal_b, CFG_SIGNAL_B),
   tar_target(cfg_confirm, CFG_CONFIRM),
   tar_target(cfg_confirm_fresh, CFG_CONFIRM_FRESH),
+  tar_target(cfg_b110, CFG_B110),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -802,6 +803,78 @@ list(
                            "post hoc: rule chosen after seeing these stars")
   ),
   rec_out_targets("confirm_posthoc", "confirm_posthoc", c("cutoffs", "power"), na = "NA"),
+
+  # 10j. a pre-registered test of signal B (TOI 7930.01, 11.13 d) in Sector 110 (plans/0032-b-s110-test.md; GitHub #21, #11 item 2).
+  #      DEFINED, NOT BUILT: Sector 110 has no QLP target list yet (it 404s), and nothing here may be run with tar_make() until
+  #      step 2 is due. Catalogue: B's and A's ExoFOP rows are read by code from plans/exofop_rows.csv.
+  #      Step 2 (the null; TIC 4206066 is removed from the fetch list): the Sector 110 target list, a seeded sample of
+  #      cfg_b110$b110_n stars without a claims-file star, fetched and prepared as plan 0031 does, the comb mask (2/7 of each
+  #      star's named period) applied to the raw cadences, the statistic, and the cutoff derived and checked within each stratum
+  #      of the spread (capped / not capped). Step 3 (B's own light curve): every target is behind b110_step3_path() or
+  #      b110_prereg_read(), which refuse while the committed switch cfg_b110$b110_step3 is FALSE, so one tar_make() cannot
+  #      compute both steps; step 3 reads the COMMITTED cutoff table (hash-checked by the unchanged confirm_gate()), none of
+  #      step 2's computed targets. Nothing upstream reads the survey cutoff, signal B's search or the Sector 98 sample
+  #      (tests/testthat/test-b110.R checks the graph).
+  tar_target(b110_exofop_file, rec_path(cfg_plans$plans_dir, "exofop_rows"), format = "file"),
+  tar_target(b110_ex, b110_exofop_read(b110_exofop_file, cfg_b110)),
+  # step 2
+  tar_target(
+    b110_listfile,
+    download_target_list(sprintf(cfg_confirm_fresh$confirm_target_list_pattern, cfg_b110$b110_sector), cfg_list_file$data_dir),
+    format = "file"
+  ),
+  tar_target(b110_list, read_target_list(b110_listfile)),
+  tar_target(b110_sample, b110_fetch_list(b110_list, confirm_fresh_exclude, b110_ex, cfg_b110, cfg_confirm_fresh)),
+  tar_target(b110_star_table, b110_stars(b110_sample, cfg_b110)),
+  tar_target(
+    b110_fetched, confirm_fresh_fetch_one(b110_star_table, cfg_fetch),
+    pattern = map(b110_star_table), iteration = "list"
+  ),
+  tar_target(
+    b110_prep, confirm_fresh_prep_one(b110_fetched, cfg_search, cfg_confirm_fresh),
+    pattern = map(b110_fetched)
+  ),
+  tar_target(b110_status, confirm_fresh_sector_status(b110_prep, b110_cfg_fresh(cfg_confirm_fresh, cfg_b110))),
+  tar_target(b110_cand, confirm_fresh_eligible(b110_prep, b110_status, cfg_confirm)),
+  tar_target(b110_draws, b110_ids(b110_cand, cfg_b110)),
+  tar_target(b110_lcs, confirm_fresh_lc_list(b110_fetched, b110_draws), iteration = "list"),
+  tar_target(
+    b110_stats,
+    b110_stats_one(b110_draws, b110_lcs, b110_ex, cfg_search, cfg_calibrate, cfg_confirm, cfg_confirm_fresh, cfg_b110, cfg_signal_b),
+    pattern = map(b110_draws, b110_lcs)
+  ),
+  tar_target(
+    b110_cutres,
+    b110_cutoff_tables(b110_stats, b110_prep, b110_status, b110_gate_cfg(cfg_confirm, cfg_b110), cfg_confirm_fresh, cfg_search,
+                       cfg_b110$b110_sector)
+  ),
+  tar_target(
+    b110_tables,
+    list(stats = b110_stats, cutoffs = b110_cutres$cutoffs, by_camera = b110_cutres$by_camera, power = b110_cutres$power,
+         report = b110_cutres$report, fetch = b110_prep)
+  ),
+  rec_out_targets("b110_tables", "b110", c("stats", "cutoffs", "by_camera", "power", "report", "fetch"), na = "NA"),
+  # step 3 (switched off: cfg_b110$b110_step3 is FALSE until the commit after step 2 is pushed)
+  tar_target(
+    b110_prereg_file, b110_step3_path(cfg_b110, cfg_plans$plans_dir, paste0(cfg_b110$b110_prereg_stem, ".csv")), format = "file"
+  ),
+  tar_target(
+    b110_prereg_sha_file, b110_step3_path(cfg_b110, cfg_plans$plans_dir, paste0(cfg_b110$b110_prereg_stem, ".sha256")), format = "file"
+  ),
+  tar_target(b110_cutoffs_file, b110_step3_path(cfg_b110, cfg_plans$plans_dir, "b110_cutoffs.csv"), format = "file"),
+  tar_target(b110_report_file, b110_step3_path(cfg_b110, cfg_plans$plans_dir, "b110_report.csv"), format = "file"),
+  tar_target(b110_result_path, b110_step3_path(cfg_b110, cfg_plans$plans_dir, "b110_result.csv")),
+  tar_target(b110_prereg, b110_prereg_read(cfg_b110, b110_prereg_file, b110_prereg_sha_file, b110_result_path)),
+  tar_target(b110_b_lc, b110_b_fetch(b110_prereg, b110_ex, cfg_fetch, cfg_b110)),
+  tar_target(
+    b110_b_obs, b110_b_observe(b110_b_lc, b110_ex, cfg_forecast, cfg_search, cfg_confirm, cfg_confirm_fresh, cfg_signal_b, cfg_b110)
+  ),
+  tar_target(
+    b110_result,
+    b110_decide(b110_b_obs$obs, b110_b_obs$b, confirm_cutoffs_read(b110_cutoffs_file), b110_prereg, b110_ex,
+                b110_gate_cfg(cfg_confirm, cfg_b110), cfg_b110, cfg_search, b110_pooled_read(b110_report_file))
+  ),
+  tar_target(out_b110_result, confirm_gate_write(b110_result$table, b110_result_path), format = "file"),
 
   # 10h. the ExoFOP-TESS request (plans/0027-exofop-request.md, ISSUES.md #35): at most three GETs, each made once, by
   #      code, cached under data/exofop/ (a rerun reads the cache) and logged in plans/run_log.csv with the reply's
