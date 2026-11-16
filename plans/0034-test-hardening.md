@@ -1,0 +1,366 @@
+# 0034: test-suite hardening: nine high findings of the 2026-11-16 test review, fixed without touching a built target
+
+Written and committed before any code or test for it exists and before any run (first commit of branch `test-hardening`,
+2026-11-16, from origin/main 06c3837). Plans 0026 and 0030-0032 and their dated notes are not edited.
+
+**Charter limit (ISSUES.md #1, amendment 2026-11-14), unchanged.** This plan changes tests, one test runner and one new
+validation function. It computes nothing on TIC 4206066, runs no gate on real data, writes no pre-registration and
+freezes no forecast. The repository is to become public: no personal data enters any file this plan adds (the tests use
+synthetic light curves and committed plan tables only).
+
+## Question
+
+A critic review of the test suite (origin/main 06c3837 plus the branch `b-s110-test`; 0 critical, 9 high, 11 medium, 5 low)
+found nine high findings: a few real inputs the code accepts and no test rejects, tests that pass because they skipped,
+and checks that look at a quantity (period) but not the others a result needs (depth, duration, epoch). Can each be fixed
+so that **no target that has been built goes outdated, no download is repeated, and no frozen pre-registered result
+(`plans/forecast_s110.sha256`, plans 0026 and 0030-0032) is touched**, and so that every new test has been seen to fail
+for a stated reason before it is trusted?
+
+## Confirmation of the findings against the code (done 2026-11-16, in this worktree at 06c3837)
+
+| # | Finding | Verdict | Evidence |
+|---|---------|---------|----------|
+| 1 | `reduce_cadences()` keeps any finite `flux_err`, including 0 and negative | **Confirmed** | R/fetch.R:79-82: `keep <- data$quality == 0L & rows_finite(data$time, data$flux, data$flux_err)`; `rows_finite` (R/fetch.R:36) tests finiteness only. tests/testthat/test-fetch.R:29-35 plants NA and Inf, never 0 or a negative. |
+| 2 | `normalise_lc()` accepts tied times | **Confirmed** | R/bin.R:19 `is.unsorted(time)` is FALSE for ties (it is a strict-order test only with `strictly = TRUE`). The only sortedness test is tests/testthat/test-segments.R:94 (unsorted, not tied). `cadences` is ordered by `order(tic_id, time)` (_targets.R:137-140), so a doubled star sorts into ties and passes. |
+| 3 | Data checks read gitignored `data/*.parquet` and skip when absent (always in CI); they check keys and order only | **Confirmed** | tests/testthat/test-integrity.R:45-56 (`skip_if_not(file.exists(data/stars.parquet))`; keys, row count, `order()`), tests/testthat/test-integer-ids.R:122-131 (`skip_if(length(have) == 0, ...)`; checks only no DOUBLE id). `.gitignore` lists `data/` and `*.parquet`; the CI workflow has no data. Nothing checks time window, `flux_err`, `quality` or time order of the cadences. |
+| 4 | Skips never gate | **Confirmed** | scripts/run_tests.R:109 `status <- if (failed + errors > 0) 1L else if (passed < 1) 3L else 0L`: any run with one pass and any number of skips exits 0. 146 skip call sites in tests/testthat (45 `skip_if_not`, 42 `skip_if`, 44 `skip_if_not_installed`, 9 `skip`, 4 `skip_on_cran`, 2 `skip_without_browser`; the review said about 135). CI step: .github/workflows/tests.yml:130. |
+| 5 | `skip_if_not(file.exists(<committed file>))` hides a missing committed file | **Confirmed** (13 sites named, all on git-tracked files; 30 file-existence skip sites in all) | Every file below is in `git ls-files`: `_targets.R`; `plans/confirm_stats.csv`, `inspect_six_verdicts.csv`, `claims_check.csv`, `exofop_urls.csv`, `hf_read_speed.csv`, `flipped_tail_a2_windows.csv`. Sites: test-confirm-fresh.R:105,241; test-confirm.R:111; test-control.R:215; test-followup.R:423,443; test-evidence-records.R:13,27,344; test-flipped-evidence.R:89-90,104; test-plan-render.R:29,118,127,143,239,246,258,300,307,321,352 (11 here, the review said 12; recount in step 3); test-exofop.R:361; test-read-speed.R:233; test-ccd-slice.R:80. The `b-s110-test` sites (test-b110.R:172,481,675) are not on main: **left out, they belong to PR #27**. |
+| 6 | Most committed plan CSVs are named by no test | **Confirmed** | 272 tracked `plans/**/*.csv` (266 at top level, 6 in `ccd_full_reads/` and `ccd_slice_reads/`); 247 of them are not named literally by any test file (`grep -F <name>.csv tests/testthat/*.R`). |
+| 7 | BLS and search tests check period and SNR only | **Confirmed** | tests/testthat/test-bls.R:3-16 (period within 0.01, `snr > 10`, `names(res)`), test-search.R:20-37 (period within `inj_tolerance`, row counts, `names()`). `depth`, `duration`, `t0` (R/bls.R:46-49) are returned and never asserted. |
+| 8 | `search_one()`'s `too_few_points` branch is never executed | **Confirmed** | R/search.R:43-45. `grep too_few_points tests R`: the string appears in tests only as a hand-written status value in tables (test-ccd-search.R:270,293,378; test-vetting.R:91), never as the output of `search_one()`. |
+| 9 | `download_with_retry()` is always replaced by a test | **Confirmed** | R/fetch.R:84-100. Every use in tests/testthat is `local_override("download_with_retry", ...)` (test-fetch.R:40,53; test-other-years.R:385,399,405,410). Its status handling (200 ok; other code retry; error retry; message text) has no test. |
+
+Nothing is already fixed and no finding is wrong. Two small corrections to the review: 146 skip sites, not about 135; 11
+(not 12) `skip_if_not(file.exists(...))` sites in test-plan-render.R by this count.
+
+## Constraint that shapes findings 1-3: what a code change would outdate
+
+A change to a function a built target calls changes that target's hash, so `targets` marks it and everything downstream
+outdated. Verified in this checkout:
+
+- `reduce_cadences()` and `rows_finite()` are called by `fetch_reduce_star()` (R/fetch.R:161,163), which the targets
+  `fetched` (_targets.R:131) and `control_fetched` (_targets.R:360) call, and by `other_years.R:240,242`. Editing either
+  re-downloads or at least re-hashes every light curve and everything built from them.
+- `normalise_lc()` / `prepare_lc()` / `prepare_binned()` feed `searched`, `flipped_searched`, `calibration`, the control,
+  inspect, timing and confirm targets (R/search.R:25, vetting.R:40, calibrate.R:73,103, control.R:281, confirm.R:296,
+  transit_timing.R:372, inspect.R:492, segment_compare.R:257,306, flipped_tail.R:35, confirm_fresh.R:129).
+- R/forecast_history.R:11-16 names `fetch_reduce_star` as a root whose call graph is hashed into the committed forecast
+  history's `code_hash`; so an edit to `reduce_cadences` would also move that hash (step 0 confirms whether
+  tests/testthat/test-forecast-history.R compares it with a committed value).
+
+So **findings 1 and 2 are not fixed by editing `reduce_cadences()` or `normalise_lc()`**.
+
+## Design for findings 1-3: detect at the data boundary in a new function nothing existing calls
+
+One new pure function, `check_cadences(cadences, cfg)`, in a **new file R/cadence_check.R** (no existing R file is edited),
+one new target, one new settings stage. Existing code, existing targets and their hashes stay byte-identical.
+
+**What it checks** (one outcome per rule: PASS, FAIL, or INDETERMINATE; the result is a table `rule, status, n_bad,
+n_stars_bad, detail`; the function never returns a bare TRUE):
+
+| Rule | Passes when |
+|------|-------------|
+| `columns` | `tic_id`, `time`, `flux`, `flux_err`, `quality` all present (else INDETERMINATE for the data rules: "absent columns are not skipped silently") |
+| `types` | `time`, `flux`, `flux_err` numeric; `tic_id` and `quality` whole numbers (integer or whole doubles: the in-memory target holds doubles, the parquet integers) |
+| `time_in_window` | every `time` is within `[cadence_check_btjd_lo, cadence_check_btjd_hi]` (catches a JD instead of a BTJD, seconds instead of days) |
+| `flux_err_positive` | every `flux_err` is finite and strictly greater than 0 (finding 1) |
+| `flux_positive` | every `flux` finite and greater than 0 (relative flux is divided by a positive median; `normalise_lc()` already aborts per segment on a bad median, so this is a cheap early statement) |
+| `quality_zero` | every kept `quality` is 0 (the reduction's own contract) |
+| `time_strictly_increasing` | within each star, `diff(time) > 0` for the table as ordered by the `cadences` target (finding 2: no ties, no repeats) |
+
+INDETERMINATE (never PASS) when: the table has zero rows, a required column is absent, or a window setting is NA.
+`check_cadences()` itself never aborts on bad data; the target aborts (`cli::cli_abort`) when any rule is not PASS, so a
+failing or undecided check stops `tar_make()` visibly and is not stored as a result.
+
+**The new target** (section "validation" of _targets.R, nothing depends on it):
+
+```r
+tar_target(cadences_check, assert_cadences(check_cadences(cadences, cfg_cadence_check)))
+```
+
+`cadences_check` is a **leaf**: no existing target takes it as an input. It is deliberately NOT an input of
+`cadences_file` (that edit would change `cadences_file`'s command, outdate it, rewrite `data/cadences.parquet`
+(128 MB) and outdate everything downstream, including the Hugging Face staging that reads it, _targets.R:538). Consequence,
+stated plainly: **the check does not stop the parquet being written or uploaded in the same `tar_make()`**; it stops the
+run (non-zero exit, a named error) and leaves no stored result. Gating the writer is Option B below and is an owner
+decision, not part of this plan.
+
+**New settings** (config.R, new stage `cadence_check`; `CONFIG_STAGES$fetch` and every other stage unchanged, as plan 0031
+did with `confirm_fresh`): `cadence_check_btjd_lo`, `cadence_check_btjd_hi`, plus the shared key `sector` (so the stage
+names the sector the window is for). `CFG_CADENCE_CHECK` and the target `cfg_cadence_check` follow the existing pattern.
+The window values are hand entry, written as `# MANUAL: no source` with an issue, because the repository holds no
+machine-readable sector window (the FITS `TSTART`/`TSTOP` are not stored, and reading them would mean editing
+`read_qlp_fits`, which is the outdating change this plan avoids). Proposed values: the span of the held Sector 98 data
+(3993.36 to 4045.864) widened by 1 day each side, so 3992 and 4047. Said honestly: because the bounds come from the held
+data this rule cannot flag a small shift; it catches unit and time-system mistakes (a JD near 2459000, seconds) and
+nothing finer. Owner question 1.
+
+**What happens to data already held (measured read-only on 2026-11-16, main checkout's `data/cadences.parquet`, 9,908,365
+rows, 821 stars, no file written; script in the session scratchpad):**
+
+| Quantity | Measured | Trips a new guard? |
+|----------|----------|--------------------|
+| `flux_err` minimum | 0.000284 (the 0.0003 of the brief); 0 values <= 0; 0 non-finite | No |
+| `flux` minimum | 0.357; 0 values <= 0 | No |
+| `quality` | all 0 (0 non-zero) | No |
+| time order | 0 stars with a non-increasing step; 0 duplicated `(tic_id, time)` pairs | No |
+| `time` range | 3993.360 to 4045.864 | No (window set from it) |
+| column types | `tic_id` integer, `time`/`flux`/`flux_err` double, `quality` integer | No |
+| `control_cadences.parquet` | 11,228 rows, `flux_err` min 0.000795, 0 duplicated pairs; has `segment`, no `quality` | Not covered: different columns; out of scope (follow-up) |
+
+So every guard passes on every held cadence, and the first `tar_make()` after the PR merges simply builds
+`cadences_check` (a few seconds on the in-store `cadences` table). Fresh Sector 6 and 32 light curves (plan 0031) are not
+in `cadences` and were **not measured here**; this plan does not apply the check to them.
+
+**Finding 1 and 2 as stated in the review ask for the reduction and the normalisation to refuse the input.** That is
+Option B (not taken now): add `flux_err > 0` to `reduce_cadences()` and `strictly = TRUE` to `normalise_lc()`. Cost: every
+`fetched` and `control_fetched` branch re-runs (one download per sampled star and per control star, at about 0.6 s each
+per plan 0031's timing, plus the reductions, and the 128 MB cadences table), `searched` and everything downstream is outdated, the forecast history's `code_hash` moves,
+and the frozen results would have to be re-proven unchanged by hand. Benefit now: none for held data (it passes every
+guard). Recommendation: take Option B only when a re-baseline is wanted for another reason; until then the detection
+target carries the guarantee. Owner question 2.
+
+## Finding 4: skips gate, with three outcomes and a committed allow-list
+
+**Exit rule** of scripts/run_tests.R (the TOTALS line and exit 2 for usage stay exactly as they are):
+
+| Exit | Meaning |
+|------|---------|
+| 0 PASS | no failure, no error, at least one pass, and **every skip is on the allow-list for this environment** |
+| 1 FAIL | at least one failure or error (this wins over 3: a red test is decided) |
+| 3 INDETERMINATE | no failure, but nothing passed, the run stopped, **or at least one skip that is not on the allow-list**, or the allow-list could not be read |
+
+An unlisted skip is INDETERMINATE, not FAIL: the test could not decide, and that is the honest word
+(`checks-must-distinguish-unknown`). A new line `SKIPS listed=<n> unlisted=<m>` is printed before the unchanged final
+`TOTALS ...` line, followed by one line per unlisted skip (`UNLISTED SKIP <file>: <test>: <reason>`), so a CI log says
+which skip decided it. The existing runner tests assert the TOTALS string exactly, so it is not edited.
+
+**Allow-list**: `tests/expected_skips.csv`, committed, columns `file, reason_pattern, environment, why`:
+
+- `file`: the test file name (`test-integrity.R`).
+- `reason_pattern`: a regex matched against the skip message (testthat keeps it on the `expectation_skip` condition; the
+  runner reads it from the un-flattened `test_dir()` result, because `as.data.frame()` drops it; step 0 is a probe that
+  confirms this on the installed testthat, with a one-test directory).
+- `environment`: `ci`, `local` or `any`. `ci` means the skip is expected only when `GITHUB_ACTIONS=true` (or
+  `ASTRO_TEST_ENV=ci`); `local` only when not; `any` in both.
+- `why`: one sentence, required.
+
+**How CI and local runs differ**, concretely:
+
+- CI has no `data/`, no `_targets/` store, no Chrome: skips that name those are `ci` entries (the two data tests of
+  finding 3, the browser tests of test-dashboard-timing.R, and any test needing the store). Locally the same tests must
+  run, so a local skip of a `ci`-only entry is unlisted: **a local run that skips the data tests is INDETERMINATE**,
+  which is the point (the owner's checkout has the data; a skip means it vanished).
+- A skip that fires only locally (for example a test needing a network service) is a `local` entry, and must not be
+  quietly allowed in CI.
+- A contributor without `data/` (the repo will be public) sets `ASTRO_TEST_ENV=ci` to be judged as CI; one line in
+  README.qmd/README.md says so (step 7).
+- The tests that never should skip (`skip_if_not_installed(...)` for packages the Nix shell holds, tracked-file checks) have
+  no entry anywhere, so a skip there is INDETERMINATE in both.
+
+**Building the initial list from evidence, not guesses** (step 6): run the suite with a new `--skips-report <csv>`
+option that writes every skip (file, test, reason, environment) and changes no exit rule. Run it twice: here in this
+worktree (it has no `data/` and no store: the same as CI, so it is the CI emulation) with `ASTRO_TEST_ENV=ci`, and in a
+read-only run in the main checkout (which has the data) as the local reference. The allow-list is the union, each row
+labelled by which run saw it. Because findings 5 and 3 first convert the tracked-file and data skips, the list shrinks
+before it is written. The real CI is the last check: the first green CI run on the PR is the proof that the list is
+complete, and its log is quoted in the dated note.
+
+**Stale entries**: an entry that names a file that does not exist, an unknown environment or an empty `why` fails a unit
+test (test 11). An entry that never fires is not an error (an environment-dependent skip may legitimately not fire), but
+`--skips-report` prints entries that did not fire, informationally.
+
+## Finding 5: a missing committed file is a FAIL, not a skip
+
+For each site in the table of the confirmation (excluding test-b110.R, PR #27): replace
+`skip_if_not(file.exists(p), ...)` by `expect_true(file.exists(p), info = "<path> is tracked by git and must be present")`
+and continue only if it is (`req <- file.exists(p); expect_true(req); if (!req) return()`), so the missing file is
+a failure and later lines do not error confusingly. Sites whose condition is not a tracked file stay skips (and will need
+an allow-list row if they ever fire): test-integrity.R:45 and test-integer-ids.R:125 (data), test-read-speed.R:234
+(`skip_if("run" %in% names(...), "already labelled")`, a state skip; today the committed file has no `run` column, so the
+test runs). With finding 4 any remaining skip that fires is INDETERMINATE anyway; this finding is the stronger statement
+that for a tracked file the answer is knowable, so the result is FAIL.
+
+## Finding 6: one loop test over the committed plan tables
+
+`plan_csv_problems(path)` is a small pure helper in `tests/testthat/helper-plan-csv.R` (a test helper, not package code:
+nothing in `R/` changes). The loop test runs it over every tracked `plans/**/*.csv` (listed with `list.files(recursive =
+TRUE)`: the directory holds only tracked files today; the test fails if it finds fewer than a committed floor of 272
+files, so it can never silently loop over nothing).
+
+**Universal invariants (checked on all 272; every one passes on the files held today, measured 2026-11-16):**
+
+1. Parses with `read.csv`, with no warning (all 272 do).
+2. At least one column and no duplicated column name (all pass).
+3. No data row equal to the header (a doubled header from a bad append; 0 today).
+4. At least one data row, except the three empty tables on a committed list inside the helper, each with its reason:
+   `confirm_power.csv`, `forecast_drift.csv`, `transit_matches.csv` (0 data rows today; each is a legitimately empty result,
+   named in its plan).
+
+**Deliberately not universal** (these would be too loud): "no all-NA column" (22 of the 272 files have an all-NA column for a
+legitimate reason: `note`, `reason`, `message`, `detail`, `usable_reason`, an undefined cutoff), and "verdict in
+PASS/FAIL/INDETERMINATE" (the 27 files with a column named `verdict` use more than 12 different value sets, for example
+RECOVERED / NOT RECOVERED, REFUTED, SUPPORTED, `inconclusive` / `systematic`).
+
+**Per-family invariants, only where the family is clear (three families):**
+
+| Family (file pattern) | Invariant |
+|-----------------------|-----------|
+| `ccd_search*_status.csv` (2 files: `status, n, share`) | `share == n / sum(n)` to 1e-9 and sums to 1 |
+| `confirm*_cutoffs.csv` (3 files, same column set) | `verdict` is PASS, FAIL or INDETERMINATE; INDETERMINATE has a non-empty `reason`; a PASS or FAIL has a finite `cutoff_z` on an `overall` or class row that was decided |
+| `confirm*_by_camera.csv`, `confirm*_power.csv` | `k <= n` and `n_pass <= n`; where `ci_lo`, `share`, `ci_hi` are all present, `ci_lo <= share <= ci_hi` |
+
+A fourth family needs an owner decision on what it should satisfy; none is invented (the review's "share sums to 1" is
+the first row; it applies to the status tables, not to the `share` columns of other files, which are shares of different
+things, so they are not generalised).
+
+## Findings 7, 8, 9
+
+**7. More than the period.** Extend the injected-transit tests (a new `test_that` in test-bls.R and one in test-search.R;
+the existing ones stay unchanged): with `synthetic_lc(depth = 2e-3)` (period 3.18, t0 3989.0, duration 0.08) the top
+signal has `depth` within 20 % of 2e-3 (relative tolerance 0.2), `duration` within 50 % of 0.08 (the grid holds 0.08
+exactly, tolerance 0.5 covers a neighbouring grid value of 0.05 or 0.12), and `t0` such that the distance of `t0` from
+the nearest transit time `3989.0 + k * 3.18` is under one duration (a `t0` modulo period, so a BLS that reports any
+transit of the series passes). Same three assertions on `search_one()`'s `signals`. The tolerances are stated in the test,
+not derived from the output.
+
+**8. `too_few_points`.** `search_one()` on a synthetic star of 30 cadences returns `search_status` `"too_few_points"`
+and `signals` NULL, with `n_binned` NA (the branch at R/search.R:43-45). Plus the boundary: with settings
+`seg_min_points = 1`, `seg_edge_trim_days = 0` and `min_binned_points` set to the exact number of binned points of a
+known star, status is `ok`; one more, `too_few_points` (this pins `<` against `<=`).
+
+**9. `download_with_retry()`.** Reuse the `mock_curl_sequence()` helper of test-ccd-search.R:4-19 (moved to a
+`helper-` file so both tests use one copy; a test-only move). `list(503L, 200L)` returns `ok` TRUE, `bytes` equal to the
+file size, `message` NA (one second of real wait at `Sys.sleep(i)`); `list(404L)` with `tries = 1` returns `ok` FALSE,
+`message` "HTTP 404"; an error string (`"Could not resolve host"`) returns `ok` FALSE with that message; `tries = 3` with
+three 503 returns FALSE after exactly three calls (the mock counts). Waits are the real ones (about 1 to 3 seconds in
+all); no `base::Sys.sleep` mock, to keep the machinery small.
+
+## Tests: each written first and seen red for a named planted fault
+
+Method for every test (`verification-before-completion`): write the test, run it against the unchanged code (or the
+unwritten function: it errors, recorded), then write the code, run green, then plant the named fault in a **scratch copy**
+(never in the shipped file; restored and `cmp`'d), see the named failure, restore, see green, and record all of it in the
+dated note. The plant for a code-changing item edits only the new file.
+
+| # | Finding | Test | Planted fault (must go red) |
+|---|---------|------|-----------------------------|
+| 1 | 1 | `check_cadences()`: `flux_err = c(1, 0, -1)` gives `flux_err_positive` FAIL with `n_bad` 2; 1, 2, 3 passes | rule written `>= 0`; and rule written `is.finite()` only (today's behaviour) |
+| 2 | 2 | `rbind(cad, cad)` ordered by `(tic_id, time)` gives `time_strictly_increasing` FAIL with `n_bad` = rows of `cad`; two different stars with interleaved clocks pass | `diff(time) < 0` instead of `<= 0`; the per-star grouping removed (the second star's first time is below the first star's last) |
+| 3 | 3 | types: character `flux`, a fractional `tic_id`, a logical `quality` each give `types` FAIL | the type rule removed |
+| 4 | 3 | window: `time + 2457000` (a JD) gives `time_in_window` FAIL; a value exactly on a bound passes | only the lower bound tested |
+| 5 | 3 | `quality_zero`: one row with 32 FAILs; NA quality FAILs | rule removed |
+| 6 | 3 | INDETERMINATE not PASS: zero rows, a missing column, an NA window setting each give INDETERMINATE (never PASS) | zero-row input returns PASS |
+| 7 | 3 | on the held `data/cadences.parquet` (data-gated, a `ci` allow-list skip, runs locally): all rules PASS; the same table with one planted `flux_err` of 0 in a tempfile copy FAILs | a plant that changes no row (the copy not edited) must keep it PASS, proving the FAIL comes from the plant |
+| 8 | 1-3 | wiring: `cadences_check` exists; its only upstream targets are `cadences` and `cfg_cadence_check`; no target lists it upstream (`tar_network`); the settings target contains exactly the stage's keys | `cadences_check` added as an input of `cadences_file` |
+| 9 | 4 | runner: a listed skip with a pass exits 0; an unlisted skip exits 3 and prints `UNLISTED SKIP`; a failure plus an unlisted skip exits 1; an unreadable allow-list exits 3; a `ci` entry is ignored when `ASTRO_TEST_ENV=local` and used when `ci` | runner ignores the allow-list (exit 0 on the unlisted skip); runner treats every skip as listed; failure and indeterminate precedence swapped |
+| 10 | 4 | the existing runner tests stay green (TOTALS string and exits 0/1/2/3 as today); only skip-with-pass cases change meaning and are updated in the same commit, each saying so | none (regression suite) |
+| 11 | 4 | allow-list hygiene: every row names an existing test file, a valid environment and a non-empty `why`; no duplicate `(file, reason_pattern, environment)` | a row naming `test-nope.R`; an empty `why` |
+| 12 | 5 | per site group: with the tracked file absent from a scratch copy of the tree, the converted test FAILs (not skips); present, it runs | rename `plans/claims_check.csv` in the scratch copy; rename `_targets.R` in the scratch copy; rename `plans/confirm_stats.csv` |
+| 13 | 6 | `plan_csv_problems()` on synthetic files: a repeated header row, a duplicated column name, a header-only file not on the empty list, an unterminated quote (parse warning); the three families each with a planted violation (`share` not `n/sum(n)`; `verdict` "MAYBE"; `k > n`; `ci_lo > share`) | per case: the corresponding invariant removed from the helper |
+| 14 | 6 | the loop itself: it visits at least 272 files and returns no problems on the committed tables | the floor of 272 raised to 273 (red); an invariant helper that returns no problems for anything (caught by the synthetic cases of test 13) |
+| 15 | 7 | depth, duration and t0 as above, for `bls_search()` and `search_one()` | `depth` multiplied by 0.5 in the output tibble (R/bls.R:48, scratch copy); `t0` shifted by half a period; `duration` taken from the wrong grid index |
+| 16 | 8 | `too_few_points` and its boundary | the early return at R/search.R:43-45 removed (BLS on an empty table errors); `<` changed to `<=` |
+| 17 | 9 | `download_with_retry()` outcomes above | `== 200L` changed to `>= 200L` (404 counted ok); the retry loop reduced to one try (503 then 200 fails); the message text "HTTP" dropped |
+
+## Verifying that no existing target went outdated (read only)
+
+The main checkout is read only for this plan. Its `_targets/` store is used **without being opened for writing**:
+
+1. In a scratch directory outside both checkouts, export origin/main (`git archive 06c3837`) and this branch's HEAD
+   (`git archive HEAD`) into two separate trees.
+2. In each tree: copy `_targets/meta/` from the main checkout (size checked with `du -sh` first; it holds the metadata
+   only) and symlink `_targets/objects` and `data/` to the main checkout's (the stored objects and the file targets'
+   `data/*.parquet`, read-only use). `data/` must be present because file targets are judged outdated when their file is
+   absent, which would give a false answer from a bare clone.
+3. In each tree run `targets::tar_outdated()` (it does not run any target and writes nothing to the store; the before
+   and after checksums of `_targets/meta/meta` of the **main** checkout are recorded to show it was not touched).
+4. **Pass criterion:** `outdated(branch)` equals `outdated(origin/main)` plus exactly `cadences_check` and
+   `cfg_cadence_check`. Literal "none outdated" cannot be shown: plan 0031's note recorded that main's store never held
+   plan 0030's 12 targets and 25 `signal_b_*` / `forecast_*` targets, which are outdated before and after; the set
+   equality is the claim that can be made and tested. Also required: none of `fetched`, `control_fetched`, `cadences`,
+   `cadences_file`, `searched`, `stacked` appears in the branch's outdated set unless it appears in origin/main's.
+5. Plus plan 0031's stronger check: the commands and dependency lists of all targets of origin/main (via
+   `targets::tar_manifest()` on each tree) are identical to the branch's, for every target except the two new ones; the
+   `git diff --no-ext-diff origin/main --stat -- R/ config.R _targets.R` is recorded (the only changes: the new
+   R/cadence_check.R, additions to config.R, additions to _targets.R); and `plans/forecast_s110.sha256` still matches
+   `plans/forecast_s110.csv`.
+
+(The code-diff against origin/main is **not** made a permanent test: the review found exactly that pattern vacuous after
+a merge, item 19. The permanent guards are test 8, the forecast history's own code hash, and this one-time run recorded
+in the dated note.)
+
+## Sequence (one branch, one PR, separate commits; nothing is merged by the agent)
+
+0. Probes: confirm testthat exposes the skip message on the un-flattened `test_dir()` result; read whether
+   test-forecast-history.R compares the committed `code_hash` with a recomputed one (decides the wording only).
+1. Tests 1-6, 8 red, then R/cadence_check.R, config stage, target; green; planted faults; commit.
+2. Test 7 and the held-data check in the dated note; commit.
+3. Finding 5 conversions with test 12; commit.
+4. Findings 7, 8, 9 (tests 15-17); commit.
+5. Finding 6 (tests 13-14); commit.
+6. Finding 4 (tests 9-11): runner, `--skips-report`, the allow-list from the two reports; commit.
+7. README line for `ASTRO_TEST_ENV`; the dated note (red runs, `tar_outdated()` result, first CI log); CHANGELOG entry;
+   commit. Findings 5 and 3 before 4 so the allow-list is written from the shrunken set of real skips.
+
+## Cost
+
+No download, no `tar_make()` of any existing target. New work: a few seconds to build `cadences_check` on the 9.9 M-row
+table; the test suite grows by the BLS and search tests (a few seconds each, they call astropy through reticulate like the
+existing ones) and about 3 seconds of waiting in the download tests. The plan CSV loop reads 272 small files (the largest,
+`plans/confirm_fresh_stats.csv`, about 5,000 rows).
+
+## Out of scope: the 16 medium and low findings (follow-up plan)
+
+10 `R/tables.R:83-85` stars/sampled mismatch abort untested, `setequal` ignores duplicates; 11 `R/sample.R:4-28`
+`read_target_list` / `download_target_list` untested; 12 `R/transit_timing.R:157,368,375,417,426` aborts untested; 13
+`R/confirm.R:170,476,493,505,516,564` error-message patterns too short; 14 `b110` aborts (branch `b-s110-test`, PR #27);
+15 untested messages in `R/calibrate.R:64`, `signal_b.R:49`, `eb_vetting.R:132`, `control.R:55,67`, `flipped_params.R:14`,
+`star_blob.R:137`; 16 all-NA BLS power; 17 `transit_events` with `n_in == 0`; 18 unseeded port and skip-if-server-fails in
+test-duckdb-remote.R:104-116 and test-hf-verify.R:342-354; 19 test-confirm-fresh.R:529-535 diffs against origin/main
+(vacuous after a merge: use a committed hash); 20 test-glossary.R:160-175 reads a local `_targets` store; 21 `tryCatch`
+returning NA silently (artifact_publish.R:282, exofop.R:75, prereg_zip.R:65, flipped_probe.R:78); 22 `reduce_cadences`
+with NA, negative or fractional `quality`; 23 bare `set.seed` instead of `withr::local_seed`; 24 tests restating config
+literals; 25 schema snapshots record `names()` only, not `typeof`. Also left for later: `check_cadences()` for
+`control_cadences` (different columns) and for Sectors 6 and 32 (not measured), and the `b110` skip sites of finding 5.
+
+## Done when
+
+- Tests 1-17 seen red for the named fault and green; the existing suite green under the new runner on both a CI-like
+  tree (this worktree, `ASTRO_TEST_ENV=ci`) and the main checkout (read only run).
+- `tar_outdated()` set equality and the manifest comparison recorded; frozen hash unchanged.
+- The first CI run on the PR is green under the new exit rule (the allow-list is complete), its log quoted.
+- No file in R/ other than the new R/cadence_check.R is changed; `R/fetch.R`, `R/bin.R`, `R/search.R`, `R/bls.R`
+  untouched (the bls and search plants are in scratch copies).
+
+## Limits
+
+- `check_cadences()` detects; it does not repair or drop rows, and does not stop the parquet being written (Option B).
+- The time window comes from the held data and catches gross errors only.
+- The skip allow-list is as good as the two reports it is built from; a skip that fires in neither run today is invisible
+  until it fires, then is INDETERMINATE (that is the intended direction of the error).
+- The loop test checks structure and three families, not meaning; 247 tables stay un-named by any test beyond the four
+  universal invariants.
+- No claim about signal B; nothing here changes a result.
+
+## Questions for the owner
+
+1. The Sector 98 time window: accept hand-typed bounds 3992 and 4047 (the held span widened by a day; `# MANUAL: no
+   source`, issue to be opened), or prefer reading `TSTART`/`TSTOP` from the FITS header (needs editing the reader, which
+   outdates the downloads)? The held span is 52.5 days, long for one TESS sector; stated as measured, not interpreted.
+2. Option B (refusing `flux_err <= 0` and tied times inside `reduce_cadences()` / `normalise_lc()`): defer until a
+   re-baseline is wanted (recommended), or schedule the re-baseline now and accept that every download and every built
+   result is outdated and the forecast history's code hash moves?
+3. Should `cadences_file` (the parquet writer and the upload that follows) be gated on `cadences_check`? It is a one-line
+   change that outdates the parquet and the Hugging Face staging; not done here.
+4. Local runs without `data/`: judged as CI with `ASTRO_TEST_ENV=ci` (proposed), or a separate `--no-data` flag?
+5. Number for the GitHub issue to cite in the title and CHANGELOG (none exists for this review yet).
+
+## Review
+
+Not yet reviewed. To be reviewed by a stronger model before the first code commit.
+
+## Dated notes
+
+Nothing above this heading is edited. Each note is dated and only appended.
