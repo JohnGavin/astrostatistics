@@ -54,7 +54,7 @@ and must learn about a static page (review findings F2, F3; each cited line re-r
 ```
 sources ──► targets (faq_*) ──► faq/values.json (committed) ──┐
  held light curves (data);                                     ├─► scripts/build_faq.R ─► dashboard/_faq.md
- MIT orbit table (cached file);                                │        ▲                       │
+ MIT orbit table (committed faq/orbit_times.csv);                             │        ▲                       │
  config homes (offset, gap threshold, S110 window)             │        │                       ▼
                                   faq/faq.yml (prose, {{key}}, {{table:..}}, {{list:..}}) ──────┘   dashboard/faq.qmd = front matter + include
                                                                                                     site: quarto render      artifact: qmd_expand
@@ -71,6 +71,15 @@ sources ──► targets (faq_*) ──► faq/values.json (committed) ──�
   comma-joined or bulleted list). A new sector in the data adds a row or an item and changes no yml. The orphan rule
   applies to the top-level keys of each kind (a value no answer uses stops the build, as does a placeholder with no
   value); a table or list placeholder that names an unknown table aborts.
+  **Table renderer (F16).** Each table in `values.json` carries its own `columns`: for each column an `id`, a header
+  string, a `unit` (empty when none) and a `source`. The renderer prints the header with the unit and nothing else, so
+  headers and units have one home (`values.json`, written by the target) and none is typed in `faq.yml`. An empty cell
+  prints the fixed text `not available` (never blank, never `NA`); a cell whose value is INDETERMINATE prints `not
+  determined`. The generated headers and cell text are inside test 8's glossary scan (a header that is a glossary term
+  must link on its first use in the answer) and test 9's digit scan does not apply to them (they are generated, not
+  typed). `{{table:sectors}}` shows **every sector the orbit table lists** (about a hundred and ten, completed, in
+  progress and scheduled, with its state), not only the held ones; the held sectors are marked by a `held` column
+  computed from the registry, and the light-curve columns are `not available` for the rest.
 - **`scripts/build_faq.R`**: reads the two files, reuses the glossary's placeholder and link code (`R/glossary_build.R:58`
   fills scalar placeholders only; the table and list renderers are new, in `R/faq.R`), writes `dashboard/_faq.md`
   (generated; "Do not edit" header, as `_glossary.md`). `scripts/build_dashboard.R` and
@@ -106,7 +115,10 @@ sources ──► targets (faq_*) ──► faq/values.json (committed) ──�
 | Bin width | `config.R:22` `bin_minutes` | Q7 |
 
   `cfg_faq` therefore holds only what is new: `faq_orbit_times_url`, `faq_orbit_times_path`,
-  `faq_orbit_max_age_d`, `faq_quantile_type`, `faq_btjd_tolerance_d`. Targets take `cfg_search` and `cfg_forecast` too
+  `faq_orbit_max_age_d`, `faq_quantile_type`, `faq_btjd_tolerance_d`, and `faq_mjd_jd_offset` (the Julian date of MJD
+  zero, a definition, with its citation beside it; check 2 below converts MAST's `t_min_mjd` to BTJD with it and with
+  `forecast_btjd_offset`. The MJD epoch typed at `R/other_years.R:35` (40587) is not reused: it is inside a function a
+  built target calls, which this plan does not edit). Targets take `cfg_search` and `cfg_forecast` too
   (the stage names are checked against `CONFIG_STAGES`, `config.R:489`, at implementation; `test-config-deps.R` enforces
   them). No setting value typed in `R/faq.R` (the 0030 settings test, applied to the new file).
 
@@ -117,13 +129,13 @@ Words (what a term means, why a cadence changed) live in `faq.yml` with `sources
 
 | # | Question | Numbers from data / file |
 |---|---|---|
-| 1 | What is a light curve? Columns and units | column names and types of the held cadence table; meanings from `HF_COLUMN_MEANINGS` (R/hf_stage.R); "flux normalised to the star's median" is **checked**: largest `abs(median(flux) - 1)` over stars; distinct `quality` values and counts in the held table (`hf_stage.R` keeps `QUALITY == 0` only, so one value is expected; the target reports what it finds) |
+| 1 | What is a light curve? Columns and units | column names and types of the held cadence table; meanings from `HF_COLUMN_MEANINGS` (R/hf_stage.R:301-307: for `cadences` it says flux is "as delivered, not re-normalised", so the page's normalisation sentence is stated only from the check result below, never from that text); "flux normalised to the star's median" is **checked**: largest `abs(median(flux) - 1)` over stars; distinct `quality` values and counts in the held table (`hf_stage.R` keeps `QUALITY == 0` only, so one value is expected; the target reports what it finds) |
 | 2 | Points per light curve; time span | per star and held sector: n points, span; min, quartiles, median, max of each; total points; stars (821 in Sector 98's held table, not a round number: from data); gaps longer than `seg_gap_days` in the union of held times, with start, end, length |
 | 3 | How much does brightness vary | per star: median flux; spread = (95th minus 5th percentile of flux) / median; median, range, TIC ids at both extremes |
 | 4 | What `flux_err` is, and is not | median `flux_err` over held points, in ppm; the words about what the QLP estimate includes are prose with a `sources:` link |
 | 5 | Why BTJD = BJD minus an offset | the offset from `forecast_btjd_offset`; calendar date of that offset computed from it; "before TESS observed" computed against the first sector start in the orbit table, never typed |
 | 6 | What is a sector | table: sector, start, end, length (days), distinct orbit numbers, orbit length, state; sector numbering checked in time order |
-| 7 | How do held sectors differ | cadence per held sector = median time step of the data held, nearest second; the project's bin width from `bin_minutes`. Sectors with no held time series are listed as "not shown: no held time series", not inferred |
+| 7 | How do held sectors differ | cadence per sector (6, 32 and 98) from `other_sectors$exptime_s` (`R/other_years.R:18`; the existing MAST-reply target, no download), cross-checked for Sector 98 against the median time step of the held cadences, nearest second; the project's bin width from `bin_minutes`. No light-curve statistic is shown for Sectors 6 and 32 in v1 (below) |
 | 8 | How many sectors so far | completed (end not after as-of), in progress, scheduled; as-of = the date the table's own `# Created` line gives, so the answer is a function of the file, not the clock |
 | 9 | Which sectors held this star before | `list:star_sectors` from the existing `other_sectors` target (no new MAST query); year and cadence as that target gives them |
 
@@ -138,8 +150,10 @@ trailing comment line of the form `# Created <date> by <user>`, HTTP `Last-Modif
 too (through Sector 112 and into January 2027 at the time of reading), which is why Q8 distinguishes completed, in
 progress and scheduled. **The parser reads the date of the comment line only; the user name is never stored, committed,
 logged or shown** (test 1 has a red case: a snapshot, values file or page containing the name fails). The committed
-snapshot therefore has that comment line rewritten to the date alone, and the `.sha256` is of the raw reply, so the
-snapshot is reproducible from the hash without the name living in git.
+committed file therefore has that comment line rewritten to the date alone. There is **one** committed file,
+`faq/orbit_times.csv` (sanitised): it is the cache and the only input the parser reads, and the hash the page shows is the
+hash of that committed file (`file_sha256`, `R/hf_stage.R:444`). No hash of the raw reply is kept as evidence, because a
+raw-reply hash cannot verify a sanitised file (round 2, F13).
 
 Not used: the sibling file `https://tess.mit.edu/public/files/TESS_FFI_observation_times.csv` (full-frame image times).
 Read on 2026-11-16 it labels the same dates with other sector numbers (2025-10-12 as Sector 98, where the orbit table says
@@ -189,35 +203,50 @@ All code in a new `R/faq.R`.
 
 | Target | Inputs | Output |
 |---|---|---|
-| `faq_orbit_file` | `cfg_faq`; `format = "file"`, `cue = tar_cue(mode = "always")` | the path of the cached orbit CSV (below) |
-| `faq_orbit_status` | `faq_orbit_file` | status of the last attempt (fetched / cached / stale_kept / request_failed), HTTP code, response date, sha256, bytes; never a silent empty |
-| `faq_orbit_times` | `faq_orbit_file`, `faq_orbit_status`, `cfg_forecast` | tibble: sector, orbit, start, end (UTC), start and end BTJD, plus the table's created date; INDETERMINATE with a reason when no usable file, never a zero-row table |
+| `faq_orbit_attempt` | `cfg_faq`; `cue = tar_cue(mode = "always")` | the last attempt: refetches when the committed file's fetch date is older than `faq_orbit_max_age_d`, writes the sanitised `faq/orbit_times.csv` only when its rows or created date changed; returns status (fetched / unchanged / cached / stale_kept / request_failed), HTTP code, response date, bytes; never a silent empty. **Feeds only the `--check` output and a log line: not `faq_orbit_times`, not `values.json`** |
+| `faq_orbit_file` | `faq_orbit_attempt` (ordering only), `cfg_faq`; `format = "file"`, default cue | the path of the committed sanitised `faq/orbit_times.csv`; its hash is of the committed file, so it changes only when the file's content changes |
+| `faq_orbit_times` | `faq_orbit_file`, `cfg_forecast`, `cfg_faq` | tibble: sector, orbit, start, end (UTC), start and end BTJD, plus the table's created date and fetch date (both read from the committed file); INDETERMINATE with a reason when no usable file, never a zero-row table |
 | `faq_sectors` | `faq_orbit_times`, `cfg_faq` | one row per sector: start, end, length_d, n_orbits (distinct), orbit_first/last, orbit_len_d, state; counts for Q8; as-of |
-| `faq_held` | the registry `faq_held_tables()` (below), `cfg_search` | per star and sector: n points, first and last time, median step, flux median, spread, `flux_err` median |
+| `faq_held` | the registry `faq_held_tables()` (below), `cfg_fetch`, `cfg_search` | per star and sector: n points, first and last time, median step, flux median, spread, `flux_err` median |
 | `faq_light_curve_stats` | `faq_held` | Q1 to Q4 numbers: quantiles, gaps over `seg_gap_days`, extremes with TIC ids, normalisation checks |
-| `faq_cadence` | `faq_held` | cadence per sector (nearest second), with the rows it came from |
+| `faq_cadence` | `faq_held`, `other_sectors` | cadence per sector (nearest second): `other_sectors$exptime_s` for Sectors 6, 32 and 98; the held median step for Sector 98 as a cross-check, with the rows it came from |
 | `faq_time_system` | `cfg_forecast`, `faq_sectors` | offset, calendar date of the offset, whole years before the first sector start |
 | `faq_star_sectors` | `other_sectors`, `cfg_other_years` | Q9 list |
 | `faq_sector_check` | the above | the five checks |
-| `faq_values` / `faq_values_file` | all of the above | `faq/values.json` (committed) |
+| `faq_values` / `faq_values_file` | all of the above except `faq_orbit_attempt` | `faq/values.json` (committed); holds no clock value, so the same inputs give the same bytes |
 
 **The cached fetch (review finding F6).** A `format = "url"` target hands the pipeline the URL, not the text, and contacts
 the network on every `tar_make()` and `tar_outdated()`. Instead `faq_fetch_cached()` follows the cached-fetch pattern of
 `exofop_fetch_cached()` (`R/exofop.R:21`, status list, one request, no cookies, a generic user agent, a status instead of
 an error, `file_sha256` from `R/hf_stage.R:444` for the hash) but **differs on one point on purpose**: `exofop_fetch_cached`
-never refetches a file that exists, and a sector table must stay current, so the file is refetched when older than
-`faq_orbit_max_age_d`. A failed refetch keeps the older file and says so (`stale_kept`, with its age on the page); no file
-and no reply is INDETERMINATE with the reason. The target is `format = "file"` so downstream targets depend on the file's
-hash: the always-cue costs one local file check unless the age has passed, and nothing downstream rebuilds unless MIT
-changed the table. The function is written fresh for this need (the pattern is read, not copied).
+never refetches a file that exists, and a sector table must stay current, so the file is refetched when its recorded
+fetch date is older than `faq_orbit_max_age_d`. A failed refetch keeps the committed file and the attempt target reports
+`stale_kept` (in the `--check` output and a log line only); no file and no reply is INDETERMINATE with the reason. The
+committed sanitised file is written only when the parsed rows or the created date differ from it, so an identical refetch
+leaves its bytes, its hash and every downstream target unchanged. Downstream targets depend on `faq_orbit_file`, a
+`format = "file"` target on the committed path, never on the attempt (which holds clock values and would otherwise
+invalidate `faq_orbit_times` and make `values.json` irreproducible). The always-cue costs one local date comparison unless
+the age has passed. The function is written fresh for this need (the pattern is read, not copied).
 
-**The held-data registry (F9, open question 4).** `faq_held_tables()` lists, for the first version, the tables of the sectors
-held now: Sector 98 from `cadences` (with `manifest`). Sectors 6 and 32 are held only as `confirm_fresh_stats`, which holds
-`exptime_s` and no time series (`_targets.R:781`); step 1 reads the columns of `confirm_fresh_fetched` (`_targets.R:770`)
-and, **if it holds the time series, registers it; if not, the page lists those sectors as "not shown: no held time series"**
-and shows no statistic for them. The registry takes a sector from each table's own sector column (not from a typed list),
-so plan 0032 (Sector 110 data on branch `b-s110-test`) adds data and registers a target in one line, with no code change
-elsewhere.
+**What the page shows of the table (stable stamps only):** the created date, the hash of the committed file, and its fetch
+date (the date its current content was first fetched, read from the committed file). No age, no fetch status and no
+`Sys.time()` value appears in the page or in `values.json`.
+
+**The held-data registry (F9, open question 4).** `faq_held_tables()` lists, for the first version, **one** table: the Sector 98 cadences. Decided from code (round 2, F12),
+with no read of any store: `confirm_fresh_fetched` holds time series (`R/confirm_fresh.R:116` keeps `tic_id, time, flux,
+flux_err`), so registering it and running `tar_make` on a copy of a store that lacks its rows would download the fresh
+sectors, which this plan forbids. **Sectors 6 and 32 light-curve statistics are therefore left out of v1.**
+`confirm_fresh_fetched` is not registered, and no store holding it (such as `b-confirm-cap`'s) is cloned. The page lists
+Sectors 6 and 32 in the sector table (orbit table) and Q7 (cadence from `other_sectors$exptime_s`) and says "not shown: no
+held time series in this page's tables" for the light-curve rows.
+
+Each registry entry is a table plus the source of its sector, because the tables have no common sector column
+(round 2, F14): the cadence table (`R/hf_stage.R:301-307`: `tic_id, time, flux, flux_err, quality`) and `manifest` carry
+none. For Sector 98 the entry is the `cadences` table with its sector read from **`cfg_fetch$sector`** (config key
+`sector`, `config.R:6`, via the `cfg_fetch` target, `_targets.R:74`; hence `cfg_fetch` is an input of `faq_held`). An entry
+for a table of fresh sectors would take its sector from `manifest$sector` (`R/confirm_fresh.R:113`); no such entry exists
+in v1. Plan 0032 (Sector 110 data on branch `b-s110-test`) registers its table, with the source of its sector, in one line
+and no other code change.
 
 ## What the first version leaves out (review finding F9, decisions on open questions 2 and 3)
 
@@ -256,22 +285,41 @@ elsewhere.
 
 ## Freshness the page shows and a check (F7)
 
-Every build prints, once at the top of the FAQ page and in `values.json`: the orbit table's created date and fetch status
-(`fetched` / `cached` / `stale_kept` with its age); the sectors held, taken from the data; the commit the values were
-built at (`git rev-parse` stored by `faq_values_file`).
+Every build prints, once at the top of the FAQ page and in `values.json`, **stable stamps only**: the orbit table's created
+date, the hash of the committed orbit file and its fetch date; the sectors held, taken from the data; the "commit at last
+rebuild" (`git rev-parse` stored by `faq_values_file`; labelled so because it is the commit when the values were last
+written, not the commit of the page). The last attempt's status (`fetched` / `unchanged` / `cached` / `stale_kept` /
+`request_failed`) comes from `faq_orbit_attempt` and appears in the `--check` output and a log line only.
 
 `scripts/build_faq.R --check` has three outcomes and its own exit codes: **0** `_faq.md` is byte-identical to the build
 from `faq.yml` and `values.json`; **1** it differs (stale), the message names which file is newer; **3** INDETERMINATE,
 with the reason, when `values.json` is missing or unreadable. With `--store <path>` it also compares `values.json` to the
 values the targets would produce now (`tar_read` of `faq_values`): **3** when no `_targets/` store is present, never PASS.
+`--check --store` first applies the same gate as step 2 (below) and reports 3 when the gate fails.
 
-**Where step 2 runs.** This worktree has no `data/` and no `_targets/`. Step 2 first lists the main checkout's
-`_targets/` and `data/` with `du -sh` and their age (the safe-deletion protocol's size and age checks, though nothing is
-deleted), then makes a copy-on-write clone (`cp -cR`, APFS; the main checkout is only read) of what the `faq_*` targets
-need into this worktree (both gitignored; confirm with `git check-ignore` first), and runs `tar_make(names =
-tidyselect::starts_with("faq"))` there. Because the worktree's code differs from main only by additions, the upstream
-targets are up to date, and this is also the first half of test 15. If the clone is not possible or the size exceeds a
-limit stated in the dated note, step 2 stops INDETERMINATE and asks the owner; it does not fall back to hand-typed values.
+**Where step 2 runs (round 2, F12).** This worktree has no `data/` and no `_targets/`. The main checkout is at 643b102,
+four commits behind origin/main (the worktree contains origin/main), and the worktree's code differs from it in
+`R/confirm.R`, `R/confirm_fresh.R`, `R/forecast.R`, `R/forecast_history.R`, `_targets.R` and `config.R` (`git diff --stat
+643b102 HEAD`, read 2026-11-16). So a clone of main's store will show `forecast_*` and `confirm_*` targets outdated even
+before this plan adds anything; those are not this plan's to build. Step 2 therefore:
+
+1. Lists main's `_targets/` and `data/` with `du -sh` and their age (the safe-deletion protocol's size and age checks;
+   nothing is deleted), confirms both are gitignored here (`git check-ignore`), and stops INDETERMINATE and asks the owner
+   when a size limit stated in the dated note is exceeded.
+2. Clones them with `cp -cRp` (APFS copy-on-write; `-p` keeps the modification times targets compares; main is only read;
+   no other store is cloned, in particular not `b-confirm-cap`'s).
+3. **Baseline:** records `tar_outdated()` on the clone with the worktree's code before any `faq` addition (stash or a
+   second checkout of c261c76 plus the clone; named list in the dated note).
+4. **Gate, before any `tar_make`:** after the `faq_*` targets and `cfg_faq` exist, `tar_outdated(names =
+   tidyselect::starts_with("faq"))` (which reaches upstream targets) minus the baseline must contain only `faq_*`,
+   `cfg_faq` and cheap `cfg_*` targets (a `cfg_*` target that reads only `CONFIG`). Anything else in the set, or anything
+   outdated upstream of `faq_held`, `faq_star_sectors` or `faq_cadence` (`cadences`, `manifest`, `other_sectors`, which
+   would download or query), stops step 2 INDETERMINATE with the names, and asks the owner. `tar_make` then builds only
+   `names = starts_with("faq")`; it never registers or builds `confirm_fresh_fetched`. The one allowed network call is
+   `faq_orbit_attempt`'s single small request to the MIT file (no light curve).
+5. No fall back to hand-typed values at any point.
+
+Registry choice is by code (above), so no step reads a store to decide what to register.
 
 ## Tests (written first; each seen red, the red run recorded in the dated note)
 
@@ -279,7 +327,8 @@ Fixtures are small committed tables and a short excerpt of the orbit CSV's layou
 four, then a future sector, a split orbit whose two rows lie on either side of a downlink). A fixture with a planted fault
 is a copy with one change.
 
-1. **Orbit-table parser.** Parses the layout (header row, UTC times, trailing `# Created` line, date only kept). Red: the
+1. **Orbit-table parser.** Parses the layout (header row, UTC times, trailing `# Created` line, date only kept; the
+   committed sanitised file round-trips: written and parsed back gives the same rows, created date and fetch date). Red: the
    comment line treated as data (extra row); start and end columns swapped (a negative length); an empty reply returning a
    zero-row table instead of INDETERMINATE with a reason; a segment whose end is before its start aborts; **the user name
    from the comment line appearing in the parsed result, the snapshot, `values.json` or the page** (the fixture's comment
@@ -334,26 +383,36 @@ is a copy with one change.
     a stale `_faq.md`; the nav pill removed.
 13. **Staleness and the check's three outcomes.** `_faq.md` is byte-identical to the build from the two source files (the
     glossary's own staleness test, applied): exit 0; one word of `faq.yml` changed without a rebuild: exit 1; a missing
-    `values.json`, or `--store` with no store: exit 3, never 0. The page carries the table created date, fetch status,
-    sectors held and build commit (stated strings are looked up in the generated page).
+    `values.json`, or `--store` with no store: exit 3, never 0. The page carries the table created date, the committed file's
+    hash and fetch date, the sectors held and the "commit at last rebuild" (stated strings are looked up in the generated
+    page), and **no age, status or clock value**: building the page twice from the same inputs gives identical bytes
+    (red: a `Sys.time()`-based age added to `values.json` makes two builds differ).
 14. **Sector facts are not typed in R.** No sector number, date, cadence or offset literal in `R/faq.R` (a text scan, as
     the 0030 settings test); the file's only URLs come from `cfg_faq`. Red: `"2457000"` typed in the file.
-15. **Nothing else outdated.** Before and after (step 2's copied store), `tar_outdated()` shows no `fetched`, `control_fetched`,
-    `signal_b_*`, `forecast_*` or `confirm_*` target changed, and no `glossary_*` target changed other than by the terms
-    added (those rebuild the glossary outputs, stated in the note). Red: an edit to a function `fetch_reduce_star` calls
-    shows `fetched` outdated, proving the check can see it (reverted).
-16. **The cached fetch.** A file younger than `faq_orbit_max_age_d` is not refetched; an older one is; a failed refetch keeps
-    the file and reports `stale_kept` with its age; no file and no reply is INDETERMINATE. Red: a stub that always refetches
-    fails the first case; one that never refetches fails the second.
+15. **Nothing else outdated.** The test and `--check --store` use a **set difference**: `tar_outdated()` after minus the
+    baseline recorded before the `faq` additions (step 2), excluding by name the targets that always show as outdated
+    because of an always cue (`forecast_history_code`, `_targets.R:693-695`; `forecast_db`, `:717-725`; and the new
+    `faq_orbit_attempt`, with `faq_orbit_file` after it). The difference must hold only `faq_*`, `cfg_faq` and cheap `cfg_*`
+    targets, and no `glossary_*` target other than by the terms added (those rebuild the glossary outputs, stated in the
+    note). Red: an edit to a function `fetch_reduce_star` calls shows `fetched` in the difference, proving the check can
+    see it (reverted); an always-cue target not on the exclusion list shows in the difference (the list is named, not a
+    pattern).
+16. **The cached fetch and the sanitised file.** A file whose fetch date is younger than `faq_orbit_max_age_d` is not
+    refetched; an older one is; a failed refetch keeps the file and `faq_orbit_attempt` reports `stale_kept`; no file and no
+    reply is INDETERMINATE. An identical refetch leaves the committed file's bytes and hash unchanged and `faq_orbit_times`
+    not outdated; a changed table rewrites the file and outdates it. The raw reply's user name never reaches the file.
+    Red: a stub that always refetches fails the first case; one that never refetches fails the second; one that rewrites
+    the fetch date on an identical refetch changes the hash and fails the third.
 
 The existing glossary, dashboard-checks, artifact and two-builds-cost tests stay green; where one lists pages or terms
 (its seed terms, the page list), the change is one line and stated in the note.
 
 ## Order of work
 
-1. Tests 1 to 7, 10, 14 and 16 red, then `R/faq.R` and `cfg_faq`; read the columns of `confirm_fresh_fetched` and decide the
-   registry's first entries; record the outcome.
-2. Targets; the store clone; run `tar_make` for the `faq_*` targets only in the worktree; write `faq/values.json`; test 15.
+1. Tests 1 to 7, 10, 14 and 16 red, then `R/faq.R` and `cfg_faq`; the registry has its one entry (Sector 98 cadences,
+   decided from code, see above); record it.
+2. Targets; the store clone, baseline and gate (see "Where step 2 runs"); only if the gate passes, `tar_make` for the `faq_*`
+   targets only in the worktree; write `faq/values.json`; test 15.
 3. Draft `faq/faq.yml`; run tests 8 and 9; add the missing glossary terms; reword the glossary `sector` entry and
    `README.qmd:23`.
 4. `scripts/build_faq.R` (with `--check`), `faq.qmd`, nav pill, `DASHBOARD_STATIC_PAGES`, the `artifact_problems()` exemption
@@ -402,7 +461,8 @@ Not automatic, by design: the prose, the glossary terms, the allow-lists. A sche
 ## Open questions for the owner
 
 None. The four questions of the first draft were decided after review round 1 (see below). One thing is for the owner to
-see, not to decide: if the step 2 store clone is too large or not possible, the work stops there and asks.
+see, not to decide: if the step 2 store clone is too large or not possible, or the gate finds anything beyond `faq_*` and
+cheap `cfg_*` targets outdated, the work stops there INDETERMINATE and asks.
 
 ## Done when
 
@@ -412,13 +472,14 @@ see, not to decide: if the step 2 store clone is too large or not possible, the 
   star-list error on the FAQ.
 - The page states, for each held sector, its derived length, distinct orbit count, cadence and span, the late start, early
   end and internal gaps, the check results, and the freshness stamps.
-- A dated note records the red runs, the `confirm_fresh_fetched` finding, the sector-length finding against the data, the
-  check 5 outcome, the cost of each build, and `tar_outdated()` before and after.
+- `faq/orbit_times.csv` (the sanitised committed orbit file) is committed, and is the only input the orbit parser reads.
+- A dated note records the red runs, the sector-length finding against the data, the check 5 outcome, the gate's
+  `tar_outdated()` baseline and set difference, and the cost of each build.
 
 ## Review
 
-Round 1 (another model, 2026-11-16): verdict revise; findings F1 to F11, all handled below. Needs round 2 before anything is
-built.
+Round 1 (another model, 2026-11-16): verdict revise; findings F1 to F11, all handled below. Round 2 (2026-11-16): revise,
+F12 to F17, handled in the last section. Needs round 3 on F12 to F14 before anything is built.
 
 ## Dated notes
 
@@ -448,5 +509,25 @@ data, the 2-second exposure omitted; 4 ship with the sectors held now, the regis
 
 Also from the review's "checked OK" notes: the orbit table's trailing `# Created <date> by <user>` line is parsed for the
 date only, and the user name is neither committed nor shown (test 1).
+
+Rejected findings: none.
+
+## Revision after review round 2 (2026-11-16)
+
+Cited lines re-read in the worktree: `R/hf_stage.R:301-307` (cadences columns, no sector), `R/confirm_fresh.R:113` (`m$sector <-
+sector`) and `:116` (cadence columns kept), `R/other_years.R:18` (`exptime_s`) and `:35` (MJD epoch 40587), `_targets.R:74`
+(`cfg_fetch`), `:693-695` and `:717-725` (always cues), `config.R:6` (`sector = 98L`). `git diff --stat 643b102 HEAD`
+shows `R/confirm.R`, `R/confirm_fresh.R`, `R/forecast.R`, `R/forecast_history.R`, `_targets.R` and `config.R` differ from
+the main checkout's commit; the worktree contains origin/main. The b-confirm-cap store sizes and main's `meta` row count were
+not re-measured (reading them is outside this plan-only scope); the plan no longer depends on them.
+
+| ID | Sev | Handling |
+|---|---|---|
+| F12 | major | **Changed.** Sectors 6 and 32 light-curve statistics left out of v1 (orchestrator decision); `confirm_fresh_fetched` not registered and no `b-confirm-cap` store cloned; registry decided from code, not store reads; per-sector cadence from `other_sectors$exptime_s`. Step 2 clones main's store only with `cp -cRp`, records a `tar_outdated()` baseline, and gates `tar_make` on the set difference holding only `faq_*`, `cfg_faq` and cheap `cfg_*` targets, else INDETERMINATE and ask the owner. Main checkout not edited or fast-forwarded. |
+| F13 | major | **Changed.** One committed sanitised `faq/orbit_times.csv` is cache and sole parser input; its hash is the hash of that file; raw-reply hash dropped. `faq_orbit_attempt` (always cue) holds the last-attempt status and feeds only `--check` output and a log; `faq_orbit_file` is a `format = "file"` target on the committed path; `faq_orbit_times` and `values.json` take no clock value; the file is rewritten only when rows or created date change. Page shows created date, file hash, fetch date, "commit at last rebuild". Committed file added to the pipeline diagram, target table, tests 1, 13, 16 and Done-when. |
+| F14 | major | **Changed.** Registry entry = table plus the source of its sector: `cfg_fetch$sector` for the cadences, `manifest$sector` (`R/confirm_fresh.R:113`) for any fresh-sector table (none in v1); `cfg_fetch` added to `faq_held` inputs. |
+| F15 | minor | **Changed.** Test 15 and `--check --store` use a set difference against the baseline and exclude the always-cue targets by name (`forecast_history_code`, `forecast_db`, `faq_orbit_attempt`, `faq_orbit_file`). |
+| F16 | minor | **Changed.** Table renderer: headers and units come from each table's `columns` in `values.json`; empty cell prints `not available`, INDETERMINATE prints `not determined`; generated text is in test 8's scan and exempt from test 9; the sectors table lists every sector the orbit table lists, with a `held` column. |
+| F17 | minor | **Changed.** Q7 uses `other_sectors$exptime_s`; MJD epoch gets a config home `faq_mjd_jd_offset` in `cfg_faq` (the literal at `R/other_years.R:35` is in a function a target calls, so not reused or edited); `cp -cRp`; stamp labelled "commit at last rebuild"; Q1's normalisation sentence comes only from the check result, since `HF_COLUMN_MEANINGS` says "as delivered, not re-normalised". |
 
 Rejected findings: none.
