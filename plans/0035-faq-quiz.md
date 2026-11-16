@@ -7,16 +7,18 @@ before anything is built (issue #32).
 
 **Charter limit (ISSUES.md #1, amendment 2026-11-14), unchanged.** The quiz tests a reader on what the FAQ page states
 about the data. It computes nothing on TIC 4206066, runs no gate and freezes no forecast. The repository is to become
-public: no personal data enters any file or request (the quiz makes no network request at all, see test 15).
+public: no personal data enters any file or request (the quiz makes no network request at all, see test 16).
 
 ## Dependency
 
 The quiz reads the FAQ page's machinery (`faq/faq.yml`, `faq/values.json`, `DASHBOARD_STATIC_PAGES`, the `data-static`
 branch of `mountRoute()`), all of which exist only in [PR #28](https://github.com/JohnGavin/astrostatistics/pull/28)
 (branch `faq-page`, head bf10c4e). **The build waits for #28 to merge.** This branch was created from `origin/faq-page` so
-that the plan can cite real lines; after #28 merges it takes `origin/main` (`git rebase --onto origin/main bf10c4e
-faq-quiz`, which drops #28's commits whether #28 is merged or squashed; the commit list is checked before pushing). Plan
-numbers: 0034 is on branch `test-hardening`; 0035 is this plan.
+that the plan can cite real lines; after #28 merges, and before any build commit, it runs `git merge origin/main` (a merge,
+not a rebase: a rebase rewrites the pushed branch and needs a force-push, which is not allowed; if #28 is squashed the merge
+carries the same content and the diff against `origin/main` is checked before the first build commit). Plan
+numbers: 0034 is on branch `test-hardening`; 0035 is this plan. Revised 2026-11-16 after review round 1 (see "Review round 1:
+dispositions"): v1 is smaller (see "Question families (v1)" and "Deferred").
 
 ## Owner requirement and the rules that bind it
 
@@ -27,12 +29,12 @@ that holds it:
 
 | Rule | How the plan holds it | Test |
 |---|---|---|
-| One home per value | every number in a stem, option, distractor or explanation is looked up in `faq/values.json`; none typed | 2, 9, 10 |
-| Distractor rule has a config home | rule keys in `cfg_quiz` (`config.R`); none typed in R, yml, JS | 3, 11 |
-| Reproducible, seeded only | committed tested code in new leaf targets; seed in config; no clock, no global RNG | 8 |
-| Both builds, in step | one generated include read by both builds, as the FAQ and glossary are | 14, 16 |
-| New code in new files, new leaf targets | see "Existing code touched" and test 17 | 17 |
-| Link every technical term to the glossary | first use per stem and explanation is a glossary link | 12 |
+| One home per value | every number in a stem, option, distractor or explanation is looked up in `faq/values.json` and formatted by the FAQ's own formatter; none typed | 2, 6, 8, 9 |
+| Distractor rule has a config home | rule keys in `cfg_quiz` (`config.R`); none typed in R, yml, JS | 3, 10 |
+| Reproducible, seeded only | committed tested code in new targets; seed in config; no clock, no global RNG; one `tar_make()` updates page and quiz | 7, 14 |
+| Both builds, in step | one generated include read by both builds, as the FAQ and glossary are; the CSS and scripts reach the artifact by named routes | 15, 16 |
+| New code in new files, new targets | see "Existing code touched" and test 18 | 18 |
+| Link every technical term to the glossary | first use per stem and explanation is a glossary link | 11 |
 | Three-outcome checks, exit 0/1/2/3 | `scripts/build_quiz.R --check` and `quiz_check` target | 13 |
 | Red first | each test below names the input that turns it red | all |
 | Dark mode | colours from the project's CSS variables, not hard-coded; the global post-render contrast check | 16 |
@@ -48,7 +50,7 @@ the test names of `test-quiz.R`, `test-ranking-quiz.R`, `test-combined-quiz.R`, 
 **Not read in detail** (skimmed by file size or heading only): `R/quiz.R` lines 1495 to 2267 (the rest of the leaderboard
 and streak JavaScript and the chronic and ranking UI, same pattern as the part read), `chronic_quiz_shinylive.qmd`,
 `ranking_quiz_shinylive.qmd`, `microlife-quiz.qmd`, `test-chronic-quiz.R` and the body of `quiz_shinylive.qmd` (1141
-lines; its head and the `shinylive-r` chunk were checked). The format list below is complete for what was read; a format
+lines; its head, the `shinylive-r` chunk and lines 134 and 242 were checked in round 1). The format list below is complete for what was read; a format
 that exists only in the unread part would be named in review.
 
 ### Formats that exist there
@@ -83,17 +85,24 @@ that exists only in the unread part would be named in review.
 
 | Component (micromort) | Verdict | Reason and what this plan does |
 |---|---|---|
-| `quiz_pairs` pairwise generator, ratio window, per-item cap, mirrored-pair removal | **adapt** | becomes format `pair_larger`, one generic generator over any (table, column) of `values.json` instead of three near-copies (`quiz_pairs`, `chronic_quiz_pairs`, `geography_quiz_pairs`) |
-| `assign_difficulty` (terciles; collapses to "mixed" when breaks tie) | **adapt** | same terciles; the collapse is reported as `unrated`, not a silent "mixed" (tested) |
+| `quiz_pairs` pairwise generator, ratio window, per-item cap, mirrored-pair removal | **adapt (v1, outliers only)** | becomes format `pair_larger`, one generic generator over any (table, column) of `values.json` instead of three near-copies (`quiz_pairs`, `chronic_quiz_pairs`, `geography_quiz_pairs`); in v1 only pairs that pass the ratio window exist, which here means the few outlier sectors (review F9) |
+| `assign_difficulty` (terciles; collapses to "mixed" when breaks tie) | **deferred** | with ~5 outliers a tercile split is three or two questions; v1 has no difficulty tiers; `quiz_difficulty_probs` is not added |
 | `chronic_quiz_pairs`, `geography_quiz_pairs`, `format_activity_name` | **not applicable** | same algorithm on other data / a micromort display helper |
-| `kendall_tau_score` and `ranking_quiz_questions` (adjacent-ratio rule, spread, partial credit) | **adapt** | format `rank`, over sectors by length, orbits or cadence; scorer re-implemented in R and in JS and cross-tested (test 7) |
-| `ranking_tag_mapping` (tags) | **adapt** | tags become the FAQ entry ids, so a round can be filtered by topic |
-| `combined_quiz_pairs` (cross-unit conversion) | **deferred** (own idea, v2) | the analogue here is BTJD to calendar date through the offset (owner question 4); its typed constant and `paste0` explanation text are not reused |
+| `kendall_tau_score` and `ranking_quiz_questions` (adjacent-ratio rule, spread, partial credit) | **deferred** | 107 of 112 sectors have two orbits and about 90% of sector lengths lie in 24.45 to 28.76 days (review F9), so a rank pool is about 5 outliers; with it goes the second (JS) tau scorer and its cross-test |
+| `ranking_tag_mapping` (tags) | **deferred** | a topic filter is not in v1 (one page, one seeded round) |
+| `combined_quiz_pairs` (cross-unit conversion) | **deferred** (own idea, v2) | the analogue here is BTJD to calendar date through the offset; its typed constant and `paste0` explanation text are not reused |
 | `generate_quiz_csv.R`, `export_combined_quiz_csv`, committed CSV with a hash | **adapt** | the generation is a target and the committed copy `quiz/quiz.json` is written by it; the "paste by hand" step is exactly what the owner's ingestion rule forbids |
 | `launch_quiz`, `quiz_ui`, `quiz_server` (Shiny state machine: instructions, question, summary, detail) | **adapt the phases, not Shiny** | the four phases are kept as a small JS state machine (`quiz-core.js`) |
 | `question_ui` reveal and feedback (correct/wrong/neutral, explanation card, tooltips, "Learn more") | **adapt** | feedback states kept; explanation links go to the FAQ entry and the glossary, not external pages |
 | `results_summary_ui` score and "random guessing" baseline | **adapt** | baseline is derived per question from its option count (one over the number of options), not typed |
-| `quiz_result_phrase` (score bands, Wikipedia links about cognitive bias) | **not applicable** | about a different subject; a neutral band text lives in `quiz.yml`, band edges in `cfg_quiz` |
+| `quiz_result_phrase` (score bands, Wikipedia links about cognitive bias) | **deferred / not applicable** | the bands are deferred (`quiz_band_edges` is not added in v1; the summary shows score and baseline only); the Wikipedia links are about a different subject |
+| Timer (`quiz_start_time`, #58; `quiz_shinylive.qmd:134`) | **not applicable** | a time score has no source and feeds only the leaderboard |
+| Third `STATS_URL` fetch in `getPercentile` (`quiz_shinylive.qmd:242`) and `FORM_URL`/`SHEET_URL` | **not applicable** | network requests to third parties; this quiz makes none (test 16) |
+| Difficulty selector and question-count selector (`R/quiz.R:765-772`) | **deferred** | v1 is one seeded round with no tiers (format selector, difficulty and count are v2) |
+| "Go back" and review of earlier answers (`R/quiz.R:750`) | **adapt** | kept: previous and next in a round, answers held in the page's memory |
+| Difficulty badge (`R/quiz.R:982`) | **deferred** | follows the tiers |
+| `profile` filter (`R/quiz.R:48`, conditional risks by country) | **not applicable** | a personal-profile filter on micromort data; nothing here depends on the reader |
+| Chronic quiz: direction and absolute-value comparison, with its data-regression tests (`chronic_quiz_pairs`, `test-chronic-quiz.R`; not read in detail, see above) | **not applicable** | micromort-specific data (signed chronic effects); the analogue for regression tests here is test 2's changed-cell test and test 4's tie fixture |
 | `results_detail_ui` per-question table | **adapt** | kept as a review table; its "Typical %" column (`~75% answer correctly`, invented by a ratio rule) is dropped: it is a typed number with no source |
 | `quiz_encouragement_lines` | **not applicable** | tone |
 | `leaderboard_js`, `submitScore`, `getPercentile`, Google Form and Sheet URLs | **not applicable** | posts to and reads from third-party services; the project is to be public and takes no such data; the quiz makes no network request |
@@ -104,8 +113,8 @@ that exists only in the unread part would be named in review.
 | `quiz_shinylive.qmd`, `ranking_quiz_shinylive.qmd`, `chronic_quiz_shinylive.qmd` | **not applicable** | see "Plain JavaScript or Shinylive" |
 | Share button (clipboard text with a URL) | **not applicable** | typed URL and text; no sharing feature requested |
 | Open Graph and Twitter card front matter | **not applicable** | not requested |
-| Tests: structure, bounds, cap, seed, no mirrors, difficulty bins, tau fixtures, CSV schema | **adapt** | tests 3 to 8, each with its red input |
-| Test "shinylive code is in sync" (greps for strings in two copies) | **not applicable, replaced** | a grep for a string cannot see drift; there is no second copy of the generator here, and the one thing that exists twice (the tau scorer, R and JS) is cross-tested on shared fixtures (test 7) |
+| Tests: structure, bounds, cap, seed, no mirrors, CSV schema | **adapt** | tests 3 to 7, each with its red input (difficulty bins and tau fixtures deferred with their features) |
+| Test "shinylive code is in sync" (greps for strings in two copies) | **not applicable, replaced** | a grep for a string cannot see drift; there is no second copy of the generator or the scorer here (scoring is JS only in v1: one point or none) |
 
 ## Plain JavaScript or Shinylive: recommendation
 
@@ -134,23 +143,35 @@ glossary/terms.yml ├─► quiz_* targets (R/faq_quiz.R, cfg_quiz) ─► quiz
 faq/faq.yml ─────┤                    ▲                                   │
 quiz/quiz.yml ───┘      seed, rule keys: cfg_quiz (config.R)              ▼
  (templates: words, no digits)                                   scripts/build_quiz.R ─► dashboard/_quiz.md
-                                                                    (one ```{=html} block: JSON in a script tag + mount div)
+                                                                    (one ```{=html} block: JSON in a script tag + mount div;
+                                                                     no script-loading tag in it)
 dashboard/quiz.qmd = front matter + {{< include _quiz.md >}}  ──► site: quarto render   artifact: qmd_expand
-dashboard/lib/quiz-core.js (pure: scoring, rounds, state)  dashboard/lib/quiz.js (DOM)  loaded as glossary-page.js is
+dashboard/lib/quiz-core.js (pure: scoring, rounds, state)  dashboard/lib/quiz.js (DOM)  loaded once per build (see below)
 ```
 
-### Inputs and why they are files, not upstream targets (open question 2)
+### Inputs: committed files, with a real edge to `faq_values_file` (open question 2, decided)
 
 The `quiz_*` targets read three **committed files** through `format = "file"` targets (`quiz_values_in` on `faq/values.json`,
 `quiz_glossary_in` on `glossary/terms.yml`, `quiz_words_in` on `quiz/quiz.yml` and `faq/faq.yml`), not the `faq_values`
-target. Reason: `faq_values` has upstream targets that touch data and the network (`faq_held` reads `cadences`,
-`faq_star_sectors` reads `other_sectors`, `faq_orbit_attempt` has an always cue). A quiz target downstream of them would
-make `tar_outdated()` and `tar_make()` reach those, which is the risk plan 0033 spent a gate on. Reading the committed file
-gives the same single source (the page and the quiz cannot disagree: both read the same bytes), needs no store to build,
-and cannot download anything. The chain stays automatic: new data, `tar_make()`, `faq/values.json` rewrites, the file
-target sees a new hash, `quiz/quiz.json` rewrites, `build_quiz.R`, both builds. A stale `values.json` is the FAQ's own
-concern (`build_faq.R --check --store`); the quiz records the hash of the `values.json` it was built from in `quiz/quiz.json`
-and `build_quiz.R --check` reports exit 1 when that hash differs from the file now.
+object. Reading the committed bytes gives the same single source as the page (the page and the quiz cannot disagree: both
+read the same file). **The input target has a real dependency on `faq_values_file`** (review F5): the command of
+`quiz_values_in` names the symbol, as 0033 did for `faq_orbit_attempt` (`_targets.R:981-982` shows the pattern of a file
+target fed by another target's symbol), e.g. `tar_target(quiz_values_in, { faq_values_file; FAQ_VALUES_PATH }, format = "file")`.
+Without that edge, `_targets.R:1002` (`faq_values_file`) and the quiz's file target would be unrelated, and one `tar_make()`
+would rewrite `faq/values.json` after the quiz had already read the old bytes, needing a second run. With it, the
+dependency order inside one `tar_make()` is `faq_values_file` then `quiz_values_in` then the bank. This reverses the earlier
+draft's reason for avoiding upstream targets, and its cost is stated: a quiz target is now downstream of the FAQ's data
+targets, including `faq_orbit_attempt` (always cue, network). So (a) the plan runs no store (this revision and the
+build-time tests use only fixtures and scratch projects), (b) the building of the quiz targets alone, when wanted, uses
+`tar_make(names = starts_with("quiz"), shortcut = TRUE)`, which skips the upstream check on purpose, and (c) test 18 is the
+gate that shows the quiz additions make only new targets outdated. A stale `values.json` stays the FAQ's own concern
+(`build_faq.R --check --store`). The chain is automatic: new data, one `tar_make()`, `faq/values.json` rewrites, the quiz
+input target rebuilds in the same run, `quiz/quiz.json` rewrites, `build_quiz.R`, both builds. **Only the keys the quiz reads
+are hashed** (review F8): `faq/values.json` also holds `scalars.orbit_fetched` and `scalars.commit_at_rebuild`
+(`faq/values.json:109-129`), which change on every rebuild without a fact changing. `quiz/quiz.json` records the hash of
+the sub-document of `values.json` the generator read (the scalars and the table cells it uses, canonicalised) and
+`build_quiz.R --check` reports exit 1 only when that hash differs from the same sub-document of the file now. A rebuild
+that changes only `orbit_fetched` leaves the quiz current (test 13).
 
 ### `quiz/quiz.yml`: the only hand-written text
 
@@ -159,47 +180,88 @@ Templates, not questions. Each template is one question family: `id`, `format`, 
 scalar), a `stem` with `{{column}}` placeholders filled from the row, an `explanation` with placeholders and the
 required links, and `distractor_rule` (a key into `cfg_quiz`, never a number). Typed in the words: no digit, no spelled
 quantity, no sector number (a stem says "sector {{sector}}", filled per row). A new sector adds rows to `values.json` and
-so new questions, with no yml edit.
+so new questions, with no yml edit. A template that names a column or scalar key which is not in `values.json` aborts
+naming it (test 1), so a renamed column cannot silently shrink the bank. **Links are not typed in `quiz.yml`**: a template
+gives ids (`faq_entry`, `glossary_terms`) and the generator produces the link markup, so no URL fragment or anchor is
+hand-written (review F1).
 
 ### Question families (v1), by FAQ entry
 
+Review F9 and the owner's answers to questions 4 and 6 shrink v1 to what the data supports. In `tables.sectors`, 107 of
+112 sectors have two orbits, about 90% of the lengths lie between 24.45 and 28.76 days, and a per-sector number question
+("how long was sector 77?") is trivia no reader can answer from understanding. v1 asks only: scalar facts and cadence,
+terms, and larger-of-two on outliers.
+
 | Format | Family | Source in `values.json` | Correct answer | Distractors (rule key) |
 |---|---|---|---|---|
-| `pair_larger` | which of two sectors is longer; has more orbits; has the longer orbit | `tables.sectors` columns `length_d`, `n_orbits`, `orbit_len_d` | comparison of the two cells | none (binary); ties and ratios outside the window are excluded |
-| `mc_number` | how long was sector S; how many orbits; how long is its orbit | `tables.sectors` | the cell | `neighbours` (real values of other rows), `scales` (the true value times each factor of `quiz_scale_factors`), both from config; for integers `int_offsets` |
-| `mc_number` | how many sectors are completed, in progress, scheduled, listed | `scalars.sectors_*` | the scalar | `int_offsets` around the value (no neighbour rows exist) |
-| `mc_number` | the cadence of sector S; the typical points per light curve; the longest gap | `tables.cadence`, `held_points`, `gaps` | the cell | `scales` (a one-row table has no neighbours; the rule reports that and uses scales only) |
+| `mc_number` | how many sectors are completed, in progress, scheduled, listed (each stem carries the table's as-of date, see below) | `scalars.sectors_*` | the scalar | `int_offsets` around the value (no neighbour rows exist) |
+| `mc_number` | the cadence of the held sector; the typical points per light curve; the longest gap | `tables.cadence`, `held_points`, `gaps` | the cell | `scales` (a one-row table has no neighbours; the rule reports that and uses scales only) |
 | `mc_number` | the Julian date of BTJD zero, as a calendar date | `scalars.btjd_offset_date` | the scalar | `date_offsets_d`, whole-day offsets from config |
-| `tf_membership` | was the example star observed in sector S | `lists.star_sectors` against `tables.sectors` | in the list or not | the false cases are sectors in the table and not in the list |
-| `rank` | put 3 sectors in order of length, of orbits, of cadence | `tables.sectors`, `tables.cadence` | order by the cell, descending | none; tie and near-tie rule `quiz_min_item_ratio` |
 | `mc_term` | which describes the term T (a term the FAQ links) | `glossary/terms.yml` `short` of the term, restricted to the ids the FAQ links | the term's own `short` | `short` texts of other FAQ-linked terms |
+| `pair_larger` | which of two **completed** sectors is longer, or has the longer orbit | `tables.sectors` columns `length_d`, `orbit_len_d` | comparison of the two cells | none (binary); a pair exists only when its ratio is inside the window from config, which in practice selects the outliers (about 5, so the pool is small; `--check` prints the pool size) |
 
-Not asked, with reasons: nothing from `tables.checks` (those are findings, one currently FAIL on a real fact about the
+`n_orbits` is not used as a pair column (107 of 112 are equal, so almost every pair is a tie and excluded). When a family's
+pool is too small to give a question it gives none and says so (INDETERMINATE for that family, test 19); it is never
+padded. Deferred: `rank`, `tf_membership`, difficulty tiers, bands, topic filter, format selector (section "Deferred").
+
+**Completed sectors only, and the as-of date (review F3).** `tables.sectors` holds sector 110 in progress and 111 and 112
+scheduled, and 112 is truncated (`faq/values.json:1657-1663`: 2026-12-22 to 2027-01-03, 12.4 days, one orbit); the table
+carries `as_of` 2026-11-16 (`faq/values.json:1670`). Every question on `tables.sectors` reads only rows whose `state` is
+`completed`, so a partial or future sector is never an answer or a distractor. A count question ("how many sectors are
+completed") is true only as of that date, so its stem carries the date read from the table's own `as_of` and the scalar's
+`as_of` (`faq/values.json:37-65`), formatted by the FAQ's date formatter, never typed (test 6). A count whose `as_of` is
+null is not asked.
+
+**Formatting (review F2).** Table cells have no `shown` strings (for example `length_d` is the raw `27.8055555555556`,
+`faq/values.json:1569`; the decimals live on `tables.columns`). Every number shown, correct or distractor, goes through
+`faq_cell_text(x, decimals)` (`R/faq.R:669`) with the column's decimals, which calls `faq_fmt()` (`R/faq.R:489`); scalars use
+their `shown`. A distractor made by a rule is formatted by the same function, so it can never look more or less precise than
+the truth, and test 2 recomputes each shown string through the same two functions.
+
+**Not asked, with reasons:** nothing from `tables.checks` (those are findings, one currently FAIL on a real fact about the
 mission table, and a quiz must not turn a finding into a "correct answer"); no question whose answer is a value the FAQ
 itself says is "not available" or "not determined" (such a cell is skipped and the skip counted and shown in the
-`--check` output).
+`--check` output). `lists.star_sectors` is not asked (review F4, moot with `tf_membership` deferred): its items are prose
+strings (`faq/values.json:2216`, "Sector 6 (2018, 1,800-second cadence)"), so "not observed in sector S" would overclaim
+(the list names 3 sectors against 109 other sectors in the table, so "no" is the answer for nearly every sector), and a question built on it would be built
+on parsing prose.
 
 ### Questions, options and feedback (the JSON)
 
-`quiz/quiz.json` holds `rounds` (seeded, pre-built: `quiz_rounds` rounds of `quiz_questions_per_round` questions, a mix of
-formats and difficulty tiers), `questions` and the provenance stamp (hash of `values.json`, hash of `quiz.yml`, seed). A
-question has: `id` (content-derived, `<template>-<row key>`), `format`, `difficulty` (`easy`/`medium`/`hard`/`unrated`),
-`stem_html`, `options` (each with `id`, `shown`, `correct`, and for a number `provenance`: the table, row key and column it
-was read from, or the rule that made a distractor and the real value it started from), `explanation_html` (placeholders
-filled; the FAQ link and the glossary links as anchors), `faq_entry`, `glossary_terms`, `n_options`. Option order is fixed by
-the seed at generation. The explanation states the correct value, each distractor's origin when it is a real value of
-another row ("that is sector T's length"), and never a rounded restatement typed by hand.
+`quiz/quiz.json` holds `rounds` (v1: one seeded, pre-built round of `quiz_questions_per_round` questions, a mix of formats),
+`questions` and the provenance stamp (hash of the sub-document of `values.json` that was read, hash of `quiz.yml`, seed). A
+question has: `id` (content-derived, `<template>-<row key>`), `format`, `stem` and `explanation` as **structured data, not
+HTML with links**: text segments plus `{faq: <entry id>}` and `{term: <glossary id>}` reference objects, `options` (each
+with `id`, `shown`, `correct`, and for a number `provenance`: the table, row key and column it was read from, or the rule
+that made a distractor and the real value it started from), `faq_entry`, `glossary_terms`, `n_options`. Option order is
+fixed by the seed at generation. The explanation states the correct value, each distractor's origin when it is a real value
+of another row ("that is sector T's length"), and never a rounded restatement typed by hand.
+
+**Links: ids in the data, anchors built by `quiz.js` per build (review F1).** The artifact rewrites `href="faq.html"` to a
+fragment with a fixed-string substitution (`R/dashboard_artifact.R:406-409`), which misses a link inside JSON, where the quotes
+are escaped (`href=\"faq.html\"`); and `artifact_link_problems()` removes every `<script>` element before it checks links
+(`R/dashboard_artifact.R:618`), so a link inside the quiz JSON would be neither rewritten nor checked. So the JSON carries no
+URLs. `quiz.js` builds each anchor when it renders, from the id and from the build it is in: the site gets
+`faq.html` and `glossary.html#term-<id>`; the artifact gets `#faq` and `#term-<id>` (the form 0033 established; the mount
+reads the build from a `data-` attribute on the mount div that the shell writes, and a missing attribute is an error shown on
+the page, not a guess). Test 16 clicks a link in the rendered quiz in both builds and checks where it lands (the check the
+earlier draft's test 14 could not make go red).
+
+**Escaping.** The JSON sits in a `<script type="application/json">` block, so `<`, `>`, `&` and U+2028/9 are escaped as
+`<` etc. when it is written; a glossary `short` text containing `<` or `</script>` must not end the block or inject
+markup (test 12).
 
 ### Scoring and feedback (JS, `quiz-core.js`, pure functions)
 
-`pair_larger` and `mc_*`, `tf_membership`: one point if the chosen option is the correct one, none otherwise; skipped is
-none (micromort's rule, kept). `rank`: the number of concordant pairs out of k(k-1)/2 (Kendall tau as a pair count), the
-partial credit micromort gives. Round score is the sum over the maximum, with a baseline of the sum of one over `n_options`
-for single-answer questions (the chance of guessing), labelled. Feedback colours come from CSS variables with a symbol and
-a word as well (not colour alone). After an answer the explanation appears with: the FAQ link (text is the FAQ entry's
-question), the glossary links, and the real value of every option. A round ends on a summary and a review table (question,
-your answer, correct answer, points); "next round" moves to the next pre-built round (the index is held in the page's
-memory and wraps), so there is no client-side randomness. No score leaves the page.
+All v1 formats (`pair_larger`, `mc_number`, `mc_term`) are single-answer: one point if the chosen option is the correct one,
+none otherwise; skipped is none (micromort's rule, kept). There is therefore **one scorer, in JS only** (no R copy, no
+cross-test; the Kendall tau scorer arrives with `rank`, deferred). Round score is the sum over the maximum, with a baseline
+of the sum of one over `n_options` (the chance of guessing), labelled; the summary shows the score and the baseline, with no
+bands. Feedback colours come from CSS variables with a symbol and a word as well (not colour alone). After an answer the
+explanation appears with: the FAQ link (text is the FAQ entry's question), the glossary links, and the real value of every
+option. Previous and next move within the round; the round ends on a summary and a review table (question, your answer,
+correct answer, points). One seeded round per build, so there is no client-side randomness and no "next round". No score
+leaves the page.
 
 ### Seeded randomness and the seed's home
 
@@ -210,59 +272,87 @@ call per template, so adding rows to one family does not reorder another family'
 
 ### Rules held in `cfg_quiz` (the home of every distractor and round rule)
 
-`quiz_seed`, `quiz_n_options`, `quiz_scale_factors`, `quiz_int_offsets`, `quiz_date_offsets_d`, `quiz_min_distractor_gap`
-(the minimum relative gap between any two options after the display rounding), `quiz_pair_ratio_min`, `quiz_pair_ratio_max`,
-`quiz_min_item_ratio`, `quiz_max_uses_per_item`, `quiz_items_per_rank`, `quiz_questions_per_round`, `quiz_rounds`,
-`quiz_difficulty_probs` (the tercile edges), `quiz_band_edges` (result band edges). Added in `config.R` as a `quiz` stage in
+v1 keys: `quiz_seed`, `quiz_n_options`, `quiz_scale_factors`, `quiz_int_offsets`, `quiz_date_offsets_d`,
+`quiz_min_distractor_gap` (the minimum relative gap between any two options after the display rounding),
+`quiz_pair_ratio_min`, `quiz_pair_ratio_max`, `quiz_max_uses_per_item`, `quiz_questions_per_round`. Not added in v1 (they
+belong to deferred features): `quiz_min_item_ratio`, `quiz_items_per_rank`, `quiz_rounds`, `quiz_difficulty_probs`,
+`quiz_band_edges`. Added in `config.R` as a `quiz` stage in
 `CONFIG_STAGES` (`test-config-deps.R` enforces the stage names, as 0033 did for `faq`), with `cfg_quiz` a leaf target.
 Numbers whose meaning is a setting are in `config.R`; **none is typed in `R/faq_quiz.R`, `quiz.yml` or the JavaScript**
-(tests 9, 11). Display formatting of numbers reuses the FAQ's `shown` strings from `values.json`; a distractor is formatted
-by the same renderer so a distractor can never look more or less precise than the truth.
+(tests 8, 10). Display formatting is the FAQ's own (`faq_cell_text()` and `faq_fmt()`, see "Formatting"), not a copy.
 
 ### Both builds (the same include, as the glossary and FAQ)
 
 - `scripts/build_quiz.R` writes `dashboard/_quiz.md` (generated, "Do not edit" header) from `quiz/quiz.json`: a heading, one
-  paragraph of plain-English instructions (no number), a mount `<div id="quiz-app">`, a `<script type="application/json"
-  id="quiz-data">` block and the two script tags. `scripts/build_dashboard.R` and `scripts/build_dashboard_artifact.R` run
-  it first, as they run `build_faq.R`.
+  paragraph of plain-English instructions (no number), a mount `<div id="quiz-app">` and a `<script
+  type="application/json" id="quiz-data">` block. **It holds no script-loading tag.** `scripts/build_dashboard.R` and
+  `scripts/build_dashboard_artifact.R` run it first, as they run `build_faq.R`.
 - `dashboard/quiz.qmd`: front matter and the include only. A pill `Quiz` is added to `dashboard/_nav.html` after FAQ.
-- Artifact: `quiz` joins `DASHBOARD_STATIC_PAGES` (the constant 0033 introduced, `R/dashboard_artifact.R:64`), so the section
-  is written with `data-static` and `mountRoute()` (`dashboard/lib/artifact.js:76`) returns early for it. The quiz needs
-  JavaScript, so `quiz.js` is loaded once for the page like `glossary-page.js` (`R/dashboard_artifact.R:505`) and mounts itself on
-  `#quiz-app`; it holds no route logic. The `artifact_problems()` typed-number scan exempts `quiz` **by name with a reason**
-  (generated values; its sources are scanned instead, tests 9 and 10), exactly as for `faq`; a chart page still fails.
-  `artifact_term_usage()` reads `quiz.qmd` expanded, so the quiz's glossary links count as uses and the popup data includes them.
-- The id `quiz-data` and every id in the block must survive the artifact's id rewriting (test 14 compares the blocks after
+- **One script-loading path per build (review F6).** The scripts (`lib/quiz-core.js`, then `lib/quiz.js`) are loaded by the
+  build's page shell and never from inside the shared block: on the site by the `quiz.qmd` front matter
+  (`include-after-body`, a small `dashboard/_quiz_scripts.html`), in the artifact by two more `<script ... defer>` tags next to
+  `glossary-page.js` in the shell list (`R/dashboard_artifact.R:505`). The earlier draft specified loading twice (in
+  `_quiz.md` and like `glossary-page.js`); the glossary's own tag sits inside its block (`dashboard/_glossary.md:1106`) and
+  the artifact builds the glossary separately, which is why it is not a model for a page whose block is copied verbatim.
+  Test 15 counts the loads of each script per build: exactly one, none inside the quiz block.
+- **The CSS route into the artifact (review F6).** The artifact inlines only two stylesheets, `css/dashboard.css` and
+  `css/artifact.css` (`R/dashboard_artifact.R:493`); a `quiz.css` would never reach it. The plan edits that line to add
+  `rd("css", "quiz.css")` (in the allowed edits below). Test 15 checks that a rule from `quiz.css` is present in the built
+  artifact's styles, and that removing the added argument makes it fail. The site links `quiz.css` from the `quiz.qmd`
+  front matter.
+- **Artifact static mode keyed on `ARTIFACT_NUMBER_EXEMPT_PAGES` (review F6).** `data-static` is written when
+  `page %in% ARTIFACT_NUMBER_EXEMPT_PAGES` (`R/dashboard_artifact.R:420`; the constant is `c("glossary", "faq")` at line 68),
+  not by `DASHBOARD_STATIC_PAGES` (line 64, `c(faq = "faq.qmd", details = "details.qmd")`, which only says where a page's
+  qmd is read from). So `quiz` is added to **both**: `DASHBOARD_STATIC_PAGES` (so its qmd is read) and
+  `ARTIFACT_NUMBER_EXEMPT_PAGES` (so the section is written with `data-static`, `mountRoute()`
+  (`dashboard/lib/artifact.js:76`) returns early for it, and the typed-number scan exempts it **by name with a reason**:
+  generated values, its sources are scanned instead, tests 8 and 9). A chart page still fails the scan. Test 15 has the red
+  case: `quiz` in the first constant only leaves the section without `data-static`.
+- `artifact_term_usage()` (`R/dashboard_artifact.R:446-451`) reads each page's raw qmd, and `quiz.qmd` is include-only
+  (front matter and `{{< include _quiz.md >}}`), so it would find no glossary link (review F7). The edit: read
+  `qmd_expand(rd(file), dir)` for the pages in `DASHBOARD_STATIC_PAGES`. Effect on the FAQ's usage output: `faq.qmd` is also
+  include-only, so the FAQ's recorded uses change from none to the terms its generated block links, and the popup data for
+  the artifact therefore gains those uses. This is a behaviour change in the existing FAQ output, not only a quiz change; the
+  plan states it, test 15 compares the FAQ's usage before and after and lists the difference, and it is named in the dated
+  note. Quiz links are built by `quiz.js` at run time (not in the markup), so the quiz's term uses are added to the usage
+  list from `quiz/quiz.yml` (`glossary_terms` ids) rather than from the markup.
+- The id `quiz-data` and every id in the block must survive the artifact's id rewriting (test 15 compares the blocks after
   rewriting; if the rewrite renames it, the mount reads it by a `data-` attribute instead, decided at implementation).
 - Dark mode: `dashboard/css/quiz.css` (new) uses the project's CSS variables; the site's post-render contrast check runs on
   it, and the artifact's browser check (which already has a contrast probe) gets the quiz row.
 
 ## Existing code touched (the smallest set), and how the plan proves it
 
-Allowed edits, none of which a built target calls: `R/dashboard_artifact.R` (the static-page constant gains `quiz`, the
-exemption list gains `quiz` with its reason, `artifact_term_usage()` reads `quiz.qmd`), `R/dashboard_checks.R` (the page
+Allowed edits, none of which a built target calls: `R/dashboard_artifact.R` (`DASHBOARD_STATIC_PAGES` gains `quiz`,
+`ARTIFACT_NUMBER_EXEMPT_PAGES` gains `quiz` with its reason, the inlined CSS list gains `quiz.css`, the shell script list
+gains the two quiz scripts, `artifact_term_usage()` expands the include-only pages), `R/dashboard_checks.R` (the page
 constant), `dashboard/_nav.html`, `dashboard/tests/artifact.test.mjs`, `scripts/check_artifact_browser.mjs`,
 `plans/artifact_browser_check.csv`, `scripts/build_dashboard.R`, `scripts/build_dashboard_artifact.R`,
 `glossary/terms.yml` only if the term scan finds a term the quiz uses and the glossary lacks (rebuilds the glossary outputs
 only, stated in the dated note), and the tests. `config.R`: additions only (the `quiz` stage and `CFG_QUIZ`); targets read
-`config.R`, so test 17 is the gate. `_targets.R`: the new `cfg_quiz` and `quiz_*` targets only.
+`config.R`, so test 18 is the gate. `_targets.R`: the new `cfg_quiz` and `quiz_*` targets only.
 
 **Protected files are not edited:** `R/fetch.R`, `R/bin.R`, `R/confirm.R`, `R/confirm_fresh.R`, `R/signal_b.R`,
 `R/forecast*.R`, `plans/forecast_s110.sha256`. Verified at the end by `git diff origin/main --stat -- <that list>` being
 empty and `shasum -c plans/forecast_s110.sha256` passing. New code lives in new files only: `R/faq_quiz.R`, `quiz/`,
 `scripts/build_quiz.R`, `dashboard/quiz.qmd`, `dashboard/_quiz.md` (generated), `dashboard/lib/quiz-core.js`,
-`dashboard/lib/quiz.js`, `dashboard/css/quiz.css`, tests.
+`dashboard/lib/quiz.js`, `dashboard/_quiz_scripts.html`, `dashboard/css/quiz.css`, tests.
 
-**Proof that only new targets become outdated (test 17).** On a copy-on-write clone of the main checkout's store made with
-`cp -cRp` (never a symlink; the same safe-deletion size and age checks and `git check-ignore` as 0033's step 2; main is
-only read; no other store is cloned): (1) with the post-#28 code and before any quiz addition, record
-`targets::tar_outdated()` as the baseline (`quiz/outdated_baseline.txt`); (2) after the quiz targets and `cfg_quiz` exist,
-record it again; (3) the set difference after minus baseline must be only `cfg_quiz`, `quiz_*` and cheap `cfg_*` targets
-(one that reads only `CONFIG`); anything else stops INDETERMINATE with the names and asks the owner; (4) only then
-`tar_make(names = tidyselect::starts_with("quiz"))`. Because the inputs are file targets, nothing upstream of a quiz target
-is a data target, so the gate has nothing to say about `cadences`, `manifest` or `other_sectors`. Always-cue targets that
-show as outdated by design are excluded **by name** (`forecast_history_code`, `forecast_db`, `faq_orbit_attempt`,
-`faq_orbit_file`), never by pattern.
+**Proof that only new targets become outdated (test 18; review F10).** On a copy-on-write clone of the main checkout's store
+made with `cp -cRp` (never a symlink; the same safe-deletion size and age checks and `git check-ignore` as 0033's step 2; main
+is only read; no other store is cloned). Two facts about that store are stated, not assumed: the main checkout is behind
+`origin/main` (by 5 commits when this was reviewed), and PR #27's `b110_*` targets are unbuilt there, so a baseline taken
+there already lists outdated targets that have nothing to do with the quiz. So: (1) with the post-#28 code merged in and
+before any quiz addition, record `targets::tar_outdated()` as the baseline and write its **count and names** to
+`quiz/outdated_baseline.txt` (that file is committed with the build; a baseline of unknown size is not accepted), together
+with `targets::tar_sitrep()` for the targets that are built, so "already outdated" is told apart from "never built"; (2) after
+the quiz targets and `cfg_quiz` exist, record both again; (3) the **set difference** (after minus baseline) must be only
+`cfg_quiz`, `quiz_*` and cheap `cfg_*` targets (one that reads only `CONFIG`), and no target that `tar_sitrep` showed built
+in the baseline may be newly outdated unless it is a `quiz` one; anything else stops INDETERMINATE with the names and asks the
+owner; (4) only then `tar_make(names = tidyselect::starts_with("quiz"), shortcut = TRUE)` (shortcut, because of the edge to
+`faq_values_file` and the always-cue upstream `faq_orbit_attempt`, see "Inputs"). No by-name list of always-cue targets is
+kept: an always-cue target is outdated in the baseline and in the after-set alike, so a set difference already ignores it,
+and a by-name exclusion could only hide a real change in one of them (the earlier draft's list is dropped, review F10).
 
 ## Tests (written first; each seen red, the red run recorded in the dated note)
 
@@ -273,95 +363,137 @@ each. Three outcomes everywhere a check can fail to decide.
 
 1. **Inputs.** `quiz_read_inputs()` reads the three files. Red: a `values.json` with its tables emptied returns INDETERMINATE
    with the reason, not a bank of zero questions that "passes"; unreadable `terms.yml`, a `quiz.yml` template naming a
-   `faq_entry` or glossary id that does not exist, each abort naming the id.
-2. **Every number is looked up.** For every option and every number in a stem or explanation, the bank's `provenance` is
-   recomputed by an independent lookup in `values.json` (a second, simple implementation) and the shown string compared. Red:
-   a bank in which one correct option's shown value was typed over (`109` replaced by `110`) fails; a distractor with no
-   recorded origin fails.
+   `faq_entry` or glossary id that does not exist, each abort naming the id; **a template naming a column or scalar key that
+   is not in `values.json` (a vanished or renamed column) aborts naming the key** (review F12), not a smaller bank.
+2. **Every number is looked up and formatted by the FAQ's formatter.** For every option and every number in a stem or
+   explanation, the bank's `provenance` is recomputed by an independent lookup in `values.json` (a second, simple
+   implementation) and the shown string compared with `faq_cell_text(x, decimals)` (`R/faq.R:669`) on the column's
+   decimals, or the scalar's `shown` (review F2). **A changed fixture cell changes exactly that answer:** the fixture is
+   rebuilt with one cell changed (for example one `length_d`), the bank is regenerated, and the only differences are the
+   questions that read that cell (review F12). Red: a bank in which one correct option's shown value was typed over (`109`
+   replaced by `110`) fails; a distractor with no recorded origin fails; a bank that shows the raw `27.8055555555556` fails;
+   a generator that ignores the changed cell (answers from a cached copy) fails the changed-cell comparison.
 3. **Distractors.** For each rule key: the option count equals `quiz_n_options`; every shown string is distinct after
    display rounding and the gap between any two exceeds `quiz_min_distractor_gap`; none equals the truth; integers stay
    integers, non-negative quantities stay non-negative; a family with too few real neighbours falls back to scales and the
    fallback is reported; if even that cannot produce enough distinct options the question is skipped with the reason
    (INDETERMINATE for that family), never short. Red: a scale factor of 1 (distractor equals truth) fails; a factor of
    1.0001 that rounds to the same shown string fails; a one-row table with a neighbour-only rule is skipped, not padded.
-4. **Exactly one correct answer, and it is right.** An independent recomputation (compare, sort, membership) agrees with the
-   marked option; a `pair_larger` question with equal cells never exists. Red: a fixture with two sectors of the same
-   length, and a stub generator that does not drop ties, fails; a `tf_membership` whose false sector is in the list fails.
-5. **Pair, MC and difficulty generation (micromort's tests, adapted).** Ratio bounds from config; per-item cap
-   (`quiz_max_uses_per_item`); no mirrored pair; tercile bins roughly equal; a tied set of ratios gives `unrated`, not
-   `mixed`; a different seed gives a different order, the same seed the same. Red: a pair of ratio 1.0; a mirrored pair; a
-   cap of 4 uses; a stub that returns the legacy label "mixed" on tied breaks.
-6. **Ranking.** Correct rank is descending by the cell; no adjacent ratio below `quiz_min_item_ratio`; no item twice in or
-   across questions; `quiz_items_per_rank` respected. Red: the tie fixture.
-7. **The tau scorer exists twice, so it is cross-tested.** R `quiz_tau()` writes a fixture (perfect, reversed, one swap, k of
-   2, 3 and 4, a mis-sized input) to `tests/fixtures/quiz_tau.json`; the Node test reads it and checks `quiz-core.js`; the R
-   test regenerates the fixture and fails when the committed copy differs (staleness). Invalid input aborts in both. Red: a
-   JS scorer that counts k(k-1)/2 - 1 pairs; an R scorer that accepts a non-permutation.
-8. **Determinism and RNG hygiene.** Two builds from the same inputs give byte-identical `quiz/quiz.json`; the caller's
+4. **Exactly one correct answer, and it is right.** An independent recomputation (compare, membership of the term's own
+   `short`) agrees with the marked option; a `pair_larger` question with equal cells never exists. Red: a fixture with two
+   sectors of the same length and a stub generator that does not drop ties fails; a `mc_term` bank in which a distractor's
+   `short` equals the correct one fails.
+5. **Pair and MC generation (micromort's tests, adapted to v1).** Ratio bounds from config (the pool is the outliers; the
+   pool size is reported); per-item cap (`quiz_max_uses_per_item`); no mirrored pair; a different seed gives a different
+   order, the same seed the same. Red: a pair of ratio 1.0; a mirrored pair; a cap of 4 uses.
+6. **Completed sectors only; the as-of date.** On a fixture with sectors completed, in progress and scheduled and one
+   truncated sector (shaped like `faq/values.json:1657-1663`), no stem, option or distractor reads an in-progress or scheduled
+   row; every count-question stem carries the table's `as_of` date through the FAQ's date formatter; a count whose `as_of`
+   is null yields no question. Red: a stub that reads every row puts the truncated 12.4-day sector in a `pair_larger`
+   question and fails; a stem without the date fails; the date typed in the template instead of looked up fails test 8 and
+   this one.
+7. **Determinism and RNG hygiene.** Two builds from the same inputs give byte-identical `quiz/quiz.json`; the caller's
    `.Random.seed` is identical before and after generation; setting a global seed before the call does not change the
    output. Red: a generator using `sample()` unseeded (two builds differ); one calling `set.seed()` globally (the seed state
    test fails); a `Sys.time()` stamp in the JSON.
-9. **No hand-typed numbers in the words or the front end.** `quiz/quiz.yml`, `dashboard/quiz.qmd`,
+8. **No hand-typed numbers in the words or the front end.** `quiz/quiz.yml`, `dashboard/quiz.qmd`,
    `dashboard/lib/quiz-core.js`, `dashboard/lib/quiz.js`, `dashboard/css/quiz.css` and `R/faq_quiz.R` are scanned for digits
-   and spelled quantities outside an allow-list whose every entry has a reason (an entry with none fails the build). Reuses
+   and spelled quantities outside an allow-list whose every entry has a reason (an entry with none fails the build). **The
+   scan of the JS and CSS reads prose strings only** (string literals that are displayed text), not the code: a digit in
+   `[0]`, a `1` in an index or a CSS length is not a typed fact and would make the scan cry wolf (review F12). Reuses
    `find_typed_numbers_qmd()` and `find_typed_numbers_js()` (`R/dashboard_checks.R`) and the YAML sibling from 0033. Red:
-   "ten questions" and `10` typed in `quiz.yml`; a sentence with a digit in `quiz.js`.
-10. **A home value never appears as a literal elsewhere** (owner rule: the build must fail). Every scalar `shown` string
-    and every table-cell string of `values.json` of at least a stated length is searched as a whole token in the hand-written
-    files above and in `R/faq_quiz.R`, outside a reasoned allow-list. The scan **refuses to certify** when it collected fewer
-    values than a stated minimum (an empty `values.json` cannot pass). Red: `2,457,000` planted in `quiz.yml`; the sector
-    count planted in the JS; an empty values file gives exit 3, not 0. Falsification recorded with the result (the
-    verification rule: emptying the value list makes the scan fail).
-11. **Settings are in config.** No setting literal (option count, scale factor, window, cap, seed) in `R/faq_quiz.R`
+   "ten questions" and `10` typed in `quiz.yml`; a sentence with a digit in a displayed string in `quiz.js`; and, to show the
+   scope is right, a digit in an array index in `quiz.js` stays green.
+9. **A home value never appears as a literal elsewhere** (owner rule: the build must fail). Every scalar `shown` string
+   and every table-cell string of `values.json` of at least a stated length is searched as a whole token in the hand-written
+   files above and in `R/faq_quiz.R`, outside a reasoned allow-list. The scan **refuses to certify** when it collected fewer
+   values than a stated minimum (an empty `values.json` cannot pass). Red: `2,457,000` planted in `quiz.yml`; the sector
+   count planted in the JS; an empty values file gives exit 3, not 0. Falsification recorded with the result (the
+   verification rule: emptying the value list makes the scan fail).
+10. **Settings are in config.** No setting literal (option count, scale factor, window, cap, seed) in `R/faq_quiz.R`
     (the 0030 settings test applied to the new file); `cfg_quiz` keys equal `CONFIG_STAGES$quiz`. Red: `n_options <- 4`
     typed in the file.
-12. **Links.** Every explanation holds a link to its FAQ entry (the question text exists in `faq.yml`) and at least one
-    glossary link to an id in `terms.yml`; the first occurrence of each glossary term (the per-term match strings of 0033
-    test 8, reusing its scan function if its signature allows, else a sibling) in a stem and in an explanation is a link;
-    every linked id exists; the term list is read with a minimum count. Red: an explanation with no FAQ link; a link to a
-    missing id; "cadence" unlinked on first use.
+11. **Links.** Every explanation carries a `faq` reference to an entry whose question text exists in `faq.yml` and at least
+    one `term` reference to an id in `terms.yml`; the first occurrence of each glossary term (the per-term match strings of
+    0033 test 8, reusing its scan function if its signature allows, else a sibling) in a stem and in an explanation is a
+    `term` reference; every referenced id exists; no URL or `href` string appears anywhere in `quiz/quiz.json` (links are
+    ids); the term list is read with a minimum count. Red: an explanation with no FAQ reference; a reference to a missing id;
+    "cadence" plain on first use; an `href` string in a stem.
+12. **JSON escaping.** A glossary `short` text containing `<` and `</script>` (planted in a fixture `terms.yml`) comes out of
+    the writer as `<` and `</script>`; `_quiz.md` contains exactly one `</script>` for the data block; parsing
+    the block back as JSON returns the original text. Red: a writer that does not escape ends the block at the planted
+    `</script>` and fails the one-close-tag count (review F12).
 13. **`scripts/build_quiz.R --check` has three outcomes and exit codes 0/1/2/3.** 0: `_quiz.md` and `quiz/quiz.json` are
-    byte-identical to the build and the recorded source hashes equal the files now; 1: stale (one word of `quiz.yml`, or
-    `values.json` changed since the bank was built), naming the newer file; 2: usage; 3: INDETERMINATE (a missing or
-    unreadable input), never 0. Red: one word edited without a rebuild exits 1; a deleted `values.json` exits 3; an unknown
-    argument exits 2.
-14. **Both builds carry the same quiz (0033's test 12, kept to its plan).** The raw-HTML block of the artifact's `quiz`
-    section, after id rewriting, equals the block of `_quiz.md` byte for byte; the rendered `quiz.html` carries the same
-    JSON text; the nav pill is in both; `artifact_problems()` passes the quiz section and still fails a digit in a chart page
-    and an exemption entry with no reason; `artifact_link_problems` passes the links to `faq` and `glossary`. A Node test
-    drives `mountRoute()` for `quiz` and asserts it calls neither `mountPage` nor `renderDetails`. Red: an artifact built from
-    a stale `_quiz.md`; the pill removed; the old `mountRoute()` (the "star list could not be read" error).
-15. **Behaviour in a rendering engine, both builds.** `check_artifact_browser.mjs` (plus a row in
-    `plans/artifact_browser_check.csv`, and the same probe on the site page) answers one question of each format by real
+    byte-identical to the build and the recorded hash of the **read sub-document** of `values.json` equals that of the file
+    now; 1: stale (one word of `quiz.yml`, or a cell the quiz reads changed since the bank was built), naming the newer file;
+    2: usage; 3: INDETERMINATE (a missing or unreadable input), never 0. **Only keys read are hashed** (review F8): changing
+    `scalars.orbit_fetched` or `scalars.commit_at_rebuild` in `values.json` (`faq/values.json:109-129`) leaves exit 0.
+    Red: one word edited without a rebuild exits 1; a changed `length_d` cell exits 1; a deleted `values.json` exits 3; an
+    unknown argument exits 2; a whole-file hash (stub) turns the `orbit_fetched` case to exit 1 and fails.
+14. **One `tar_make()` updates page and quiz (review F5).** Two parts, no store of the project is read or run.
+    (a) Static: for the real `_targets.R`, the dependencies of the `quiz_values_in` command (`targets::tar_deps_raw` on the
+    parsed command, or the manifest's command text) contain the symbol `faq_values_file`. (b) Behaviour on a scratch
+    project built in a temporary directory by the test: a small `_targets.R` with a source file, a target that writes a
+    derived file (the stand-in for `faq_values_file`), a file target on the derived file (the stand-in for
+    `quiz_values_in`, with the edge written the way the plan specifies) and a downstream target. Run `tar_make()` once to
+    build, change the source, run `tar_make()` **once**, and assert the downstream target is current and its value reflects
+    the changed source (not the old bytes). Red: the same scratch project with the edge dropped (the file target names the
+    path only) is stale after one run and needs a second, so the test fails on it; (a) fails for a real `_targets.R` whose
+    quiz target lacks the symbol.
+15. **Both builds carry the same quiz, through named routes.** The raw-HTML block of the artifact's `quiz` section, after id
+    rewriting, equals the block of `_quiz.md` byte for byte; the rendered `quiz.html` carries the same JSON text; the nav
+    pill is in both; the artifact section has `data-static` (`quiz` is in `ARTIFACT_NUMBER_EXEMPT_PAGES`,
+    `R/dashboard_artifact.R:68`, which is what line 420 reads); a rule from `quiz.css` is present in the built artifact
+    (the CSS list at `R/dashboard_artifact.R:493`); each of `quiz-core.js` and `quiz.js` is loaded exactly once per build and
+    never from inside the quiz block; `artifact_problems()` passes the quiz section and still fails a digit in a chart page
+    and an exemption entry with no reason; `artifact_link_problems` passes the links to `faq` and `glossary` in the
+    markup; the FAQ's `artifact_term_usage()` result before and after the `qmd_expand` edit is compared and the difference
+    listed (review F7). A Node test drives `mountRoute()` for `quiz` and asserts it calls neither `mountPage` nor
+    `renderDetails`. Red: an artifact built from a stale `_quiz.md`; the pill removed; the old `mountRoute()` (the "star list
+    could not be read" error); `quiz` in `DASHBOARD_STATIC_PAGES` only (no `data-static`); the CSS argument removed from
+    line 493 (rule absent); a second script tag inside the block.
+16. **Behaviour in a rendering engine, both builds.** `check_artifact_browser.mjs` (plus a row in
+    `plans/artifact_browser_check.csv`, and the same probe on the site page) answers one question of each v1 format by real
     clicks, checks that the correct and wrong states are shown by symbol and word, that the explanation carries the FAQ and
     glossary links, that the round summary appears, that there is no horizontal scroll, no console error, and **no network
-    request other than to the page's own origin**. Contrast is measured on the **feedback states** by forcing each state in
-    a scratch copy of the page (not the shipped file), in light and dark. Red: an `fetch()` to an external URL added to a
-    scratch copy fails the network probe; a scratch CSS with a low-contrast wrong state fails the contrast probe (a screenshot
-    of the resting state would not have seen it).
-16. **JS logic (pure module).** `node --test dashboard/tests/quiz.test.mjs`: scoring of each format, skipped is zero, the
-    round summary and baseline from `n_options`, round index wraps, no `Math.random`. Red: credit for a skipped question;
-    a baseline typed as one half; a `Math.random()` call (grep test on `quiz-core.js` and `quiz.js`).
-17. **Nothing else outdated, and protected files untouched.** The store-clone set difference above, with the exclusions
-    named; `git diff origin/main --stat` over the protected list empty; the forecast hash verifies. Red: in a scratch copy
-    of the project (never in the worktree) a one-character edit to `R/fetch.R` makes `fetched` appear in the difference,
-    proving the check can see it (0033 tested this only on fixtures; here it is run live); an always-cue target missing from
-    the exclusion list shows in the difference.
-18. **Growth and thin data.** A fixture with one more sector gives more questions and **no edit to `quiz.yml`**; a fixture
-    with only two sectors gives no `rank` question and says so (INDETERMINATE for that family) instead of failing or padding.
+    request other than to the page's own origin**. **It clicks a FAQ link and a glossary link in the rendered quiz in each
+    build and asserts where it lands** (the artifact: the `faq` section becomes visible, the glossary term's tab opens; the
+    site: `faq.html` and `glossary.html#term-<id>` load), which is the only check that can see a link the JSON-in-script
+    path would have broken (review F1: the artifact's rewrite and link check both skip script content). Contrast is
+    measured on the **feedback states** by forcing each state in a scratch copy of the page (not the shipped file), in light
+    and dark. Red: an `fetch()` to an external URL added to a scratch copy fails the network probe; a scratch `quiz.js`
+    that writes `href="faq.html"` into the artifact fails the click test (the click lands on a missing page); a scratch CSS
+    with a low-contrast wrong state fails the contrast probe (a screenshot of the resting state would not have seen it).
+17. **JS logic (pure module).** `node --test dashboard/tests/quiz.test.mjs`: scoring of each v1 format, skipped is zero,
+    the round summary and baseline from `n_options`, previous/next bounds, anchor building from an id per build (site form,
+    artifact form, missing build attribute is an error), no `Math.random`. Red: credit for a skipped question; a baseline
+    typed as one half; a `Math.random()` call (grep test on `quiz-core.js` and `quiz.js`).
+18. **Nothing else outdated, and protected files untouched.** The store-clone baseline and set difference above (count and
+    names recorded; `tar_sitrep` for built targets); `git diff origin/main --stat` over the protected list empty; the
+    forecast hash verifies. Red: in a scratch copy of the project (never in the worktree) a one-character edit to
+    `R/fetch.R` makes `fetched` appear in the difference, proving the check can see it (0033 tested this only on fixtures;
+    here it is run live); a baseline that is an empty file is refused (INDETERMINATE), since an empty baseline makes every
+    outdated target look new.
+19. **Growth and thin data.** A fixture with one more completed sector gives more `pair_larger` or `mc_number` questions
+    where its values qualify and **no edit to `quiz.yml`**; a fixture with no pair inside the ratio window gives no
+    `pair_larger` question and says so (INDETERMINATE for that family) instead of failing or padding.
 
 The existing glossary, FAQ, dashboard-checks, artifact and two-builds-cost tests stay green; where one lists pages or terms
 (the page list, seed terms) the change is one line and stated in the note.
 
-## Order of work (after #28 merges and this branch takes `origin/main`)
+## Order of work (after #28 merges; then `git merge origin/main` before any build commit)
 
-1. Tests 1 to 8 and 11 red against stubs; then `R/faq_quiz.R`, `cfg_quiz` and `CONFIG_STAGES$quiz`; record the red runs.
-2. Targets (`cfg_quiz`, the three file targets, `quiz_bank`, `quiz_check`, `quiz_bank_file`); the store clone, baseline and
-   gate (test 17); only if the gate passes, `tar_make(names = starts_with("quiz"))`; write `quiz/quiz.json`.
-3. `quiz/quiz.yml`; run tests 9, 10, 12; add any missing glossary term the scan lists.
-4. `scripts/build_quiz.R` (`--check`), `quiz.qmd`, `quiz-core.js`, `quiz.js`, `quiz.css`, the nav pill, the artifact edits;
-   tests 13, 14, 16.
-5. Build both dashboards; run the browser check on both (test 15) and the post-render contrast check; confirm the same
+0. `git merge origin/main` on `faq-quiz` (a merge commit, no rebase, no force-push); check the diff against `origin/main`
+   holds only this plan and later quiz files.
+1. Tests 1 to 7 and 10 red against stubs (test 14a and 14b also, they need no `R/faq_quiz.R`); then `R/faq_quiz.R`,
+   `cfg_quiz` and `CONFIG_STAGES$quiz`; record the red runs.
+2. Targets (`cfg_quiz`, the three file targets with `quiz_values_in` naming `faq_values_file`, `quiz_bank`, `quiz_check`,
+   `quiz_bank_file`); the store clone, baseline and gate (test 18); only if the gate passes,
+   `tar_make(names = starts_with("quiz"), shortcut = TRUE)`; write `quiz/quiz.json`.
+3. `quiz/quiz.yml`; run tests 8, 9, 11, 12; add any missing glossary term the scan lists.
+4. `scripts/build_quiz.R` (`--check`), `quiz.qmd`, `_quiz_scripts.html`, `quiz-core.js`, `quiz.js`, `quiz.css`, the nav pill,
+   the artifact edits; tests 13, 15, 17.
+5. Build both dashboards; run the browser check on both (test 16) and the post-render contrast check; confirm the same
    questions appear in both.
 6. Cost: record seconds and bytes of the `quiz`, `dashboard` and `dashboard-artifact` stages in `plans/run_log.csv`; update
    the two-builds cost report (`DASHBOARD_COST` file patterns gain `^R/faq_quiz\.R$`, `^scripts/build_quiz\.R$`, `^quiz/`,
@@ -374,70 +506,119 @@ One branch, one pull request (separate commits), opened after #28 merges; the ag
 Nothing here is measured yet; the figures are estimates from the micromort measurements and from 0033's dated note.
 
 - **Generation (once, shared):** the `quiz_*` targets read three small files; an estimated second or two of R time, run only
-  when an input changes. No data read, no network.
+  when an input changes. No data read, no network of their own (the upstream `faq_orbit_attempt` is the FAQ's, see
+  "Inputs").
 - **Site:** one more `.qmd` in a ten-page render (5.6 s and 2,018,381 bytes at 0033's note): an estimated half second and
   the page's weight, which is the JSON plus the two scripts and one stylesheet. The micromort plain-JS page is 132 kB for 94
-  kB of JSON (50 pairs); this bank is estimated at the same order, under about 150 kB for the page.
+  kB of JSON (50 pairs); v1 is one round of a few questions, so it is estimated well below that, under about 150 kB for the
+  page.
 - **Artifact:** the same bytes once more inside the single page (the JSON appears in each build, so the second build's
   bytes cost is the quiz's own size, not a multiple), an estimated second of build time, and, the real cost, more browser
-  check rows: the artifact's checks took 181.9 s in 0033's note and are the long part; each added probe is estimated at
-  seconds, so an estimated 10 to 30 s more. A Shinylive alternative would add about 60 MB to each build (measured on
-  micromort) and is not recommended.
+  check rows: the artifact's checks took 181.9 s in 0033's note and are the long part; each added probe (now including the
+  link clicks of test 16) is estimated at seconds, so an estimated 10 to 30 s more. A Shinylive alternative would add about
+  60 MB to each build (measured on micromort) and is not recommended.
 - The owner asked for the second build's cost to be tracked: step 6 puts measured values in `plans/run_log.csv` and the
   two-builds cost report, and the dated note quotes them next to the estimates above.
 
 ## What updates automatically when new data arrives
 
-New data in a registered held table, `tar_make()`, `faq/values.json` rewrites, the `quiz_values_in` file target sees a new
-hash, `quiz/quiz.json` rewrites, `build_quiz.R`, both builds. By family: a new sector adds `mc_number`, `pair_larger` and
-`rank` questions with no yml edit; the sector counts and the example star's list change their questions' answers and
-distractors when MIT's table or `other_sectors` change; held-data questions follow the held table. Not automatic, by design:
-the question templates, the explanation words, the glossary terms and the allow-lists. A scheduled `tar_make()` is not part of
-this plan.
+New data in a registered held table, one `tar_make()`: `faq/values.json` rewrites, the `quiz_values_in` file target (which
+depends on `faq_values_file`) rebuilds in the same run, `quiz/quiz.json` rewrites, `build_quiz.R`, both builds. By family:
+a new completed sector adds `pair_larger` questions only if its values fall in the ratio window; the sector counts and their
+as-of date change their questions' answers and distractors when MIT's table changes; held-data questions follow the held
+table. Not automatic, by design: the question templates, the explanation words, the glossary terms and the allow-lists. A
+scheduled `tar_make()` is not part of this plan.
+
+## Deferred (not in v1; recorded so they are not lost)
+
+- `rank` (put sectors in order) and with it the Kendall tau scorer in R and JS and its cross-test: the pool is about 5
+  outlier sectors (review F9).
+- `tf_membership` (was the example star observed in sector S): `lists.star_sectors` is prose, the answer is "no" for 109 of
+  112 (review F4).
+- Difficulty tiers and the difficulty badge and selector; result bands (`quiz_band_edges`); a topic filter by FAQ entry
+  (tags); a format selector; the question-count selector; several rounds and "next round".
+- Per-sector number questions (how long was sector S): trivia, not understanding (review F9).
+- BTJD-to-calendar-date conversion (micromort's combined format), local history, streaks, confidence ratings, an analytics
+  page, deep links to FAQ entries, drag and drop ranking.
 
 ## Out of scope
 
 - Any analysis of signal B, any gate, any new cutoff; Sector 110's field coverage.
-- The BTJD-to-date conversion question, local history, streaks, confidence ratings and an analytics page (deferred, owner
-  questions 4 and 9); any leaderboard or score upload (not applicable).
+- Local history, streaks, confidence ratings and an analytics page; any leaderboard or score upload (not applicable).
 - Phone-width layout.
 - A scheduled refresh.
-- Editing any protected file, the FAQ's own code beyond the artifact constants named above, or the frozen forecast.
+- Editing any protected file, the FAQ's own code beyond the artifact constants and the term-usage expansion named above, or
+  the frozen forecast.
 
 ## Limits
 
 - The held-data questions are about one held sector today (Sector 98's table), so those families have few neighbours and
   rely on scale distractors; the plan says so rather than inventing sectors.
+- The `pair_larger` pool is the outlier sectors (about 5 today); it can be empty, and then there is no such question.
 - A quiz question is only as right as `values.json`; the quiz inherits the FAQ's checks and adds its own (tests 2 and 4:
-  a second implementation of each answer), not an independent source of facts.
+  a second implementation of each answer), not an independent source of facts. A count is right only as of the table's
+  `as_of` date, which the stem states.
 - The mission's orbit-number check currently FAILs on a real fact (0033's note); no quiz question uses it.
 - Gap and spread statistics describe a sample of the sector, and a stem that asks about them says "among the held stars".
 
-## Open questions for the owner
+## Decisions on the owner questions (adopted from the review, round 1)
 
-1. **Plain JavaScript or Shinylive?** Recommended: plain JavaScript reading generated JSON (reasons above: the artifact cannot
-   see a Shinylive chunk, one route from data to numbers, about 60 MB per Shinylive quiz against about 130 kB).
-2. **Quiz inputs: the committed `faq/values.json` (file targets) or the `faq_values` target?** Recommended: the committed
-   file, so no quiz target can reach a data or network target and the page and quiz read the same bytes.
-3. **Order of questions: pre-built seeded rounds in the JSON, or a client-side shuffle on each play?** Recommended: pre-built
-   seeded rounds (the owner's rule allows seeded randomness only; a browser shuffle would be unseeded).
-4. **Which formats in v1?** Recommended: `pair_larger`, `mc_number`, `tf_membership`, `rank`, `mc_term`; defer the BTJD-to-date
-   conversion question (micromort's combined format) to a follow-up.
-5. **Ranking input: move-up and move-down buttons, or drag and drop?** Recommended: buttons (keyboard accessible, no CDN code).
-6. **One Quiz page with a selector for the format, or one page per format?** Recommended: one page, one nav pill, a round
-   mixes formats, with a topic filter by FAQ entry.
-7. **Link target in an explanation: the FAQ page with the entry's question as the link text, or a deep link to the entry?**
-   Recommended: the page with the question as text in v1 (0033 dropped per-entry anchors because the artifact reads a
-   fragment as a page name); deep links as a follow-up.
-8. **May the quiz ask about the "checks" table?** Recommended: no (they are findings, one is a FAIL about the mission table).
-9. **Local history and streaks (browser storage only, no upload) in v1?** Recommended: not in v1; revisit after the quiz is
-   used.
-10. **One pull request after #28 merges, with the plan and the build as separate commits?** Recommended: yes.
+The ten questions of the first draft are decided; the plan adopts the review's answers. Nothing remains open for the owner
+except what is listed under "Still open".
+
+1. Plain JavaScript reading generated JSON, not Shinylive (reasons above).
+2. Quiz inputs: the committed `faq/values.json` through file targets, **with a real edge to `faq_values_file`** so one
+   `tar_make()` suffices (changed from the first draft's "no upstream edge"; see "Inputs", test 14).
+3. Pre-built seeded round(s) in the JSON, no client-side shuffle.
+4. v1 formats: `mc_number` (scalar facts and cadence), `mc_term`, `pair_larger` on outliers only; `rank`, `tf_membership`
+   and the rest deferred (changed from the first draft's five formats).
+5. Ranking input: not applicable in v1 (no `rank`); buttons when `rank` comes.
+6. One Quiz page, one nav pill, one seeded round; no format selector, no topic filter (changed from the first draft).
+7. Explanation links: the FAQ page with the entry's question as link text, built by `quiz.js` from ids; deep links later.
+8. The "checks" table is not asked.
+9. No local history or streaks in v1.
+10. One pull request after #28 merges, plan and build as separate commits.
+
+### Still open
+
+None.
 
 ## Review
 
-Not yet reviewed. Issue #32 asks for a review by a stronger model before building.
+Round 1 (Fable): findings F1 to F13, dispositions below. Issue #32 asks for the plan to be reviewed by a stronger model
+before building; round 2 would check the dispositions and the revised test list.
+
+### Review round 1: dispositions
+
+Cited lines were checked against this branch (the FAQ files from #28 are present in it) before being relied on.
+
+| # | Sev | Finding | Disposition (plan lines are of this revision, by section) |
+|---|---|---|---|
+| F1 | major | quiz links not rewritten for the artifact; link check strips `<script>` | **Applied.** Ids in the data, anchors built by `quiz.js` per build ("Questions, options and feedback": Links; test 11 forbids any URL in the JSON; test 16 clicks a link in each build and has a red case; test 17 tests the anchor builder). Lines verified: `R/dashboard_artifact.R:406-409` (fixed-string rewrite), `:618` (script strip) |
+| F2 | major | table cells have no `shown`; use the FAQ formatter | **Applied.** "Question families": Formatting (`faq_cell_text()` `R/faq.R:669`, `faq_fmt()` `:489`; raw cell `faq/values.json:1569` verified); test 2 recomputes through them, with the raw-value red case |
+| F3 | major | table includes in-progress and scheduled sectors; counts need an as-of date | **Applied.** "Question families": Completed sectors only and the as-of date (`faq/values.json:1657-1663`, `:1670` verified); new test 6 |
+| F4 | major | `star_sectors` items are prose; "not observed" overclaims | **Moot by design.** `tf_membership` is deferred (F9 decision); `lists.star_sectors` is stated as not asked, with the reason (`faq/values.json:2216` verified) |
+| F5 | major | no edge to `faq_values_file` | **Applied by design, no store run.** `quiz_values_in` names `faq_values_file` in its command ("Inputs"; `_targets.R:1002` verified); new test 14: static check of the real command plus a scratch-project test that one `tar_make()` suffices, red = edge dropped; consequences stated (shortcut build, gate) |
+| F6 | major | quiz.css never reaches the artifact; script loading specified twice; `data-static` keyed on the wrong constant | **Applied.** "Both builds": the CSS route (edit the list at `R/dashboard_artifact.R:493`), one script-loading path per build (`:505`), `quiz` added to `ARTIFACT_NUMBER_EXEMPT_PAGES` as well as `DASHBOARD_STATIC_PAGES` (`:420`, `:64`, `:68` verified); test 15 with red cases for each |
+| F7 | minor | `artifact_term_usage` reads raw qmd; quiz.qmd is include-only | **Applied.** "Both builds": the `qmd_expand` edit (`R/dashboard_artifact.R:446-451`; `dashboard/faq.qmd` verified include-only) and its effect on the FAQ's usage output stated; test 15 lists the before/after difference |
+| F8 | minor | `values.json` holds per-rebuild keys; whole-file hash churns | **Applied.** "Inputs": hash only the keys read (`faq/values.json:109-129` verified); test 13 has the `orbit_fetched` case and a whole-file stub as its red input |
+| F9 | minor | data does not support per-sector or rank questions | **Applied (orchestrator decision).** v1 shrunk: `mc_number` on scalar facts and cadence, `mc_term`, `pair_larger` on outliers only; one page, one seeded round; deferrals listed in "Deferred"; config keys, verdict rows, tests and order of work trimmed to match |
+| F10 | minor | test 17 baseline blind to already-outdated targets; redundant by-name exclusions | **Applied.** "Proof that only new targets become outdated": record baseline count and names, diff `tar_sitrep` for built targets, by-name list dropped (a set difference already ignores always-cue targets), main checkout behind `origin/main` and PR #27's unbuilt `b110_*` targets noted; now test 18, with the empty-baseline red case |
+| F11 | minor | rebase needs force-push | **Applied.** "Dependency" and "Order of work" step 0: `git merge origin/main` after #28 merges, before any build commit |
+| F12 | minor | missing tests | **Applied.** Vanished column/scalar key: test 1. Changed fixture cell changes exactly that answer: test 2. `<` and `</script>` escaped in the JSON: new test 12. Test 8 (formerly 9) scans prose strings only |
+| F13 | minor | verdict rows missing | **Applied.** "Verdict per component": timer #58, third `STATS_URL` fetch (`quiz_shinylive.qmd:134`, `:242` verified), difficulty and count selectors (`R/quiz.R:765-772`), go back (`:750`), difficulty badge (`:982`), profile filter (`:48`), chronic quiz direction and absolute-value comparison with its data-regression tests (that file's body is not read in detail; the verdict rests on the chronic data being micromort-specific, and is flagged as such in the row) |
+
+Renumbering: the first draft's tests 1-8 are 1-5 and 7 here (its test 6 `rank` and test 7 tau cross-test are deferred with
+their features); old 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 are now 8, 9, 10, 11, 13, 15, 16, 17, 18, 19, with new tests 6, 12 and 14
+inserted.
 
 ## Dated notes
 
 Nothing above this heading is edited except by a dated revision section. Each note is dated and only appended.
+
+### 2026-11-16: revision after review round 1
+
+Plan only, no code, no run, no store read or built. `plans/0035-faq-quiz.md` revised in place before any build (nothing had
+been built, so the body is the plan of record); dispositions F1 to F13 are in "Review round 1: dispositions". Behaviour
+change worth the owner's eye: the plan now edits `artifact_term_usage()` so include-only pages are expanded, which changes
+the FAQ's recorded glossary uses in the artifact (test 15 lists the difference). Open owner questions: none.
