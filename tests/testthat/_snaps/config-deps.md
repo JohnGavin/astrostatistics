@@ -126,16 +126,22 @@
       [241] "gaia_adql_params"                   "gaia_adql_vari"                    
       [243] "gaia_vari_tables"                   "exofop_toi_url"                    
       [245] "exofop_ctoi_url"                    "followup_tries"                    
-      [247] "followup_retry_wait_s"              "data_dir"                          
-      [249] "run_log_csv"                        "control_log_stage"                 
-      [251] "plans_dir"                          "plan_files"                        
-      [253] "hf_repo"                            "hf_stage_dir"                      
-      [255] "hf_row_group"                       "hf_star_columns"                   
-      [257] "read_one_star_target_s"             "read_speed_reps"                   
-      [259] "metrics_db"                         "metrics_csv"                       
-      [261] "metrics_seconds"                    "disk_min_free_gib"                 
-      [263] "disk_hard_floor_gib"                "disk_poll_seconds"                 
-      [265] "disk_per_star_parents"             
+      [247] "followup_retry_wait_s"              "faq_orbit_times_url"               
+      [249] "faq_orbit_times_path"               "faq_orbit_checked_path"            
+      [251] "faq_orbit_max_age_d"                "faq_orbit_timeout_s"               
+      [253] "faq_orbit_max_bytes"                "faq_user_agent"                    
+      [255] "faq_quantile_type"                  "faq_quartile_probs"                
+      [257] "faq_spread_probs"                   "faq_scales"                        
+      [259] "faq_btjd_tolerance_d"               "faq_mjd_jd_offset"                 
+      [261] "data_dir"                           "run_log_csv"                       
+      [263] "control_log_stage"                  "plans_dir"                         
+      [265] "plan_files"                         "hf_repo"                           
+      [267] "hf_stage_dir"                       "hf_row_group"                      
+      [269] "hf_star_columns"                    "read_one_star_target_s"            
+      [271] "read_speed_reps"                    "metrics_db"                        
+      [273] "metrics_csv"                        "metrics_seconds"                   
+      [275] "disk_min_free_gib"                  "disk_hard_floor_gib"               
+      [277] "disk_poll_seconds"                  "disk_per_star_parents"             
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -327,6 +333,13 @@
       [10] "exofop_toi_url"        "exofop_ctoi_url"       "followup_tries"       
       [13] "followup_retry_wait_s" "download_tries"        "download_timeout_s"   
       
+      $faq
+       [1] "faq_orbit_times_url"    "faq_orbit_times_path"   "faq_orbit_checked_path"
+       [4] "faq_orbit_max_age_d"    "faq_orbit_timeout_s"    "faq_orbit_max_bytes"   
+       [7] "faq_user_agent"         "faq_quantile_type"      "faq_quartile_probs"    
+      [10] "faq_spread_probs"       "faq_scales"             "faq_btjd_tolerance_d"  
+      [13] "faq_mjd_jd_offset"     
+      
       $output
       [1] "data_dir"
       
@@ -384,6 +397,9 @@
       
       $cfg_exofop
       [1] "CFG_EXOFOP"
+      
+      $cfg_faq
+      [1] "CFG_FAQ"
       
       $cfg_fetch
       [1] "CFG_FETCH"

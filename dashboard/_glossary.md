@@ -9,10 +9,10 @@
 <section id="glossary-tabs" class="card" aria-label="Glossary by category">
 <div class="tablist" role="tablist" aria-label="Categories">
 <button type="button" class="tab" role="tab" id="gl-1-tab" aria-controls="gl-1-panel" aria-selected="true" tabindex="0">Catalogues and archives <span class="tab-count">17</span></button>
-<button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">11</span></button>
+<button type="button" class="tab" role="tab" id="gl-2-tab" aria-controls="gl-2-panel" aria-selected="false" tabindex="-1">Mission and data <span class="tab-count">14</span></button>
 <button type="button" class="tab" role="tab" id="gl-3-tab" aria-controls="gl-3-panel" aria-selected="false" tabindex="-1">Search method <span class="tab-count">16</span></button>
-<button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">11</span></button>
-<button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">12</span></button>
+<button type="button" class="tab" role="tab" id="gl-4-tab" aria-controls="gl-4-panel" aria-selected="false" tabindex="-1">Statistics and checks <span class="tab-count">13</span></button>
+<button type="button" class="tab" role="tab" id="gl-5-tab" aria-controls="gl-5-panel" aria-selected="false" tabindex="-1">Stellar and planet physics <span class="tab-count">14</span></button>
 <button type="button" class="tab" role="tab" id="gl-6-tab" aria-controls="gl-6-panel" aria-selected="false" tabindex="-1">Formulas (worked examples) <span class="tab-count">9</span></button>
 <button type="button" class="tab" role="tab" id="gl-7-tab" aria-controls="gl-7-panel" aria-selected="false" tabindex="-1">Pipeline and tools <span class="tab-count">11</span></button>
 </div>
@@ -201,16 +201,16 @@
 <p class="aka">Transiting Exoplanet Survey Satellite</p>
 <p class="short">NASA's satellite that watches stars for the small dips in light made by planets passing in front of them.</p>
 <div class="body">
-<p>Four cameras watch a wide strip of sky for about a month at a time (a <a class="gl" href="#term-sector">sector</a>) and record the brightness of many stars as a <a class="gl" href="#term-light-curve">light curve</a>. The data are archived at <a class="gl" href="#term-mast">MAST</a>.</p>
+<p>Four cameras watch a wide strip of sky for one stretch at a time (a <a class="gl" href="#term-sector">sector</a>; the dashboard's FAQ page says how long a sector lasts and how that is found) and record the brightness of many stars as a <a class="gl" href="#term-light-curve">light curve</a>. The data are archived at <a class="gl" href="#term-mast">MAST</a>.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/" rel="noopener">TESS mission (MIT)</a> &middot; <a href="https://en.wikipedia.org/wiki/Transiting_Exoplanet_Survey_Satellite" rel="noopener">Wikipedia: TESS</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-sector">Sector</a>, <a class="gl" href="#term-qlp">QLP</a>, <a class="gl" href="#term-mast">MAST</a></p>
 </article>
 <article class="term" id="term-sector">
 <h3><span class="term-name">Sector</span> <a class="permalink" href="#term-sector" aria-label="Link to Sector">#</a></h3>
-<p class="short">One stretch of TESS observing, about a month, of one strip of sky; sectors are numbered in order.</p>
+<p class="short">One stretch of TESS observing of one strip of sky; sectors are numbered in order.</p>
 <div class="body">
-<p>TESS looks at one strip for two of its orbits and then turns to the next. This project searches sector 98 only, so it knows nothing about how a star behaves in any other sector.</p>
+<p>TESS looks at one strip for some of its orbits and then turns to the next; how many orbits, and so how long, is read from the mission's own table (see the dashboard's FAQ page). This project searches sector 98 only, so it knows nothing about how a star behaves in any other sector.</p>
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/observations/" rel="noopener">TESS observing schedule</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-tess">TESS</a>, <a class="gl" href="#term-qlp">QLP</a></p>
@@ -299,6 +299,34 @@
 </div>
 <p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry" rel="noopener">Wikipedia: Transit method</a></p>
 <p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-transit">Transit (dip)</a>, <a class="gl" href="#term-period">Period</a>, <a class="gl" href="#term-segment-edge-trim">Segment edge trim</a></p>
+</article>
+<article class="term" id="term-full-frame-image">
+<h3><span class="term-name">Full-frame image</span> <a class="permalink" href="#term-full-frame-image" aria-label="Link to Full-frame image">#</a></h3>
+<p class="aka">FFI</p>
+<p class="short">One picture of everything a TESS camera sees, taken at a fixed interval, from which light curves for many stars are cut.</p>
+<div class="body">
+<p>TESS saves a short list of chosen stars at a fast rate, and the whole field of view at a slower one. The full-frame images are those whole-field pictures; <a class="gl" href="#term-qlp">QLP</a> measures each star in them. The interval between them has changed over the mission, which is why the time between points differs from one <a class="gl" href="#term-sector">sector</a> to another.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://archive.stsci.edu/missions-and-data/tess" rel="noopener">TESS data products (MAST)</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-qlp">QLP</a>, <a class="gl" href="#term-cadence">Cadence</a>, <a class="gl" href="#term-sector">Sector</a></p>
+</article>
+<article class="term" id="term-orbit">
+<h3><span class="term-name">Orbit</span> <a class="permalink" href="#term-orbit" aria-label="Link to Orbit">#</a></h3>
+<p class="short">One trip of the satellite around the Earth; TESS observes for most of it and pauses at the closest approach to send data down.</p>
+<div class="body">
+<p>TESS circles the Earth on an elongated path. Near the closest point it turns its antenna to Earth and stops observing for a short time, so a <a class="gl" href="#term-sector">sector</a> is made of whole orbits with a pause between each. The mission's table lists every orbit with its start and end.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://tess.mit.edu/observations/" rel="noopener">TESS orbit times (MIT)</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-sector">Sector</a>, <a class="gl" href="#term-tess">TESS</a></p>
+</article>
+<article class="term" id="term-flux-uncertainty">
+<h3><span class="term-name">Flux uncertainty</span> <a class="permalink" href="#term-flux-uncertainty" aria-label="Link to Flux uncertainty">#</a></h3>
+<p class="short">The stated size of the measurement error on one brightness value.</p>
+<div class="body">
+<p>Each <a class="gl" href="#term-flux">flux</a> value comes with an error estimate from the pipeline that measured it. It is quoted here in <a class="gl" href="#term-ppm">ppm</a> of the star's own brightness, typically as the <a class="gl" href="#term-median">median</a> over every point, so one noisy star does not set the figure.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Observational_error" rel="noopener">Wikipedia: Observational error</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-flux">Flux</a>, <a class="gl" href="#term-ppm">ppm</a>, <a class="gl" href="#term-median">Median</a></p>
 </article>
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-3-panel" aria-labelledby="gl-3-tab">
@@ -464,6 +492,24 @@
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-4-panel" aria-labelledby="gl-4-tab">
 <h2 class="panel-title">Statistics and checks</h2>
+<article class="term" id="term-median">
+<h3><span class="term-name">Median</span> <a class="permalink" href="#term-median" aria-label="Link to Median">#</a></h3>
+<p class="short">The middle value when the numbers are put in order; half are below it and half above.</p>
+<div class="body">
+<p>Unlike the mean, one extreme value hardly moves it, which is why it is used for typical brightness and typical spacing. See <a class="gl" href="#term-quartile">quartile</a> for the other cut points.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Median" rel="noopener">Wikipedia: Median</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-quartile">Quartile</a>, <a class="gl" href="#term-percentile">Percentile</a></p>
+</article>
+<article class="term" id="term-quartile">
+<h3><span class="term-name">Quartile</span> <a class="permalink" href="#term-quartile" aria-label="Link to Quartile">#</a></h3>
+<p class="short">One of the three values that cut ordered numbers into four equal groups.</p>
+<div class="body">
+<p>The first quartile has a quarter of the values below it, the <a class="gl" href="#term-median">median</a> is the second, and the third has a quarter above. Together with the smallest and largest value they give a five-number summary of a spread. See <a class="gl" href="#term-percentile">percentile</a>.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Quartile" rel="noopener">Wikipedia: Quartile</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-median">Median</a>, <a class="gl" href="#term-percentile">Percentile</a></p>
+</article>
 <article class="term" id="term-noise-cutoff">
 <h3><span class="term-name">Noise cutoff (flipped_q99)</span> <a class="permalink" href="#term-noise-cutoff" aria-label="Link to Noise cutoff (flipped_q99)">#</a></h3>
 <p class="short">The signal strength that only one in a hundred flipped light curves reach; its value here is 52.04.</p>
@@ -581,6 +627,26 @@
 </div>
 <div class="gl-panel" role="tabpanel" id="gl-5-panel" aria-labelledby="gl-5-tab">
 <h2 class="panel-title">Stellar and planet physics</h2>
+<article class="term" id="term-julian-date">
+<h3><span class="term-name">Julian date</span> <a class="permalink" href="#term-julian-date" aria-label="Link to Julian date">#</a></h3>
+<p class="aka">JD</p>
+<p class="short">A day count that runs without a break from a fixed moment long ago, so that two times can simply be subtracted.</p>
+<div class="body">
+<p>Calendars have months and leap years; a Julian date is one number, days and fractions of a day since a zero point far in the past. Astronomers use it so that the gap between two observations is a subtraction. <a class="gl" href="#term-btjd">BTJD</a> is a Julian date with a large round number taken off.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Julian_day" rel="noopener">Wikipedia: Julian day</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-btjd">BTJD</a>, <a class="gl" href="#term-bjd">BJD</a></p>
+</article>
+<article class="term" id="term-bjd">
+<h3><span class="term-name">BJD</span> <a class="permalink" href="#term-bjd" aria-label="Link to BJD">#</a></h3>
+<p class="aka">Barycentric Julian Date</p>
+<p class="short">A Julian date corrected to the time the light would have reached the centre of the solar system.</p>
+<div class="body">
+<p>The Earth and the satellite move, so light from a star arrives earlier or later depending on where they are. Correcting every time to the solar system's centre of mass (the barycentre) lets observations made at different places in the orbit be compared. It is quoted in a uniform time scale (TDB), which differs from civil UTC by a few tens of seconds. See <a class="gl" href="#term-julian-date">Julian date</a>.</p>
+</div>
+<p class="links"><strong>Read more:</strong> <a href="https://en.wikipedia.org/wiki/Barycentric_Julian_Date" rel="noopener">Wikipedia: Barycentric Julian Date</a></p>
+<p class="see-also"><strong>See also:</strong> <a class="gl" href="#term-julian-date">Julian date</a>, <a class="gl" href="#term-btjd">BTJD</a></p>
+</article>
 <article class="term" id="term-parallax">
 <h3><span class="term-name">Parallax</span> <a class="permalink" href="#term-parallax" aria-label="Link to Parallax">#</a></h3>
 <p class="short">The tiny shift in a star's apparent position as the Earth goes round the Sun; the smaller the shift, the farther the star.</p>

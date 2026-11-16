@@ -244,7 +244,7 @@
     "sector": {
       "term": "Sector",
       "category": "Mission and data",
-      "short": "One stretch of TESS observing, about a month, of one strip of sky; sectors are numbered in order.",
+      "short": "One stretch of TESS observing of one strip of sky; sectors are numbered in order.",
       "links": [
         {
           "label": "TESS observing schedule",
@@ -349,6 +349,40 @@
         {
           "label": "Wikipedia: Transit method",
           "url": "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"
+        }
+      ]
+    },
+    "full-frame-image": {
+      "term": "Full-frame image",
+      "category": "Mission and data",
+      "short": "One picture of everything a TESS camera sees, taken at a fixed interval, from which light curves for many stars are cut.",
+      "aka": "FFI",
+      "links": [
+        {
+          "label": "TESS data products (MAST)",
+          "url": "https://archive.stsci.edu/missions-and-data/tess"
+        }
+      ]
+    },
+    "orbit": {
+      "term": "Orbit",
+      "category": "Mission and data",
+      "short": "One trip of the satellite around the Earth; TESS observes for most of it and pauses at the closest approach to send data down.",
+      "links": [
+        {
+          "label": "TESS orbit times (MIT)",
+          "url": "https://tess.mit.edu/observations/"
+        }
+      ]
+    },
+    "flux-uncertainty": {
+      "term": "Flux uncertainty",
+      "category": "Mission and data",
+      "short": "The stated size of the measurement error on one brightness value.",
+      "links": [
+        {
+          "label": "Wikipedia: Observational error",
+          "url": "https://en.wikipedia.org/wiki/Observational_error"
         }
       ]
     },
@@ -561,6 +595,28 @@
         }
       ]
     },
+    "median": {
+      "term": "Median",
+      "category": "Statistics and checks",
+      "short": "The middle value when the numbers are put in order; half are below it and half above.",
+      "links": [
+        {
+          "label": "Wikipedia: Median",
+          "url": "https://en.wikipedia.org/wiki/Median"
+        }
+      ]
+    },
+    "quartile": {
+      "term": "Quartile",
+      "category": "Statistics and checks",
+      "short": "One of the three values that cut ordered numbers into four equal groups.",
+      "links": [
+        {
+          "label": "Wikipedia: Quartile",
+          "url": "https://en.wikipedia.org/wiki/Quartile"
+        }
+      ]
+    },
     "noise-cutoff": {
       "term": "Noise cutoff (flipped_q99)",
       "category": "Statistics and checks",
@@ -695,6 +751,30 @@
         {
           "label": "Wikipedia: Standard deviation",
           "url": "https://en.wikipedia.org/wiki/Standard_deviation"
+        }
+      ]
+    },
+    "julian-date": {
+      "term": "Julian date",
+      "category": "Stellar and planet physics",
+      "short": "A day count that runs without a break from a fixed moment long ago, so that two times can simply be subtracted.",
+      "aka": "JD",
+      "links": [
+        {
+          "label": "Wikipedia: Julian day",
+          "url": "https://en.wikipedia.org/wiki/Julian_day"
+        }
+      ]
+    },
+    "bjd": {
+      "term": "BJD",
+      "category": "Stellar and planet physics",
+      "short": "A Julian date corrected to the time the light would have reached the centre of the solar system.",
+      "aka": "Barycentric Julian Date",
+      "links": [
+        {
+          "label": "Wikipedia: Barycentric Julian Date",
+          "url": "https://en.wikipedia.org/wiki/Barycentric_Julian_Date"
         }
       ]
     },
