@@ -508,3 +508,29 @@ Planted faults, each in a scratch copy (files of R/ in the scratch copy only), e
 
 Cost line corrected (review F7): the real waits would be 12 s over the five download tests (1 + 0 + 1 + (1 + 2 + 1) + 6); the tests shadow
 `Sys.sleep` in the global environment (restored on exit) and pay none of it.
+
+### 2026-11-16: step 5, finding 6: one loop test over the committed plan tables (F2 and F9 applied)
+
+Measured first, on the committed files (this worktree at the step-4 commit; `git ls-files plans`: 301 files, 272 CSVs), before the
+helper was written: `ccd_search_status.csv` and `ccd_search_smoke_status.csv` have 1 row each, share = n / sum(n) with error 0 and
+shares summing to 1. The three `confirm*_cutoffs.csv` have 31, 44 and 36 columns; every non-NA verdict is PASS or INDETERMINATE; the only
+INDETERMINATE row (confirm_cutoffs.csv, scope overall) has a reason; every PASS row has a finite `cutoff_z`; the class_1..3 rows of
+confirm_cutoffs.csv have verdict NA (so a verdict is required on `overall` rows only, as the review said). `confirm_by_camera.csv` has k
+NA in all 7 rows (so `k <= n` applies only where k is present); the other by_camera and power tables have 0 violations of `k <= n`,
+`n_pass <= n` and `ci_lo <= share <= ci_hi` (and `ci_*` is NA in all of confirm_by_camera.csv). Three tables have 0 data rows:
+confirm_power.csv, forecast_drift.csv, transit_matches.csv (the list in the helper). The family table of the plan above is replaced by the
+one in the header comment of `tests/testthat/helper-plan-csv.R`.
+
+Built: `tests/testthat/helper-plan-csv.R` (`plan_csv_problems()`), `tests/testthat/test-plan-csvs.R` (synthetic cases for each invariant
+and each family, and the loop over every tracked table: listed with `git ls-files plans` where git works, else `list.files`; the
+floor is "at least one table" plus named sentinels, not a typed 272, per review F9). Green: `TOTALS failed=0 error=0 skipped=0 passed=26`, EXIT=0
+(the loop saw all 272 tables and found no problem).
+
+Planted faults (scratch copies), each red: header-repeat check removed: test-plan-csvs.R:19; duplicate-name check removed: :24; empty-table
+check removed: :28; parse-warning check removed: :35 (a first version of that test accepted "no data rows" as an alternative message and so did
+not go red; the regex now demands "parse warning"); share rule removed: :42, :44; verdict-word rule removed: :55; `k <= n` removed: :73; CI
+order removed: :77; helper made to return no problems at all: failed=12 across :19, :24, :42, :44, :55, :57, :59, :61, :63, :73 and more;
+a sentinel that does not exist: :93; a doubled header appended to the committed confirm_power.csv in a scratch copy: :96 (the loop);
+the header cell `share` of the committed ccd_search_status.csv renamed in a scratch copy: :96.
+(The test-file line numbers above for plants from the share rule onward, :42 to :93, are those of the file before the one-line fix of the
+unterminated-quote test; in the committed file they are one lower. The three real-table plants :96 are of the committed file.)
