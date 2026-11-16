@@ -1,8 +1,9 @@
 # 0033: a FAQ page on the dashboard, every number and every sector fact fed from targets (GitHub issue: to be opened; number added at the first implementation commit)
 
 Written and committed before any code for it exists (first commit of branch `faq-page`, 2026-11-16, from the owner's
-request in the session of that date). This is a plan only: no code, no run, no download of light curves was done to
-write it. The only fetches were of three small public files and one HTML page, to find the sector source (below).
+request in the session of that date). Revised the same day after review round 1 (see the last section). This is a plan
+only: no code, no run, no download of light curves was done to write it. The only fetches were of three small public
+files and one HTML page, to find the sector source (below).
 
 **Charter limit (ISSUES.md #1, amendment 2026-11-14), unchanged.** The page explains the data. It computes nothing on
 TIC 4206066 beyond listing which sectors hold that star, runs no gate and freezes no forecast.
@@ -13,7 +14,7 @@ TIC 4206066 beyond listing which sectors hold that star, runs no gate and freeze
 targets to have a single source of truth feeding into a quarto document for that page." Project rules that bind it:
 every value has one home; prose numbers come from targets; machine-readable sources are read by tested parser code,
 never typed; a constant with no machine-readable source is allowed only with a `# MANUAL: no source` comment, a
-citation and an issue.
+citation and an issue. The first version avoids needing any such constant (see "What the first version leaves out").
 
 ## How the dashboard is built today (read from the repo, 2026-11-16)
 
@@ -28,270 +29,424 @@ Two builds from the same sources, which the owner keeps in step (`config.R` `DAS
    `dashboard/_artifact/index.html`): every page becomes a section of one `index.html`, shown by the address fragment.
    Its page markup is `qmd_html_blocks(qmd_expand(<page>.qmd))`, i.e. the **```` ```{=html} ```` blocks of the same
    `.qmd`, with includes expanded**; the nav comes from `_nav.html`. The pages are `DASHBOARD_PAGES` plus the literal
-   `details` (lines 442, 479, 755 of `R/dashboard_artifact.R` name them) and the glossary (built by
-   `glossary_fragment()`).
+   `details` (lines 442, 479 and 755 of `R/dashboard_artifact.R` name them; verified 2026-11-16) and the glossary (built
+   by `glossary_fragment()`, line 476).
 
 **Consequence for the design.** Anything an R chunk or OJS cell renders is invisible to the artifact, because it reads
 only the raw-HTML blocks. So the FAQ cannot be an R-computing `.qmd`. It follows the glossary's pattern: the answers
 are generated into an include file holding one raw-HTML block, and both builds already read that. Both builds then
 carry the same text and numbers by construction; no second path is written.
 
+**The artifact is more than a text builder.** Three further places treat a page as a chart page or a glossary-only page
+and must learn about a static page (review findings F2, F3; each cited line re-read 2026-11-16):
+
+- `R/dashboard_artifact.R:747-752`: `artifact_problems()` strips the glossary section (line 750) and fails on any typed
+  number in the rest of the visible page. The FAQ section holds generated numbers, so it must be exempted by name with a
+  reason (below).
+- `dashboard/lib/artifact.js:70-84`: `mountRoute()` returns early for `glossary` (line 76) and `details` (line 77); any
+  other page goes to `mountPage` (line 83) with null chip and tab hosts, which fails and is caught at line 112 ("The star
+  list could not be read"). A static page needs its own branch.
+- `dashboard/tests/artifact.test.mjs:9` (the page list) and `scripts/check_artifact_browser.mjs:116` (the page list; the
+  label probe at line 266 skips the glossary page only) must know the page.
+
 ## The pipeline of values
 
 ```
 sources ──► targets (faq_*) ──► faq/values.json (committed) ──┐
- held light curves; MIT orbit table; MAST;                    ├─► scripts/build_faq.R ─► dashboard/_faq.md
- QLP header keys; faq/mission_facts.csv (MANUAL rows only)    │        ▲                       │
-                                  faq/faq.yml (prose, {{key}}, glossary links) ─────────────┘   ▼
-                                                                          dashboard/faq.qmd = front matter + include
-                                                                          site: quarto render      artifact: qmd_expand
+ held light curves (data);                                     ├─► scripts/build_faq.R ─► dashboard/_faq.md
+ MIT orbit table (cached file);                                │        ▲                       │
+ config homes (offset, gap threshold, S110 window)             │        │                       ▼
+                                  faq/faq.yml (prose, {{key}}, {{table:..}}, {{list:..}}) ──────┘   dashboard/faq.qmd = front matter + include
+                                                                                                    site: quarto render      artifact: qmd_expand
 ```
 
-- **`faq/faq.yml`**: the only hand-written text. Questions in order, each answer Markdown with `{{key}}` placeholders
-  and glossary links written `[text](#term-<id>)`. No digit, no spelled-out quantity.
-- **`faq/values.json`**: written by the `faq_values_file` target (committed, like `glossary/examples.json`): every key
-  the prose uses, with its value, unit, display string, and where it came from (target and source). Orphan keys (a value
-  no answer uses) and missing keys (a placeholder with no value) both stop the build.
-- **`faq/mission_facts.csv`**: the one home of constants with no machine-readable source (below). Each row: key, value,
-  unit, citation (https), issue, and `source_kind` = `MANUAL: no source`. A source that is machine-readable is never a
-  row here.
-- **`scripts/build_faq.R`**: reads the three files, reuses the glossary's placeholder and link code (`R/glossary_build.R`),
-  writes `dashboard/_faq.md` (generated; "Do not edit" header, as `_glossary.md`). `scripts/build_dashboard.R` and
+- **`faq/faq.yml`**: the only hand-written text. Questions in order, each answer Markdown with `{{key}}`,
+  `{{table:<name>}}` and `{{list:<name>}}` placeholders and glossary links; each answer that states an external fact has
+  a `sources:` list of https links (the citation lives here, beside the words; there is no separate facts file). No digit,
+  no spelled-out quantity, and **no sector number in a question title or in prose** (a title says "each sector", a
+  number comes from a placeholder), so a new sector never needs a yml edit.
+- **`faq/values.json`**: written by the `faq_values_file` target (committed, like `glossary/examples.json`). Three kinds of
+  top-level entry, each with value, unit, source target and as-of: `scalars` (`{{key}}`), `tables` (one named table of
+  rows: `{{table:sectors}}` renders one row per sector held or listed) and `lists` (`{{list:star_sectors}}`, a
+  comma-joined or bulleted list). A new sector in the data adds a row or an item and changes no yml. The orphan rule
+  applies to the top-level keys of each kind (a value no answer uses stops the build, as does a placeholder with no
+  value); a table or list placeholder that names an unknown table aborts.
+- **`scripts/build_faq.R`**: reads the two files, reuses the glossary's placeholder and link code (`R/glossary_build.R:58`
+  fills scalar placeholders only; the table and list renderers are new, in `R/faq.R`), writes `dashboard/_faq.md`
+  (generated; "Do not edit" header, as `_glossary.md`). `scripts/build_dashboard.R` and
   `scripts/build_dashboard_artifact.R` both run it first, as the first already runs `build_glossary.R`.
 - **`dashboard/faq.qmd`**: front matter and the include only. No number can be typed in it (test 9).
 - **Why a committed `values.json`**: the page must rebuild without the model and without the network, from committed
   files (priority 1). The targets refresh it; the build reads it.
+- **Glossary links**: written `[text](glossary.html#term-<id>)` through `gl_inline(text, prefix = ...)`
+  (`R/glossary_build.R:199`); the artifact build already rewrites `glossary.html#term-` to `#term-`
+  (`R/dashboard_artifact.R:398`), so one source serves both. `artifact_term_usage()` (line 437) must read `faq.qmd` with
+  the include expanded (`qmd_expand`), so the FAQ's links count as uses and the popup data includes them.
+
+## Rules for what the code may touch (review findings F1, F5)
+
+- **No edit to `R/fetch.R`, and none to any function a built target calls.** `fetch_reduce_star` (`R/fetch.R:126`) is the
+  command of `fetched` (`_targets.R:131`) and `control_fetched` (`_targets.R:360`), and `R/other_years.R:226` calls
+  `read_qlp_fits` (`R/fetch.R:49`); targets tracks function code, so an edit would outdate every download and every frozen
+  target below it. The header read is dropped (open question 3, decided).
+- New code goes in new files (`R/faq.R`, `scripts/build_faq.R`, `faq/`). Edits to existing files are limited to those not
+  called by any target: `R/dashboard_artifact.R`, `R/dashboard_checks.R`, `dashboard/lib/artifact.js`, tests, scripts,
+  `glossary/terms.yml` (rebuilds the glossary outputs only), `README.qmd`, `_nav.html`. Of the files that targets do read,
+  only `config.R` (additions only: a `faq` stage, test 15 below is the gate) and `_targets.R` (the new `faq_*` targets).
+  If `tar_outdated()` shows any existing non-glossary target changed after the `config.R` edit, `cfg_faq` moves into its
+  own object outside `CONFIG` before anything else is done.
+- **One home for each value; the FAQ reads, never repeats:**
+
+| Value | Home (verified 2026-11-16) | FAQ use |
+|---|---|---|
+| BTJD offset (2,457,000) | `config.R:248` `forecast_btjd_offset` (`glossary/terms.yml:34` allows the literal there) | Q5 reads it through `cfg_forecast` |
+| UTC to TDB shift | `config.R:250` `forecast_tdb_minus_utc_s`; Unix epoch in `forecast_unix_epoch_jd` | orbit table UTC to BTJD |
+| Gap threshold | `config.R:30` `seg_gap_days` (0.5; reproduces the one 0.66 d gap in Sector 98) | Q2 gaps; **no `faq_gap_factor`** |
+| Sector 110 window | `config.R:228-230` `forecast_s110_sector`, `_start_utc`, `_end_utc` (2026-10-31 00:00:00 to 2026-11-27 00:00:00) | check 5 below |
+| Bin width | `config.R:22` `bin_minutes` | Q7 |
+
+  `cfg_faq` therefore holds only what is new: `faq_orbit_times_url`, `faq_orbit_times_path`,
+  `faq_orbit_max_age_d`, `faq_quantile_type`, `faq_btjd_tolerance_d`. Targets take `cfg_search` and `cfg_forecast` too
+  (the stage names are checked against `CONFIG_STAGES`, `config.R:489`, at implementation; `test-config-deps.R` enforces
+  them). No setting value typed in `R/faq.R` (the 0030 settings test, applied to the new file).
 
 ## Questions and where each value comes from
 
-"Data" = computed by a `faq_*` target from held data. "File" = read by tested parser code from a public file, snapshot
-committed with its hash. "MANUAL" = a row of `mission_facts.csv`.
+"Data" = computed by a `faq_*` target from held data. "File" = read by tested parser code from the cached MIT file.
+Words (what a term means, why a cadence changed) live in `faq.yml` with `sources:`; they carry no number.
 
-| # | Question | From data / file | MANUAL (external mission fact) |
-|---|---|---|---|
-| 1 | What is a light curve? Columns and units | column names and types read from the held cadence table's own schema; meanings from `HF_COLUMN_MEANINGS` (R/hf_stage.R, already the home of the column meanings); "flux normalised to the star's median" is **checked**, not asserted: the largest `abs(median(flux) - 1)` over stars is a value; `flux_err` relative-unit check likewise; distinct `quality` values and counts in the held table (`hf_stage.R` says only `QUALITY == 0` rows are kept, so the held table should show one value; the target reports what it finds) | none |
-| 2 | Points per light curve; time span | per star: n points and span (last minus first time) over the held table, per sector held; min, quartiles, median, max of each; total points; stars; every gap longer than `faq_gap_factor` times the sector's median time step, with start, end, length | none |
-| 3 | How much does brightness vary | per star: median flux; spread = (95th minus 5th percentile of flux) / median; median, range, and the TIC ids at both extremes | none |
-| 4 | What `flux_err` is, and is not | median `flux_err` over all held points, and in ppm | what the QLP error estimate includes and omits (words, no numbers), citation to the QLP papers; one row group, kind MANUAL |
-| 5 | Why BTJD = BJD minus 2,457,000; what a Julian date is | the offset read from the FITS header keys `BJDREFI` / `BJDREFF` of one QLP file per sector held (step 1 below); calendar date of the offset computed from it; "before TESS observed" computed as that date against the first sector start in the orbit table, never typed "2018" | what a Julian date is (words, no numbers), citation |
-| 6 | What is a sector | sector start, end, length in days, number of orbits, orbit numbers, length of an orbit: all from the MIT orbit table (File); sector numbering in time order checked on the table; camera boresight RA, Dec, roll, ecliptic longitude and latitude per held sector from that sector's MIT page (step 7) | four cameras, each 24 deg by 24 deg, 96 deg strip, near-continuous viewing at the ecliptic poles: MANUAL (instrument constants), citation to the TESS instrument paper |
-| 7 | Sector 6 vs 32 vs 98 (and 110): cadence, why it shortened, 2-second stacks, 10-minute bins | cadence per sector = median time step of the data held for it, to the nearest second; the project's bin width from `cfg_search`; frame time and frames-per-cadence from the header keys if QLP files carry them (step 1) | why the cadence shortened over the extended missions (words), and the on-board 2-second exposure if the header does not carry it: MANUAL with citation |
-| 8 | How many sectors so far | from the orbit table: completed (end not after as-of), in progress, scheduled; as-of = the date the snapshot's own `# Created` line gives, so the answer is a function of the file, not of the clock | none |
-| 9 | Has Sector 110's patch been observed before | for TIC 4206066: the sectors the MAST query lists (`other_sectors` target, provenance from `cfg_other_years`), with year and cadence | none |
+| # | Question | Numbers from data / file |
+|---|---|---|
+| 1 | What is a light curve? Columns and units | column names and types of the held cadence table; meanings from `HF_COLUMN_MEANINGS` (R/hf_stage.R); "flux normalised to the star's median" is **checked**: largest `abs(median(flux) - 1)` over stars; distinct `quality` values and counts in the held table (`hf_stage.R` keeps `QUALITY == 0` only, so one value is expected; the target reports what it finds) |
+| 2 | Points per light curve; time span | per star and held sector: n points, span; min, quartiles, median, max of each; total points; stars (821 in Sector 98's held table, not a round number: from data); gaps longer than `seg_gap_days` in the union of held times, with start, end, length |
+| 3 | How much does brightness vary | per star: median flux; spread = (95th minus 5th percentile of flux) / median; median, range, TIC ids at both extremes |
+| 4 | What `flux_err` is, and is not | median `flux_err` over held points, in ppm; the words about what the QLP estimate includes are prose with a `sources:` link |
+| 5 | Why BTJD = BJD minus an offset | the offset from `forecast_btjd_offset`; calendar date of that offset computed from it; "before TESS observed" computed against the first sector start in the orbit table, never typed |
+| 6 | What is a sector | table: sector, start, end, length (days), distinct orbit numbers, orbit length, state; sector numbering checked in time order |
+| 7 | How do held sectors differ | cadence per held sector = median time step of the data held, nearest second; the project's bin width from `bin_minutes`. Sectors with no held time series are listed as "not shown: no held time series", not inferred |
+| 8 | How many sectors so far | completed (end not after as-of), in progress, scheduled; as-of = the date the table's own `# Created` line gives, so the answer is a function of the file, not the clock |
+| 9 | Which sectors held this star before | `list:star_sectors` from the existing `other_sectors` target (no new MAST query); year and cadence as that target gives them |
 
-Mixed rows are normal: the numbers come from data or the file, the explanation of why is words with no digit.
+Mixed rows are normal: numbers from data or the file, the explanation as words with no digit.
 
 ### The sector source (Q6, Q8)
 
 Found 2026-11-16: **https://tess.mit.edu/public/files/TESS_orbit_times.csv** (TESS Science Support Center at MIT; linked
 from https://tess.mit.edu/observations/). Plain CSV, columns `Sector,Orbit,Start of Orbit,End of Orbit`, UTC, one row per
-orbit segment (an orbit is split at the data downlink), 344 lines when read, trailing comment `# Created 2026-11-16 by
-roland`, HTTP `Last-Modified` 2026-11-16. It lists future sectors too (through Sector 112 and into January 2027 at the
-time of reading), which is why Q8 distinguishes completed, in progress and scheduled. Not used: the sibling file
-`https://tess.mit.edu/public/files/TESS_FFI_observation_times.csv` (full-frame image times). Read on 2026-11-16 it labels the
-same dates with other sector numbers (it has 2025-10-12 as Sector 98, the orbit table as Sector 97; 2026-10-31 as 112, the
-orbit table as 110, which is what the project's own `forecast_s110_start_utc` and the MIT page for Sector 110 say). It is
-named here only so nobody swaps it in. No machine-readable pointing table (boresight RA, Dec) was found: the
-per-sector pages (`https://tess.mit.edu/observations/sector-<n>/`) carry it in an HTML table (Q6 pointing, step 7).
+orbit segment (an orbit is split at the data downlink, so **each orbit number has two rows**), 344 lines when read, a
+trailing comment line of the form `# Created <date> by <user>`, HTTP `Last-Modified` 2026-11-16. It lists future sectors
+too (through Sector 112 and into January 2027 at the time of reading), which is why Q8 distinguishes completed, in
+progress and scheduled. **The parser reads the date of the comment line only; the user name is never stored, committed,
+logged or shown** (test 1 has a red case: a snapshot, values file or page containing the name fails). The committed
+snapshot therefore has that comment line rewritten to the date alone, and the `.sha256` is of the raw reply, so the
+snapshot is reproducible from the hash without the name living in git.
 
-### The length of a sector: what the page will report, and what is already known not to be assumed
+Not used: the sibling file `https://tess.mit.edu/public/files/TESS_FFI_observation_times.csv` (full-frame image times).
+Read on 2026-11-16 it labels the same dates with other sector numbers (2025-10-12 as Sector 98, where the orbit table says
+Sector 97; 2026-10-31 as 112, the orbit table as 110, which is what the project's own `forecast_s110_start_utc` and the
+MIT page for Sector 110 say). It is named here only so nobody swaps it in.
 
-The owner's measured Sector 98 span (52.5 d, one 0.66 d gap) does not match "about 27 days". The plan does **not**
-settle that by reasoning. The page reports it from two independent measurements and says when they disagree:
+### The length of a sector: what is known, and how the page reports it (F10)
 
-- the **table's** length: last end minus first start of the sector's rows, with the orbit count; and
-- the **data's** span, from the held light curves (Q2), and the sector's start and end in BTJD for comparison.
+The owner's measured Sector 98 span (52.5 d, one 0.66 d gap) does not match "about 27 days". Facts read 2026-11-16:
 
-Seen when the table was fetched, before any build (a read, not a result of this plan): it lists Sector 98 with orbits
-205 to 208 (four, 2025-11-09 to 2026-01-05) and Sector 110 with orbits 231 and 232 (two, to 2026-11-26). If that stands,
-"one sector is about 27 days, two orbits" is wrong for Sector 98, and the FAQ text for Q6 must not state a fixed length or
-orbit count: it states the derived one per sector. The README's "a sector is one roughly 27-day pointing" has the same
-problem and is outside this plan (Out of scope); it is listed in the dated note when this plan is run.
+- The table lists Sector 98 as orbits 205 to 208 (four distinct orbit numbers, eight rows), 2025-11-09 00:00:00 to
+  2026-01-05 09:45:00 UTC, **57.41 d**. Sector 110: orbits 231 and 232, 2026-10-31 23:55:00 to 2026-11-26 04:15:00 UTC.
+- Held Sector 98 data span BTJD 3993.36 to 4045.86 (52.50 d, 821 stars) and lie inside the table window (about 3988.50 to
+  4045.91). The 4.9 d shortfall is a **late start (about 4.86 d)**, not gaps. In the union of held times there are 16 gaps
+  longer than 0.05 d and **exactly one** longer than `seg_gap_days` (0.663 d at BTJD 4035.54).
 
-Checks the `faq_sector_check` target records (each PASS / FAIL / INDETERMINATE, never merged):
+So the page reports a sector's accounting as **separate quantities, never one merged shortfall**: table length; data
+span; late start (first data time minus table start); early end (table end minus last data time); internal gaps over
+`seg_gap_days` (count and total). The orbit count is the count of **distinct orbit numbers** (not rows), with a
+split-orbit fixture in the test. The page states no fixed length or orbit count in prose.
 
-1. Every held sector's data lies inside that sector's table window (BTJD), with a stated tolerance setting.
-2. The table's start for each sector with a MAST observation start (`t_min_mjd`, `other_sectors`) is no later than it:
-   an independent source against the file (a mislabelled file fails here). INDETERMINATE when MAST was not reached.
-3. Sector numbers rise with start time. Orbit numbers rise by one within the table.
-4. The data's span is at most the table's length; if it is shorter, the shortfall is reported (data gaps), not hidden.
+Checks the `faq_sector_check` target records (each PASS / FAIL / INDETERMINATE, never merged; exit codes per the project's
+`checks-must-distinguish-unknown` convention in the `--check` script, 0/1/3):
+
+1. Every held sector's data lies inside that sector's table window (BTJD), within `faq_btjd_tolerance_d`.
+2. The table's start for each sector with a MAST observation start (`t_min_mjd`, the existing `other_sectors` target) is no
+   later than it: an independent source against the file (a mislabelled file fails here). INDETERMINATE when MAST was not
+   reached.
+3. Sector numbers rise with start time; orbit numbers rise by one within the table.
+4. The data's span is at most the table's length; a shorter span is reported with its late start, early end and gaps
+   (PASS with the accounting), a longer one is FAIL.
+5. **The table's Sector 110 window agrees with the config window** (`forecast_s110_*`): the table window is converted to
+   UTC and compared with `forecast_s110_start_utc` and `_end_utc`. Read 2026-11-16 the config window (2026-10-31 00:00 to
+   2026-11-27 00:00) is wider than the table's (2026-10-31 23:55 to 2026-11-26 04:15) by about a day at each end, so the
+   check is containment (the table window lies inside the config window), reported with both differences; outside it,
+   FAIL; sector 110 absent from the table, INDETERMINATE. The config window belongs to the frozen forecast and is not
+   edited by this plan; a difference worth acting on is a finding for plan 0032's owner, stated in the dated note.
+
+UTC to BTJD uses the existing home: Julian date from the Unix time and `forecast_unix_epoch_jd`, plus
+`forecast_tdb_minus_utc_s` (`config.R:250`), minus `forecast_btjd_offset`. `faq_btjd_tolerance_d` is set at
+implementation to no less than 0.006 d (the size of the UTC to TDB bookkeeping and the orbit table's minute resolution),
+with its reason beside it in `config.R`.
 
 ## New targets and their inputs
 
-New stage `faq` in `config.R` (`cfg_faq`, in `CONFIG_STAGES`): `faq_orbit_times_url`, `faq_sector_page_pattern`
-(`https://tess.mit.edu/observations/sector-%d/`), `faq_gap_factor`, `faq_quantile_type`, `faq_btjd_tolerance_d`,
-`faq_header_keys`. No setting value typed in `R/faq.R` (the 0030 settings test, applied to the new file). All code in a
-new `R/faq.R`; no existing function is edited except those named in "Existing code touched".
+All code in a new `R/faq.R`.
 
 | Target | Inputs | Output |
 |---|---|---|
-| `faq_orbit_times_url` | `cfg_faq`; `format = "url"` so a change at MIT invalidates it | the fetched text, with the response date |
-| `faq_orbit_times` | the above | `faq/tess_orbit_times.csv` snapshot, `.sha256`, and a tibble: sector, orbit, start, end (UTC), start/end BTJD; status INDETERMINATE (reason) on a bad reply, never an empty table |
-| `faq_sectors` | `faq_orbit_times`, `cfg_faq` | one row per sector: start, end, length_d, n_orbits, orbit_first/last, orbit_len_d, state (completed / in progress / scheduled), as_of; the counts for Q8 |
-| `faq_held` | `cadences`, `manifest`, `cfg_fetch` (main sector), `confirm_fresh_stats` (Sectors 6 and 32: `exptime_s`), and any later sector's table added to one registry function `faq_held_tables()` | per star and sector: n points, first and last time, median step, flux median, spread |
-| `faq_light_curve_stats` | `faq_held` | the Q1 to Q4 numbers: quantiles, gaps, extremes with TIC ids, median `flux_err`, checks on normalisation |
-| `faq_cadence` | `faq_held` | cadence per sector (nearest second), with the data it came from |
-| `faq_header_keys` | one star per held sector, read through the pipeline's single QLP reader (step 1) | `faq/header_keys.csv`: sector, TIC, key, value, present/absent |
-| `faq_time_system` | `faq_header_keys`, `faq_sectors` | offset, calendar date of the offset, whole years before the first sector start |
-| `faq_star_sectors` | `other_sectors`, `cfg_other_years` | Q9: sectors, years, cadence, for the claims star |
-| `faq_pointing` | `faq_sectors`, sector pages, `cfg_faq` | camera boresights per held sector (step 7); INDETERMINATE row when the page layout is not as parsed |
-| `faq_sector_check` | the above | the four checks |
-| `faq_values` / `faq_values_file` | all of the above, `faq/mission_facts.csv` | `faq/values.json` (committed) |
+| `faq_orbit_file` | `cfg_faq`; `format = "file"`, `cue = tar_cue(mode = "always")` | the path of the cached orbit CSV (below) |
+| `faq_orbit_status` | `faq_orbit_file` | status of the last attempt (fetched / cached / stale_kept / request_failed), HTTP code, response date, sha256, bytes; never a silent empty |
+| `faq_orbit_times` | `faq_orbit_file`, `faq_orbit_status`, `cfg_forecast` | tibble: sector, orbit, start, end (UTC), start and end BTJD, plus the table's created date; INDETERMINATE with a reason when no usable file, never a zero-row table |
+| `faq_sectors` | `faq_orbit_times`, `cfg_faq` | one row per sector: start, end, length_d, n_orbits (distinct), orbit_first/last, orbit_len_d, state; counts for Q8; as-of |
+| `faq_held` | the registry `faq_held_tables()` (below), `cfg_search` | per star and sector: n points, first and last time, median step, flux median, spread, `flux_err` median |
+| `faq_light_curve_stats` | `faq_held` | Q1 to Q4 numbers: quantiles, gaps over `seg_gap_days`, extremes with TIC ids, normalisation checks |
+| `faq_cadence` | `faq_held` | cadence per sector (nearest second), with the rows it came from |
+| `faq_time_system` | `cfg_forecast`, `faq_sectors` | offset, calendar date of the offset, whole years before the first sector start |
+| `faq_star_sectors` | `other_sectors`, `cfg_other_years` | Q9 list |
+| `faq_sector_check` | the above | the five checks |
+| `faq_values` / `faq_values_file` | all of the above | `faq/values.json` (committed) |
 
-The always-fresh parts: the orbit-table download is a URL target (re-fetched and compared by ETag or date on every
-`tar_make()`); the MAST query is the existing `other_sectors` target, and a cheap `faq_star_sectors_query` with
-`tar_cue(mode = "always")` is added so a new sector shows up without invalidating anything by hand (a failed request is a
-status with its reason; the page then shows the last snapshot and says so, never "no sectors").
+**The cached fetch (review finding F6).** A `format = "url"` target hands the pipeline the URL, not the text, and contacts
+the network on every `tar_make()` and `tar_outdated()`. Instead `faq_fetch_cached()` follows the cached-fetch pattern of
+`exofop_fetch_cached()` (`R/exofop.R:21`, status list, one request, no cookies, a generic user agent, a status instead of
+an error, `file_sha256` from `R/hf_stage.R:444` for the hash) but **differs on one point on purpose**: `exofop_fetch_cached`
+never refetches a file that exists, and a sector table must stay current, so the file is refetched when older than
+`faq_orbit_max_age_d`. A failed refetch keeps the older file and says so (`stale_kept`, with its age on the page); no file
+and no reply is INDETERMINATE with the reason. The target is `format = "file"` so downstream targets depend on the file's
+hash: the always-cue costs one local file check unless the age has passed, and nothing downstream rebuilds unless MIT
+changed the table. The function is written fresh for this need (the pattern is read, not copied).
+
+**The held-data registry (F9, open question 4).** `faq_held_tables()` lists, for the first version, the tables of the sectors
+held now: Sector 98 from `cadences` (with `manifest`). Sectors 6 and 32 are held only as `confirm_fresh_stats`, which holds
+`exptime_s` and no time series (`_targets.R:781`); step 1 reads the columns of `confirm_fresh_fetched` (`_targets.R:770`)
+and, **if it holds the time series, registers it; if not, the page lists those sectors as "not shown: no held time series"**
+and shows no statistic for them. The registry takes a sector from each table's own sector column (not from a typed list),
+so plan 0032 (Sector 110 data on branch `b-s110-test`) adds data and registers a target in one line, with no code change
+elsewhere.
+
+## What the first version leaves out (review finding F9, decisions on open questions 2 and 3)
+
+- The HTML pointing parser and `faq_pointing`: no pointing table is machine-readable; pointings are not shown in v1.
+- The QLP header read and `faq_header_keys`: the offset comes from config, the cadence from the data's median step.
+- `faq/mission_facts.csv`: no MANUAL constants are needed. Prose that explains a fact (why a cadence changed, what a
+  Julian date is) carries no number and a `sources:` link in `faq.yml`. The on-board 2-second exposure is **omitted**; if
+  the owner later wants it, it is one MANUAL value with a citation and an issue, in its own change.
+- The extra MAST query `faq_star_sectors_query`: Q9 uses the existing `other_sectors` target.
 
 ## Existing code touched (the smallest set)
 
-- `R/fetch.R`: the one QLP reader gains a header read of the time-system and exposure keys (`BJDREFI`, `BJDREFF`, and
-  `FRAMETIM`, `NUM_FRM`, `EXPOSURE`, `TIMEDEL` if present), returned beside `stellar`; nothing in the current return
-  value changes, so no existing target is outdated. If a key is absent from QLP files the table says absent and the
-  corresponding value moves to `mission_facts.csv` as MANUAL with its citation and issue (the page never types it).
-- `R/dashboard_artifact.R`: the three page lists (lines 442, 479, 755) take `faq` as a static page beside `details`,
-  from one constant `DASHBOARD_STATIC_PAGES` (the two literals become one home). `R/dashboard_checks.R`: the nav and
-  rendered-page checks take the same constant.
+- `R/dashboard_artifact.R`: one constant `DASHBOARD_STATIC_PAGES` (`glossary`, `details`, `faq`) replaces the literals at
+  the three page lists (442, 479, 755); `artifact_problems()` (lines 747-752) keeps its typed-number scan of every
+  visible section **except those named in a small exemption list, each with a reason**: `glossary` (worked examples) and
+  `faq` (generated values; its source files are scanned instead, test 9). The exemption is by name, so a typed number on
+  any chart page still fails. `artifact_term_usage()` reads `faq.qmd` expanded.
+- `R/dashboard_checks.R`: the nav and rendered-page checks take the same constant.
+- `dashboard/lib/artifact.js`: `mountRoute()` gains a static-page branch (before line 83) driven by a marker the build
+  writes on the section (`data-static`), not by a hard-coded page name, so a later static page needs no JS edit.
+  `dashboard/tests/artifact.test.mjs` (line 9) and `scripts/check_artifact_browser.mjs` (line 116: the page list; line 266:
+  the label probe treats the FAQ as the glossary is treated only if the FAQ's own labels are glossary links, which test 8
+  already guarantees; the probe still runs on it) get the page, and a FAQ row is added to
+  `plans/artifact_browser_check.csv`.
 - `dashboard/_nav.html`: one pill, `<a class="pill" href="faq.html" ...>FAQ</a>`, before Glossary.
-- `glossary/terms.yml`: terms the first draft needs and the glossary lacks. Present today: `light-curve`, `flux`,
-  `cadence`, `quality-flags`, `btjd`, `sector`, `qlp`, `tic`, `tess`, `percentile`, `ppm`, `transit`, `mast`.
-  Expected missing (the term scan, test 8, lists the real set from the first draft): Julian date, BJD, full-frame image,
-  orbit, flux uncertainty, camera, median, quartile. Each added term follows the glossary's own
-  rules (a plain `short`, one to three https links, no typed value; `number_allow` with a reason where a number must stay).
-- `config.R`: `cfg_faq`, `CONFIG_STAGES$faq`, and `DASHBOARD_COST` patterns so the two-builds cost report classifies
-  the new files (shared by both builds, except the artifact-only edit to `R/dashboard_artifact.R`).
+- `glossary/terms.yml` and `README.qmd`, **in this PR (open question 1, decided)**: `terms.yml:253` ("for about a month at
+  a time"), `:262` ("about a month") and `:264` ("for two of its orbits") and `README.qmd:23` ("a sector is one roughly
+  27-day pointing") are reworded without any length, and point to the FAQ for the derived one. Each is a hand-typed home
+  that the table contradicts for Sector 98 (57.41 d, four orbits). New terms the first draft needs and the glossary lacks
+  (term scan, test 8, lists the real set; expected: Julian date, BJD, full-frame image, orbit, flux uncertainty,
+  median, quartile) follow the glossary's own rules (a plain `short`, one to three https links, no typed value;
+  `number_allow` with a reason where a number must stay). Present today: `light-curve`, `flux`, `cadence`,
+  `quality-flags`, `btjd`, `sector`, `qlp`, `tic`, `tess`, `percentile`, `ppm`, `transit`, `mast`.
+- `config.R`: `cfg_faq`, `CONFIG_STAGES$faq` (additions only), and `DASHBOARD_COST` patterns so the two-builds cost report
+  classifies the new files.
+
+## Freshness the page shows and a check (F7)
+
+Every build prints, once at the top of the FAQ page and in `values.json`: the orbit table's created date and fetch status
+(`fetched` / `cached` / `stale_kept` with its age); the sectors held, taken from the data; the commit the values were
+built at (`git rev-parse` stored by `faq_values_file`).
+
+`scripts/build_faq.R --check` has three outcomes and its own exit codes: **0** `_faq.md` is byte-identical to the build
+from `faq.yml` and `values.json`; **1** it differs (stale), the message names which file is newer; **3** INDETERMINATE,
+with the reason, when `values.json` is missing or unreadable. With `--store <path>` it also compares `values.json` to the
+values the targets would produce now (`tar_read` of `faq_values`): **3** when no `_targets/` store is present, never PASS.
+
+**Where step 2 runs.** This worktree has no `data/` and no `_targets/`. Step 2 first lists the main checkout's
+`_targets/` and `data/` with `du -sh` and their age (the safe-deletion protocol's size and age checks, though nothing is
+deleted), then makes a copy-on-write clone (`cp -cR`, APFS; the main checkout is only read) of what the `faq_*` targets
+need into this worktree (both gitignored; confirm with `git check-ignore` first), and runs `tar_make(names =
+tidyselect::starts_with("faq"))` there. Because the worktree's code differs from main only by additions, the upstream
+targets are up to date, and this is also the first half of test 15. If the clone is not possible or the size exceeds a
+limit stated in the dated note, step 2 stops INDETERMINATE and asks the owner; it does not fall back to hand-typed values.
 
 ## Tests (written first; each seen red, the red run recorded in the dated note)
 
-Fixtures are small committed tables and a short excerpt of the orbit CSV's layout (two orbits, then four, then a future
-sector). A fixture with a planted fault is a copy with one change.
+Fixtures are small committed tables and a short excerpt of the orbit CSV's layout (two orbits with two rows each, then
+four, then a future sector, a split orbit whose two rows lie on either side of a downlink). A fixture with a planted fault
+is a copy with one change.
 
-1. **Orbit-table parser.** Parses the layout (header row, UTC times, trailing `# Created` line). Red: the comment line
-   treated as data (extra row); start and end columns swapped (a negative length); an empty reply returning a zero-row
-   table instead of INDETERMINATE with a reason; a segment whose end is before its start aborts.
-2. **Sector length and orbits are derived.** On a fixture with a two-orbit sector and a four-orbit sector, length and
-   `n_orbits` equal the fixture's, and the four-orbit sector's length is about twice the other's. Red: a stub returning
-   `n_orbits * orbit_len` with a typed orbit length, or a constant length, fails the four-orbit case.
+1. **Orbit-table parser.** Parses the layout (header row, UTC times, trailing `# Created` line, date only kept). Red: the
+   comment line treated as data (extra row); start and end columns swapped (a negative length); an empty reply returning a
+   zero-row table instead of INDETERMINATE with a reason; a segment whose end is before its start aborts; **the user name
+   from the comment line appearing in the parsed result, the snapshot, `values.json` or the page** (the fixture's comment
+   carries a made-up name that must not be found anywhere).
+2. **Sector length and orbits are derived.** On a fixture with a two-orbit sector and a four-orbit sector, `length_d` and
+   `n_orbits` (distinct orbit numbers) equal the fixture's, and the four-orbit sector's length is about twice the other's;
+   a split orbit (two rows, one number) counts once. Red: a stub returning `n_orbits * orbit_len` with a typed length, or a
+   constant length, fails the four-orbit case; counting rows instead of distinct numbers gives double.
 3. **Counts so far.** Completed, in progress and scheduled sectors at an as-of date, including the boundary (end exactly
    at as-of) and as-of taken from the `# Created` line, not the clock. Red: off-by-one at the boundary; `Sys.time()` used.
 4. **Light-curve statistics.** On a fixture with known per-star counts and times: min, quartiles (type from the
-   setting), median, max, spans, total; the planted 0.66-day gap in one star is found with its start and end, and the gap
-   threshold scales with the sector's median step (a 30-minute fixture does not flag an ordinary 30-minute step). Red: mean
-   for median; a typed gap threshold; one star dropped (the star count changes).
+   setting), median, max, spans, total; a planted 0.66-day gap is found with its start and end by `seg_gap_days` read from
+   config (a 30-minute fixture's ordinary step does not flag). Red: mean for median; a typed gap threshold; one star
+   dropped (the star count changes).
 5. **Cadence.** Median step to the nearest second per sector: a fixture whose floating-point steps are just under 200 s
    reports 200, and 1800 and 600 for the others. Red: rounding removed (reports 199.9999).
-6. **Time system.** The offset comes from the header fixture; the calendar date of the offset is computed from it; "years
-   before the first sector" is computed from the orbit table. Red: an offset of 2,457,000.5 gives a different date; a
-   header with the key absent returns INDETERMINATE with the reason and the page value comes from `mission_facts.csv`, not
-   a default.
-7. **The span check.** Data span longer than the table's sector length gives FAIL with both numbers; shorter by a gap gives
-   PASS with the shortfall; MAST not reached gives INDETERMINATE. Red: a stub that always passes fails the first case.
-   Data outside the window in BTJD gives FAIL. The sector-numbering check fails on a fixture with two sectors swapped.
-8. **Every technical term links to the glossary.** The rendered prose is scanned for every `term` and `aka` string in
-   `glossary/terms.yml` (whole word, case-insensitive); a hit outside a glossary link fails, and every linked id must
-   exist. Red: one `light curve` left unlinked; one link to a missing id. The scan's own term list is read with a minimum
-   count so an empty list cannot pass (a check that has never seen red).
+6. **Time system and UTC to BTJD.** The offset is `forecast_btjd_offset`; the calendar date of the offset is computed from
+   it; a UTC instant converts to BTJD through `forecast_unix_epoch_jd` and `forecast_tdb_minus_utc_s`; "years before the
+   first sector" comes from the orbit table. Red: a config offset of 2,457,000.5 gives a different date; leaving out the TDB
+   shift moves a known instant by about 0.0008 d, which a tolerance set at 0.0001 d would catch and the production
+   tolerance must not turn into a pass-everything value (the test asserts the tolerance is at least 0.006 d and below one
+   day).
+7. **The span and sector checks.** Data span longer than the table's sector length gives FAIL with both numbers; shorter
+   gives PASS with late start, early end and internal gaps reported separately (a fixture with late start 4.86 d and one
+   0.66 d gap reports exactly those, not 5.5 d); MAST not reached gives INDETERMINATE. Data outside the window in BTJD
+   gives FAIL. The sector-numbering check fails on a fixture with two sectors swapped. **Check 5:** a config window
+   containing the table's passes with both differences reported; a table window starting before the config's FAILs; no
+   Sector 110 in the table is INDETERMINATE. Red: a stub that always passes fails the first case.
+8. **Technical terms link to the glossary (quiet enough to use).** For each term, an explicit match string is declared
+   (the `term` display name, e.g. "Transit (dip)", never matches prose, so the scan uses `aka` strings and a per-term
+   `match:` field, read from `glossary/terms.yml`; a term with neither is listed as not scanned, with its reason in an
+   allow-list that fails on an entry without a reason). Only the **first occurrence per answer** must be a glossary link.
+   Every linked id must exist. Red: one `light curve` left unlinked on first use; one link to a missing id. The term list is
+   read with a minimum count so an empty list cannot pass.
 9. **No hand-typed numbers.** `faq/faq.yml` and `dashboard/faq.qmd` are scanned for digits and for spelled quantities
    (number words, including hyphenated: "two-second", "twenty-four", "half", "hundred"), outside an allow-list whose
-   every entry has a reason (the build fails on an allow entry with no reason). Reuses `find_typed_numbers_qmd()` for the
-   `.qmd` and a sibling function for the YAML. Red: `27 days` typed into the yml; a digit in the `.qmd`; `two-second`;
-   an allow entry without a reason. Known limit: the word "one" is idiomatic and not scanned.
-10. **Placeholders and values.** Every `{{key}}` has a value; every value is used; an unknown key aborts; a value with no
-    recorded source fails. Red: a key renamed in the yml; an extra key in the JSON.
-11. **Mission facts.** Every row has a citation that is https, an issue number and `source_kind` equal to `MANUAL: no
-    source`; a key present as a target value and as a row fails (one home). Red: a row missing its citation; a duplicate.
+   every entry has a reason (the build fails on an allow entry with no reason). Reuses `find_typed_numbers_qmd()`
+   (`R/dashboard_checks.R:157`) for the `.qmd` and a sibling function for the YAML; question titles are scanned the same
+   way, so a sector number in a title fails. Known limit: the word "one" is idiomatic and not scanned.
+10. **Placeholders and values.** Every `{{key}}`, `{{table:..}}` and `{{list:..}}` has a value; every top-level value is used;
+    an unknown key aborts; a value with no recorded source fails. **A fixture with one more sector gives one more table row
+    and one more list item with no edit to `faq.yml`.** Red: a key renamed in the yml; an extra key in the JSON; a hard-coded
+    sector number in a title.
+11. **The artifact scan and the page branch (F2, F3).** `artifact_problems()` on an artifact whose FAQ section holds a
+    filled value passes; a digit typed in `faq/faq.yml` still fails (test 9); a digit typed in a **chart page** still fails
+    with the FAQ exemption in place; an exemption entry with no reason fails. `dashboard/tests/artifact.test.mjs`: a route to
+    `faq` mounts the static branch and calls neither `mountPage` nor `renderDetails`, so the "star list could not be read"
+    error cannot appear. Red: the artifact with the old `mountRoute()` shows the error in the browser check.
 12. **Both builds carry the same text.** The raw-HTML block of the artifact's FAQ section (after the artifact's id
-    rewriting) equals the block of `_faq.md`, and the rendered site page `faq.html` contains the same value strings.
-    The artifact's nav, `page-faq` section and the link check (`artifact_link_problems`) include it. Red: an artifact
-    built with a stale `_faq.md` (a changed value in `values.json` not rebuilt); the nav pill removed.
-13. **Staleness.** `_faq.md` is byte-identical to the build from the three source files (the glossary's own staleness
-    test, applied). Red: one word of `faq.yml` changed without a rebuild.
-14. **Sector-facts are not typed in R.** No sector number, date, cadence or offset literal in `R/faq.R` (a text scan, as
+    rewriting) equals the block of `_faq.md`, and the rendered site page `faq.html` contains the same value strings. The
+    artifact's nav, `page-faq` section and the link check (`artifact_link_problems`) include it. Red: an artifact built with
+    a stale `_faq.md`; the nav pill removed.
+13. **Staleness and the check's three outcomes.** `_faq.md` is byte-identical to the build from the two source files (the
+    glossary's own staleness test, applied): exit 0; one word of `faq.yml` changed without a rebuild: exit 1; a missing
+    `values.json`, or `--store` with no store: exit 3, never 0. The page carries the table created date, fetch status,
+    sectors held and build commit (stated strings are looked up in the generated page).
+14. **Sector facts are not typed in R.** No sector number, date, cadence or offset literal in `R/faq.R` (a text scan, as
     the 0030 settings test); the file's only URLs come from `cfg_faq`. Red: `"2457000"` typed in the file.
-15. **Nothing else outdated.** Before and after, `tar_outdated()` shows no `signal_b_*`, `forecast_*`, `confirm_*` or
-    `glossary_*` target changed other than by the glossary terms added (those rebuild the glossary outputs, stated in
-    the note).
+15. **Nothing else outdated.** Before and after (step 2's copied store), `tar_outdated()` shows no `fetched`, `control_fetched`,
+    `signal_b_*`, `forecast_*` or `confirm_*` target changed, and no `glossary_*` target changed other than by the terms
+    added (those rebuild the glossary outputs, stated in the note). Red: an edit to a function `fetch_reduce_star` calls
+    shows `fetched` outdated, proving the check can see it (reverted).
+16. **The cached fetch.** A file younger than `faq_orbit_max_age_d` is not refetched; an older one is; a failed refetch keeps
+    the file and reports `stale_kept` with its age; no file and no reply is INDETERMINATE. Red: a stub that always refetches
+    fails the first case; one that never refetches fails the second.
 
 The existing glossary, dashboard-checks, artifact and two-builds-cost tests stay green; where one lists pages or terms
 (its seed terms, the page list), the change is one line and stated in the note.
 
 ## Order of work
 
-1. Tests 1 to 7, 10, 11 and 14 red, then `R/faq.R`, header read in `R/fetch.R`, `cfg_faq`; check that the header keys exist
-   in one QLP file per held sector (a header read through the pipeline's own fetch); record the outcome.
-2. Targets and `faq/values.json`; run the pipeline for the `faq_*` targets only.
-3. Draft `faq/faq.yml`; run tests 8 and 9; add the missing glossary terms.
-4. `scripts/build_faq.R`, `faq.qmd`, nav pill, the page-list constant; tests 12, 13, 15.
+1. Tests 1 to 7, 10, 14 and 16 red, then `R/faq.R` and `cfg_faq`; read the columns of `confirm_fresh_fetched` and decide the
+   registry's first entries; record the outcome.
+2. Targets; the store clone; run `tar_make` for the `faq_*` targets only in the worktree; write `faq/values.json`; test 15.
+3. Draft `faq/faq.yml`; run tests 8 and 9; add the missing glossary terms; reword the glossary `sector` entry and
+   `README.qmd:23`.
+4. `scripts/build_faq.R` (with `--check`), `faq.qmd`, nav pill, `DASHBOARD_STATIC_PAGES`, the `artifact_problems()` exemption
+   and `mountRoute()` branch, `artifact_term_usage()`; tests 11, 12, 13.
 5. Build both dashboards; open the site page and the artifact page in a browser and confirm the same values (the project's
-   artifact browser check, `plans/artifact_browser_check.csv`, gets a FAQ row).
+   artifact browser check, `plans/artifact_browser_check.csv`, gets a FAQ row; the check must show the FAQ page drawing and
+   no star-list error).
 6. Cost: record the extra seconds and bytes of each build (stage `faq`, `dashboard`, `dashboard-artifact` in
    `plans/run_log.csv`) and update the two-builds cost report; the owner asked for the second build's cost to be tracked.
-7. Pointings: parse the camera table of each held sector's MIT page with a tested parser; INDETERMINATE when the layout
-   is not as parsed. **This step is the one an owner may drop** (open question 2); the page then states the pointing
-   fields as "not shown" with the reason.
 
 ## What updates automatically when a new sector's data arrives
 
 Chain: new data in a registered table, `tar_make()`, `faq/values.json` rewrites, `scripts/build_faq.R`, `_faq.md`, both
 builds. By row of the page:
 
-- The sector table (start, end, length, orbits, cadence, points, spans, gaps) gains the new sector as soon as its data is
-  in a table `faq_held_tables()` lists. Which target holds Sector 110's data is not yet known on this branch (plan 0032
-  on branch `b-s110-test`); registering it is one line in that function.
-- The counts of sectors completed, in progress and scheduled move when MIT updates the orbit table (the URL target).
-- Q9's list gains a sector when MAST lists it for the star.
+- The sector table (start, end, length, orbits, cadence, points, spans, gaps) gains a row as soon as the data is in a table
+  `faq_held_tables()` lists, with no edit to `faq.yml` (`{{table:sectors}}`). Which target holds Sector 110's data is not
+  yet known on this branch (plan 0032); registering it is one line in that function.
+- The counts of sectors completed, in progress and scheduled move when MIT updates the orbit table and the cached file ages
+  past `faq_orbit_max_age_d`.
+- Q9's list gains a sector when the existing `other_sectors` target lists it.
 - The extremes, quartiles and gaps of Q2 and Q3 recompute from the held data.
 
-Not automatic, by design: the prose, the glossary terms, the MANUAL mission facts, the allow-lists, the camera pointing for
-a sector not yet held. A scheduled `tar_make()` is not part of this plan.
+Not automatic, by design: the prose, the glossary terms, the allow-lists. A scheduled `tar_make()` is not part of this plan.
 
 ## Out of scope
 
 - Any analysis of signal B, any gate, any new cutoff.
-- A sample-wide sector, a statistic on stars not held, any download of light curves beyond one header read per held
-  sector (step 1).
-- Fixing the README's hand-typed "roughly 27-day" sentence (it is another home to be derived from the same values; noted,
-  not touched). The `glossary/terms.yml` entry for `sector` may say the same; the term scan will show it, and it is changed
-  only if it contradicts the derived length.
+- A sample-wide sector, a statistic on stars not held, any download of light curves.
 - Whether Sector 110's field covers TIC 4206066: that needs camera geometry per star. Q9 says only which sectors held the
   star before, and the page says so.
+- Camera pointings, the QLP header read and the 2-second exposure (see "What the first version leaves out").
 - A comparison of `flux_err` with the measured scatter of adjacent points.
 - Phone-width layout of the page.
 - A scheduled refresh.
+- Editing the frozen forecast's Sector 110 window in `config.R`.
 
 ## Limits
 
 - A sector fact comes from one file at MIT; the span check against the data and against MAST is what catches a wrong file,
   not a second copy of the file.
-- The pointing parse reads an HTML table from a page layout the project does not control.
-- Cadence for a sector with no held data is not shown; it is not inferred from the mission's history.
-- Quartiles and gaps are for the stars held (a random 1,000-star sample for Sector 98), not for a whole sector, and the page
-  says which.
+- Cadence for a sector with no held time series is not shown; it is not inferred from the mission's history.
+- Quartiles and gaps are for the stars held (821 in Sector 98's held table, a sample of the sector, not all of it), and the
+  page says which.
 
 ## Open questions for the owner
 
-1. **Sector length.** If the table's Sector 98 length stands (four orbits), do you want the glossary `sector` entry and the
-   README sentence ("roughly 27 days") rewritten from the derived values in this PR, or in a separate one?
-2. **Pointings.** No machine-readable pointing table exists; the per-sector MIT pages have an HTML table. Parse it
-   (step 7, INDETERMINATE on a layout change), or leave pointings out of the first version?
-3. **Header read.** Reading `BJDREFI` and the exposure keys needs a small addition to the one QLP reader (`R/fetch.R`) and one
-   file fetched per held sector. Accept, or move the offset and the 2-second exposure to `mission_facts.csv` as MANUAL?
-4. **Sector 110 data.** Which target will hold Sector 110's light curves once released (plan 0032)? The FAQ registers it in
-   one line.
+None. The four questions of the first draft were decided after review round 1 (see below). One thing is for the owner to
+see, not to decide: if the step 2 store clone is too large or not possible, the work stops there and asks.
 
 ## Done when
 
-- Tests 1 to 15 seen red and green; existing tests green.
-- `faq/values.json`, `dashboard/_faq.md`, `dashboard/faq.qmd`, the nav pill and the glossary terms committed; both builds
-  carry the page; the browser check passes on both.
-- The page states, for each held sector, its derived length, orbit count, cadence and span, and the check results.
-- A dated note records the red runs, the header-key outcome, the sector-length finding against the data, the cost of each
-  build, and `tar_outdated()` before and after.
+- Tests 1 to 16 seen red and green; existing tests green.
+- `faq/values.json`, `dashboard/_faq.md`, `dashboard/faq.qmd`, the nav pill, the glossary terms, the reworded glossary
+  `sector` entry and `README.qmd:23` committed; both builds carry the page; the browser check passes on both, with no
+  star-list error on the FAQ.
+- The page states, for each held sector, its derived length, distinct orbit count, cadence and span, the late start, early
+  end and internal gaps, the check results, and the freshness stamps.
+- A dated note records the red runs, the `confirm_fresh_fetched` finding, the sector-length finding against the data, the
+  check 5 outcome, the cost of each build, and `tar_outdated()` before and after.
 
 ## Review
 
-Not yet reviewed (to be reviewed by another model before anything is built).
+Round 1 (another model, 2026-11-16): verdict revise; findings F1 to F11, all handled below. Needs round 2 before anything is
+built.
 
 ## Dated notes
 
-Nothing above this heading is edited. Each note is dated and only appended.
+Nothing above this heading is edited except by a dated revision section. Each note is dated and only appended.
+
+## Revision after review round 1 (2026-11-16)
+
+Every cited file and line was re-read in the worktree before use. Two corrections of the review's line numbers, neither
+changing a conclusion: `fetch_reduce_star` is defined at `R/fetch.R:126` (the review's 144 is its call of `read_qlp_fits`);
+the browser check's page list is at `scripts/check_artifact_browser.mjs:116`. Decisions on the four open questions: 1 fix
+the glossary entry and `README.qmd:23` in this PR; 2 pointings out of v1; 3 no header read, config offset, cadence from the
+data, the 2-second exposure omitted; 4 ship with the sectors held now, the registry takes sectors from the data.
+
+| ID | Sev | Handling |
+|---|---|---|
+| F1 | major | **Changed.** No edit to `R/fetch.R` or any function a built target calls (verified: `_targets.R:131`, `:360`, `R/other_years.R:226`); header read dropped; test 15 includes a red case showing the check can see an outdated `fetched`. |
+| F2 | major | **Changed.** `artifact_problems()` (`R/dashboard_artifact.R:747-752`) keeps its scan but exempts `glossary` and `faq` by name from a reasoned list; source scan kept (test 9); test 11 has the red cases (digit in `faq.yml` fails, filled value passes, chart-page digit still fails). |
+| F3 | major | **Changed.** `mountRoute()` (`dashboard/lib/artifact.js:70-84`) gets a static-page branch driven by a `data-static` marker; `artifact.test.mjs:9`, `check_artifact_browser.mjs:116` and the browser-check CSV row listed as touched; test 11 covers it. |
+| F4 | major | **Changed.** `values.json` gains `tables` and `lists`; `{{table:..}}` and `{{list:..}}` placeholders rendered in `R/faq.R`; orphan rule on top-level keys; no sector number in titles or prose; test 10 has the one-more-sector fixture with no yml edit. |
+| F5 | major | **Changed.** Offset from `config.R:248`, gap threshold from `config.R:30` (no `faq_gap_factor`), Sector 110 window from `config.R:228-230`; new check 5 (containment, since the config window is about a day wider at each end than the table's); config table of homes added. |
+| F6 | major (unverified) | **Changed.** `format = "url"` dropped for a cached `format = "file"` fetch following `R/exofop.R:21`, with status targets and INDETERMINATE when the host is down. Refined: `exofop_fetch_cached` never refetches an existing file, so the new function refetches after `faq_orbit_max_age_d` and keeps the old file on failure (test 16). |
+| F7 | minor | **Changed.** Freshness stamps (table created date, fetch status, sectors held, build commit) and `build_faq.R --check` with exit 0 / 1 / 3 (INDETERMINATE when no values or no store); the worktree's missing store is handled by a read-only look at main's store and a copy-on-write clone into the worktree, stopping INDETERMINATE if impossible. |
+| F8 | minor | **Changed.** Test 8: first occurrence per answer, per-term explicit match string (display names like "Transit (dip)" never match prose), reasoned allow-list, minimum term count. |
+| F9 | minor | **Changed.** First version is parser, held stats, `values.json`, build. Dropped: pointing parser, header read, extra MAST query, `mission_facts.csv` (explanatory words live in `faq.yml` with `sources:`). Tests 6 and 11 (old numbering) rewritten for this. |
+| F10 | minor | **Changed.** Sector 98 accounting corrected: late start (about 4.86 d), early end, internal gaps reported separately; orbit count = distinct orbit numbers (split-orbit fixture); UTC to BTJD through `forecast_tdb_minus_utc_s` with tolerance of at least 0.006 d (asserted in test 6); 821 stars, not 1,000. Facts re-derived from the review's measurements; this plan did not re-measure them (no light-curve access in scope). |
+| F11 | minor | **Changed.** Links written `glossary.html#term-<id>` via `gl_inline(prefix =)` (`R/glossary_build.R:199`); artifact rewrite at `R/dashboard_artifact.R:398`; `artifact_term_usage()` (line 437) reads `faq.qmd` expanded. `confirm_fresh_stats` holds `exptime_s` only (`_targets.R:781`): the plan reads `confirm_fresh_fetched` in step 1 and otherwise states "not shown: no held time series" for Sectors 6 and 32. |
+
+Also from the review's "checked OK" notes: the orbit table's trailing `# Created <date> by <user>` line is parsed for the
+date only, and the user name is neither committed nor shown (test 1).
+
+Rejected findings: none.
