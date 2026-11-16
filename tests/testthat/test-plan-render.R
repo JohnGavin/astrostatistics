@@ -26,7 +26,7 @@ outside_markers <- function(path) {
 all_plans <- function() {
   p <- c(unname(CONFIG$plan_files), CONFIG_FLIPPED_TAIL$ft_files$plan)
   p <- file.path(project_root, p)
-  skip_if_not(all(file.exists(p)), "a plan is not in this checkout")
+  expect_tracked(p)
   p
 }
 
@@ -115,7 +115,7 @@ test_that("rendering the committed CSVs gives the committed plan 0016 (follow-up
   plan <- file.path(project_root, CONFIG$plan_files[["followup"]])
   stem <- sprintf("tic_%.0f_", CONFIG$followup_tic_id)
   csvs <- file.path(project_root, CONFIG$plans_dir, paste0(stem, c("result", "verdict", "queries"), ".csv"))
-  skip_if_not(all(file.exists(c(plan, csvs))), "the plan or its CSVs are not in this checkout")
+  if (!expect_tracked(c(plan, csvs))) return(invisible())
   x <- copy_plan(plan)
   render_plan_tables(x, plan_table_paths(csvs, stem))
   expect_identical(readBin(x, "raw", file.size(x)), readBin(plan, "raw", file.size(plan)))
@@ -124,7 +124,7 @@ test_that("rendering the committed CSVs gives the committed plan 0016 (follow-up
 test_that("rendering the committed conclusion gives the committed plan 0022 byte for byte", {
   plan <- file.path(project_root, CONFIG_FLIPPED_TAIL$ft_files$plan)
   src <- file.path(project_root, CONFIG_FLIPPED_TAIL$ft_files$plans_dir, "flipped_tail_conclusion.md")
-  skip_if_not(all(file.exists(c(plan, src))), "the plan or its conclusion is not in this checkout")
+  if (!expect_tracked(c(plan, src))) return(invisible())
   x <- copy_plan(plan)
   render_plan_block(x, "conclusion", src)
   expect_identical(readBin(x, "raw", file.size(x)), readBin(plan, "raw", file.size(plan)))
@@ -140,7 +140,7 @@ test_that("rendering twice gives the same bytes for every plan with its committe
   )
   for (nm in names(sets)) {
     plan <- file.path(project_root, CONFIG$plan_files[[nm]])
-    skip_if_not(all(file.exists(c(plan, unlist(sets[[nm]])))), "a plan or CSV is not in this checkout")
+    if (!expect_tracked(c(plan, unlist(sets[[nm]])))) next
     x <- copy_plan(plan)
     render_plan_tables(x, sets[[nm]])
     once <- readBin(x, "raw", file.size(x))
@@ -236,14 +236,14 @@ test_that("render_plan_eb_vetting writes the tables and the three sentences from
 # ---- plan 0024: the transit-timing tables, and the thresholds of its predictions -----------------------------------
 timing_plan_csvs <- function() {
   f <- file.path(project_root, CONFIG$plans_dir, paste0("transit_", c("times", "ephemeris", "holdout"), ".csv"))
-  skip_if_not(all(file.exists(f)), "the transit CSVs are not in this checkout")
+  expect_tracked(f)
   f
 }
 
 test_that("rendering the committed CSVs gives the committed plan 0024 byte for byte", {
   plan <- file.path(project_root, CONFIG$plan_files[["transit_timing"]])
   csvs <- timing_plan_csvs()
-  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  if (!expect_tracked(plan)) return(invisible())
   x <- copy_plan(plan)
   claim <- read_control_claims(file.path(project_root, CONFIG$control_claims_file))$claimed_period_days[1]
   render_plan_tables(x, text = plan_0024_text(csvs[1], csvs[2], csvs[3], claim,
@@ -255,7 +255,7 @@ test_that("rendering the committed CSVs gives the committed plan 0024 byte for b
 # The section "Predictions" of plan 0024, with white space collapsed (the plan wraps its lines).
 plan_0024_predictions <- function() {
   plan <- file.path(project_root, CONFIG$plan_files[["transit_timing"]])
-  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  expect_tracked(plan)
   lines <- readLines(plan)
   b <- grep("^## Predictions", lines)
   e <- grep("^## ", lines)
@@ -297,14 +297,14 @@ test_that("the threshold check can fail: a changed config value is not in the pl
 # ---- plan 0025: the sector-epoch tables, and the thresholds of its predictions -------------------------------------
 epoch_plan_csvs <- function() {
   f <- file.path(project_root, CONFIG$plans_dir, paste0("transit_epoch_", c("stacks", "ephemeris", "holdout", "negative"), ".csv"))
-  skip_if_not(all(file.exists(f)), "the transit_epoch CSVs are not in this checkout")
+  expect_tracked(f)
   f
 }
 
 test_that("rendering the committed CSVs gives the committed plan 0025 byte for byte", {
   plan <- file.path(project_root, CONFIG$plan_files[["transit_epoch"]])
   csvs <- epoch_plan_csvs()
-  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  if (!expect_tracked(plan)) return(invisible())
   x <- copy_plan(plan)
   claim <- read_control_claims(file.path(project_root, CONFIG$control_claims_file))$claimed_period_days[1]
   neg <- utils::read.csv(csvs[4])
@@ -318,7 +318,7 @@ test_that("rendering the committed CSVs gives the committed plan 0025 byte for b
 
 plan_0025_predictions <- function() {
   plan <- file.path(project_root, CONFIG$plan_files[["transit_epoch"]])
-  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  expect_tracked(plan)
   lines <- readLines(plan)
   b <- grep("^## Predictions", lines)
   e <- grep("^## ", lines)
@@ -349,7 +349,7 @@ test_that("the epoch prediction thresholds in config.R are the ones the plan's s
 
 test_that("every epoch setting in the plan's table of config keys is the value in config.R", {
   plan <- file.path(project_root, CONFIG$plan_files[["transit_epoch"]])
-  skip_if_not(file.exists(plan), "the plan is not in this checkout")
+  if (!expect_tracked(plan)) return(invisible())
   lines <- readLines(plan)
   for (k in CONFIG_STAGES$timing_epoch) {
     row <- grep(sprintf("^\\| `%s` \\|", k), lines, value = TRUE)

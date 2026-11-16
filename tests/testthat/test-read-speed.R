@@ -230,7 +230,7 @@ test_that("the legacy label is the one run-log run whose medians equal the file'
 
 test_that("the committed read-speed CSVs match exactly one run of the run log", {
   summ <- file.path(project_root, "plans", "hf_read_speed.csv")
-  skip_if_not(file.exists(summ))
+  if (!expect_tracked(summ)) return(invisible())
   skip_if("run" %in% names(utils::read.csv(summ, nrows = 1)), "already labelled")
   log <- utils::read.csv(file.path(project_root, "plans", "run_log.csv"), stringsAsFactors = FALSE,
                          colClasses = c(run = "character"))

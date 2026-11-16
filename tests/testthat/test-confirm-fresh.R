@@ -102,7 +102,7 @@ test_that("the cap: a floor on the spread, exact where the spread is large, neve
 
 # ---- 2. the old rule is reproducible ---------------------------------------------------------------
 test_that("rule 'undefined' reproduces plan 0030's committed table from its committed statistics", {
-  skip_if_not(file.exists(file.path(project_root, "plans", "confirm_stats.csv")))
+  if (!expect_tracked(file.path(project_root, "plans", "confirm_stats.csv"))) return(invisible())
   st <- utils::read.csv(file.path(project_root, "plans", "confirm_stats.csv"), stringsAsFactors = FALSE)
   old <- utils::read.csv(file.path(project_root, "plans", "confirm_cutoffs.csv"), stringsAsFactors = FALSE)
   cfg <- cfgc()
@@ -238,7 +238,7 @@ test_that("a table whose evidence is post hoc is never usable, whatever its verd
 fresh_targets <- function(names) names[grepl("^confirm_(fresh|posthoc)", names)]
 
 test_that("no new target reads the survey cutoff, a control setting or the gate", {
-  skip_if_not(file.exists(file.path(project_root, "_targets.R")))
+  if (!expect_tracked(file.path(project_root, "_targets.R"))) return(invisible())
   net <- withr::with_dir(project_root, targets::tar_network(targets_only = TRUE, outdated = FALSE))
   ed <- net$edges
   upstream <- function(node) {

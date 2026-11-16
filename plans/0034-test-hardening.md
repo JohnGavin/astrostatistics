@@ -436,3 +436,41 @@ cadence-check`: `TOTALS failed=0 error=0 skipped=0 passed=50`, EXIT=0: every rul
 with `n_bad` 1. Planted faults (scratch copy with `data/` cloned in, files removed afterwards): rule written `>= 0` gives
 failed=4 including test-cadence-check.R:153 and :154 (the planted 0 is no longer caught); the plant line removed from the test copy
 (an unedited copy) gives failed=2, :153 and :154 (the FAIL expectations go red), so the FAIL in the real test comes from the plant.
+
+### 2026-11-16: step 3, finding 5: a missing committed file fails
+
+New `tests/testthat/helper-tracked-files.R` (`expect_tracked(paths)`: one failed expectation naming the missing files; returns
+TRUE when all are present, so a test continues only if its input exists) and `tests/testthat/test-tracked-files.R` (the helper's
+own behaviour on a throwaway test file, and a guard that no test skips on the existence of a tracked file; the allowed skips name
+things git does not track: the Chrome binary, the `_targets` store, `data/`, a built artifact or `_site`; test-b110.R is exempt
+because it belongs to PR #27). Converted: 27 skip lines: the 15 lines of the plan's 13 sites (confirm-fresh 2, confirm 1, control 1, followup 2, evidence-records 3,
+flipped-evidence 3, exofop 1, read-speed 1, ccd-slice 1), the 11 of test-plan-render.R, and test-archive.R:8 (`scripts/archive/` is a tracked
+directory; found by the guard, not in the plan's table). Not converted, because git does not track what they test: test-dashboard-timing.R:82 (Chrome), test-glossary.R:162
+(the `_targets` store), test-integrity.R:45 (`data/stars.parquet`), test-dashboard-artifact.R:244 (a built artifact),
+test-dashboard-checks.R:157 (`_site`), the data test of test-cadence-check.R, test-integer-ids.R:125 (data): these stay skips
+and go on the allow-list in step 6.
+
+Red runs, before the conversion (a tracked file moved away in a scratch copy of the tree; the unconverted tests SKIP and the
+run exits 0, which is the defect): claims_check.csv gone: `TOTALS failed=0 error=0 skipped=2 passed=85`, exit 0 (test-evidence-records.R:13, :27);
+confirm_stats.csv gone: skipped=1, exit 0 (test-confirm-fresh.R:105); transit_times.csv gone: skipped=1, exit 0
+(test-plan-render.R:245); exofop_urls.csv gone: skipped=1, exit 0 (test-exofop.R:361); hf_read_speed.csv gone: skipped=1, exit 0
+(test-read-speed.R:233); flipped_tail_a2_windows.csv gone: skipped=1, exit 0 (test-flipped-evidence.R:90);
+inspect_six_verdicts.csv gone: skipped=1, exit 0 (test-followup.R:423); ccd_slice_training_labels.csv gone: skipped=1 (test-ccd-slice.R:80),
+the rest failures of other tests. (`_targets.R` gone was not captured before the conversion: the first attempt's filter was
+not shell-quoted; it is captured after.)
+
+After the conversion, same plants, all FAIL and exit 1, none skip: claims_check.csv: `failed=2 skipped=0` (test-evidence-records.R:13, :27);
+`_targets.R`: `failed=3 skipped=0` (test-confirm.R:111, test-control.R:215, test-followup.R:443); confirm_stats.csv: failed=1
+(test-confirm-fresh.R:105); transit_times.csv: failed=1 error=1 (test-plan-render.R:245, then the CSV read at :249: the helper
+continues, so the error follows the failure); exofop_urls.csv: failed=1 (test-exofop.R:362); hf_read_speed.csv: failed=1
+(test-read-speed.R:233); ccd_slice_training_labels.csv: failed=2 error=2 (test-ccd-slice.R:80 and other tests of the file);
+flipped_tail_a2_windows.csv: failed=1 (test-flipped-evidence.R:89); inspect_six_verdicts.csv: failed=1 (test-followup.R:423);
+`scripts/archive/` moved away: failed=93 error=1, first test-archive.R:13 (`all(ok)` not TRUE). Faults for the new tests:
+a skip on a tracked file put back in test-control.R gives guard failure test-tracked-files.R:48; a skip put back in test-archive.R,
+the same; the helper made blind (`ok <- rep(TRUE, ...)`) gives test-tracked-files.R:20 (`sum(missing$failed)` is 2, expected 1: the
+lines meant not to run ran). A first version of that plant gave the SAME count as the real helper (one failing line after the
+return, so the plant's extra failure equalled the real one); the test now has two such lines, so the plant is distinguished. The
+guard's first run also failed on the unplanned tree (it found test-archive.R:8, test-dashboard-checks.R:157 and my own data test),
+which is how the archive site was found.
+Green after: `Rscript --vanilla scripts/run_tests.R 'tracked-files|^confirm|control|followup|evidence-records|flipped-evidence|exofop|read-speed|ccd-slice|plan-render|archive'`:
+`TOTALS failed=0 error=0 skipped=0 passed=9538`, EXIT=0 (this tree has `data/`).

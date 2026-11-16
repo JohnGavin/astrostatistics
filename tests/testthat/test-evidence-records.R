@@ -10,7 +10,7 @@ as_parquet <- function(df, frame = parent.frame()) {
 
 test_that("rec_claims_check_csv writes the stored table unchanged, missing values as empty cells", {
   committed <- file.path(project_root, CONFIG$plans_dir, "claims_check.csv")
-  skip_if_not(file.exists(committed), "plans/claims_check.csv is not in this checkout")
+  if (!expect_tracked(committed)) return(invisible())
   x <- utils::read.csv(committed, stringsAsFactors = FALSE, na.strings = "")
   x$reason[2] <- NA_character_ # a missing value must come out as an empty cell, not the text NA
   out_dir <- withr::local_tempdir()
@@ -24,7 +24,7 @@ test_that("rec_claims_check_csv writes the stored table unchanged, missing value
 
 test_that("rec_claims_check_csv rebuilds the committed plans/claims_check.csv byte for byte", {
   committed <- file.path(project_root, CONFIG$plans_dir, "claims_check.csv")
-  skip_if_not(file.exists(committed), "plans/claims_check.csv is not in this checkout")
+  if (!expect_tracked(committed)) return(invisible())
   x <- utils::read.csv(committed, stringsAsFactors = FALSE, na.strings = "")
   out_dir <- withr::local_tempdir()
   expect_identical(readLines(rec_claims_check_csv(as_parquet(x), out_dir)), readLines(committed))
@@ -341,7 +341,7 @@ test_that("rec_min_events_tables carries the labels of the committed plans/min_e
   t <- me_tables(me_world())
   for (nm in names(t)) {
     committed <- file.path(project_root, CONFIG$plans_dir, paste0("min_events_", nm, ".csv"))
-    skip_if_not(file.exists(committed), paste(committed, "is not in this checkout"))
+    if (!expect_tracked(committed)) next
     old <- utils::read.csv(committed, stringsAsFactors = FALSE, na.strings = "")
     expect_identical(names(t[[nm]]), names(old), label = paste("columns of", nm))
   }
