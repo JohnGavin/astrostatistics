@@ -683,3 +683,21 @@ Plan only, no code, no run, no store read or built. Part A: `origin/main` (4617d
 the owner's eye: the build of the quiz targets now runs the FAQ's own chain, including its network fetch, and rewrites and
 commits `faq/values.json`; and appending to `plans/run_log.csv` outdates `in_run_log` and `plan_0011`, which are not quiz
 targets. Open owner questions: none.
+
+### 2026-11-16: review round 3, PASS with polish (review stops: what remains needs building)
+
+Fable round 3 at 6b87f66: F14 to F18 fixed; no test found that cannot go red; a builder can execute the plan. Two minor
+findings, to be applied while building (not a further review round):
+
+- **F19.** Rewriting `faq/values.json` makes the tracked `dashboard/_faq.md` stale, because the page prints
+  `commit_at_rebuild` (`faq/faq.yml:15`). At step 2, run `scripts/build_faq.R` and commit `dashboard/_faq.md` together with
+  `faq/values.json`. Step 0's allowed diff against `origin/main` also includes `faq/values.json`, `dashboard/_faq.md` and,
+  only when a fetch found a changed table, `faq/orbit_times.csv`.
+- **F20.** Consequence (1) is corrected: under `faq_orbit_max_age_d` the cached branch makes no request and only
+  `commit_at_rebuild` changes. After the age limit, the run makes one small request. If the table changed, it rewrites the
+  committed `faq/orbit_times.csv` (report it to the owner as a changed fact) and writes the gitignored sidecar
+  `data/faq/orbit_last_checked`.
+
+Gate expectation from the review: `tar_outdated(names = faq_values_file)` in the store clone should list only `faq_*`,
+`cfg_faq` and `cfg_forecast`; anything else upstream (`fetched`, `stacked`, `cadences`, `control_claims`, `other_sectors`)
+stops the build as INDETERMINATE.
