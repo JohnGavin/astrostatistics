@@ -394,3 +394,35 @@ Tests renumbered: test 4 is dropped; test 6 loses the NA-window case; test 7 no 
 "settings target exactly the stage's keys" is replaced by "no `cfg_cadence_check` target exists and `config.R` is
 byte-identical to origin/main". The scratch directory `.scratch/` is not added to `.git/info/exclude`: the shared git
 directory belongs to the main checkout, which this dispatch may not write; files are staged by explicit path instead.
+
+### 2026-11-16: step 1, findings 1 and 2 (and the type, quality and INDETERMINATE rules of 3): `check_cadences()` and the leaf target
+
+Probe (step 0): testthat 3.3.2 keeps skip text on `test_dir()` results as `expectation_skip` conditions
+(`conditionMessage` = `Reason: <text>`); `as.data.frame()` drops it, so the runner will read the un-flattened result.
+
+Built: `R/cadence_check.R` (new; `check_cadences(cadences)`, `assert_cadences(result)`), the leaf target `cadences_check` in
+`_targets.R` (after `cadences_file`), `tests/testthat/test-cadence-check.R`. No config key, no stage, no existing R file touched.
+
+Red run before the code (command `Rscript --vanilla scripts/run_tests.R cadence-check`, in the project's nix shell):
+`TOTALS failed=2 error=9 skipped=1 passed=5`, EXIT=1; nine `Error in check_cadences(...): could not find function
+"check_cadences"` (test-cadence-check.R:20, 33, 51, 61, 80, 88, 107, 117, 137) and the wiring test
+(test-cadence-check.R:166, `"cadences_check" %in% net$vertices$name` FALSE). Green after the code: `TOTALS failed=0 error=0
+skipped=1 passed=46`, EXIT=0 (the one skip is the data-gated test 7, which needs `data/cadences.parquet`; see step 2).
+One test of mine was wrong at first (n_stars_bad of rows 2 and 3, both star 1, is 1, not 2) and was corrected, not the code.
+
+Planted faults, each in a scratch copy of the tree under `.scratch/` (removed afterwards; the shipped files untouched), each seen red:
+
+| Plant (scratch copy) | Result |
+|----------------------|--------|
+| `d$flux_err > 0` written `>= 0` | failed=2: test-cadence-check.R:35 (`n_bad` expected 2L) and :137 (`assert_cadences` did not abort) |
+| `flux_err` rule written `!is.finite()` only (today's behaviour) | failed=4: :34 (status "FAIL" expected), :35, :36, :137 |
+| time rule `step <= 0` written `step < 0` | failed=4: :62, :63, :64 (tied times pass), :82 |
+| per-star grouping removed (`same <- rep(TRUE, n - 1L)`) | failed=4 error=1: :25, :26, :27, :66 (interleaved clocks of two stars now fail), :80 |
+| type rule removed (`if (TRUE)`) | failed=3: :88 (character flux), :91 (fractional tic_id), :94 (logical quality) |
+| quality rule removed | failed=3: :108, :109, :112 |
+| zero-row input allowed to PASS (`n == 0L` test removed) | failed=2: :118, :120 |
+| `cadences_check` added as an input of `cadences_file` (`{cadences_check; cadences}`) | failed=1: :168 (`edges$to[edges$from == "cadences_check"]` not empty) |
+
+The data-gated test 7 is run in step 2. `r_code_check.sh R/`: the new file raised one jarl hint (`!(x > y)`), fixed
+(`step <= 0`, NA steps counted bad by an explicit `is.na` line); the remaining findings (1 ast-grep error in R/prereg_zip.R:172, 20 warnings,
+all in files this plan does not touch) were there before. `parse("_targets.R")` succeeds.
