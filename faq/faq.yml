@@ -1,0 +1,135 @@
+# The words of the FAQ page. Every number and every sector fact is a placeholder, filled from faq/values.json, which the
+# faq_values_file target writes from the pipeline (plans/0033-faq-page.md). No digit and no spelled-out quantity is typed here:
+# the build and tests/testthat/test-faq-values.R fail if one is. A scalar is {{key}} inside a sentence; a table or list is
+# {{table:name}} or {{list:name}} alone in its paragraph. A glossary term is linked on its first use in each answer, as
+# [text](#term-id).
+#
+# number_allow and term_scan_skip each need a reason for every entry.
+
+title: "Frequently asked questions"
+subtitle: "What the numbers on this dashboard mean, and where each one comes from."
+
+freshness: >-
+  Every value on this page was computed by the pipeline, not typed. The sector table was published by the mission on
+  {{orbit_created}}, fetched on {{orbit_fetched}}, and has the checksum {{orbit_sha256}}. The counts on this page are as of the
+  table's own date, not today's. The values were last rebuilt at commit {{commit_at_rebuild}}.
+
+scope: >-
+  The tables of held data describe the light curves this project holds, for the sectors listed under the question about
+  held data, and no other sector. Where a value cannot be found, the page says "not available"; where it could not be
+  decided, "not determined". It never fills a gap with a guess.
+
+number_allow: []
+
+term_scan_skip: []
+
+questions:
+  - id: sector-length
+    question: "How long is a TESS sector?"
+    answer: |
+      A [sector](#term-sector) is the stretch of sky that [TESS](#term-tess) observes before turning to the next. Its length is not a constant: it is read from the mission's own table of [orbits](#term-orbit), which gives the start and end of each, and the sector's length is the time from the first orbit's start to the last orbit's end.
+
+      {{table:sectors}}
+
+      The table lists {{sectors_listed}} sectors, from sector {{sector_first}} to sector {{sector_last}}. Sectors differ in how many orbits they hold, which is why they differ in length; the column of orbit lengths is the [median](#term-median) over a sector's orbits, and a pause for sending data down may split an orbit into separate rows of the table, which still counts as one orbit.
+    sources:
+      - "https://tess.mit.edu/public/files/TESS_orbit_times.csv"
+      - "https://tess.mit.edu/observations/"
+
+  - id: sectors-so-far
+    question: "How many sectors have been observed, and how many are planned?"
+    answer: |
+      The mission's table covers every [sector](#term-sector). It lists {{sectors_listed}} in all: {{sectors_completed}} completed, {{sectors_in_progress}} in progress and {{sectors_scheduled}} scheduled. A sector counts as completed when its last [orbit](#term-orbit) has ended by the date the table was created, in progress when it has started but not ended, and scheduled otherwise. The date is the table's own, so the counts change only when a new table is fetched, never with the clock.
+    sources:
+      - "https://tess.mit.edu/observations/"
+
+  - id: time-system
+    question: "What is BTJD, and how does it relate to a calendar date?"
+    answer: |
+      Times in the [light curves](#term-light-curve) are in [BTJD](#term-btjd), a barycentric [Julian date](#term-julian-date) with the number {{btjd_offset}} taken off. That number is the Julian date of {{btjd_offset_date}}, so BTJD zero is that day at noon. The first [sector](#term-sector) began on {{first_sector_start}}, which is {{years_before_first_sector}} years after that day. The barycentric correction (see [BJD](#term-bjd)) moves each time to where the light would have reached the centre of the solar system, and the pipeline converts the mission table's UTC times with the same formula, so that the table and the light curves can be compared.
+    sources:
+      - "https://en.wikipedia.org/wiki/Barycentric_Julian_Date"
+
+  - id: light-curve-size
+    question: "How many points does a light curve have, and over how many days?"
+    answer: |
+      Each star has one [light curve](#term-light-curve) per [sector](#term-sector). The statistics below describe the held light curves: the number of points per star, the span in days from a star's first point to its last, and how many stars were counted. The [quartiles](#term-quartile) cut the stars into equal groups; see [median](#term-median).
+
+      {{table:held_points}}
+
+      {{table:held_spans}}
+
+      The held table has these columns, found by reading it, with what each holds:
+
+      {{table:columns}}
+    sources:
+      - "https://archive.stsci.edu/hlsp/qlp"
+
+  - id: cadence
+    question: "How often is each star's brightness measured?"
+    answer: |
+      The time between points is the [cadence](#term-cadence). It depends on the [sector](#term-sector): the pictures from which [QLP](#term-qlp) measures stars, the [full-frame images](#term-full-frame-image), were taken at a longer interval early in the mission and at shorter ones later. The table gives the exposure that [MAST](#term-mast) records for each sector this star was seen in, and, where the data are held, the step the pipeline finds by itself: the [median](#term-median) over stars of each star's median step, rounded to the nearest second. The measures agree when the last column says yes.
+
+      {{table:cadence}}
+    sources:
+      - "https://archive.stsci.edu/missions-and-data/tess"
+
+  - id: brightness
+    question: "How bright are the measurements, and how noisy?"
+    answer: |
+      The [flux](#term-flux) is normalised, so a star of unchanged brightness sits near one. The table gives the typical size of the stars' [median](#term-median) flux, how far the stars' medians depart from it, the band that holds most of the stars' values between the {{spread_low_pct}}th and {{spread_high_pct}}th percentile, and the typical [flux uncertainty](#term-flux-uncertainty) in [ppm](#term-ppm) of the star's own brightness.
+
+      {{table:held_brightness}}
+    sources:
+      - "https://archive.stsci.edu/hlsp/qlp"
+
+  - id: gaps
+    question: "Where are the gaps in the data?"
+    answer: |
+      The pipeline looks at the times of all held points taken together and calls a break of more than {{gap_threshold}} days a gap. The same threshold is used when the search splits a series into [segments](#term-segment). The table gives each gap's start, end and length in days, all in [BTJD](#term-btjd).
+
+      {{table:gaps}}
+    sources:
+      - "https://archive.stsci.edu/hlsp/qlp"
+
+  - id: quality
+    question: "What do the quality values mean?"
+    answer: |
+      Each point carries a [quality flag](#term-quality-flags): a value for a point with nothing wrong found, and a different code for each kind of problem otherwise. The table counts the points with each value found in the held data, so a value that never occurs is not listed.
+
+      {{table:quality}}
+    sources:
+      - "https://archive.stsci.edu/hlsp/qlp"
+
+  - id: held-data
+    question: "Why does the data we hold not fill the whole sector?"
+    answer: |
+      The held [light curves](#term-light-curve) are for these [sectors](#term-sector):
+
+      {{list:sectors_held}}
+
+      A sector's table length is the time from the start of its first [orbit](#term-orbit) to the end of its last. The data lie inside that, and fall short of it in separate ways: a late start, an early end, and gaps inside the series longer than {{gap_threshold}} days. They are reported separately and never merged into one shortfall, since they have different causes.
+
+      {{table:accounting}}
+    sources:
+      - "https://tess.mit.edu/public/files/TESS_orbit_times.csv"
+
+  - id: star-sectors
+    question: "Which sectors was the example star observed in?"
+    answer: |
+      [MAST](#term-mast) lists the products it holds for the star. Each entry is a [sector](#term-sector), the year it began, and the exposure of the product, so one star has [light curves](#term-light-curve) of different [cadence](#term-cadence) in different sectors.
+
+      {{list:star_sectors}}
+    sources:
+      - "https://mast.stsci.edu/"
+
+  - id: checks
+    question: "How do we know these numbers are right?"
+    answer: |
+      The values are tested against each other and against a second source. Each check ends PASS, FAIL or [INDETERMINATE](#term-indeterminate), the last meaning it could not be decided, with the reason. A FAIL is a finding to read, not a failure of the page: the page shows it.
+
+      {{table:checks}}
+
+      The number {{bin_width}} is the width in minutes of the bins the search averages the points into, and is not a measurement. It is shown here so that it has one home.
+    sources:
+      - "https://tess.mit.edu/public/files/TESS_orbit_times.csv"

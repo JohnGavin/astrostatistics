@@ -73,7 +73,7 @@ async function mountRoute(route) {
   mounted.set(route.page, key);
   params.tic = route.tic;
   params.rank = route.rank;
-  if (route.page === "glossary") return;           // static content, written by the build
+  if (document.getElementById(`page-${route.page}`)?.hasAttribute("data-static")) return;   // glossary, FAQ: static content, written by the build
   if (route.page === "details") {
     renderDetails(document.getElementById("facts"), { builtWith: document.querySelector('meta[name="generator"]').content });
     return;

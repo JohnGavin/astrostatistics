@@ -30,7 +30,7 @@ GLOSSARY_WRAPPER_TAG_RE <- "(?i)<!doctype\\b|</?(html|head|body|meta)\\b"
 GLOSSARY_DASHBOARD_ONLY_LINK <- "details.html"
 GLOSSARY_PAGE_FILE <- "glossary.html" # the page the popups link to from other pages
 GLOSSARY_FORMULA_CATEGORY <- "Formulas (worked examples)"
-GLOSSARY_FIELDS <- c("id", "term", "aka", "category", "short", "body", "links", "see_also", "formula")
+GLOSSARY_FIELDS <- c("id", "term", "aka", "category", "short", "body", "links", "see_also", "formula", "match")
 GLOSSARY_REQUIRED <- c("id", "term", "category", "short", "body", "links")
 GLOSSARY_SHORT_MAX <- 240L
 

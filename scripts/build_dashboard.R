@@ -23,6 +23,9 @@ dir <- "dashboard"
 # glossary/terms.yml first (an invalid glossary stops the build here); the
 # standalone page is copied into the rendered site again after the render.
 invisible(build_glossary_files("."))
+# The FAQ page body, dashboard/_faq.md, is built from faq/faq.yml and faq/values.json (written by the faq_values_file target);
+# both builds read it. A word/value mismatch stops the build here.
+invisible(build_faq_files("."))
 
 render_seconds <- NA_real_
 if (!"--no-render" %in% args) {

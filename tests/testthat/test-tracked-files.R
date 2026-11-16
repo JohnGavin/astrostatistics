@@ -35,7 +35,7 @@ test_that("no test skips on the existence of a file that git tracks", {
   expect_gt(length(files), 50)
   # Things git does not track, so a skip on them is allowed (and judged by tests/expected_skips.csv): the Chrome
   # binary, the _targets store, data/, a built artifact or site. test-b110.R belongs to PR #27 (branch b-s110-test).
-  allowed <- c("Google Chrome", "meta", "data/", "stars.parquet", "index.html", "_site")
+  allowed <- c("Google Chrome", "meta", "data/", "stars.parquet", "index.html", "_site", "_artifact")
   exempt_files <- "test-b110.R"
   hits <- character()
   for (f in files[!basename(files) %in% exempt_files]) {

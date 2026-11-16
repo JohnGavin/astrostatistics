@@ -337,6 +337,25 @@ CONFIG <- list(
   confirm_fetch_max_fail_share = 0.2, # more failed fetches (or fetched stars without a TESSMAG) than this share: the sector is not scored
   confirm_ref_exptime_s = 200, # the cadence (s) the search settings were written for; segment minima are scaled to it
 
+  # --- the pre-registered test of signal B in Sector 110 (plans/0032-b-s110-test.md, GitHub #21, #11 item 2) ---
+  # Values written in the plan before any Sector 110 data exist; not tuned. R/b110.R reads them as cfg_b110 and types none of
+  # them. The plan's b110_leak_d is not a setting: it is the sum of its two terms from the ExoFOP file (b110_leak_distance()).
+  b110_sector = 110L, # the sector tested
+  b110_n = 8000L, # null stars taken from the Sector 110 QLP target list
+  b110_seed = 5110L, # arbitrary, fixed before any data: the shuffle of the target list
+  b110_mask_seed = 5111L, # arbitrary, fixed before any data: the phase of each null star's comb mask
+  b110_min_sectors = 1L, # the gate for this test: one sector ...
+  b110_n_sectors = 1L, # ... of one, so the per-sector budget is confirm_far itself
+  b110_min_transits = 2L, # fewer predicted transits of B kept than this: INDETERMINATE
+  b110_transit_min_share = 0.5, # a predicted transit is kept with at least this share of the points a full transit holds
+  b110_mask_ratio = 2 / 7, # a null star's comb mask has this ratio to its named period (A and B are near 7:2)
+  b110_step3 = FALSE, # the committed switch: step 3 (B's own light curve) refuses until this is TRUE, set after step 2 is pushed
+  b110_prereg_stem = "confirm_prereg_b_s110", # plans/<stem>.csv and .sha256: the pre-registration of step 2
+  b110_exofop_id_b = "TOI 7930.01", # the row of plans/exofop_rows.csv that is signal B
+  b110_exofop_id_a = "TOI 7930.02", # the row of plans/exofop_rows.csv that is signal A
+  b110_fetch_max_hours = 4, # the run stops if the first 50 timed fetches project more than this
+  b110_fetch_max_fail_share = 0.2, # more failed fetches (or fetched stars without a TESSMAG) than this share: not scored
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -426,6 +445,32 @@ CONFIG <- list(
   # The Gaia archive answers 503 when its queue is full; try again after a wait.
   followup_tries = 8L,
   followup_retry_wait_s = 15,
+
+  # --- the FAQ page (plans/0033-faq-page.md): every number on it is computed by a faq_* target from held data or from
+  # the sector table of the TESS Science Support Center, never typed. Only what is new is here: the BTJD offset, the
+  # gap threshold, the sector 110 window and the bin width are read from their own homes (forecast_*, seg_gap_days, bin_minutes).
+  # The sector table of MIT (CSV: Sector, Orbit, Start of Orbit, End of Orbit, UTC; linked from https://tess.mit.edu/observations/).
+  # NOT TESS_FFI_observation_times.csv, which labels the same dates with other sector numbers (plan 0033, "The sector source").
+  faq_orbit_times_url = "https://tess.mit.edu/public/files/TESS_orbit_times.csv",
+  faq_orbit_times_path = "faq/orbit_times.csv", # the committed, sanitised copy: the cache and the only input the parser reads
+  # The date the file was last asked for, kept beside the data (gitignored, feeds no target): without it a table that has not
+  # changed would be asked for again on every run once the committed copy is older than faq_orbit_max_age_d (review round 3, F21).
+  faq_orbit_checked_path = "data/faq/orbit_last_checked",
+  faq_orbit_max_age_d = 30, # the committed copy is asked for again when its last check is older than this (days)
+  faq_orbit_timeout_s = 60,
+  faq_orbit_max_bytes = 1e6, # a reply over this is refused (the table was 16 kB when read)
+  faq_user_agent = "astrostatistics research pipeline", # generic: names the project, no personal details
+  faq_quantile_type = 7L, # R's quantile() type of every quartile and percentile on the page (the default of R)
+  faq_quartile_probs = c(0, 0.25, 0.5, 0.75, 1), # minimum, quartiles, maximum
+  faq_spread_probs = c(0.05, 0.95), # the spread of a star's flux is (the second minus the first of these quantiles) / its median
+  faq_scales = c(ppm = 1e6, percent = 100), # unit conversions (parts per million of a relative flux; a share as a percentage)
+  # The table lists times to the minute and UTC to TDB is 69.184 s = 0.0008 d (forecast_tdb_minus_utc_s), so two times that
+  # differ by less than 0.006 d (8.6 minutes: ten times the bookkeeping, a few minutes of table resolution) are the same time.
+  # The test asserts it is at least 0.006 d and below one day, so it cannot become a pass-everything value.
+  faq_btjd_tolerance_d = 0.006,
+  # Julian date of MJD (Modified Julian Date) zero, a definition: MJD = JD - 2400000.5 (IAU/SOFA convention). It must agree with
+  # forecast_unix_epoch_jd (2440587.5) minus the Unix epoch in MJD (40587): a test checks that against R/other_years.R mjd_year().
+  faq_mjd_jd_offset = 2400000.5,
 
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
@@ -559,7 +604,13 @@ CONFIG_STAGES <- list(
   confirm_fresh = c("confirm_spread_rule", "confirm_fresh_sectors", "confirm_fresh_n", "confirm_fresh_seed",
                     "confirm_target_list_pattern", "confirm_fetch_max_hours", "confirm_fetch_max_fail_share",
                     "confirm_ref_exptime_s"),
-  control = c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
+  # the pre-registered test of signal B in Sector 110 (plans/0032): its targets also read `confirm` and `confirm_fresh` (as
+  # cfg_confirm, cfg_confirm_fresh), `signal_b` (the mask half-width), `forecast` (the Sector 110 window), the fetch and search
+  # settings and the plans directory as arguments; the earlier stages read none of these keys
+  b110 = c("b110_sector", "b110_n", "b110_seed", "b110_mask_seed", "b110_min_sectors", "b110_n_sectors", "b110_min_transits",
+           "b110_transit_min_share", "b110_mask_ratio", "b110_step3", "b110_prereg_stem", "b110_exofop_id_b",
+           "b110_exofop_id_a", "b110_fetch_max_hours", "b110_fetch_max_fail_share"),
+  control =c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
   prereg = c("prereg_record_url", "prereg_file_key", "prereg_member",
@@ -577,6 +628,11 @@ CONFIG_STAGES <- list(
                "gaia_adql_dr3_id", "gaia_param_columns", "gaia_adql_params", "gaia_adql_vari",
                "gaia_vari_tables", "exofop_toi_url", "exofop_ctoi_url", "followup_tries",
                "followup_retry_wait_s", "download_tries", "download_timeout_s"),
+  # the FAQ page's own settings (plans/0033): its targets also read cfg_forecast (the BTJD offset, the sector 110 window),
+  # cfg_search (the gap threshold, the bin width), cfg_fetch (the held sector) and cfg_other_years (the product name)
+  faq = c("faq_orbit_times_url", "faq_orbit_times_path", "faq_orbit_checked_path", "faq_orbit_max_age_d",
+          "faq_orbit_timeout_s", "faq_orbit_max_bytes", "faq_user_agent", "faq_quantile_type", "faq_quartile_probs",
+          "faq_spread_probs", "faq_scales", "faq_btjd_tolerance_d", "faq_mjd_jd_offset"),
   output = "data_dir",
   plans = "plans_dir",
   plan_files = "plan_files",
@@ -642,7 +698,9 @@ DASHBOARD_COST <- list(
     site = c("^dashboard/_quarto\\.yml$", "^dashboard/lib/backend-live\\.js$", "^scripts/build_dashboard\\.R$",
              "^scripts/post_render_contrast\\.sh$", "^R/dashboard_build\\.R$", "^tests/testthat/test-post-render-contrast\\.R$"),
     shared = c("^dashboard/", "^R/dashboard_", "^tests/testthat/test-dashboard-",
-               "^scripts/check_page_chrome\\.mjs$")
+               "^scripts/check_page_chrome\\.mjs$",
+               # the FAQ page (plans/0033): its values and text are generated once and both builds read them
+               "^R/faq\\.R$", "^scripts/build_faq\\.R$", "^faq/", "^tests/testthat/test-faq")
   ),
   stages = list(
     artifact = list(stage = c("dashboard-artifact", "artifact-publish"), steps = NULL),

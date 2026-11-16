@@ -88,6 +88,7 @@ list(
   tar_target(cfg_signal_b, CFG_SIGNAL_B),
   tar_target(cfg_confirm, CFG_CONFIRM),
   tar_target(cfg_confirm_fresh, CFG_CONFIRM_FRESH),
+  tar_target(cfg_b110, CFG_B110),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -102,6 +103,7 @@ list(
   tar_target(cfg_min_events_report, CFG_MIN_EVENTS_REPORT),
   tar_target(cfg_plan_files, CFG_PLAN_FILES),
   tar_target(cfg_plan_run_log, CFG_PLAN_RUN_LOG),
+  tar_target(cfg_faq, CFG_FAQ),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -808,6 +810,78 @@ list(
   ),
   rec_out_targets("confirm_posthoc", "confirm_posthoc", c("cutoffs", "power"), na = "NA"),
 
+  # 10j. a pre-registered test of signal B (TOI 7930.01, 11.13 d) in Sector 110 (plans/0032-b-s110-test.md; GitHub #21, #11 item 2).
+  #      DEFINED, NOT BUILT: Sector 110 has no QLP target list yet (it 404s), and nothing here may be run with tar_make() until
+  #      step 2 is due. Catalogue: B's and A's ExoFOP rows are read by code from plans/exofop_rows.csv.
+  #      Step 2 (the null; TIC 4206066 is removed from the fetch list): the Sector 110 target list, a seeded sample of
+  #      cfg_b110$b110_n stars without a claims-file star, fetched and prepared as plan 0031 does, the comb mask (2/7 of each
+  #      star's named period) applied to the raw cadences, the statistic, and the cutoff derived and checked within each stratum
+  #      of the spread (capped / not capped). Step 3 (B's own light curve): every target is behind b110_step3_path() or
+  #      b110_prereg_read(), which refuse while the committed switch cfg_b110$b110_step3 is FALSE, so one tar_make() cannot
+  #      compute both steps; step 3 reads the COMMITTED cutoff table (hash-checked by the unchanged confirm_gate()), none of
+  #      step 2's computed targets. Nothing upstream reads the survey cutoff, signal B's search or the Sector 98 sample
+  #      (tests/testthat/test-b110.R checks the graph).
+  tar_target(b110_exofop_file, rec_path(cfg_plans$plans_dir, "exofop_rows"), format = "file"),
+  tar_target(b110_ex, b110_exofop_read(b110_exofop_file, cfg_b110)),
+  # step 2
+  tar_target(
+    b110_listfile,
+    download_target_list(sprintf(cfg_confirm_fresh$confirm_target_list_pattern, cfg_b110$b110_sector), cfg_list_file$data_dir),
+    format = "file"
+  ),
+  tar_target(b110_list, read_target_list(b110_listfile)),
+  tar_target(b110_sample, b110_fetch_list(b110_list, confirm_fresh_exclude, b110_ex, cfg_b110, cfg_confirm_fresh)),
+  tar_target(b110_star_table, b110_stars(b110_sample, cfg_b110)),
+  tar_target(
+    b110_fetched, confirm_fresh_fetch_one(b110_star_table, cfg_fetch),
+    pattern = map(b110_star_table), iteration = "list"
+  ),
+  tar_target(
+    b110_prep, confirm_fresh_prep_one(b110_fetched, cfg_search, cfg_confirm_fresh),
+    pattern = map(b110_fetched)
+  ),
+  tar_target(b110_status, confirm_fresh_sector_status(b110_prep, b110_cfg_fresh(cfg_confirm_fresh, cfg_b110))),
+  tar_target(b110_cand, confirm_fresh_eligible(b110_prep, b110_status, cfg_confirm)),
+  tar_target(b110_draws, b110_ids(b110_cand, cfg_b110)),
+  tar_target(b110_lcs, confirm_fresh_lc_list(b110_fetched, b110_draws), iteration = "list"),
+  tar_target(
+    b110_stats,
+    b110_stats_one(b110_draws, b110_lcs, b110_ex, cfg_search, cfg_calibrate, cfg_confirm, cfg_confirm_fresh, cfg_b110, cfg_signal_b),
+    pattern = map(b110_draws, b110_lcs)
+  ),
+  tar_target(
+    b110_cutres,
+    b110_cutoff_tables(b110_stats, b110_prep, b110_status, b110_gate_cfg(cfg_confirm, cfg_b110), cfg_confirm_fresh, cfg_search,
+                       cfg_b110$b110_sector)
+  ),
+  tar_target(
+    b110_tables,
+    list(stats = b110_stats, cutoffs = b110_cutres$cutoffs, by_camera = b110_cutres$by_camera, power = b110_cutres$power,
+         report = b110_cutres$report, fetch = b110_prep)
+  ),
+  rec_out_targets("b110_tables", "b110", c("stats", "cutoffs", "by_camera", "power", "report", "fetch"), na = "NA"),
+  # step 3 (switched off: cfg_b110$b110_step3 is FALSE until the commit after step 2 is pushed)
+  tar_target(
+    b110_prereg_file, b110_step3_path(cfg_b110, cfg_plans$plans_dir, paste0(cfg_b110$b110_prereg_stem, ".csv")), format = "file"
+  ),
+  tar_target(
+    b110_prereg_sha_file, b110_step3_path(cfg_b110, cfg_plans$plans_dir, paste0(cfg_b110$b110_prereg_stem, ".sha256")), format = "file"
+  ),
+  tar_target(b110_cutoffs_file, b110_step3_path(cfg_b110, cfg_plans$plans_dir, "b110_cutoffs.csv"), format = "file"),
+  tar_target(b110_report_file, b110_step3_path(cfg_b110, cfg_plans$plans_dir, "b110_report.csv"), format = "file"),
+  tar_target(b110_result_path, b110_step3_path(cfg_b110, cfg_plans$plans_dir, "b110_result.csv")),
+  tar_target(b110_prereg, b110_prereg_read(cfg_b110, b110_prereg_file, b110_prereg_sha_file, b110_result_path)),
+  tar_target(b110_b_lc, b110_b_fetch(b110_prereg, b110_ex, cfg_fetch, cfg_b110)),
+  tar_target(
+    b110_b_obs, b110_b_observe(b110_b_lc, b110_ex, cfg_forecast, cfg_search, cfg_confirm, cfg_confirm_fresh, cfg_signal_b, cfg_b110)
+  ),
+  tar_target(
+    b110_result,
+    b110_decide(b110_b_obs$obs, b110_b_obs$b, confirm_cutoffs_read(b110_cutoffs_file), b110_prereg, b110_ex,
+                b110_gate_cfg(cfg_confirm, cfg_b110), cfg_b110, cfg_search, b110_pooled_read(b110_report_file))
+  ),
+  tar_target(out_b110_result, confirm_gate_write(b110_result$table, b110_result_path), format = "file"),
+
   # 10h. the ExoFOP-TESS request (plans/0027-exofop-request.md, ISSUES.md #35): at most three GETs, each made once, by
   #      code, cached under data/exofop/ (a rerun reads the cache) and logged in plans/run_log.csv with the reply's
   #      sha256. Request 0 is the help page, request 1 the target record, request 2 (the TOI table) only when request 1 got a
@@ -973,6 +1047,37 @@ list(
     write_glossary_examples(glossary_examples, GLOSSARY_EXAMPLES_PATH),
     format = "file", deployment = "main"
   ),
+
+  # 12b. the FAQ page (plans/0033-faq-page.md): every number and every sector fact on dashboard/faq.qmd, computed from the held
+  #      cadences, the existing MAST reply (other_sectors) and the sector table of MIT (a committed, sanitised copy that is asked for
+  #      again only when its last check is older than cfg_faq$faq_orbit_max_age_d). faq/values.json is the committed copy of
+  #      faq_values; scripts/build_faq.R turns it and faq/faq.yml into dashboard/_faq.md, which both dashboard builds read. No
+  #      light curve is downloaded: the held table is `cadences`; Sectors 6 and 32 have no held time series here and are not
+  #      registered (R/faq.R faq_held_tables()). Nothing upstream reads these targets.
+  #      faq_orbit_attempt has an always cue (the age is checked on every run) and feeds only the --check output and a log line;
+  #      faq_orbit_file is the committed copy, so everything below it changes only when the table's content does.
+  tar_target(faq_orbit_attempt, faq_fetch_cached(cfg_faq), cue = tar_cue(mode = "always"), deployment = "main"),
+  tar_target(faq_orbit_file, faq_orbit_file_path(faq_orbit_attempt, cfg_faq), format = "file", deployment = "main"),
+  tar_target(faq_orbit_times, faq_read_orbit_times(faq_orbit_file, cfg_forecast)),
+  tar_target(faq_sectors, faq_sectors_from(faq_orbit_times)),
+  tar_target(
+    faq_held,
+    faq_held_stats(faq_held_tables(cadences, cfg_fetch$sector), cfg_search$seg_gap_days, cfg_faq$faq_spread_probs, cfg_faq$faq_quantile_type)
+  ),
+  tar_target(faq_light_curve_stats, faq_lc_stats(faq_held, cfg_faq)),
+  tar_target(faq_cadence, faq_cadence_table(faq_held, other_sectors, cfg_other_years$other_years_provenance)),
+  tar_target(faq_time_system, faq_time_system_table(cfg_forecast, faq_sectors)),
+  tar_target(faq_star_sectors, faq_star_sectors_table(other_sectors, cfg_other_years$other_years_provenance, cfg_forecast, cfg_faq)),
+  tar_target(
+    faq_sector_check,
+    faq_sector_checks(faq_orbit_times, faq_sectors, faq_held, other_sectors, cfg_other_years$other_years_provenance, cfg_forecast, cfg_faq)
+  ),
+  tar_target(
+    faq_values,
+    faq_build_values(faq_orbit_times, faq_sectors, faq_held, faq_light_curve_stats, faq_cadence, faq_time_system, faq_star_sectors,
+                     faq_sector_check, cfg_search, cfg_faq, cfg_forecast)
+  ),
+  tar_target(faq_values_file, faq_write_values(faq_values, FAQ_VALUES_PATH), format = "file", deployment = "main"),
 
   # 13. the generated tables of the plans (plans/*.md; they replace scripts/render_plan_0011.R, _0013.R, _0015.R,
   #     _0016.R, _0023.R and _0024.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from

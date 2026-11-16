@@ -10,3 +10,5 @@ test-dashboard-artifact.R,the artifact is not built,any,"dashboard/_artifact/ is
 test-dashboard-checks.R,run scripts/build_dashboard\.R first,any,"dashboard/_site/ is gitignored build output, absent until scripts/build_dashboard.R runs, in CI and on a fresh clone (seen in both runs)"
 test-duckdb-remote.R,the local range server did not start,any,"the test starts a local server on a free port; a sandbox that forbids that makes the test say so (static inventory; fired in neither run)"
 test-hf-verify.R,the local range server did not start,any,"the test starts a local server on a free port; a sandbox that forbids that makes the test say so (static inventory; fired in neither run)"
+test-faq-pages.R,dashboard/_artifact is not built here,any,"dashboard/_artifact/ is gitignored build output, absent until scripts/build_dashboard_artifact.R runs, in CI and on a fresh clone (seen in the local run; PR #28 test 11)"
+test-faq-pages.R,dashboard/_site is not rendered here,any,"dashboard/_site/ is gitignored build output, absent until scripts/build_dashboard.R runs, in CI and on a fresh clone (seen in the local run; PR #28 test 11)"

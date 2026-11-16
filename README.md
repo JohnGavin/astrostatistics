@@ -11,8 +11,9 @@ drill-down dashboard.
 
 Status: research prototype. The main pipeline has been run on a sample
 of 1000 stars of TESS (the Transiting Exoplanet Survey Satellite, a NASA
-space telescope) Sector 98 (a sector is one roughly 27-day pointing).
-The scale-up work has been run on one detector, camera 1 CCD 3 (CCD:
+space telescope) Sector 98 (a sector is one pointing of the telescope;
+the dashboard’s FAQ page says how long and how that is found). The
+scale-up work has been run on one detector, camera 1 CCD 3 (CCD:
 charge-coupled device, one of a camera’s detector chips), fetched,
 reduced, hosted and searched in shards; no whole sector has been run. No
 detection is claimed: the signals found so far are candidates, and the
@@ -56,9 +57,9 @@ why) for the environment it runs in, prints
 `SKIPS listed=<n> unlisted=<m> env=<ci|local>`, and exits 3 (could not
 decide) when a skip is not listed. The environment is `ASTRO_TEST_ENV`
 (`ci` or `local`), else `ci` when `GITHUB_ACTIONS=true`, else `local`.
-Tests that need the gitignored `data/` folder or the `_targets` store are
-expected to skip in `ci` and must run locally, so a local run without
-them exits 3. If you cloned the repository without `data/`, run
+Tests that need the gitignored `data/` folder or the `_targets` store
+are expected to skip in `ci` and must run locally, so a local run
+without them exits 3. If you cloned the repository without `data/`, run
 `ASTRO_TEST_ENV=ci Rscript --vanilla scripts/run_tests.R --all` to be
 judged as CI.
 
@@ -183,17 +184,18 @@ tracked files below each folder.
 
     .claude/  (1 file)
     .github/  (1 file)
-    R/  (79 files)
+    R/  (81 files)
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
-    dashboard/  (52 files)
+    dashboard/  (54 files)
+    faq/  (4 files)
     glossary/  (6 files)
     issues/  (6 files)
     nix/  (1 file)
-    plans/  (301 files)
-    scripts/  (81 files)
-    tests/  (155 files)
+    plans/  (303 files)
+    scripts/  (82 files)
+    tests/  (161 files)
     .Rprofile
     .gitignore
     CHANGELOG.md

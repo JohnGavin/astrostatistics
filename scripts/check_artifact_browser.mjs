@@ -113,7 +113,7 @@ try {
   const tic = (/^#star-([0-9]+)$/.exec(starHash) || [])[1];
   record("default star chosen", "star", tic ? "PASS" : "FAIL", starHash);
   const pages = [["sector", "#sector"], ["star", "#star"], ["signal", `#signal-${tic}-1`], ["control", "#control"], ["predictions", "#predictions"],
-    ["calibration", "#calibration"], ["glossary", "#glossary"], ["details", "#details"]];
+    ["calibration", "#calibration"], ["faq", "#faq"], ["glossary", "#glossary"], ["details", "#details"]];
   for (const [name, hash] of pages) {
     await open(hash);
     const s = await settle();
