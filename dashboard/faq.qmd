@@ -1,0 +1,6 @@
+---
+title: "FAQ"
+title-block-style: none
+---
+
+{{< include _faq.md >}}

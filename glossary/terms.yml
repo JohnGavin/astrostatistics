@@ -45,6 +45,7 @@ terms:
       MAST is run by the Space Telescope Science Institute. It stores the products of TESS and many other missions and serves them through web pages and an API (a way for programs to ask for data).
 
       The pipeline downloads the [QLP](#term-qlp) light curves from MAST and also asks it for each star's row in the [TIC](#term-tic).
+    match: MAST
     links:
       - {label: "MAST home page", url: "https://archive.stsci.edu/"}
       - {label: "Wikipedia: Mikulski Archive for Space Telescopes", url: "https://en.wikipedia.org/wiki/Mikulski_Archive_for_Space_Telescopes"}
@@ -250,7 +251,8 @@ terms:
     category: Mission and data
     short: "NASA's satellite that watches stars for the small dips in light made by planets passing in front of them."
     body: |
-      Four cameras watch a wide strip of sky for about a month at a time (a [sector](#term-sector)) and record the brightness of many stars as a [light curve](#term-light-curve). The data are archived at [MAST](#term-mast).
+      Four cameras watch a wide strip of sky for one stretch at a time (a [sector](#term-sector); the dashboard's FAQ page says how long a sector lasts and how that is found) and record the brightness of many stars as a [light curve](#term-light-curve). The data are archived at [MAST](#term-mast).
+    match: TESS
     links:
       - {label: "TESS mission (MIT)", url: "https://tess.mit.edu/"}
       - {label: "Wikipedia: TESS", url: "https://en.wikipedia.org/wiki/Transiting_Exoplanet_Survey_Satellite"}
@@ -259,9 +261,10 @@ terms:
   - id: sector
     term: Sector
     category: Mission and data
-    short: "One stretch of TESS observing, about a month, of one strip of sky; sectors are numbered in order."
+    short: "One stretch of TESS observing of one strip of sky; sectors are numbered in order."
     body: |
-      TESS looks at one strip for two of its orbits and then turns to the next. This project searches sector {{sector}} only, so it knows nothing about how a star behaves in any other sector.
+      TESS looks at one strip for some of its orbits and then turns to the next; how many orbits, and so how long, is read from the mission's own table (see the dashboard's FAQ page). This project searches sector {{sector}} only, so it knows nothing about how a star behaves in any other sector.
+    match: sector
     links:
       - {label: "TESS observing schedule", url: "https://tess.mit.edu/observations/"}
     see_also: [tess, qlp]
@@ -273,6 +276,7 @@ terms:
     short: "MIT software that makes light curves from TESS's whole-camera images for many more stars than the mission's own target list."
     body: |
       The light curves this project searches are QLP products hosted at [MAST](#term-mast). For each sector QLP also publishes a list of the stars it covers; the pipeline downloads that list and draws its seeded random sample from it.
+    match: QLP
     links:
       - {label: "QLP at MAST", url: "https://archive.stsci.edu/hlsp/qlp"}
     see_also: [mast, light-curve, cadence]
@@ -283,6 +287,7 @@ terms:
     short: "A star's brightness measured over time."
     body: |
       Here it is the [flux](#term-flux) of one star at each [cadence](#term-cadence). A planet crossing the star shows up as a short dip that repeats; the search looks for exactly that, and the dashboard's Star page draws the light curve itself.
+    match: light curve
     links:
       - {label: "Wikipedia: Light curve", url: "https://en.wikipedia.org/wiki/Light_curve"}
     see_also: [flux, cadence, transit]
@@ -293,6 +298,7 @@ terms:
     short: "The time between successive measurements, and also one such measurement."
     body: |
       The QLP light curves have the cadence of TESS's whole-camera images. Before searching, the pipeline averages them into bins of {{bin_minutes}} minutes, which lowers the noise and makes the search faster.
+    match: cadence
     links:
       - {label: "TESS data products (MAST)", url: "https://archive.stsci.edu/missions-and-data/tess"}
     see_also: [light-curve, flux, qlp]
@@ -303,6 +309,7 @@ terms:
     short: "The amount of light received from the star per unit time."
     body: |
       The pipeline divides each [segment](#term-segment)'s flux by that segment's median, so normal brightness reads as one and a dip reads as a value just below one. How far below is the [depth](#term-depth).
+    match: flux
     links:
       - {label: "Wikipedia: Flux", url: "https://en.wikipedia.org/wiki/Flux"}
     see_also: [light-curve, segment, depth]
@@ -313,6 +320,7 @@ terms:
     short: "A whole number stored with every measurement; each binary digit marks one known problem such as jitter or scattered light."
     body: |
       TESS marks each [cadence](#term-cadence) with a number whose bits stand for causes such as a [momentum dump](#term-momentum-dump), scattered light or a cosmic-ray hit. The pipeline counts the cadences carrying each bit for each star and orbit; the mask it applies to the data is unchanged, so the counts describe the data and do not change what is searched.
+    match: quality flag
     links:
       - {label: "TESS Archive Manual (STScI)", url: "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"}
     see_also: [momentum-dump, cadence]
@@ -335,6 +343,7 @@ terms:
       A gap longer than {{seg_gap_days}} days starts a new segment: these are the orbit and pointing changes, a few per star. Dividing each segment by its own median stops a slow brightness drift between segments from looking like a dip.
 
       A segment with fewer than {{seg_min_points}} cadences is dropped because its median would be too noisy to set a level.
+    match: segment
     links:
       - {label: "TESS data release notes (STScI)", url: "https://archive.stsci.edu/tess/tess_drn.html"}
     see_also: [segment-edge-trim, momentum-dump, flux]
@@ -362,6 +371,86 @@ terms:
     links:
       - {label: "Wikipedia: Transit method", url: "https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Transit_photometry"}
     see_also: [transit, period, segment-edge-trim]
+
+  - id: julian-date
+    term: Julian date
+    aka: JD
+    category: Stellar and planet physics
+    match: Julian date
+    short: "A day count that runs without a break from a fixed moment long ago, so that two times can simply be subtracted."
+    body: |
+      Calendars have months and leap years; a Julian date is one number, days and fractions of a day since a zero point far in the past. Astronomers use it so that the gap between two observations is a subtraction. [BTJD](#term-btjd) is a Julian date with a large round number taken off.
+    links:
+      - {label: "Wikipedia: Julian day", url: "https://en.wikipedia.org/wiki/Julian_day"}
+    see_also: [btjd, bjd]
+
+  - id: bjd
+    term: BJD
+    aka: Barycentric Julian Date
+    category: Stellar and planet physics
+    match: BJD
+    short: "A Julian date corrected to the time the light would have reached the centre of the solar system."
+    body: |
+      The Earth and the satellite move, so light from a star arrives earlier or later depending on where they are. Correcting every time to the solar system's centre of mass (the barycentre) lets observations made at different places in the orbit be compared. It is quoted in a uniform time scale (TDB), which differs from civil UTC by a few tens of seconds. See [Julian date](#term-julian-date).
+    links:
+      - {label: "Wikipedia: Barycentric Julian Date", url: "https://en.wikipedia.org/wiki/Barycentric_Julian_Date"}
+    see_also: [julian-date, btjd]
+
+  - id: full-frame-image
+    term: Full-frame image
+    aka: FFI
+    category: Mission and data
+    match: full-frame image
+    short: "One picture of everything a TESS camera sees, taken at a fixed interval, from which light curves for many stars are cut."
+    body: |
+      TESS saves a short list of chosen stars at a fast rate, and the whole field of view at a slower one. The full-frame images are those whole-field pictures; [QLP](#term-qlp) measures each star in them. The interval between them has changed over the mission, which is why the time between points differs from one [sector](#term-sector) to another.
+    links:
+      - {label: "TESS data products (MAST)", url: "https://archive.stsci.edu/missions-and-data/tess"}
+    see_also: [qlp, cadence, sector]
+
+  - id: orbit
+    term: Orbit
+    category: Mission and data
+    match: orbit
+    short: "One trip of the satellite around the Earth; TESS observes for most of it and pauses at the closest approach to send data down."
+    body: |
+      TESS circles the Earth on an elongated path. Near the closest point it turns its antenna to Earth and stops observing for a short time, so a [sector](#term-sector) is made of whole orbits with a pause between each. The mission's table lists every orbit with its start and end.
+    links:
+      - {label: "TESS orbit times (MIT)", url: "https://tess.mit.edu/observations/"}
+    see_also: [sector, tess]
+
+  - id: flux-uncertainty
+    term: Flux uncertainty
+    category: Mission and data
+    match: flux uncertainty
+    short: "The stated size of the measurement error on one brightness value."
+    body: |
+      Each [flux](#term-flux) value comes with an error estimate from the pipeline that measured it. It is quoted here in [ppm](#term-ppm) of the star's own brightness, typically as the [median](#term-median) over every point, so one noisy star does not set the figure.
+    links:
+      - {label: "Wikipedia: Observational error", url: "https://en.wikipedia.org/wiki/Observational_error"}
+    see_also: [flux, ppm, median]
+
+  - id: median
+    term: Median
+    category: Statistics and checks
+    match: median
+    short: "The middle value when the numbers are put in order; half are below it and half above."
+    body: |
+      Unlike the mean, one extreme value hardly moves it, which is why it is used for typical brightness and typical spacing. See [quartile](#term-quartile) for the other cut points.
+    links:
+      - {label: "Wikipedia: Median", url: "https://en.wikipedia.org/wiki/Median"}
+    see_also: [quartile, percentile]
+
+  - id: quartile
+    term: Quartile
+    category: Statistics and checks
+    match: quartile
+    short: "One of the three values that cut ordered numbers into four equal groups."
+    body: |
+      The first quartile has a quarter of the values below it, the [median](#term-median) is the second, and the third has a quarter above. Together with the smallest and largest value they give a five-number summary of a spread. See [percentile](#term-percentile).
+    links:
+      - {label: "Wikipedia: Quartile", url: "https://en.wikipedia.org/wiki/Quartile"}
+    see_also: [median, percentile]
 
   # ---------------------------------------------------------------- Search method
   - id: transit
@@ -409,6 +498,7 @@ terms:
       A transit changes a star's brightness by a tiny share, so the dashboard quotes [depth](#term-depth) in ppm instead of as a fraction: multiply the fraction by one million. A dip of one hundredth of the star's light is ten thousand ppm.
 
       The same unit gives the scatter of a star's light curve (its noise), which is why a star's noise is also written in ppm.
+    match: ppm
     links:
       - {label: "Wikipedia: Parts-per notation", url: "https://en.wikipedia.org/wiki/Parts-per_notation"}
     see_also: [depth, transit, snr]
@@ -440,6 +530,7 @@ terms:
     short: "The time stamp of TESS data: a day count measured at the centre of the Sun, with 2457000 days taken off to keep the numbers short."
     body: |
       BTJD is the barycentric Julian date minus 2457000. Barycentric means the arrival time is corrected as if the light were seen from the Sun's centre, which removes the Earth's motion. The dashboard shows each forecast in BTJD and as a calendar date and time in UTC; the calendar reading here does not apply the barycentric correction (up to about eight minutes), so it is not a timing claim.
+    match: BTJD
     links:
       - {label: "TESS Archive Manual (STScI)", url: "https://outerspace.stsci.edu/display/TESS/2.0+-+Data+Product+Overview"}
       - {label: "Wikipedia: Julian day", url: "https://en.wikipedia.org/wiki/Julian_day"}
@@ -615,6 +706,7 @@ terms:
       Every check in the pipeline can end as PASS, FAIL or INDETERMINATE. A failed web request, a missing table or an empty catalogue column is INDETERMINATE with its reason, not a quiet pass and not a negative result.
 
       For example the verdict for TIC {{followup_tic}} is indeterminate because the catalogues hold no stellar radius for it, which is different from a query that failed.
+    match: INDETERMINATE
     links:
       - {label: "Wikipedia: Three-valued logic", url: "https://en.wikipedia.org/wiki/Three-valued_logic"}
     see_also: [positive-control, pre-registration]

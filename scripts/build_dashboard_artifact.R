@@ -31,6 +31,7 @@ root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) 
 setwd(root)
 source("config.R")
 for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
+invisible(build_faq_files(".")) # dashboard/_faq.md from faq/faq.yml and faq/values.json; the artifact reads it through faq.qmd
 if (is.null(stage)) stage <- file.path(root, CONFIG$hf_stage_dir)
 if (!file.exists(file.path(stage, "MANIFEST.csv"))) {
   message("usage: no staged dataset at ", stage, " (MANIFEST.csv missing)")

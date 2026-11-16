@@ -59,6 +59,14 @@ ARTIFACT_SERVED_EXT <- c(
   "mp3", "wav", "ogg", "mp4", "webm",
   "pdf")
 # lib/ files that are not published, with the reason each is safe to leave out.
+# Pages whose body is a qmd read by both builds (and not drawn by lib/artifact.js): page name -> file in dashboard/.
+# The glossary is built separately from glossary/terms.yml. The nav, the link checks and the term usage all read this.
+DASHBOARD_STATIC_PAGES <- c(faq = "faq.qmd", details = "details.qmd")
+# Pages exempt from the typed-number check of the artifact, each with its reason: the glossary's worked examples hold numbers
+# computed by the glossary_examples target; the FAQ's words hold none (tests/testthat/test-faq-values.R fails if one is typed)
+# and its numbers are filled in at build time from faq/values.json, which the faq_values_file target writes.
+ARTIFACT_NUMBER_EXEMPT_PAGES <- c("glossary", "faq")
+
 ARTIFACT_UNSHIPPED_JS <- c(
   "backend-live.js" = "the live backend (duckdb-wasm and Hugging Face); dash.js imports it only when no backend is configured, and the artifact configures its own first"
 )
@@ -409,7 +417,8 @@ artifact_rewrite_page <- function(html, page, pages) {
 }
 
 artifact_section <- function(page, body) {
-  paste0('<section class="page" id="page-', page, '" data-page="', page, '">\n', body, "\n</section>")
+  static <- if (page %in% ARTIFACT_NUMBER_EXEMPT_PAGES) ' data-static="1"' else ""   # written by the build: lib/artifact.js mounts nothing
+  paste0('<section class="page" id="page-', page, '" data-page="', page, '"', static, ">\n", body, "\n</section>")
 }
 
 # Function name registered for each chart in REGISTRY (lib/charts.js): chart_name -> function.
@@ -439,7 +448,7 @@ artifact_term_usage <- function(root, nav) {
   rd <- function(...) readLines(file.path(dir, ...), warn = FALSE)
   uses <- list()
   add <- function(page, ids) uses[[page]] <<- unique(c(uses[[page]], ids))
-  qmd <- c(vapply(DASHBOARD_PAGES, function(p) p$file, character(1)), details = "details.qmd")
+  qmd <- c(vapply(DASHBOARD_PAGES, function(p) p$file, character(1)), DASHBOARD_STATIC_PAGES)
   for (pg in names(qmd)) add(pg, find_glossary_term_refs(rd(qmd[[pg]])))
   add("details", find_glossary_term_refs(rd("lib", "details.js")))
   charts <- unlist(lapply(chart_sources(dir), readLines, warn = FALSE))   # REGISTRY and the renderers, wherever they sit
@@ -476,7 +485,7 @@ artifact_index_html <- function(root, g, ex, built_with) {
     html <- if (p == "glossary") {
       glossary_fragment(g, ex, dashboard_links = FALSE, usage = usage)
     } else {
-      file <- if (p == "details") "details.qmd" else DASHBOARD_PAGES[[p]]$file
+      file <- if (p %in% names(DASHBOARD_STATIC_PAGES)) DASHBOARD_STATIC_PAGES[[p]] else DASHBOARD_PAGES[[p]]$file
       paste(artifact_rewrite_page(qmd_html_blocks(qmd_expand(rd(file), dir)), p, nav$page), collapse = "\n")
     }
     artifact_section(p, html)
@@ -747,12 +756,13 @@ artifact_problems <- function(dir, allow_path) {
   vis <- sub("(?s)^.*<main>(.*)</main>.*$", "\\1", html, perl = TRUE)
   # the glossary's worked examples hold computed numbers; every other page must have none typed
   parts <- strsplit(vis, '<section class="page" id="page-', fixed = TRUE)[[1]]
-  vis <- paste(parts[!startsWith(parts, "glossary")], collapse = '<section class="page" id="page-')
+  exempt <- vapply(parts, function(x) any(startsWith(x, ARTIFACT_NUMBER_EXEMPT_PAGES)), logical(1))
+  vis <- paste(parts[!exempt], collapse = '<section class="page" id="page-')
   h <- find_typed_numbers_qmd(c("```{=html}", strsplit(vis, "\n")[[1]], "```"))
   add("typed number in prose", "index.html", sprintf("line %d: %s", h$line, h$text))
   s <- find_stacked_cards(html)
   add("stacked cards", "index.html", sprintf("%s card at character %d", s$kind, s$at))
-  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "predictions", "calibration", "glossary", "details"), nav_pages))
+  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "predictions", "calibration", "faq", "glossary", "details"), nav_pages))
 
   for (f in names(js)) {
     add("external host", file.path("lib", f), artifact_js_host_problems(js[[f]]))

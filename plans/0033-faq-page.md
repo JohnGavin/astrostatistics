@@ -117,7 +117,7 @@ sources ──► targets (faq_*) ──► faq/values.json (committed) ──�
   `cfg_faq` therefore holds only what is new: `faq_orbit_times_url`, `faq_orbit_times_path`,
   `faq_orbit_max_age_d`, `faq_quantile_type`, `faq_btjd_tolerance_d`, and `faq_mjd_jd_offset` (the Julian date of MJD
   zero, a definition, with its citation beside it; check 2 below converts MAST's `t_min_mjd` to BTJD with it and with
-  `forecast_btjd_offset`. The MJD epoch typed at `R/other_years.R:35` (40587) is not reused: it is inside a function a
+  `forecast_btjd_offset`. The literal at `R/other_years.R:36` (40587) is the Unix epoch in MJD, not the MJD epoch; it is not reused: it is inside a function a
   built target calls, which this plan does not edit). Targets take `cfg_search` and `cfg_forecast` too
   (the stage names are checked against `CONFIG_STAGES`, `config.R:489`, at implementation; `test-config-deps.R` enforces
   them). No setting value typed in `R/faq.R` (the 0030 settings test, applied to the new file).
@@ -150,7 +150,7 @@ trailing comment line of the form `# Created <date> by <user>`, HTTP `Last-Modif
 too (through Sector 112 and into January 2027 at the time of reading), which is why Q8 distinguishes completed, in
 progress and scheduled. **The parser reads the date of the comment line only; the user name is never stored, committed,
 logged or shown** (test 1 has a red case: a snapshot, values file or page containing the name fails). The committed
-committed file therefore has that comment line rewritten to the date alone. There is **one** committed file,
+file therefore has that comment line rewritten to the date alone. There is **one** committed file,
 `faq/orbit_times.csv` (sanitised): it is the cache and the only input the parser reads, and the hash the page shows is the
 hash of that committed file (`file_sha256`, `R/hf_stage.R:444`). No hash of the raw reply is kept as evidence, because a
 raw-reply hash cannot verify a sanitised file (round 2, F13).
@@ -515,7 +515,7 @@ Rejected findings: none.
 ## Revision after review round 2 (2026-11-16)
 
 Cited lines re-read in the worktree: `R/hf_stage.R:301-307` (cadences columns, no sector), `R/confirm_fresh.R:113` (`m$sector <-
-sector`) and `:116` (cadence columns kept), `R/other_years.R:18` (`exptime_s`) and `:35` (MJD epoch 40587), `_targets.R:74`
+sector`) and `:116` (cadence columns kept), `R/other_years.R:18` (`exptime_s`) and `:36` (40587, the Unix epoch in MJD; the 2026-11-16 round 3 review corrected the line and the name), `_targets.R:74`
 (`cfg_fetch`), `:693-695` and `:717-725` (always cues), `config.R:6` (`sector = 98L`). `git diff --stat 643b102 HEAD`
 shows `R/confirm.R`, `R/confirm_fresh.R`, `R/forecast.R`, `R/forecast_history.R`, `_targets.R` and `config.R` differ from
 the main checkout's commit; the worktree contains origin/main. The b-confirm-cap store sizes and main's `meta` row count were
@@ -528,6 +528,6 @@ not re-measured (reading them is outside this plan-only scope); the plan no long
 | F14 | major | **Changed.** Registry entry = table plus the source of its sector: `cfg_fetch$sector` for the cadences, `manifest$sector` (`R/confirm_fresh.R:113`) for any fresh-sector table (none in v1); `cfg_fetch` added to `faq_held` inputs. |
 | F15 | minor | **Changed.** Test 15 and `--check --store` use a set difference against the baseline and exclude the always-cue targets by name (`forecast_history_code`, `forecast_db`, `faq_orbit_attempt`, `faq_orbit_file`). |
 | F16 | minor | **Changed.** Table renderer: headers and units come from each table's `columns` in `values.json`; empty cell prints `not available`, INDETERMINATE prints `not determined`; generated text is in test 8's scan and exempt from test 9; the sectors table lists every sector the orbit table lists, with a `held` column. |
-| F17 | minor | **Changed.** Q7 uses `other_sectors$exptime_s`; MJD epoch gets a config home `faq_mjd_jd_offset` in `cfg_faq` (the literal at `R/other_years.R:35` is in a function a target calls, so not reused or edited); `cp -cRp`; stamp labelled "commit at last rebuild"; Q1's normalisation sentence comes only from the check result, since `HF_COLUMN_MEANINGS` says "as delivered, not re-normalised". |
+| F17 | minor | **Changed.** Q7 uses `other_sectors$exptime_s`; the Julian date of MJD zero gets a config home `faq_mjd_jd_offset` in `cfg_faq` (the literal at `R/other_years.R:36`, the Unix epoch in MJD, is in a function a target calls, so not reused or edited); `cp -cRp`; stamp labelled "commit at last rebuild"; Q1's normalisation sentence comes only from the check result, since `HF_COLUMN_MEANINGS` says "as delivered, not re-normalised". |
 
 Rejected findings: none.

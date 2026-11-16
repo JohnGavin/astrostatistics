@@ -102,6 +102,7 @@ list(
   tar_target(cfg_min_events_report, CFG_MIN_EVENTS_REPORT),
   tar_target(cfg_plan_files, CFG_PLAN_FILES),
   tar_target(cfg_plan_run_log, CFG_PLAN_RUN_LOG),
+  tar_target(cfg_faq, CFG_FAQ),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -968,6 +969,37 @@ list(
     write_glossary_examples(glossary_examples, GLOSSARY_EXAMPLES_PATH),
     format = "file", deployment = "main"
   ),
+
+  # 12b. the FAQ page (plans/0033-faq-page.md): every number and every sector fact on dashboard/faq.qmd, computed from the held
+  #      cadences, the existing MAST reply (other_sectors) and the sector table of MIT (a committed, sanitised copy that is asked for
+  #      again only when its last check is older than cfg_faq$faq_orbit_max_age_d). faq/values.json is the committed copy of
+  #      faq_values; scripts/build_faq.R turns it and faq/faq.yml into dashboard/_faq.md, which both dashboard builds read. No
+  #      light curve is downloaded: the held table is `cadences`; Sectors 6 and 32 have no held time series here and are not
+  #      registered (R/faq.R faq_held_tables()). Nothing upstream reads these targets.
+  #      faq_orbit_attempt has an always cue (the age is checked on every run) and feeds only the --check output and a log line;
+  #      faq_orbit_file is the committed copy, so everything below it changes only when the table's content does.
+  tar_target(faq_orbit_attempt, faq_fetch_cached(cfg_faq), cue = tar_cue(mode = "always"), deployment = "main"),
+  tar_target(faq_orbit_file, faq_orbit_file_path(faq_orbit_attempt, cfg_faq), format = "file", deployment = "main"),
+  tar_target(faq_orbit_times, faq_read_orbit_times(faq_orbit_file, cfg_forecast)),
+  tar_target(faq_sectors, faq_sectors_from(faq_orbit_times)),
+  tar_target(
+    faq_held,
+    faq_held_stats(faq_held_tables(cadences, cfg_fetch$sector), cfg_search$seg_gap_days, cfg_faq$faq_spread_probs, cfg_faq$faq_quantile_type)
+  ),
+  tar_target(faq_light_curve_stats, faq_lc_stats(faq_held, cfg_faq)),
+  tar_target(faq_cadence, faq_cadence_table(faq_held, other_sectors, cfg_other_years$other_years_provenance)),
+  tar_target(faq_time_system, faq_time_system_table(cfg_forecast, faq_sectors)),
+  tar_target(faq_star_sectors, faq_star_sectors_table(other_sectors, cfg_other_years$other_years_provenance, cfg_forecast, cfg_faq)),
+  tar_target(
+    faq_sector_check,
+    faq_sector_checks(faq_orbit_times, faq_sectors, faq_held, other_sectors, cfg_other_years$other_years_provenance, cfg_forecast, cfg_faq)
+  ),
+  tar_target(
+    faq_values,
+    faq_build_values(faq_orbit_times, faq_sectors, faq_held, faq_light_curve_stats, faq_cadence, faq_time_system, faq_star_sectors,
+                     faq_sector_check, cfg_search, cfg_faq, cfg_forecast)
+  ),
+  tar_target(faq_values_file, faq_write_values(faq_values, FAQ_VALUES_PATH), format = "file", deployment = "main"),
 
   # 13. the generated tables of the plans (plans/*.md; they replace scripts/render_plan_0011.R, _0013.R, _0015.R,
   #     _0016.R, _0023.R and _0024.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from
