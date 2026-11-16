@@ -364,3 +364,33 @@ Not yet reviewed. To be reviewed by a stronger model before the first code commi
 ## Dated notes
 
 Nothing above this heading is edited. Each note is dated and only appended.
+
+### 2026-11-16: Revision after review round 1 (review at 0eef186; F1-F9 and the five owner questions answered)
+
+Written before any code or test. Where this table and the plan above differ, **this table governs**; the sections above are
+not edited. The review found the plan ready to build after these changes.
+
+| Ref | Change | Effect on the plan above |
+|-----|--------|--------------------------|
+| F1 | The time window is dropped. Its source is the MIT orbit table of plan 0033 (Sector 98 is about BTJD 3988.50 to 4045.91), which does not exist in the repository yet; the typed bounds 3992 and 4047 would fail real cadences and the synthetic light curve of helper-load.R:14 (starts 3988.5), and shipping the rule as INDETERMINATE would abort the target. | Rule `time_in_window`, settings `cadence_check_btjd_lo` and `cadence_check_btjd_hi`, the stage `cadence_check`, the target `cfg_cadence_check` and test 4 are **not built**. `check_cadences(cadences)` takes one argument. The target is `tar_target(cadences_check, assert_cadences(check_cadences(cadences)))`: its only upstream target is `cadences`. config.R and `CONFIG_STAGES` are not touched. The rule is a recorded follow-up: add it once plan 0033's `faq_orbit_times` exists, keyed by `cfg_fetch$sector`. |
+| F2 | Every family invariant of finding 6 is measured on the committed files before it is written. | The measured results and the invariants that follow are appended as a dated note before the helper is written. Known already: `plans/confirm_cutoffs.csv` rows of class_1 and class_2 have verdict NA (a verdict is required on `overall` rows only); the three `confirm*_cutoffs.csv` headers have 31, 44 and 36 columns (not one column set); `confirm_by_camera.csv` has k NA (so `k <= n` only where k is present). The "three families" table above is superseded by what the note records. |
+| F3 | Step 1 must update `tests/testthat/_snaps/config-deps.md` for a new stage. | Moot: with F1 no config key and no stage is added, so no snapshot changes. If `tests/testthat/_snaps/config-deps.md` shows a diff after the build, that is a defect to explain. |
+| F4 | The scratch trees must not symlink main's `_targets/objects` or `data/` (`data/` holds write paths, `crewlogs/` and `metrics/`). | Clones with `cp -cRp` (APFS copy-on-write) into `.scratch/` of this worktree. Count, size and newest mtime of main's `_targets/objects` and `data/` are recorded before and after. Pass criterion changed (also by F1): `outdated(branch)` equals `outdated(origin/main)` plus exactly `cadences_check`. The verdict is INDETERMINATE if any protected target (`fetched`, `control_fetched`, `cadences`, `cadences_file`, `searched`, `stacked`) is already outdated in the origin/main baseline. |
+| F5 | Runner hardening. | `--expected-skips <path>` (default `tests/expected_skips.csv`; the option with no path is exit 2). An unknown `ASTRO_TEST_ENV` value is exit 2. A `reason_pattern` that matches everything (`.*`, `.`, empty, or any pattern that matches the probe strings "" and "x") is rejected by the hygiene test (test 11) and by the runner (exit 3, allow-list unusable). The resolved environment is printed on the SKIPS line: `SKIPS listed=<n> unlisted=<m> env=<ci|local>`. Probe done 2026-11-16: testthat 3.3.2 keeps the skip text on `test_dir()` results as `expectation_skip` conditions whose message is `Reason: <text>`; the pattern is matched against that message, unanchored. |
+| F6 | Test 15 asserts the duration grid value exactly. | The duration of the top signal equals 0.08 (`CONFIG$bls_durations[3]`) to 1e-9; planted faults: index 1 (0.03) and index 5 (0.2). The 50 % tolerance is dropped. |
+| F7 | `Sys.sleep(i)` runs after every failed try including the last (R/fetch.R:97). | The cost line is corrected: three 503 replies sleep 1 + 2 + 3 = 6 s, 503 then 200 sleeps 1 s; about 9 s over the download tests if real. **R/fetch.R is not edited**: the tests shadow `Sys.sleep` in the global environment (`local_override`, restored on exit), record the waits, and assert them (1, 2, 3), so the real sleep is never paid and the sleep rule is pinned. |
+| F8 | The skip allow-list is also seeded from a static list of skip sites and reasons, not only from two reports. | Step 6 starts from a `grep` inventory of every skip call and its reason text; it includes the "no origin/main in this checkout" skip (test-confirm-fresh.R:533) and the server-start skips (test-duckdb-remote.R:116, test-hf-verify.R:354). The two reports then confirm, and any report-only row is labelled so. |
+| F9 | The CSV loop must not depend on a typed count. | List with `git ls-files plans` where git is present (else `list.files`); assert at least one file and that named sentinel files are in the list (`plans/forecast_s110.csv`, `plans/claims_check.csv`, `plans/confirm_stats.csv`); no typed 272. Test 14's planted fault becomes: a sentinel name that does not exist. |
+| Note | test-plan-render.R skip count | Recounted with a grep that does not stop at the first closing bracket: 11 `skip_if_not(...file.exists...)` lines (29, 118, 127, 143, 239, 246, 258, 300, 307, 321, 352); the reviewer's single-line pattern `skip_if_not(file.exists(` finds 5 because six use `all(file.exists(...))`. 11 confirmed; all are converted. |
+
+Adopted answers to the owner questions: Q1 ship without the window rule and reuse plan 0033's parser later; Q2 Option B
+deferred (a re-baseline is wanted for another reason first); Q3 `cadences_file` is not gated now (a failing
+`cadences_check` stops the run and leaves no stored result, but does not stop the parquet being written in the same
+`tar_make()`; recorded in the PR body); Q4 `ASTRO_TEST_ENV=ci` is the one mechanism, validated; Q5 no issue exists: the PR
+body says "Refs: none" and lists the deferred items (window rule after plan 0033, Option B, gating `cadences_file`, the 16
+medium and low findings).
+
+Tests renumbered: test 4 is dropped; test 6 loses the NA-window case; test 7 no longer states a time range; test 8's
+"settings target exactly the stage's keys" is replaced by "no `cfg_cadence_check` target exists and `config.R` is
+byte-identical to origin/main". The scratch directory `.scratch/` is not added to `.git/info/exclude`: the shared git
+directory belongs to the main checkout, which this dispatch may not write; files are staged by explicit path instead.
