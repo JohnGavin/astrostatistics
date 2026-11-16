@@ -77,7 +77,7 @@ test_that("the pool keeps only the chosen label with every neighbour agreeing", 
 })
 
 test_that("the committed labels load and reproduce the committed selection", {
-  skip_if_not(file.exists(file.path(project_root, CONFIG_CCD$ccd_training_file)))
+  if (!expect_tracked(file.path(project_root, CONFIG_CCD$ccd_training_file))) return(invisible())
   train <- read_ccd_training(file.path(project_root, CONFIG_CCD$ccd_training_file))
   expect_identical(nrow(train), 1000L)
   expect_true(all(train$camera %in% 1:4 & train$ccd %in% 1:4))

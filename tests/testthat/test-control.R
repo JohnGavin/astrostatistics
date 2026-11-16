@@ -212,7 +212,7 @@ test_that("build_control_tables: verdict, cutoff, events and edges from the sear
 
 # ---- isolation ----------------------------------------------------------------------------
 test_that("no sample, calibration or threshold target depends on a control target", {
-  skip_if_not(file.exists(file.path(project_root, "_targets.R")))
+  if (!expect_tracked(file.path(project_root, "_targets.R"))) return(invisible())
   net <- withr::with_dir(project_root, targets::tar_network(targets_only = TRUE, outdated = FALSE))
   ed <- net$edges
   upstream <- function(node) {

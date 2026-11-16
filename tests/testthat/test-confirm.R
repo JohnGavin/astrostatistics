@@ -108,7 +108,7 @@ test_that("the gate refuses the survey cutoff, a bare number and a threshold tab
 })
 
 test_that("nothing upstream of confirm_cutoffs is the survey cutoff or a control setting", {
-  skip_if_not(file.exists(file.path(project_root, "_targets.R")))
+  if (!expect_tracked(file.path(project_root, "_targets.R"))) return(invisible())
   net <- withr::with_dir(project_root, targets::tar_network(targets_only = TRUE, outdated = FALSE))
   ed <- net$edges
   upstream <- function(node) {

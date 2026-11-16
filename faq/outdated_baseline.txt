@@ -160,3 +160,4 @@ out_b110_tables_fetch
 out_b110_tables_power
 out_b110_tables_report
 out_b110_tables_stats
+cadences_check

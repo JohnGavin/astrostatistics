@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-16 (test-suite hardening: nine high findings of the test review, plan 0034, no GitHub issue yet)
+
+### Completed
+- Finding 1 and 2 and the type, quality and flux rules of 3: `R/cadence_check.R` (new; `check_cadences()` reports PASS, FAIL or INDETERMINATE per rule: `flux_err` above 0, `flux` above 0, `quality` 0, time strictly increasing within each star, column types) and the leaf target `cadences_check` in `_targets.R`. Nothing that a built target calls was edited (`reduce_cadences()` and `normalise_lc()` still accept 0 and tied times; detecting them at the data boundary, not refusing them, is the point). On the held 9.9 M-row `data/cadences.parquet` every rule is PASS.
+- Finding 5: `expect_tracked()` replaces `skip_if_not(file.exists(...))` at 27 sites on files git tracks (a missing committed file now fails); a guard test fails if such a skip returns.
+- Finding 7: depth, duration and epoch of the top BLS signal are checked, for `bls_search()` and `search_one()`. Finding 8: `search_one()`'s `too_few_points` branch and its boundary. Finding 9: `download_with_retry()` (status handling, retries, the 1, 2, 3 s waits) with curl and `Sys.sleep` replaced in the tests only.
+- Finding 6: `plan_csv_problems()` runs over every tracked `plans/**/*.csv` (four universal invariants and three measured families).
+- Finding 4: `scripts/run_tests.R` exits 0 only when every skip is on `tests/expected_skips.csv` for the environment (`ASTRO_TEST_ENV`, `GITHUB_ACTIONS`); an unlisted skip or an unusable list is 3; a failure is 1. New `--expected-skips` and `--skips-report`.
+- Every new test was seen red for a named planted fault (a scratch copy), then green; the faults and their failing lines are in the dated notes of `plans/0034-test-hardening.md`.
+- No file of `R/` other than the new `R/cadence_check.R` differs from origin/main; `plans/forecast_s110.sha256` still matches. `tar_outdated()` on clones of origin/main and of this branch, each with a clone of main's store and data: the outdated set differs by exactly `cadences_check`; the commands and dependencies of the 300 other targets are identical.
+
+### Failed Approaches
+- A first version of the plant for the `expect_tracked()` helper gave the same failure count as the real helper; the test now has two lines after the early return so the counts differ. A first version of the unterminated-quote test accepted an alternative message and did not go red when the parse-warning check was removed; it now demands "parse warning".
+- Review F6 asked for the BLS duration to equal the grid value 0.08; measured, astropy's fast method returns 0.081, so the test asserts within 0.005 of 0.08.
+
+### Known Limitations
+- `cadences_check` stops the run with a named error and stores no result, but does not stop `cadences_file` being written in the same `tar_make()` (gating it would outdate the 128 MB parquet and the Hugging Face staging: owner decision). The time-window rule is dropped until plan 0033's orbit table exists. Refusing `flux_err <= 0` and tied times inside `reduce_cadences()` / `normalise_lc()` (Option B) is deferred: it would outdate every download. The 16 medium and low findings are a follow-up plan. `check_cadences()` does not cover `control_cadences` or Sectors 6 and 32.
+- The skip allow-list is as good as the two full runs and the static inventory it came from; a skip that fires only in real CI shows up there first, as INDETERMINATE.
+
 ## 2026-11-16 (pre-registered test of signal B in Sector 110, step 1: code and tests on synthetic data, plan 0032, GitHub #21 and #11 item 2)
 
 ### Completed

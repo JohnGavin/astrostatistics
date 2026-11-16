@@ -420,7 +420,7 @@ test_that("the TIC parser keeps the 19-digit Gaia id as text", {
 })
 
 test_that("the follow-up star is the one the by-eye check left inconclusive", {
-  skip_if_not(file.exists(file.path(project_root, "plans", "inspect_six_verdicts.csv")))
+  if (!expect_tracked(file.path(project_root, "plans", "inspect_six_verdicts.csv"))) return(invisible())
   v <- utils::read.csv(file.path(project_root, "plans", "inspect_six_verdicts.csv"))
   hit <- v[v$tic_id == CONFIG$followup_tic_id, , drop = FALSE]
   expect_equal(nrow(hit), 1L)
@@ -440,7 +440,7 @@ test_that("the configured queries have their placeholders", {
 })
 
 test_that("no sample, calibration, threshold or control target depends on a follow-up target", {
-  skip_if_not(file.exists(file.path(project_root, "_targets.R")))
+  if (!expect_tracked(file.path(project_root, "_targets.R"))) return(invisible())
   net <- withr::with_dir(project_root, targets::tar_network(targets_only = TRUE, outdated = FALSE))
   ed <- net$edges
   upstream <- function(node) {

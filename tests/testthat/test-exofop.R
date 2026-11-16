@@ -358,8 +358,8 @@ test_that("an address written in HTML has its &amp; read as &, so the listed add
 })
 
 test_that("the addresses of requests 1 and 2 are ones the Download Functions page documents (plans/exofop_urls.csv), not typed guesses", {
-  skip_if_not(file.exists("plans/exofop_urls.csv") || file.exists("../../plans/exofop_urls.csv"), "no recorded table of documented addresses")
-  path <- if (file.exists("plans/exofop_urls.csv")) "plans/exofop_urls.csv" else "../../plans/exofop_urls.csv"
+  path <- file.path(project_root, "plans", "exofop_urls.csv")
+  if (!expect_tracked(path)) return(invisible())
   doc <- utils::read.csv(path, stringsAsFactors = FALSE)
   expect_gt(nrow(doc), 0L)
   expect_true(all(startsWith(doc$url, "https://exofop.ipac.caltech.edu/")))

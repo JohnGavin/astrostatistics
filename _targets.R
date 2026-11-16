@@ -148,6 +148,11 @@ list(
   tar_target(quality_cadences, stacked$quality_cadences),
   tar_target(cadences_file, write_parquet_file(cadences, "cadences.parquet", cfg_output$data_dir),
              format = "file"),
+  # validation (plan 0034, findings 1-3): a leaf. Nothing takes it as an input, on purpose: making
+  # cadences_file depend on it would outdate the 128 MB parquet and everything built from it. A failing
+  # check stops the run with a named error and stores no result; it does not stop cadences_file being
+  # written in the same tar_make().
+  tar_target(cadences_check, assert_cadences(check_cadences(cadences))),
 
   # 6. search: bin, BLS, flipped twin, one branch per star
   tar_target(

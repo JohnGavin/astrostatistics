@@ -45,3 +45,11 @@ test_that("transit_events counts transits and points in each", {
   expect_gt(stats::median(ev$snr), 3)
   expect_snapshot(names(ev)) # schema drift
 })
+
+# plan 0034, finding 7: the tests above look at the period and the SNR only. depth, duration and t0 are
+# returned (R/bls.R) and were never asserted.
+test_that("the top BLS signal of an injected transit has the injected depth, duration and epoch, not only the period", {
+  lc <- synthetic_lc(depth = 2e-3)
+  res <- bls_search(lc$time, lc$flux, lc$err, CONFIG, top_n = 3)
+  expect_injected_signal(res[1, ])
+})
