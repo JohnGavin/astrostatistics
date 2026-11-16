@@ -426,3 +426,13 @@ Planted faults, each in a scratch copy of the tree under `.scratch/` (removed af
 The data-gated test 7 is run in step 2. `r_code_check.sh R/`: the new file raised one jarl hint (`!(x > y)`), fixed
 (`step <= 0`, NA steps counted bad by an explicit `is.na` line); the remaining findings (1 ast-grep error in R/prereg_zip.R:172, 20 warnings,
 all in files this plan does not touch) were there before. `parse("_targets.R")` succeeds.
+
+### 2026-11-16: step 2, test 7 on the held data
+
+`data/` was cloned from the main checkout with `cp -cRp` (APFS copy-on-write; the main checkout is not written) into this
+worktree's gitignored `data/`, so this worktree is a "local" environment with data. `Rscript --vanilla scripts/run_tests.R
+cadence-check`: `TOTALS failed=0 error=0 skipped=0 passed=50`, EXIT=0: every rule is PASS on the held
+`data/cadences.parquet` (9,908,365 rows), and one planted `flux_err` of 0 in an in-memory copy gives `flux_err_positive` FAIL
+with `n_bad` 1. Planted faults (scratch copy with `data/` cloned in, files removed afterwards): rule written `>= 0` gives
+failed=4 including test-cadence-check.R:153 and :154 (the planted 0 is no longer caught); the plant line removed from the test copy
+(an unedited copy) gives failed=2, :153 and :154 (the FAIL expectations go red), so the FAIL in the real test comes from the plant.
