@@ -13,12 +13,16 @@ public: no personal data enters any file or request (the quiz makes no network r
 
 The quiz reads the FAQ page's machinery (`faq/faq.yml`, `faq/values.json`, `DASHBOARD_STATIC_PAGES`, the `data-static`
 branch of `mountRoute()`), all of which exist only in [PR #28](https://github.com/JohnGavin/astrostatistics/pull/28)
-(branch `faq-page`, head bf10c4e). **The build waits for #28 to merge.** This branch was created from `origin/faq-page` so
-that the plan can cite real lines; after #28 merges, and before any build commit, it runs `git merge origin/main` (a merge,
-not a rebase: a rebase rewrites the pushed branch and needs a force-push, which is not allowed; if #28 is squashed the merge
-carries the same content and the diff against `origin/main` is checked before the first build commit). Plan
-numbers: 0034 is on branch `test-hardening`; 0035 is this plan. Revised 2026-11-16 after review round 1 (see "Review round 1:
-dispositions"): v1 is smaller (see "Question families (v1)" and "Deferred").
+(branch `faq-page`, head bf10c4e). **PR #28 merged to `origin/main` as 4617db3 (squash) on 2026-11-16, so the wait is over.**
+This branch was created from `origin/faq-page` so that the plan could cite real lines; it has now taken `git merge
+origin/main` (merge commit 4e7e378; a merge, not a rebase: a rebase rewrites the pushed branch and needs a force-push, which
+is not allowed). Conflicts in `README.md`, `faq/outdated_baseline.txt` and `tests/testthat/_snaps/config-deps.md` (the
+pre-squash FAQ commits against the squash) were resolved to `origin/main`'s version; `git diff --no-ext-diff --stat
+origin/main HEAD` then listed only `plans/0035-faq-quiz.md`, which is the check required before the first build commit. The
+main checkout's store is behind `origin/main` (a moving number, not typed here); that matters for the store clone below.
+Plan numbers: 0034 is on branch `test-hardening`; 0035 is this plan. Revised 2026-11-16 after review rounds 1 and 2 (see
+"Review round 1: dispositions" and "Review round 2: dispositions"): v1 is smaller (see "Question families (v1)" and
+"Deferred").
 
 ## Owner requirement and the rules that bind it
 
@@ -149,27 +153,39 @@ dashboard/quiz.qmd = front matter + {{< include _quiz.md >}}  ──► site: qu
 dashboard/lib/quiz-core.js (pure: scoring, rounds, state)  dashboard/lib/quiz.js (DOM)  loaded once per build (see below)
 ```
 
-### Inputs: committed files, with a real edge to `faq_values_file` (open question 2, decided)
+### Inputs: committed files, with a real edge to `faq_values_file` (open question 2, decided; revised in round 2, F14)
 
-The `quiz_*` targets read three **committed files** through `format = "file"` targets (`quiz_values_in` on `faq/values.json`,
-`quiz_glossary_in` on `glossary/terms.yml`, `quiz_words_in` on `quiz/quiz.yml` and `faq/faq.yml`), not the `faq_values`
-object. Reading the committed bytes gives the same single source as the page (the page and the quiz cannot disagree: both
-read the same file). **The input target has a real dependency on `faq_values_file`** (review F5): the command of
-`quiz_values_in` names the symbol, as 0033 did for `faq_orbit_attempt` (`_targets.R:981-982` shows the pattern of a file
-target fed by another target's symbol), e.g. `tar_target(quiz_values_in, { faq_values_file; FAQ_VALUES_PATH }, format = "file")`.
-Without that edge, `_targets.R:1002` (`faq_values_file`) and the quiz's file target would be unrelated, and one `tar_make()`
-would rewrite `faq/values.json` after the quiz had already read the old bytes, needing a second run. With it, the
-dependency order inside one `tar_make()` is `faq_values_file` then `quiz_values_in` then the bank. This reverses the earlier
-draft's reason for avoiding upstream targets, and its cost is stated: a quiz target is now downstream of the FAQ's data
-targets, including `faq_orbit_attempt` (always cue, network). So (a) the plan runs no store (this revision and the
-build-time tests use only fixtures and scratch projects), (b) the building of the quiz targets alone, when wanted, uses
-`tar_make(names = starts_with("quiz"), shortcut = TRUE)`, which skips the upstream check on purpose, and (c) test 18 is the
-gate that shows the quiz additions make only new targets outdated. A stale `values.json` stays the FAQ's own concern
-(`build_faq.R --check --store`). The chain is automatic: new data, one `tar_make()`, `faq/values.json` rewrites, the quiz
-input target rebuilds in the same run, `quiz/quiz.json` rewrites, `build_quiz.R`, both builds. **Only the keys the quiz reads
-are hashed** (review F8): `faq/values.json` also holds `scalars.orbit_fetched` and `scalars.commit_at_rebuild`
-(`faq/values.json:109-129`), which change on every rebuild without a fact changing. `quiz/quiz.json` records the hash of
-the sub-document of `values.json` the generator read (the scalars and the table cells it uses, canonicalised) and
+The `quiz_*` targets read **committed files**: `quiz_glossary_in` (a `format = "file"` target on `glossary/terms.yml`) and
+`quiz_words_in` (on `quiz/quiz.yml` and `faq/faq.yml`), and `faq/values.json` through the FAQ's own target
+`faq_values_file` (`_targets.R:1075`: `format = "file"`, so its value is the path `faq/values.json`). There is no separate
+`quiz_values_in` target and no `shortcut` (review F14: see below). `quiz_bank` takes `faq_values_file` as an argument and
+reads the file at that path, for example `tar_target(quiz_bank, quiz_build_bank(faq_values_file, quiz_glossary_in,
+quiz_words_in, cfg_quiz))`. That argument is **the real edge** (review F5): the symbol is in the command, so in one
+`tar_make()` `faq_values_file` rewrites `faq/values.json` before the bank reads it, and targets skips `quiz_bank` when the
+file's bytes are unchanged. Reading the committed bytes gives the same single source as the page (the page and the quiz
+cannot disagree: both read the same file); the `faq_values` object is never read.
+
+**Why not `shortcut = TRUE` (review F14).** The earlier draft built the quiz alone with `tar_make(names =
+starts_with("quiz"), shortcut = TRUE)` in a clone of the main checkout's store, the only store the plan allows cloning. That
+store holds no `faq_*` targets (its meta has 0 `faq_` rows against 26 `cfg_` and `forecast_` rows), so a shortcut build would
+find nothing to read, and `faq_values_file` is not skipped by a shortcut, it simply does not exist there. So the build is
+`tar_make(names = c(faq_values_file, starts_with("quiz")))`, **no shortcut**, run only after the gate (test 18) has
+confirmed that the faq chain's own inputs are current in the clone: `targets::tar_outdated(names = faq_values_file)` must
+list only `faq_*` and `cfg_*` targets (the `faq_*` ones are outdated because they were never built there; `cadences` and
+`other_sectors`, which the chain reads, are present in the main store and must not appear). Anything else outdated stops
+INDETERMINATE with the names and asks the owner. Consequences, stated: (1) the run builds the whole `faq_*` chain for the
+first time in that clone, including `faq_orbit_attempt` (always cue; it fetches, cached by `cfg_faq`'s age rule), so this
+run makes the FAQ's own network request, which the earlier plan did not; (2) it **rewrites `faq/values.json`**
+(`scalars.commit_at_rebuild` changes with the commit, `scalars.orbit_fetched` with the fetch, and any cell whose data moved
+since the last build); (3) that file **is committed afterwards, as its own commit** ("faq/values.json rebuilt by the
+pipeline"), because it is the committed home both builds read and `quiz/quiz.json` records the hash of the part of it the
+quiz read; a changed fact (anything beyond those two scalars) is shown in that commit's diff and reported to the owner
+before the PR. A stale `values.json` otherwise stays the FAQ's own concern (`build_faq.R --check --store`). The chain is
+automatic: new data, one `tar_make()`, `faq/values.json` rewrites, `quiz_bank` rebuilds in the same run, `quiz/quiz.json`
+rewrites, `build_quiz.R`, both builds. **Only the keys the quiz reads are hashed** (review F8): `faq/values.json` also holds
+`scalars.orbit_fetched` and `scalars.commit_at_rebuild` (`faq/values.json:109-129`), which change on every rebuild without a
+fact changing, so `quiz_bank` reruns on such a rebuild but writes the same bytes; `quiz/quiz.json` records the hash of the
+sub-document of `values.json` the generator read (the scalars and the table cells it uses, canonicalised), and
 `build_quiz.R --check` reports exit 1 only when that hash differs from the same sub-document of the file now. A rebuild
 that changes only `orbit_fetched` leaves the quiz current (test 13).
 
@@ -243,8 +259,12 @@ are escaped (`href=\"faq.html\"`); and `artifact_link_problems()` removes every 
 (`R/dashboard_artifact.R:618`), so a link inside the quiz JSON would be neither rewritten nor checked. So the JSON carries no
 URLs. `quiz.js` builds each anchor when it renders, from the id and from the build it is in: the site gets
 `faq.html` and `glossary.html#term-<id>`; the artifact gets `#faq` and `#term-<id>` (the form 0033 established; the mount
-reads the build from a `data-` attribute on the mount div that the shell writes, and a missing attribute is an error shown on
-the page, not a guess). Test 16 clicks a link in the rendered quiz in both builds and checks where it lands (the check the
+reads the build from a `data-build` attribute on the per-build `quiz.js` script tag, `site` in `_quiz_scripts.html` and
+`artifact` in the artifact shell's tag next to `glossary-page.js` (`R/dashboard_artifact.R:505`), found with
+`document.querySelector('script[data-build]')` because a deferred script has no `currentScript`; a missing attribute is an
+error shown on the page, not a guess). It is **not** a `data-` attribute on the mount div (review F15): the mount div is in
+the shared block, which test 15 requires to be byte-identical in both builds, and `artifact_rewrite_page`
+(`R/dashboard_artifact.R:405-417`) has no hook to change a block per build. Test 16 clicks a link in the rendered quiz in both builds and checks where it lands (the check the
 earlier draft's test 14 could not make go red).
 
 **Escaping.** The JSON sits in a `<script type="application/json">` block, so `<`, `>`, `&` and U+2028/9 are escaped as
@@ -317,7 +337,8 @@ Numbers whose meaning is a setting are in `config.R`; **none is typed in `R/faq_
   note. Quiz links are built by `quiz.js` at run time (not in the markup), so the quiz's term uses are added to the usage
   list from `quiz/quiz.yml` (`glossary_terms` ids) rather than from the markup.
 - The id `quiz-data` and every id in the block must survive the artifact's id rewriting (test 15 compares the blocks after
-  rewriting; if the rewrite renames it, the mount reads it by a `data-` attribute instead, decided at implementation).
+  rewriting; if the rewrite renames it, the mount reads it by a `data-` attribute on the data block itself, which is in the shared block and so the same in both
+  builds; decided at implementation).
 - Dark mode: `dashboard/css/quiz.css` (new) uses the project's CSS variables; the site's post-render contrast check runs on
   it, and the artifact's browser check (which already has a contrast probe) gets the quiz row.
 
@@ -325,12 +346,22 @@ Numbers whose meaning is a setting are in `config.R`; **none is typed in `R/faq_
 
 Allowed edits, none of which a built target calls: `R/dashboard_artifact.R` (`DASHBOARD_STATIC_PAGES` gains `quiz`,
 `ARTIFACT_NUMBER_EXEMPT_PAGES` gains `quiz` with its reason, the inlined CSS list gains `quiz.css`, the shell script list
-gains the two quiz scripts, `artifact_term_usage()` expands the include-only pages), `R/dashboard_checks.R` (the page
-constant), `dashboard/_nav.html`, `dashboard/tests/artifact.test.mjs`, `scripts/check_artifact_browser.mjs`,
+gains the two quiz scripts, `artifact_term_usage()` expands the include-only pages), `dashboard/_nav.html`, `dashboard/tests/artifact.test.mjs`, `scripts/check_artifact_browser.mjs`,
 `plans/artifact_browser_check.csv`, `scripts/build_dashboard.R`, `scripts/build_dashboard_artifact.R`,
 `glossary/terms.yml` only if the term scan finds a term the quiz uses and the glossary lacks (rebuilds the glossary outputs
-only, stated in the dated note), and the tests. `config.R`: additions only (the `quiz` stage and `CFG_QUIZ`); targets read
-`config.R`, so test 18 is the gate. `_targets.R`: the new `cfg_quiz` and `quiz_*` targets only.
+only, stated in the dated note), and the tests. `config.R`: the `quiz` stage and `CFG_QUIZ` (additions), and
+`DASHBOARD_COST` (`config.R:692`), whose `shared` file set gains the quiz patterns (listed in "Order of work", step 6);
+`scripts/two_builds_cost.R` is the only reader of `DASHBOARD_COST` (`grep` over `R/`, `_targets.R`, `scripts/` and
+`config.R`), so no target reads it and the edit makes no target outdated; targets read `config.R`, so test 18 is the gate
+and shows it. `plans/run_log.csv` (appended at step 6): the file target `in_run_log` reads it (`_targets.R:1094`) and
+`plan_0011` reads `in_run_log` (`_targets.R:1096`), so the append **outdates `in_run_log` and `plan_0011`**, which are not
+quiz targets; that is expected, it is done only after the gate and the quiz build, and the dated note names the two so
+they are not mistaken for a quiz effect. `_targets.R`: the new `cfg_quiz` and `quiz_*` targets only. **There is no edit of
+`R/dashboard_checks.R`** (review F16): it has no page constant (its page lists come from `DASHBOARD_PAGES`,
+`R/dashboard_catalogue.R:16`, read at `R/dashboard_checks.R:643`, `:695`, `:699`). The FAQ is not in `DASHBOARD_PAGES`
+(`grep faq R/dashboard_catalogue.R` finds only glossary-term text), because that list is the chart pages; the FAQ page is in
+`DASHBOARD_STATIC_PAGES` (`R/dashboard_artifact.R:64`). The quiz follows the FAQ: it joins `DASHBOARD_STATIC_PAGES` and
+`ARTIFACT_NUMBER_EXEMPT_PAGES`, **not** `DASHBOARD_PAGES`.
 
 **Protected files are not edited:** `R/fetch.R`, `R/bin.R`, `R/confirm.R`, `R/confirm_fresh.R`, `R/signal_b.R`,
 `R/forecast*.R`, `plans/forecast_s110.sha256`. Verified at the end by `git diff origin/main --stat -- <that list>` being
@@ -341,7 +372,7 @@ empty and `shasum -c plans/forecast_s110.sha256` passing. New code lives in new 
 **Proof that only new targets become outdated (test 18; review F10).** On a copy-on-write clone of the main checkout's store
 made with `cp -cRp` (never a symlink; the same safe-deletion size and age checks and `git check-ignore` as 0033's step 2; main
 is only read; no other store is cloned). Two facts about that store are stated, not assumed: the main checkout is behind
-`origin/main` (by 5 commits when this was reviewed), and PR #27's `b110_*` targets are unbuilt there, so a baseline taken
+`origin/main` (a moving number, not typed here), its store has no `faq_*` targets (review F14), and PR #27's `b110_*` targets are unbuilt there, so a baseline taken
 there already lists outdated targets that have nothing to do with the quiz. So: (1) with the post-#28 code merged in and
 before any quiz addition, record `targets::tar_outdated()` as the baseline and write its **count and names** to
 `quiz/outdated_baseline.txt` (that file is committed with the build; a baseline of unknown size is not accepted), together
@@ -349,8 +380,10 @@ with `targets::tar_sitrep()` for the targets that are built, so "already outdate
 the quiz targets and `cfg_quiz` exist, record both again; (3) the **set difference** (after minus baseline) must be only
 `cfg_quiz`, `quiz_*` and cheap `cfg_*` targets (one that reads only `CONFIG`), and no target that `tar_sitrep` showed built
 in the baseline may be newly outdated unless it is a `quiz` one; anything else stops INDETERMINATE with the names and asks the
-owner; (4) only then `tar_make(names = tidyselect::starts_with("quiz"), shortcut = TRUE)` (shortcut, because of the edge to
-`faq_values_file` and the always-cue upstream `faq_orbit_attempt`, see "Inputs"). No by-name list of always-cue targets is
+owner; (4) the faq-chain check of "Inputs" (`tar_outdated(names = faq_values_file)` lists only `faq_*` and `cfg_*`);
+(5) only then `tar_make(names = c(faq_values_file, tidyselect::starts_with("quiz")))`, no shortcut (the edge to
+`faq_values_file` makes the faq chain build first, including the always-cue `faq_orbit_attempt`, and rewrites
+`faq/values.json`; see "Inputs"). No by-name list of always-cue targets is
 kept: an always-cue target is outdated in the baseline and in the after-set alike, so a set difference already ignores it,
 and a by-name exclusion could only hide a real change in one of them (the earlier draft's list is dropped, review F10).
 
@@ -430,28 +463,27 @@ each. Three outcomes everywhere a check can fail to decide.
     `scalars.orbit_fetched` or `scalars.commit_at_rebuild` in `values.json` (`faq/values.json:109-129`) leaves exit 0.
     Red: one word edited without a rebuild exits 1; a changed `length_d` cell exits 1; a deleted `values.json` exits 3; an
     unknown argument exits 2; a whole-file hash (stub) turns the `orbit_fetched` case to exit 1 and fails.
-14. **One `tar_make()` updates page and quiz (review F5).** Two parts, no store of the project is read or run.
-    (a) Static: for the real `_targets.R`, the dependencies of the `quiz_values_in` command (`targets::tar_deps_raw` on the
-    parsed command, or the manifest's command text) contain the symbol `faq_values_file`. (b) Behaviour on a scratch
-    project built in a temporary directory by the test: a small `_targets.R` with a source file, a target that writes a
-    derived file (the stand-in for `faq_values_file`), a file target on the derived file (the stand-in for
-    `quiz_values_in`, with the edge written the way the plan specifies) and a downstream target. Run `tar_make()` once to
-    build, change the source, run `tar_make()` **once**, and assert the downstream target is current and its value reflects
-    the changed source (not the old bytes). Red: the same scratch project with the edge dropped (the file target names the
-    path only) is stale after one run and needs a second, so the test fails on it; (a) fails for a real `_targets.R` whose
-    quiz target lacks the symbol.
+14. **The quiz bank depends on `faq_values_file` (review F5, reduced in round 2: F14, F17).** Static only: for the real
+    `_targets.R`, the symbol `faq_values_file` is among the dependencies of the `quiz_bank` command
+    (`targets::tar_deps_raw` on the parsed command, or the manifest's command text); no store is read or run. The
+    behaviour (one `tar_make()` rewrites the file and rebuilds the bank in the same run) is shown by the store-clone build
+    of "Order of work" step 2, not by a test. Red: the text of `_targets.R` with `faq_values_file` removed from the
+    `quiz_bank` command (a fixture copy, not the shipped file) fails.
 15. **Both builds carry the same quiz, through named routes.** The raw-HTML block of the artifact's `quiz` section, after id
     rewriting, equals the block of `_quiz.md` byte for byte; the rendered `quiz.html` carries the same JSON text; the nav
     pill is in both; the artifact section has `data-static` (`quiz` is in `ARTIFACT_NUMBER_EXEMPT_PAGES`,
     `R/dashboard_artifact.R:68`, which is what line 420 reads); a rule from `quiz.css` is present in the built artifact
     (the CSS list at `R/dashboard_artifact.R:493`); each of `quiz-core.js` and `quiz.js` is loaded exactly once per build and
-    never from inside the quiz block; `artifact_problems()` passes the quiz section and still fails a digit in a chart page
-    and an exemption entry with no reason; `artifact_link_problems` passes the links to `faq` and `glossary` in the
-    markup; the FAQ's `artifact_term_usage()` result before and after the `qmd_expand` edit is compared and the difference
+    never from inside the quiz block, and the `quiz.js` tag of each build carries `data-build` (`site` in
+    `_quiz_scripts.html`, `artifact` in the shell's tag) while the shared block carries none (so the byte-identical
+    comparison above holds); `artifact_problems()` passes the quiz section and still fails a digit in a chart page
+    and an exemption entry with no reason; the FAQ's `artifact_term_usage()` result before and after the `qmd_expand` edit is compared and the difference
     listed (review F7). A Node test drives `mountRoute()` for `quiz` and asserts it calls neither `mountPage` nor
     `renderDetails`. Red: an artifact built from a stale `_quiz.md`; the pill removed; the old `mountRoute()` (the "star list
     could not be read" error); `quiz` in `DASHBOARD_STATIC_PAGES` only (no `data-static`); the CSS argument removed from
-    line 493 (rule absent); a second script tag inside the block.
+    line 493 (rule absent); a second script tag inside the block; a `data-build` attribute written into the mount div (the
+    blocks differ and the byte comparison fails). Links are covered by test 16's clicks (the quiz's anchors are built by
+    JS, so `artifact_link_problems` would see none).
 16. **Behaviour in a rendering engine, both builds.** `check_artifact_browser.mjs` (plus a row in
     `plans/artifact_browser_check.csv`, and the same probe on the site page) answers one question of each v1 format by real
     clicks, checks that the correct and wrong states are shown by symbol and word, that the explanation carries the FAQ and
@@ -481,25 +513,27 @@ each. Three outcomes everywhere a check can fail to decide.
 The existing glossary, FAQ, dashboard-checks, artifact and two-builds-cost tests stay green; where one lists pages or terms
 (the page list, seed terms) the change is one line and stated in the note.
 
-## Order of work (after #28 merges; then `git merge origin/main` before any build commit)
+## Order of work (#28 is merged; step 0 is done)
 
-0. `git merge origin/main` on `faq-quiz` (a merge commit, no rebase, no force-push); check the diff against `origin/main`
-   holds only this plan and later quiz files.
-1. Tests 1 to 7 and 10 red against stubs (test 14a and 14b also, they need no `R/faq_quiz.R`); then `R/faq_quiz.R`,
+0. Done: `git merge origin/main` on `faq-quiz` (merge commit 4e7e378, no rebase, no force-push); the diff against
+   `origin/main` holds only this plan; before each later build commit it holds only this plan and quiz files.
+1. Tests 1 to 7 and 10 red against stubs (test 14 also, it needs no `R/faq_quiz.R`); then `R/faq_quiz.R`,
    `cfg_quiz` and `CONFIG_STAGES$quiz`; record the red runs.
-2. Targets (`cfg_quiz`, the three file targets with `quiz_values_in` naming `faq_values_file`, `quiz_bank`, `quiz_check`,
-   `quiz_bank_file`); the store clone, baseline and gate (test 18); only if the gate passes,
-   `tar_make(names = starts_with("quiz"), shortcut = TRUE)`; write `quiz/quiz.json`.
+2. Targets (`cfg_quiz`, the two file targets `quiz_glossary_in` and `quiz_words_in`, `quiz_bank` taking `faq_values_file`
+   as an argument, `quiz_check`, `quiz_bank_file`); the store clone, baseline and gate (test 18, including the faq-chain
+   check); only if the gate passes, `tar_make(names = c(faq_values_file, starts_with("quiz")))` with no shortcut; write
+   `quiz/quiz.json`; commit the rewritten `faq/values.json` as its own commit (see "Inputs").
 3. `quiz/quiz.yml`; run tests 8, 9, 11, 12; add any missing glossary term the scan lists.
 4. `scripts/build_quiz.R` (`--check`), `quiz.qmd`, `_quiz_scripts.html`, `quiz-core.js`, `quiz.js`, `quiz.css`, the nav pill,
    the artifact edits; tests 13, 15, 17.
 5. Build both dashboards; run the browser check on both (test 16) and the post-render contrast check; confirm the same
    questions appear in both.
-6. Cost: record seconds and bytes of the `quiz`, `dashboard` and `dashboard-artifact` stages in `plans/run_log.csv`; update
-   the two-builds cost report (`DASHBOARD_COST` file patterns gain `^R/faq_quiz\.R$`, `^scripts/build_quiz\.R$`, `^quiz/`,
+6. Cost, after the gate and the quiz build (the append outdates `in_run_log` and `plan_0011`, not quiz targets; the dated
+   note names them): record seconds and bytes of the `quiz`, `dashboard` and `dashboard-artifact` stages in
+   `plans/run_log.csv`; update the two-builds cost report (`DASHBOARD_COST`, `config.R:692`, `shared` file set, gains `^R/faq_quiz\.R$`, `^scripts/build_quiz\.R$`, `^quiz/`,
    `^tests/testthat/test-quiz`, `^dashboard/lib/quiz`, `^dashboard/css/quiz`, `^dashboard/tests/quiz`).
 
-One branch, one pull request (separate commits), opened after #28 merges; the agent opens none and merges none.
+One branch, one pull request (separate commits); the agent opens none and merges none.
 
 ## Cost of the second build (an estimate now, measured at step 6)
 
@@ -522,8 +556,8 @@ Nothing here is measured yet; the figures are estimates from the micromort measu
 
 ## What updates automatically when new data arrives
 
-New data in a registered held table, one `tar_make()`: `faq/values.json` rewrites, the `quiz_values_in` file target (which
-depends on `faq_values_file`) rebuilds in the same run, `quiz/quiz.json` rewrites, `build_quiz.R`, both builds. By family:
+New data in a registered held table, one `tar_make()`: `faq/values.json` rewrites, `quiz_bank` (which takes
+`faq_values_file` as an argument) rebuilds in the same run, `quiz/quiz.json` rewrites, `build_quiz.R`, both builds. By family:
 a new completed sector adds `pair_larger` questions only if its values fall in the ratio window; the sector counts and their
 as-of date change their questions' answers and distractors when MIT's table changes; held-data questions follow the held
 table. Not automatic, by design: the question templates, the explanation words, the glossary terms and the allow-lists. A
@@ -612,6 +646,25 @@ Renumbering: the first draft's tests 1-8 are 1-5 and 7 here (its test 6 `rank` a
 their features); old 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 are now 8, 9, 10, 11, 13, 15, 16, 17, 18, 19, with new tests 6, 12 and 14
 inserted.
 
+### Review round 2: dispositions
+
+Round 2 (Fable): findings F14 to F18. Cited lines were checked on this branch after the merge of `origin/main` (Part A). The
+round 1 table above is left as written; where its cite `_targets.R:1002` (`faq_values_file`) now reads `_targets.R:1075`
+(the merge moved it; `faq_orbit_attempt` is `:1054` and its file target `:1055`, not `:981-982`), the lines of this section
+are the current ones. Plan sections changed are named in each row.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| F14 | major | `tar_make(names = starts_with("quiz"), shortcut = TRUE)` cannot run: the main store has no `faq_*` targets | **Applied.** "Inputs" rewritten: `quiz_values_in` and `shortcut` dropped; `quiz_bank` takes `faq_values_file` (`_targets.R:1075`, `format = "file"`, value is the path) as an argument, which is the edge and the hash-unchanged skip; build is `tar_make(names = c(faq_values_file, starts_with("quiz")))` with no shortcut, after the gate confirms the faq chain's inputs (`cadences`, `other_sectors`, present in the main store) are current; stated that the run rewrites `faq/values.json` (`commit_at_rebuild`, `orbit_fetched`) and that the file is committed afterwards as its own commit; also stated that it makes the FAQ's own cached network fetch. `faq_values` is not read. Store claim not re-measured by this edit (taken from the finding: meta has 0 `faq_` rows against 26 `cfg_` and `forecast_`). "Proof that only new targets become outdated" step (4) and (5), "Order of work" step 2, "What updates automatically", test 14 |
+| F15 | minor | `data-build` on the mount div breaks test 15's byte-identical block; `artifact_rewrite_page` has no hook | **Applied.** Verified: `R/dashboard_artifact.R:405-417` rewrites links, `tabs`/`chips` ids and the star picker only. The build marker is `data-build` on the per-build `quiz.js` script tag (`_quiz_scripts.html`: `site`; the artifact shell's tag at `:505`: `artifact`); missing marker still an error. "Questions, options and feedback: Links"; test 15 checks the attribute and has a red case for it on the mount div; test 17 unchanged (missing build attribute is an error) |
+| F16 | minor | `R/dashboard_checks.R` has no page constant; `DASHBOARD_PAGES` is `R/dashboard_catalogue.R:16` | **Applied.** Verified: `DASHBOARD_PAGES` at `R/dashboard_catalogue.R:16`; `R/dashboard_checks.R` only reads it (`:643`, `:695`, `:699`). The `R/dashboard_checks.R` edit is dropped. The FAQ is not in `DASHBOARD_PAGES` (no `faq` entry in `R/dashboard_catalogue.R`); it is in `DASHBOARD_STATIC_PAGES` (`R/dashboard_artifact.R:64`). The quiz follows it: `DASHBOARD_STATIC_PAGES` and `ARTIFACT_NUMBER_EXEMPT_PAGES`, not `DASHBOARD_PAGES`. "Existing code touched" |
+| F17 | minor | test 15's `artifact_link_problems` clause cannot go red; test 14(b) is vacuous | **Applied.** The clause is deleted from test 15 (test 16's clicks cover links; a note in test 15 says why); test 14(b) deleted, test 14 is the static check only, with a named red input (the `quiz_bank` command without the symbol, in a fixture copy) |
+| F18 | minor | `DASHBOARD_COST` and `plans/run_log.csv` missing from the edit list; Dependency section stale | **Applied.** "Existing code touched": `DASHBOARD_COST` (`config.R:692`, read only by `scripts/two_builds_cost.R`, no target reads it, so no target outdated) and `plans/run_log.csv` (read by `in_run_log`, `_targets.R:1094`, read by `plan_0011`, `:1096`: the append outdates those two, after the gate; step 6 says so). "Dependency": #28 merged as 4617db3 on 2026-11-16, this branch merged `origin/main` (Part A); the main checkout's lag is "behind `origin/main`", no number |
+
+Tests are not renumbered (test 14 is reduced in place, test 15 loses one clause and gains one); each keeps a named red input.
+Decision 2 below ("Quiz inputs") is amended by F14: `quiz_bank` reads `faq/values.json` through `faq_values_file`, not
+through a `quiz_values_in` file target.
+
 ## Dated notes
 
 Nothing above this heading is edited except by a dated revision section. Each note is dated and only appended.
@@ -622,3 +675,11 @@ Plan only, no code, no run, no store read or built. `plans/0035-faq-quiz.md` rev
 been built, so the body is the plan of record); dispositions F1 to F13 are in "Review round 1: dispositions". Behaviour
 change worth the owner's eye: the plan now edits `artifact_term_usage()` so include-only pages are expanded, which changes
 the FAQ's recorded glossary uses in the artifact (test 15 lists the difference). Open owner questions: none.
+
+### 2026-11-16: revision after review round 2
+
+Plan only, no code, no run, no store read or built. Part A: `origin/main` (4617db3, the squash of #28) merged into this branch
+(commit 4e7e378). Part B: findings F14 to F18 applied, dispositions in "Review round 2: dispositions". Behaviour changes worth
+the owner's eye: the build of the quiz targets now runs the FAQ's own chain, including its network fetch, and rewrites and
+commits `faq/values.json`; and appending to `plans/run_log.csv` outdates `in_run_log` and `plan_0011`, which are not quiz
+targets. Open owner questions: none.
