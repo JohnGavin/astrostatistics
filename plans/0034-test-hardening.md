@@ -474,3 +474,37 @@ guard's first run also failed on the unplanned tree (it found test-archive.R:8, 
 which is how the archive site was found.
 Green after: `Rscript --vanilla scripts/run_tests.R 'tracked-files|^confirm|control|followup|evidence-records|flipped-evidence|exofop|read-speed|ccd-slice|plan-render|archive'`:
 `TOTALS failed=0 error=0 skipped=0 passed=9538`, EXIT=0 (this tree has `data/`).
+
+### 2026-11-16: step 4, findings 7, 8 and 9
+
+Built: `tests/testthat/helper-bls-checks.R` (`expect_injected_signal()`), a new test in test-bls.R and two in test-search.R (the
+existing tests are unchanged), `tests/testthat/test-download-retry.R`, and `mock_curl_sequence()` moved verbatim from
+test-ccd-search.R to `tests/testthat/helper-curl-mock.R` (a test-only move; test-ccd-search.R and the new test share one copy). No file
+of R/ is edited. Green: `Rscript --vanilla scripts/run_tests.R '^bls|^search|download-retry|ccd-search|^fetch'`:
+`TOTALS failed=0 error=0 skipped=0 passed=267`, EXIT=0.
+
+**Deviation from review F6 (stated, measured).** F6 asked for the duration to equal the grid value 0.08 exactly. Measured on the
+synthetic star, both in `bls_search()` and in `search_one()`: the top signal's duration is **0.081**, not 0.08: astropy's fast
+method rounds a grid duration to its own bin width. The assertion is therefore `abs(duration - 0.08) < 0.005` (the grid
+neighbours 0.05 and 0.12 are 0.03 and 0.04 away, so a wrong grid index is still caught; the two plants below are index 1 and index 5).
+Other measured values behind the tolerances: depth 0.00207 and 0.00206 against 0.002; t0 0.0005 and 0.0003 d from a transit time;
+the synthetic star bins to 7269 points with the default segmentation and 6440 with `seg_min_points = 1`, `seg_edge_trim_days = 0`
+(the boundary test computes its own count with `prepare_binned()`, the function `search_one()` calls).
+
+Planted faults, each in a scratch copy (files of R/ in the scratch copy only), each seen red:
+
+| Plant | Result |
+|-------|--------|
+| `depth` multiplied by 0.5 (R/bls.R) | failed=2: test-bls.R:54 and test-search.R:49, `abs(sig$depth - depth)/depth < 0.2` |
+| `t0` shifted by half a period | failed=2: same lines, `min(off, period - off) < duration` |
+| duration from grid index 1 (0.03) | failed=2: same lines, `abs(sig$duration - duration) < 0.005` |
+| duration from grid index 5 (0.2) | failed=2: same |
+| the early return of `too_few_points` removed (`if (FALSE)`) | failed=2 error=1: test-search.R:60 errors in BLS (`baseline must be one finite number > 0`), :85 and :86 (30 cadences were searched; above-boundary not `too_few_points`) |
+| `<` written `<=` at the boundary | failed=2: test-search.R:81, :82 (a star of exactly `min_binned_points` is refused) |
+| `== 200L` written `>= 200L` | failed=12: test-download-retry.R:26 ff. (a 404 counted ok; a 503 counted ok) |
+| retry loop reduced to one try | failed=11: :25 ff. (503 then 200 fails; `calls$n` 1 not 2) |
+| message text "HTTP" dropped | failed=2: test-download-retry.R:47, :72 |
+| wait made constant (`Sys.sleep(1)`) | failed=2: :60 (`c(1, 2)`), :75 (`c(1, 2, 3)`) |
+
+Cost line corrected (review F7): the real waits would be 12 s over the five download tests (1 + 0 + 1 + (1 + 2 + 1) + 6); the tests shadow
+`Sys.sleep` in the global environment (restored on exit) and pay none of it.
