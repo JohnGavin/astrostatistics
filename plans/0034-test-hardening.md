@@ -534,3 +534,41 @@ a sentinel that does not exist: :93; a doubled header appended to the committed 
 the header cell `share` of the committed ccd_search_status.csv renamed in a scratch copy: :96.
 (The test-file line numbers above for plants from the share rule onward, :42 to :93, are those of the file before the one-line fix of the
 unterminated-quote test; in the committed file they are one lower. The three real-table plants :96 are of the committed file.)
+
+### 2026-11-16: step 6, finding 4: skips gate (F5 and F8 applied)
+
+Runner `scripts/run_tests.R`: options `--expected-skips <csv>` (default `tests/expected_skips.csv`; with no path: exit 2) and `--skips-report <csv>`
+(file, test, reason, environment, listed; prints `UNUSED ALLOW-LIST ENTRY` lines; changes no exit status); environment from `ASTRO_TEST_ENV`
+(`ci` or `local`; any other value exit 2), else `GITHUB_ACTIONS=true` is `ci`, else `local`; the line `SKIPS listed=<n> unlisted=<m> env=<e>` and one
+`UNLISTED SKIP <file>: <test>: <reason>` per unlisted skip are printed before the unchanged final `TOTALS` line. Exit: 1 on a failure or error
+(wins), else 3 when nothing passed, a skip is unlisted, or the allow-list is unusable (missing, wrong columns, a bad environment, an empty
+why, an invalid regex, or a catch-all `reason_pattern`: one that matches the empty string or both "x" and an unrelated probe text), else 0.
+The skip text is read from the un-flattened `test_dir()` result (step 0 probe). New tests: 9 `test_that` blocks in test-run-tests.R
+(tests 9 and 10; the eight existing ones are unchanged and pass: no existing runner test contained a skip together with a pass, so none changed
+meaning) and `tests/testthat/test-expected-skips.R` (test 11).
+
+Red run before the runner change (the new runner tests against the old runner, which treats `--expected-skips` as an unknown option):
+`Rscript --vanilla scripts/run_tests.R '^run-tests$'`: `TOTALS failed=32 error=1 skipped=0 passed=36`, EXIT=1 (first failure test-run-tests.R:139, the
+listed-skip case, `r$status` 2 where 0 was expected). Green after: `failed=0 error=0 skipped=0 passed=76`, EXIT=0.
+
+Planted faults in a scratch copy of the runner, each red: the exit rule ignoring unlisted skips (`passed < 1` only): failed=12 (test-run-tests.R:147, :164, :167,
+:175, :180, :189, :199, :210 ...); every skip counted as listed: failed=8 (:147, :148, :149, :158, :175, :180, :189, :199); failure and indeterminate
+precedence swapped: failed=2 (:87 and :157); an unusable allow-list ignored: failed=7 (:164, :167, :210 x3, :214, :216); the environment ignored: failed=3
+(:175, :180, :199); catch-all patterns accepted: failed=6 (:210, :211 x3); an unknown ASTRO_TEST_ENV accepted: failed=2 (:201, :202); a pattern not bound to its
+file: failed=1 (:189); GITHUB_ACTIONS ignored: failed=2 (:196, :197); an empty why accepted: failed=1 (:216). Allow-list hygiene (test 11), planted in a
+scratch copy of the CSV: a row naming `test-nope.R`, an empty why, a catch-all `.*`, an environment `everywhere`: each failed=1 at test-expected-skips.R:44; the
+hygiene function blinded to missing files: failed=1 at :51.
+
+The allow-list `tests/expected_skips.csv` (11 rows) was built from evidence, not guesses. Static inventory (grep of every skip call in tests/testthat,
+excluding the 44 `skip_if_not_installed()` of packages the Nix shell holds, which have no row): the data and store skips, the browser skips, the
+origin/main skips, the built-output skips, the two server-start skips (F8) and the tool-availability skips (`node`, `python3`, `zip`, `git`, `bash`, `curl`,
+astropy), which have NO row: the Nix shell has the tools, and a missing tool is a defect to see. Then two real runs of the whole suite with
+`--skips-report`: (1) a "local" run in this worktree, with `data/` and `_targets/` cloned (`cp -cRp`) from the main checkout (deviation: the plan said a
+read-only run in the main checkout; cloning gives the same data and store and writes nothing there): `TOTALS failed=2 error=0 skipped=2 passed=15397`
+with 2 unlisted skips (the unbuilt dashboard artifact and `_site`; the 2 failures were the empty allow-list and the README block, both then fixed);
+(2) a CI-like run in a `git clone` of this worktree under `.scratch/` (no `data/`, no store, no `origin/main` ref, files synced from the worktree),
+`ASTRO_TEST_ENV=ci --all`: 8 skips, all unlisted at that moment (`TOTALS failed=2 error=0 skipped=8 passed=15360`): test-cadence-check data, the
+confirm-fresh origin/main check, the unbuilt dashboard artifact and `_site`, forecast-history test 11, the glossary store, and the two `tar_make()` data
+tests. The 11 rows are the union of those, the Chrome row (static: dashboard-timing's browser tests; this machine has Chrome so the run did not skip them),
+and the two server-start rows. README.qmd and README.md say how a contributor without `data/` runs (`ASTRO_TEST_ENV=ci`); the README structure block
+counts were updated.

@@ -50,8 +50,17 @@ The dashboard’s JavaScript tests need Node.js:
 
     node --test dashboard/tests/*.test.mjs
 
-Tests that need the network or the gitignored `data/` folder skip with a
-reason when those are absent.
+A skipped test is not a pass. The runner exits 0 only when every skip is
+listed in `tests/expected_skips.csv` (file, reason pattern, environment,
+why) for the environment it runs in, prints
+`SKIPS listed=<n> unlisted=<m> env=<ci|local>`, and exits 3 (could not
+decide) when a skip is not listed. The environment is `ASTRO_TEST_ENV`
+(`ci` or `local`), else `ci` when `GITHUB_ACTIONS=true`, else `local`.
+Tests that need the gitignored `data/` folder or the `_targets` store are
+expected to skip in `ci` and must run locally, so a local run without
+them exits 3. If you cloned the repository without `data/`, run
+`ASTRO_TEST_ENV=ci Rscript --vanilla scripts/run_tests.R --all` to be
+judged as CI.
 
 ## Where things are
 
@@ -174,7 +183,7 @@ tracked files below each folder.
 
     .claude/  (1 file)
     .github/  (1 file)
-    R/  (78 files)
+    R/  (79 files)
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
@@ -182,9 +191,9 @@ tracked files below each folder.
     glossary/  (6 files)
     issues/  (6 files)
     nix/  (1 file)
-    plans/  (300 files)
+    plans/  (301 files)
     scripts/  (81 files)
-    tests/  (145 files)
+    tests/  (155 files)
     .Rprofile
     .gitignore
     CHANGELOG.md
