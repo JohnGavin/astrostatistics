@@ -595,3 +595,16 @@ decided (not INDETERMINATE: no protected target was outdated in the baseline). T
 baseline was not examined here: the comparison needs only that the two sets agree.)
 `git diff --no-ext-diff --name-status origin/main -- R` is one line, `A R/cadence_check.R`; `config.R` is unchanged; `_targets.R` has 5 added lines;
 `plans/forecast_s110.csv` still hashes to the value in `plans/forecast_s110.sha256` (`f49544e0...a4bca`).
+
+### 2026-11-16: final verification of the branch
+
+Foreground, in the project's nix shell, in this worktree (a "local" environment: `data/` and `_targets/` cloned from main with `cp -cRp`; no `ASTRO_TEST_ENV`),
+`Rscript --vanilla scripts/run_tests.R` at commit 0c20d9d (the command of the dispatch, with `$?` escaped so that EXIT is the runner's own status):
+`SKIPS listed=2 unlisted=0 env=local`, `TOTALS failed=0 error=0 skipped=2 passed=15399`, `EXIT=0` (the two skips are the unbuilt dashboard artifact and `_site`, listed as `any`).
+CI-like run, in a fresh `git clone` of the same commit under `.scratch/` (no `data/`, no store, no `origin/main` ref), `ASTRO_TEST_ENV=ci Rscript --vanilla
+scripts/run_tests.R --all`: `SKIPS listed=8 unlisted=0 env=ci`, `TOTALS failed=0 error=0 skipped=8 passed=15362`, `EXIT=0`; the allow-list rows that did not fire there were printed as
+unused (dashboard-timing's Chrome row: this machine has Chrome; the two server-start rows). Local run without the data would have been exit 3 by design; the first
+earlier local run (before the allow-list was filled) was `failed=2 skipped=2`, exit 1 (empty allow-list, README block), then fixed.
+The first real CI run on the pull request is the last check that the allow-list is complete for GitHub's runner; its result is in the pull request.
+Not done: the `.scratch/` clones could not be removed by the agent (the permission system denied `rm -rf` of the four directories); they are untracked and
+were never staged. The clones of main's data and store at this worktree's `data/` and `_targets/` are gitignored and left in place.
