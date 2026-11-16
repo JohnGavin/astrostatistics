@@ -531,3 +531,77 @@ not re-measured (reading them is outside this plan-only scope); the plan no long
 | F17 | minor | **Changed.** Q7 uses `other_sectors$exptime_s`; the Julian date of MJD zero gets a config home `faq_mjd_jd_offset` in `cfg_faq` (the literal at `R/other_years.R:36`, the Unix epoch in MJD, is in a function a target calls, so not reused or edited); `cp -cRp`; stamp labelled "commit at last rebuild"; Q1's normalisation sentence comes only from the check result, since `HF_COLUMN_MEANINGS` says "as delivered, not re-normalised". |
 
 Rejected findings: none.
+
+
+## Dated note 2026-11-16: build (dispatch 657fdeb2-8a58-44c5-8000-b5b5b1ade33c)
+
+Built on branch `faq-page` from this plan (f6a2dd3). The round-3 polish F18 to F23 is applied: F18 wording corrected in
+three places above, F19 `deployment = "main"` on `faq_orbit_attempt`, `faq_orbit_file` and `faq_values_file`, F20 test 16's
+"`faq_orbit_times` not outdated" is asserted from a `tar_make` run (`test-faq-orbit.R`, last test), F21 the last-checked date lives in the
+gitignored `data/faq/orbit_last_checked` and feeds nothing downstream, F22 the baseline was taken first, F23 typo fixed.
+
+**Baseline and gate (F22, step 2).** Before any edit, main's `_targets/` and `data/` were cloned with `cp -cRp` after `du -sh` and `git check-ignore`
+(both ignored here); `tar_outdated()` gave 131 names (`faq/outdated_baseline.txt`). After the `cfg_faq` and `faq_*` targets were added, the
+set difference against that baseline was the 13 names `cfg_faq`, `faq_cadence`, `faq_held`, `faq_light_curve_stats`,
+`faq_orbit_attempt`, `faq_orbit_file`, `faq_orbit_times`, `faq_sector_check`, `faq_sectors`, `faq_star_sectors`,
+`faq_time_system`, `faq_values`, `faq_values_file`: nothing outside `faq_*` and `cfg_faq`, so the gate passed and
+`tar_make(names = starts_with("faq"))` ran: 14 completed, 1015 skipped, 10.5 s. The 14th is `cfg_forecast`, a cheap
+`cfg_*` target that was in the baseline's outdated set and was rebuilt as an upstream dependency. No `fetched`, `confirm_fresh_*` or
+light-curve target ran. Only one request to MIT was made (the table, `Last-Modified` Mon, 16 Nov 2026 05:06:43 GMT); the committed
+`faq/orbit_times.csv` was written from it by the parser and writer (dates only), so the targets run found it young and asked for nothing.
+The protected files (`R/fetch.R`, `R/bin.R`, `R/confirm.R`, `R/confirm_fresh.R`, `R/signal_b.R`, `R/forecast*.R`) show no diff against origin/main and
+`plans/forecast_s110.sha256` (and the exofop one) still verify.
+
+**Sector-length finding.** The "about 27 days" of the glossary and README is not a constant: of 112 listed sectors most last 24 to 29 days, but Sectors 97 and 98 have four orbits
+(54.6 and 57.4 days). The held Sector 98 table spans 52.5 days with one gap of 0.66 days; the accounting is a late start of 4.86 days, an early end of 0.04
+days and that gap, so there is no contradiction with the table. Those sentences are now worded without a length and point to the FAQ.
+
+**Check 5 and the other checks.** Check 5 (the forecast sector's window in the table against the config's) PASSes: the table's window of Sector 110 starts 0.997 days after and ends
+0.823 days before the config window. Check 3 (numbering) FAILs on a real fact: the orbit numbers do not rise by one,
+after orbit 215 the next listed is 218 (between Sectors 102 and 103); sector numbers do rise with time. The page shows that FAIL as it is; it is a finding about the mission table, not a fault of the page.
+
+**Red runs (tests first was only partly kept, see the deviations).** Each row is a planted fault applied to a temp copy of the project, then
+`Rscript` `test_file()` of the named file, run after the tests were written and green on the real code; the failing line is the first test that
+turned red. The harness is `scratchpad/redruns.py` (not committed).
+
+| Fault | Change | First red line |
+|---|---|---|
+| 1a name kept in the parse result | orbits = orbits, created = created, fetched = fetched) -> orbits = orbits, created = created, fetched = fetche | test-faq-orbit.R:37:3 1. the user name of the comment line is nowhere: not in the |
+| 1b segments ending before they start not refused | if (any(end < start)) { -> if (FALSE) { in R/faq.R | test-faq-orbit.R:31:3 1. a segment that ends before it starts aborts (the start an |
+| 2a typed length per orbit (stub n_orbits * 13.7) | out$length_d <- as.numeric(difftime(out$end, out$start, units = "days" -> out$length_d <- out$n_orbits * 13.7  | test-faq-orbit.R:63:3 2. sector length and orbits are derived: a four-orbit sector |
+| 2b split orbit counted twice | n_orbits = dplyr::n_distinct(orbit) -> n_orbits = dplyr::n() in R/faq.R | test-faq-orbit.R:61:3 2. sector length and orbits are derived: a four-orbit sector |
+| 3a off by one at the boundary | ifelse(out$end <= as_of, -> ifelse(out$end < as_of, in R/faq.R | test-faq-orbit.R:77:3 3. the counts are as of the table's own date, the boundary i |
+| 3b as-of taken from the clock | as.POSIXct(format(created, FAQ_DATE_FORMAT), format = FAQ_DATE_FORMAT, -> Sys.time() in R/faq.R | test-faq-orbit.R:74:3 3. the counts are as of the table's own date, the boundary i |
+| 16a always refetch | as.numeric(today - max(stamps)) <= cfg$faq_orbit_max_age_d -> as.numeric(today - max(stamps)) < 0 in R/faq.R | test-faq-orbit.R:113:3 16. a file younger than the maximum age is not asked for aga |
+| 16b never refetch | as.numeric(today - max(stamps)) <= cfg$faq_orbit_max_age_d -> TRUE in R/faq.R | test-faq-orbit.R:116:3 16. a file younger than the maximum age is not asked for aga |
+| 16c identical refetch rewrites the file | if (same) { -> if (FALSE) { in R/faq.R | test-faq-orbit.R:116:3 16. a file younger than the maximum age is not asked for aga |
+| 4a mean for median | flux_median = stats::median(flux), -> flux_median = mean(flux), in R/faq.R | test-faq-stats.R:20:3 4. light-curve statistics on a fixture with known counts: qu |
+| 4b typed gap threshold | at <- which(dt > gap_days) -> at <- which(dt > 0.5) in R/faq.R | test-faq-stats.R:38:3 4. the planted 0.66-day gap is found with its start and end |
+| 5 rounding removed (199.99999 s) | held_step_s = round(stats::median(median_step_d, na.rm = TRUE) * spd) -> held_step_s = stats::median(median_st | test-faq-stats.R:58:3 5. the cadence is the median step to the nearest second: a s |
+| 6a TDB shift left out | unix_epoch_jd + as.numeric(t) / spd + tdb_minus_utc_s / spd - btjd_off -> unix_epoch_jd + as.numeric(t) / spd  | test-faq-stats.R:87:3 6. a UTC instant converts to BTJD through the epoch's Julian |
+| 6b offset typed instead of read from the config | off <- cfg_forecast$forecast_btjd_offset -> off <- 2457000 in R/faq.R | test-faq-stats.R:79:3 6. the BTJD offset is the config's, and the calendar date of |
+| 6c tolerance too tight (0.0001 d) | faq_btjd_tolerance_d = 0.006, -> faq_btjd_tolerance_d = 0.0001, in config.R | test-faq-stats.R:94:3 6. the tolerance is at least the size of the UTC to TDB book |
+| F18 Julian date of MJD zero one day off | faq_mjd_jd_offset = 2400000.5, -> faq_mjd_jd_offset = 2400001.5, in config.R | test-faq-stats.R:102:3 F18. the year of an MJD through the config's Julian dates eq |
+| 7 sector check stub that always passes | faq_check_row <- function(check, result, detail) tibble::tibble(check  -> faq_check_row <- function(check, res | test-faq-stats.R:139:3 7. data longer than the table's sector is FAIL with both num |
+| 8 first use of light curve left unlinked | [light curves](#term-light-curve) are in -> light curves are in in faq/faq.yml | test-faq-values.R:44:3 8. the real page: every glossary term it uses is linked on i |
+| 9 a digit typed in the words | The mission's table covers every [sector](#term-sector). -> The mission's table covers 7 [sector](#term-sector | test-faq-values.R:68:3 9. the real words and the page file hold no typed number |
+| 10 a key renamed in the words | {{sector_first}} -> {{sector_firsts}} in faq/faq.yml | test-faq-values.R:109:3 10. the real words and the real values file agree |
+| 13 a clock value in the values file | values$scalars$commit_at_rebuild <- -> values$scalars$made_at <- faq_scalar(format(Sys.time()), format(Sys.ti  | test-faq-values.R:152:3 13. the page is a function of the two files: the stamps are |
+| 14 2457000 typed in the file | faq_secs_per_day <- function() -> faq_typed_probe <- 2457000 in R/faq.R | test-faq-values.R:206:3 14. no sector number, date, cadence or offset is typed in R/faq.R |
+
+**Verification.** Both dashboards were rebuilt after the last edit. Site: `build checks passed: 10 pages, 2018381 bytes rendered`. Artifact
+(`--no-hub`): built and checked, 49 files, 42.0 MB, no problem found. The browser check (`node scripts/check_artifact_browser.mjs`) gave 130 PASS and 0 FAIL, the
+FAQ page among them (a glossary popup opens, every table heading a link or allowed, contrast, no horizontal scroll). `node --test dashboard/tests/artifact.test.mjs`: 11 pass.
+Cost, from `plans/run_log.csv`: stage `dashboard` render 5.6 s, 2018381 bytes; stage `dashboard-artifact` build 3.0 s, folder 42004298 bytes, checks 181.9 s (the artifact's checks are the long part and were not changed).
+
+**Deviations from the plan, with reasons.**
+
+1. Not every red run was seen before the code (the code and its first tests were written together and the tests were green on the first run, so the red runs above were made afterwards by planting the fault). The plan asked for red first.
+2. No red run was made for: test 11's old-`mountRoute()` case and the node test for a route to `faq` (the existing `artifact.test.mjs` page list was extended, but no test drives `mountRoute()`), test 12's stale `_faq.md` and removed-pill cases (`test-faq-pages.R` checks the nav, the static section, every filled value and the h1, not that the raw HTML block of the artifact equals `_faq.md` byte for byte), and test 15's live case in a temp project with a mutated `R/fetch.R` (test 15 has the set-difference logic tested on fixtures with `fetched` and a stray always-cue target in the difference, and a live run against the store, which is skipped with the reason stated when there is no store). Test 12's "same text in both builds" is therefore weaker than planned.
+3. Test 16's refetch cases use an injected `get` function; the live request path (`faq_http_get`) is exercised only by the single real fetch.
+4. The permalink anchors planned for each question were dropped: in the artifact a `#faq-<id>` fragment is read as a page name, and the artifact's link check rightly refused it.
+5. Test 8 scans the paragraph text of each answer only, not table cells and list items, which come from the values file with their own column headings. Table headings that name a glossary term are links (`FAQ_HEADER_TERMS`); the other headings are plain words listed in `glossary/label_allow.json` with a reason.
+6. `faq_mjd_jd_offset`, `faq_quantile_type`, `faq_quartile_probs`, `faq_spread_probs`, `faq_scales`, `faq_btjd_tolerance_d`, the age, timeout, size and user-agent settings, and the sidecar path are all in `cfg_faq`; test 14 allows the digits 0 to 5 in `R/faq.R` and, with a stated reason, `200` (the HTTP success status) and the git option `--short=12`.
+7. Test files in `tests/testthat/` were run with `NOT_CRAN=true` for `config-deps`; the three snapshots in `_snaps/config-deps.md` were accepted: they gain the `faq` stage, its 13 keys and `cfg_faq`.
+8. `tests/testthat/_problems/` and `tests/testthat/testthat-problems.rds` were created by failing runs and could not be removed by this agent (the delete was refused); they are not committed.
+9. `r_code_check.sh R/` reports one error, `suppressWarnings(as.numeric())` at `R/prereg_zip.R:172`, which is in the code from origin/main and not touched here; nothing in `R/faq.R` is flagged.

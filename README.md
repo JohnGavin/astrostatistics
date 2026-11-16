@@ -11,7 +11,7 @@ drill-down dashboard.
 
 Status: research prototype. The main pipeline has been run on a sample
 of 1000 stars of TESS (the Transiting Exoplanet Survey Satellite, a NASA
-space telescope) Sector 98 (a sector is one roughly 27-day pointing).
+space telescope) Sector 98 (a sector is one pointing of the telescope; the dashboard's FAQ page says how long and how that is found).
 The scale-up work has been run on one detector, camera 1 CCD 3 (CCD:
 charge-coupled device, one of a camera’s detector chips), fetched,
 reduced, hosted and searched in shards; no whole sector has been run. No
@@ -174,17 +174,18 @@ tracked files below each folder.
 
     .claude/  (1 file)
     .github/  (1 file)
-    R/  (78 files)
+    R/  (79 files)
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
-    dashboard/  (52 files)
+    dashboard/  (54 files)
+    faq/  (4 files)
     glossary/  (6 files)
     issues/  (6 files)
     nix/  (1 file)
-    plans/  (300 files)
-    scripts/  (81 files)
-    tests/  (145 files)
+    plans/  (301 files)
+    scripts/  (82 files)
+    tests/  (150 files)
     .Rprofile
     .gitignore
     CHANGELOG.md

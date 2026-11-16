@@ -16,7 +16,8 @@ test_that("11. the artifact has the FAQ page: a nav pill, a static section, ever
   html <- paste(readLines(index, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
   expect_match(html, '<a class="pill" data-page="faq" href="#faq"', fixed = TRUE)
   expect_match(html, '<section class="page" id="page-faq" data-page="faq" data-static="1">', fixed = TRUE)
-  section <- sub("(?s)^.*(<section class=\"page\" id=\"page-faq\".*?</section>).*$", "\\1", html, perl = TRUE)
+  # the page runs to the next page section (it holds inner sections of its own)
+  section <- sub("(?s)^.*(<section class=\"page\" id=\"page-faq\".*?)<section class=\"page\".*$", "\\1", html, perl = TRUE)
   expect_gt(nchar(section), 1000L)
   for (s in page_values()$shown) expect_match(section, s, fixed = TRUE)
   # the page's text is the text of the include file read by both builds
@@ -38,7 +39,7 @@ test_that("11. the artifact's link check and the typed-number check treat the FA
   expect_false(grepl("data-static", sec("details", "x"), fixed = TRUE))
   expect_false(grepl("data-static", sec("sector", "x"), fixed = TRUE))
   pages <- c("sector", "faq", "glossary")
-  expect_identical(artifact_link_problems('<a href="#faq">x</a>', pages, character()), character(0))
+  expect_identical(artifact_link_problems('<a href="#faq">x</a><section class="page" id="page-faq">', pages, character()), character(0))
   expect_match(artifact_link_problems('<a href="#faq-sector-length">x</a>', pages, character()), "a page link with no page: #faq-sector-length", fixed = TRUE)
 })
 
