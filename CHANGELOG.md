@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-16 (pre-registered test of signal B in Sector 110, step 1: code and tests on synthetic data, plan 0032, GitHub #21 and #11 item 2)
+
+### Completed
+- `R/b110.R` (new; `R/confirm.R`, `R/confirm_fresh.R` and `R/signal_b.R` are byte-identical to `origin/main`), config stage `b110` (15 settings, values as in the plan), pipeline section 10j, tests `tests/testthat/test-b110.R` (plan tests 1-11). The stratum split (capped / not capped spread), per-stratum cutoff tables through the unchanged `confirm_cutoffs`/`confirm_check` pieces, A's catalogue mask for B and the matched 2/7 comb for null stars (both on raw cadences, before preparation), the kept-transit and leak rules, the outcome rule over the unchanged `confirm_gate()` (the rate of record is read from B's stratum row), and the committed `b110_step3` switch (FALSE) that every step-3 target refuses behind.
+- Everything on synthetic data. **Nothing was fetched**: no Sector 110 file or target list, no light curve of TIC 4206066, no network access; `tar_make()` was not run on any new target. Step 2 (the null and the cutoff table) waits for QLP's Sector 110 target list.
+- Each test seen red twice over: first with the code absent (`failed=9 error=22 passed=5`), then on a named planted fault per test, restored and `cmp`-checked each time (recorded in plan 0032's dated note).
+- `tar_outdated()`: 131 targets outdated on a scratch copy of `origin/main`'s store, 163 here; the difference is exactly the 32 new targets, no existing target became outdated. `git diff origin/main -- R/confirm.R R/confirm_fresh.R R/signal_b.R` is empty. Config-deps snapshot reviewed: only the 15 new keys, the stage `b110` and the target `cfg_b110`. `README.md` re-rendered (project-structure counts: R 79, plans 301, tests 146).
+- Full suite: 15,246 passed, 0 failed, 2 skipped (`TOTALS failed=0 error=0 skipped=2 passed=15246`) (dashboard-timing excluded because it needs Chrome).
+
+### Failed Approaches
+- The first green attempt had three faults of my own in tests and code (a `modifyList()` that kept the old hash attribute, five undefined stars where two were needed, a wrapper list returned by `b110_observe()`); fixed, see the dated note.
+
+### Known Limitations
+- Where the code differs from the plan (the leak distance is a function, not a setting; the draws are over candidate stars before the mask; the comb's phase scheme; the extra removal of TIC 4206066 from the fetch list; the leak rule's window; step-3 path guards): listed in plan 0032's dated note, each the smallest option consistent with the plan.
+- No result exists: step 2 and step 3 are later PRs, in the plan's order. The step-3 targets are defined and cannot run until `b110_step3` is set TRUE after the step-2 commit is pushed.
+
 ## 2026-11-15 (confirmation cutoff with a capped spread, on fresh Sectors 6 and 32, plan 0031, GitHub #21)
 
 ### Completed
