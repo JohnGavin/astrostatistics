@@ -104,6 +104,7 @@ list(
   tar_target(cfg_plan_files, CFG_PLAN_FILES),
   tar_target(cfg_plan_run_log, CFG_PLAN_RUN_LOG),
   tar_target(cfg_faq, CFG_FAQ),
+  tar_target(cfg_quiz, CFG_QUIZ),
 
   # 1. target list (downloaded into gitignored data/)
   tar_target(
@@ -1078,6 +1079,16 @@ list(
                      faq_sector_check, cfg_search, cfg_faq, cfg_forecast)
   ),
   tar_target(faq_values_file, faq_write_values(faq_values, FAQ_VALUES_PATH), format = "file", deployment = "main"),
+
+  # 12c. the quiz on the FAQ facts (plans/0035-faq-quiz.md): questions, options and distractors looked up in faq/values.json (read
+  #      through faq_values_file, so one tar_make() rewrites the file before the bank reads it) and the words of quiz/quiz.yml. Every
+  #      rule is in cfg_quiz. quiz/quiz.json is the committed copy of quiz_bank; scripts/build_quiz.R turns it into
+  #      dashboard/_quiz.md, which both dashboard builds read. Nothing upstream reads these targets.
+  tar_target(quiz_glossary_in, GLOSSARY_TERMS_PATH, format = "file"),
+  tar_target(quiz_words_in, c(QUIZ_YML_PATH, FAQ_YML_PATH), format = "file"),
+  tar_target(quiz_bank, quiz_build_bank(faq_values_file, quiz_glossary_in, quiz_words_in, cfg_quiz)),
+  tar_target(quiz_bank_file, quiz_write_bank(quiz_bank, QUIZ_JSON_PATH), format = "file", deployment = "main"),
+  tar_target(quiz_check, quiz_check_files(".", cfg_quiz, quiz_bank_file), deployment = "main"),
 
   # 13. the generated tables of the plans (plans/*.md; they replace scripts/render_plan_0011.R, _0013.R, _0015.R,
   #     _0016.R, _0023.R and _0024.R). Each target rewrites ONLY the lines between the plan's BEGIN/END table markers, from

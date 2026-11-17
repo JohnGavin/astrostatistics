@@ -248,7 +248,7 @@
 <details open>
 <summary>About this page</summary>
 <div class="prose">
-<p>Every value on this page was computed by the pipeline, not typed. The sector table was published by the mission on 2026-11-16, fetched on 2026-11-16, and has the checksum 5f5ebb965601d9a2d5aa6e419387dcb3278c1335181d59e3cf11fa4de3cc310f. The counts on this page are as of the table's own date, not today's. The values were last rebuilt at commit f6a2dd34ed1d.</p>
+<p>Every value on this page was computed by the pipeline, not typed. The sector table was published by the mission on 2026-11-16, fetched on 2026-11-16, and has the checksum 5f5ebb965601d9a2d5aa6e419387dcb3278c1335181d59e3cf11fa4de3cc310f. The counts on this page are as of the table's own date, not today's. The values were last rebuilt at commit df0f8ef2191f.</p>
 <p>The tables of held data describe the light curves this project holds, for the sectors listed under the question about held data, and no other sector. Where a value cannot be found, the page says &quot;not available&quot;; where it could not be decided, &quot;not determined&quot;. It never fills a gap with a guess.</p>
 </div>
 </details>

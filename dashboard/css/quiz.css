@@ -1,0 +1,63 @@
+/* The quiz page (plans/0035-faq-quiz.md). Every colour and size is a token of dashboard.css; nothing here is a literal colour, so the
+   dark theme and the contrast check see the same variables. A feedback state is told by a symbol and a word as well as a colour. */
+
+.quiz #quiz-app { display: grid; gap: var(--sp-4); }
+.quiz .quiz-progress { color: var(--ink-3); font-size: var(--fs-small); margin: 0; }
+.quiz .quiz-stem { font-size: var(--fs-h4); color: var(--ink); margin: 0; max-width: var(--measure); }
+.quiz .quiz-options { display: grid; gap: var(--sp-2); padding: 0; margin: 0; list-style: none; }
+
+.quiz .quiz-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-s);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+.quiz .quiz-option:hover:not([disabled]) { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-ink); }
+.quiz .quiz-option:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.quiz .quiz-option[disabled] { cursor: default; }
+
+/* feedback: the chosen option and the right one are marked after an answer */
+.quiz .quiz-option.is-correct { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.quiz .quiz-option.is-wrong { border-color: var(--danger-ink); background: var(--danger-soft); color: var(--danger-ink); }
+.quiz .quiz-option.is-neutral { border-color: var(--line); background: var(--surface); color: var(--ink-2); }
+.quiz .quiz-mark { font-weight: 700; margin-right: var(--sp-2); }
+.quiz .quiz-note { display: block; color: var(--ink-2); font-size: var(--fs-small); margin-top: var(--sp-1); }
+
+.quiz .quiz-explanation {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--primary);
+  border-radius: var(--radius-s);
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--ink);
+}
+.quiz .quiz-explanation p { margin: 0 0 var(--sp-2); max-width: var(--measure); }
+.quiz .quiz-explanation a { color: var(--primary-ink); }
+.quiz .quiz-verdict { font-weight: 700; margin: 0 0 var(--sp-2); }
+.quiz .quiz-verdict.is-correct { color: var(--accent-ink); }
+.quiz .quiz-verdict.is-wrong { color: var(--danger-ink); }
+
+.quiz .quiz-nav { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.quiz .quiz-nav button {
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.quiz .quiz-nav button:hover:not([disabled]) { background: var(--primary-soft); color: var(--primary-ink); border-color: var(--primary); }
+.quiz .quiz-nav button[disabled] { color: var(--ink-3); cursor: default; }
+
+.quiz .quiz-summary table { border-collapse: collapse; width: 100%; }
+.quiz .quiz-summary th, .quiz .quiz-summary td { border-bottom: 1px solid var(--line-2); padding: var(--sp-2); text-align: left; font-size: var(--fs-small); }
+.quiz .quiz-summary th { color: var(--ink-3); }
+.quiz .quiz-summary caption { text-align: left; color: var(--ink-2); padding-bottom: var(--sp-2); }
+
+.quiz .quiz-fallback, .quiz .error { color: var(--danger-ink); }

@@ -133,15 +133,20 @@
       [255] "faq_quantile_type"                  "faq_quartile_probs"                
       [257] "faq_spread_probs"                   "faq_scales"                        
       [259] "faq_btjd_tolerance_d"               "faq_mjd_jd_offset"                 
-      [261] "data_dir"                           "run_log_csv"                       
-      [263] "control_log_stage"                  "plans_dir"                         
-      [265] "plan_files"                         "hf_repo"                           
-      [267] "hf_stage_dir"                       "hf_row_group"                      
-      [269] "hf_star_columns"                    "read_one_star_target_s"            
-      [271] "read_speed_reps"                    "metrics_db"                        
-      [273] "metrics_csv"                        "metrics_seconds"                   
-      [275] "disk_min_free_gib"                  "disk_hard_floor_gib"               
-      [277] "disk_poll_seconds"                  "disk_per_star_parents"             
+      [261] "quiz_seed"                          "quiz_n_options"                    
+      [263] "quiz_scale_factors"                 "quiz_int_offsets"                  
+      [265] "quiz_date_offsets_d"                "quiz_min_distractor_gap"           
+      [267] "quiz_pair_ratio_min"                "quiz_pair_ratio_max"               
+      [269] "quiz_max_uses_per_item"             "quiz_questions_per_round"          
+      [271] "data_dir"                           "run_log_csv"                       
+      [273] "control_log_stage"                  "plans_dir"                         
+      [275] "plan_files"                         "hf_repo"                           
+      [277] "hf_stage_dir"                       "hf_row_group"                      
+      [279] "hf_star_columns"                    "read_one_star_target_s"            
+      [281] "read_speed_reps"                    "metrics_db"                        
+      [283] "metrics_csv"                        "metrics_seconds"                   
+      [285] "disk_min_free_gib"                  "disk_hard_floor_gib"               
+      [287] "disk_poll_seconds"                  "disk_per_star_parents"             
 
 # stage_cfg returns only the stage's settings and rejects a typo
 
@@ -340,6 +345,13 @@
       [10] "faq_spread_probs"       "faq_scales"             "faq_btjd_tolerance_d"  
       [13] "faq_mjd_jd_offset"     
       
+      $quiz
+       [1] "quiz_seed"                "quiz_n_options"          
+       [3] "quiz_scale_factors"       "quiz_int_offsets"        
+       [5] "quiz_date_offsets_d"      "quiz_min_distractor_gap" 
+       [7] "quiz_pair_ratio_min"      "quiz_pair_ratio_max"     
+       [9] "quiz_max_uses_per_item"   "quiz_questions_per_round"
+      
       $output
       [1] "data_dir"
       
@@ -451,6 +463,9 @@
       
       $cfg_quality_findings
       [1] "CFG_QUALITY_FINDINGS"
+      
+      $cfg_quiz
+      [1] "CFG_QUIZ"
       
       $cfg_sample
       [1] "CFG_SAMPLE"

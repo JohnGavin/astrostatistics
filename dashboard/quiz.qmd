@@ -1,0 +1,10 @@
+---
+title: "Quiz"
+title-block-style: none
+format:
+  html:
+    css: css/quiz.css
+    include-after-body: _quiz_scripts.html
+---
+
+{{< include _quiz.md >}}

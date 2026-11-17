@@ -61,11 +61,13 @@ ARTIFACT_SERVED_EXT <- c(
 # lib/ files that are not published, with the reason each is safe to leave out.
 # Pages whose body is a qmd read by both builds (and not drawn by lib/artifact.js): page name -> file in dashboard/.
 # The glossary is built separately from glossary/terms.yml. The nav, the link checks and the term usage all read this.
-DASHBOARD_STATIC_PAGES <- c(faq = "faq.qmd", details = "details.qmd")
+DASHBOARD_STATIC_PAGES <- c(faq = "faq.qmd", quiz = "quiz.qmd", details = "details.qmd")
 # Pages exempt from the typed-number check of the artifact, each with its reason: the glossary's worked examples hold numbers
 # computed by the glossary_examples target; the FAQ's words hold none (tests/testthat/test-faq-values.R fails if one is typed)
-# and its numbers are filled in at build time from faq/values.json, which the faq_values_file target writes.
-ARTIFACT_NUMBER_EXEMPT_PAGES <- c("glossary", "faq")
+# and its numbers are filled in at build time from faq/values.json, which the faq_values_file target writes. The quiz's words hold none
+# either (tests/testthat/test-quiz-pages.R scans quiz/quiz.yml, the page and the scripts); its questions, options and numbers are
+# looked up in faq/values.json by the quiz_bank target and written to quiz/quiz.json, which the page carries as data.
+ARTIFACT_NUMBER_EXEMPT_PAGES <- c("glossary", "faq", "quiz")
 
 ARTIFACT_UNSHIPPED_JS <- c(
   "backend-live.js" = "the live backend (duckdb-wasm and Hugging Face); dash.js imports it only when no backend is configured, and the artifact configures its own first"
@@ -449,7 +451,11 @@ artifact_term_usage <- function(root, nav) {
   uses <- list()
   add <- function(page, ids) uses[[page]] <<- unique(c(uses[[page]], ids))
   qmd <- c(vapply(DASHBOARD_PAGES, function(p) p$file, character(1)), DASHBOARD_STATIC_PAGES)
-  for (pg in names(qmd)) add(pg, find_glossary_term_refs(rd(qmd[[pg]])))
+  # a page that is only front matter and an include (the FAQ, the quiz) is read as Quarto reads it, with the include filled in
+  for (pg in names(qmd)) add(pg, find_glossary_term_refs(if (pg %in% names(DASHBOARD_STATIC_PAGES)) qmd_expand(rd(qmd[[pg]]), dir) else rd(qmd[[pg]])))
+  # the quiz builds its glossary links when it runs, from ids in quiz/quiz.json, so the terms it links are read from there
+  quiz_json <- file.path(root, QUIZ_JSON_PATH)
+  if (file.exists(quiz_json)) add("quiz", names(jsonlite::read_json(quiz_json)$terms))
   add("details", find_glossary_term_refs(rd("lib", "details.js")))
   charts <- unlist(lapply(chart_sources(dir), readLines, warn = FALSE))   # REGISTRY and the renderers, wherever they sit
   fn <- artifact_registry_functions(charts)
@@ -490,7 +496,7 @@ artifact_index_html <- function(root, g, ex, built_with) {
     }
     artifact_section(p, html)
   }, character(1))
-  css <- c(rd("css", "dashboard.css"), rd("css", "artifact.css"))
+  css <- c(rd("css", "dashboard.css"), rd("css", "quiz.css"), rd("css", "artifact.css"))
   paste(c(
     sprintf("<title>%s</title>", ARTIFACT_TITLE),
     '<meta name="claude:viewport-fit-sides" content="cover">',
@@ -503,6 +509,8 @@ artifact_index_html <- function(root, g, ex, built_with) {
     "</div>",
     rd("_foot.html"),
     '<script src="lib/glossary-page.js" defer></script>',
+    '<script src="lib/quiz-core.js" defer></script>',
+    '<script src="lib/quiz.js" data-build="artifact" defer></script>',
     '<script type="module" src="lib/artifact.js"></script>',
     ""), collapse = "\n")
 }
@@ -762,7 +770,7 @@ artifact_problems <- function(dir, allow_path) {
   add("typed number in prose", "index.html", sprintf("line %d: %s", h$line, h$text))
   s <- find_stacked_cards(html)
   add("stacked cards", "index.html", sprintf("%s card at character %d", s$kind, s$at))
-  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "predictions", "calibration", "faq", "glossary", "details"), nav_pages))
+  add("page not in the page", "index.html", setdiff(c("sector", "star", "signal", "control", "predictions", "calibration", "faq", "quiz", "glossary", "details"), nav_pages))
 
   for (f in names(js)) {
     add("external host", file.path("lib", f), artifact_js_host_problems(js[[f]]))

@@ -237,5 +237,6 @@ test_that("15. against the real store: nothing but faq_* and cheap cfg_* targets
           "no _targets store in this checkout: the gate cannot be read, so it is reported as skipped, never as a pass")
   baseline <- readLines(file.path(project_root, "faq", "outdated_baseline.txt"))
   now <- withr::with_dir(project_root, targets::tar_outdated(callr_function = callr::r, reporter = "silent"))
+  now <- now[!startsWith(now, "quiz_")] # the quiz targets are downstream of faq_values_file and have their own gate (test-quiz-pages.R, test 18)
   expect_identical(faq_gate_problems(now, baseline, c("forecast_history_code", "forecast_db")), character(0))
 })

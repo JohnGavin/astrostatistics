@@ -472,6 +472,21 @@ CONFIG <- list(
   # forecast_unix_epoch_jd (2440587.5) minus the Unix epoch in MJD (40587): a test checks that against R/other_years.R mjd_year().
   faq_mjd_jd_offset = 2400000.5,
 
+  # --- the quiz on the FAQ facts (plans/0035-faq-quiz.md): the one home of every round and distractor rule. Nothing here is a
+  # fact about the data; the facts are read from faq/values.json.
+  quiz_seed = 3501L, # every shuffle of the quiz draws from a local stream seeded from this and the question's own id
+  quiz_n_options = 4L, # options of a multiple-choice question (a pair question has two by construction)
+  quiz_scale_factors = c(0.5, 2, 0.25, 4, 1.25, 0.8), # wrong numbers made by multiplying the true one (a table with no neighbours)
+  quiz_int_offsets = c(-10L, -5L, -2L, -1L, 1L, 2L, 5L, 10L), # wrong counts made by adding one of these to the true count
+  quiz_date_offsets_d = c(-365, -30, -7, -1, 1, 7, 30, 365), # wrong dates: whole days added to the true date
+  quiz_min_distractor_gap = 0.005, # any two options differ by at least this share of the larger (after display rounding)
+  # a pair question needs the larger to be at least this many times the smaller. Most sector lengths lie within a factor of about 1.2 of
+  # each other (24.45 to 28.76 days), so a window starting at 1.3 keeps only the pairs with an outlier, the only close calls worth asking.
+  quiz_pair_ratio_min = 1.3,
+  quiz_pair_ratio_max = 10, # and at most this many (a ratio beyond it is not a close call worth asking)
+  quiz_max_uses_per_item = 2L, # one sector appears in at most this many pair questions
+  quiz_questions_per_round = 10L, # the seeded round shown on the page
+
   # --- outputs (all gitignored, except the committed plans/run_log.csv) ---
   data_dir = "data",
   run_log_csv = "plans/run_log.csv",
@@ -633,6 +648,9 @@ CONFIG_STAGES <- list(
   faq = c("faq_orbit_times_url", "faq_orbit_times_path", "faq_orbit_checked_path", "faq_orbit_max_age_d",
           "faq_orbit_timeout_s", "faq_orbit_max_bytes", "faq_user_agent", "faq_quantile_type", "faq_quartile_probs",
           "faq_spread_probs", "faq_scales", "faq_btjd_tolerance_d", "faq_mjd_jd_offset"),
+  # the quiz's rules (plans/0035): its targets also read the committed faq/values.json through faq_values_file
+  quiz = c("quiz_seed", "quiz_n_options", "quiz_scale_factors", "quiz_int_offsets", "quiz_date_offsets_d", "quiz_min_distractor_gap",
+           "quiz_pair_ratio_min", "quiz_pair_ratio_max", "quiz_max_uses_per_item", "quiz_questions_per_round"),
   output = "data_dir",
   plans = "plans_dir",
   plan_files = "plan_files",
@@ -700,7 +718,9 @@ DASHBOARD_COST <- list(
     shared = c("^dashboard/", "^R/dashboard_", "^tests/testthat/test-dashboard-",
                "^scripts/check_page_chrome\\.mjs$",
                # the FAQ page (plans/0033): its values and text are generated once and both builds read them
-               "^R/faq\\.R$", "^scripts/build_faq\\.R$", "^faq/", "^tests/testthat/test-faq")
+               "^R/faq\\.R$", "^scripts/build_faq\\.R$", "^faq/", "^tests/testthat/test-faq",
+               # the quiz on the FAQ facts (plans/0035): its bank and page are generated once and both builds read them
+               "^R/faq_quiz\\.R$", "^scripts/build_quiz\\.R$", "^scripts/check_quiz_browser\\.mjs$", "^quiz/", "^tests/testthat/test-quiz")
   ),
   stages = list(
     artifact = list(stage = c("dashboard-artifact", "artifact-publish"), steps = NULL),
