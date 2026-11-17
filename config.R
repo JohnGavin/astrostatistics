@@ -718,7 +718,9 @@ DASHBOARD_COST <- list(
     shared = c("^dashboard/", "^R/dashboard_", "^tests/testthat/test-dashboard-",
                "^scripts/check_page_chrome\\.mjs$",
                # the FAQ page (plans/0033): its values and text are generated once and both builds read them
-               "^R/faq\\.R$", "^scripts/build_faq\\.R$", "^faq/", "^tests/testthat/test-faq")
+               "^R/faq\\.R$", "^scripts/build_faq\\.R$", "^faq/", "^tests/testthat/test-faq",
+               # the quiz on the FAQ facts (plans/0035): its bank and page are generated once and both builds read them
+               "^R/faq_quiz\\.R$", "^scripts/build_quiz\\.R$", "^scripts/check_quiz_browser\\.mjs$", "^quiz/", "^tests/testthat/test-quiz")
   ),
   stages = list(
     artifact = list(stage = c("dashboard-artifact", "artifact-publish"), steps = NULL),

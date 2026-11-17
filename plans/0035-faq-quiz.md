@@ -701,3 +701,11 @@ findings, to be applied while building (not a further review round):
 Gate expectation from the review: `tar_outdated(names = faq_values_file)` in the store clone should list only `faq_*`,
 `cfg_faq` and `cfg_forecast`; anything else upstream (`fetched`, `stacked`, `cadences`, `control_claims`, `other_sectors`)
 stops the build as INDETERMINATE.
+
+### 2026-11-17: build notes
+
+- The round deals the first template of each format before any format's second, so a short round holds every format (test 20). Before this, alphabetical dealing cut `term-describe` from a 10-question round.
+- `quiz_pair_ratio_min` is 1.3 in `config.R` (the first draft's 1.1 gave a pool of over a thousand near-ties).
+- Cost of the second build (`plans/run_log.csv`, stages `dashboard` and `dashboard-artifact`): artifact build 3.0 s to 3.9 s, artifact checks 181.9 s to 190.8 s, artifact folder 42,004,298 to 42,119,368 bytes, site render 7.2 s, site checks 2.7 s.
+- Appending to `plans/run_log.csv` makes `in_run_log` and `plan_0011` outdated; that is the append, not a change to the quiz.
+- The browser check for the quiz is `scripts/check_quiz_browser.mjs` (output `plans/quiz_browser_check.csv`), run in both builds.
