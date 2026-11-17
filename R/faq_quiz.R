@@ -443,6 +443,10 @@ quiz_term_questions <- function(tpl, inputs, cfg) {
 quiz_round <- function(questions, cfg) {
   by <- split(seq_along(questions), vapply(questions, function(q) q$template, character(1)))
   by <- lapply(names(by), function(n) by[[n]][quiz_local(cfg$quiz_seed, paste0("round/", n), sample.int(length(by[[n]])))])
+  # the dealing order takes the first template of each format before any format's second, so a short round still holds every format
+  fmt <- vapply(names(split(seq_along(questions), vapply(questions, function(q) q$template, character(1)))),
+                function(n) questions[[which(vapply(questions, function(q) identical(q$template, n), logical(1)))[1L]]]$format, character(1))
+  by <- by[order(stats::ave(seq_along(by), fmt, FUN = seq_along), match(fmt, unique(fmt)))]
   picked <- integer()
   for (depth in seq_len(max(lengths(by)))) {
     for (g in by) if (length(g) >= depth) picked <- c(picked, g[depth])
@@ -469,14 +473,6 @@ quiz_build_bank <- function(values_path, glossary_path, words_paths, cfg) {
   questions <- unlist(lapply(res, function(r) r$questions), recursive = FALSE)
   if (is.null(questions)) questions <- list()
   families <- stats::setNames(lapply(res, function(r) r$family), vapply(inputs$templates, function(t) as.character(t$id), character(1)))
-  problems <- character()
-  for (q in questions) {
-    r <- faq_term_problems(list(stem = quiz_segments_md(q$stem), explanation = quiz_segments_md(q$explanation)), inputs$glossary)
-    if (length(r$problems) > 0L) problems <- c(problems, paste0(q$id, ", ", r$problems))
-  }
-  if (length(problems) > 0L) {
-    cli::cli_abort(c("x" = "The quiz words have {length(problems)} glossary-link problem{?s}.", stats::setNames(problems, rep("i", length(problems)))))
-  }
   if (length(questions) == 0L) {
     cli::cli_abort(c("x" = "INDETERMINATE: no template gave a question.", "i" = "{vapply(families, function(f) f$reason, character(1))}"))
   }
@@ -484,12 +480,52 @@ quiz_build_bank <- function(values_path, glossary_path, words_paths, cfg) {
   used_faq <- unique(vapply(questions, function(q) q$faq_entry, character(1)))
   faq_q <- stats::setNames(lapply(used_faq, function(i) Filter(function(q) identical(q$id, i), inputs$faq$questions)[[1L]]$question), used_faq)
   term_info <- stats::setNames(lapply(used_terms, function(i) list(term = inputs$term_names[[i]], short = inputs$term_shorts[[i]])), used_terms)
-  list(schema = 1L, seed = cfg$quiz_seed, title = inputs$words$title, intro = inputs$words$intro,
+  bank <- list(schema = 1L, seed = cfg$quiz_seed, title = inputs$words$title, intro = inputs$words$intro,
        provenance = list(values_sha256 = quiz_sha256_text(quiz_json_text(quiz_values_subdoc(inputs$values, inputs$templates))),
                          words_sha256 = file_sha256(words_paths[1L])),
        faq_questions = faq_q, terms = term_info,
        rounds = list(list(id = QUIZ_ROUND_ID, questions = as.list(quiz_round(questions, cfg)))),
        questions = questions, families = families)
+  problems <- quiz_bank_problems(bank, inputs$glossary, inputs$faq)
+  if (length(problems) > 0L) {
+    cli::cli_abort(c("x" = "The quiz has {length(problems)} problem{?s}.", stats::setNames(problems, rep("i", length(problems)))))
+  }
+  bank
+}
+
+# Problems of a finished bank (empty = fine): an explanation with no FAQ reference or no glossary reference, a reference to an id that is
+# not there, the first use of a glossary term in a stem or an explanation that is not a link, and an address anywhere in the data (links
+# are ids; the page makes the address, per build).
+quiz_bank_problems <- function(bank, glossary, faq) {
+  p <- character()
+  faq_ids <- vapply(faq$questions, function(q) as.character(q$id), character(1))
+  term_ids <- vapply(glossary$terms, function(t) as.character(t$id), character(1))
+  for (q in bank$questions) {
+    refs <- Filter(function(s) !is.null(s$faq), q$explanation)
+    if (length(refs) == 0L) p <- c(p, paste0(q$id, ": the explanation has no reference to a FAQ entry"))
+    for (r in refs) {
+      if (!r$faq %in% faq_ids) p <- c(p, paste0(q$id, ": the FAQ reference '", r$faq, "' is not in faq/faq.yml"))
+      if (is.null(bank$faq_questions[[r$faq]])) p <- c(p, paste0(q$id, ": the FAQ reference '", r$faq, "' has no question text in the data"))
+    }
+    ex_terms <- unlist(lapply(q$explanation, function(s) s$term))
+    if (length(ex_terms) == 0L) p <- c(p, paste0(q$id, ": the explanation has no reference to a glossary term"))
+    for (id in setdiff(c(ex_terms, unlist(lapply(q$stem, function(s) s$term))), term_ids)) p <- c(p, paste0(q$id, ": the glossary reference '", id, "' is not in the glossary"))
+    r <- faq_term_problems(list(stem = quiz_segments_md(q$stem), explanation = quiz_segments_md(q$explanation)), glossary)
+    if (length(r$problems) > 0L) p <- c(p, paste0(q$id, ", ", r$problems))
+  }
+  if (grepl("href|https?:", quiz_json_text(bank))) p <- c(p, "the quiz data hold an address (href or http): links are ids, the page makes the address")
+  p
+}
+
+# The outdated gate (plan 0035, test 18): targets outdated now that the baseline did not list. What is left must be quiz_* or cfg_*
+# (a cheap settings target); anything else is returned. An empty baseline is refused: it would make every outdated target look new.
+quiz_gate_problems <- function(outdated_now, baseline) {
+  if (length(baseline) == 0L) {
+    return(list(status = "INDETERMINATE", problems = "the baseline is empty, so no outdated target can be told from a new one"))
+  }
+  new <- setdiff(outdated_now, baseline)
+  bad <- new[!(startsWith(new, "quiz_") | startsWith(new, "cfg_"))]
+  list(status = if (length(bad) == 0L) "ok" else "FAIL", problems = bad)
 }
 
 # The text of quiz/quiz.json: deterministic, and safe inside a <script> block (the characters that could end it or open markup are
@@ -528,17 +564,9 @@ quiz_page_text <- function(json_text) {
          "<script type=\"application/json\" id=\"quiz-data\">\n", sub("\n$", "", json_text), "\n</script>\n</div>\n```\n")
 }
 
-build_quiz_files <- function(root = ".") {
-  json <- rawToChar(readBin(file.path(root, QUIZ_JSON_PATH), "raw", file.size(file.path(root, QUIZ_JSON_PATH))))
-  Encoding(json) <- "UTF-8"
-  faq_write_text(file.path(root, QUIZ_PAGE_PATH), quiz_page_text(json))
-  QUIZ_PAGE_PATH
-}
-
-# The check behind `scripts/build_quiz.R --check`: list(code, message). 0 quiz/quiz.json and the page are what the inputs build; 1
-# stale (and which input is newer); 3 INDETERMINATE (an input is missing or the bank cannot be built), never 0. Usage errors (2) are
-# the script's.
-quiz_check_files <- function(root = ".", cfg, after = NULL) { # `after`: the written bank file, so a target runs the check once it exists
+# list(code, message, built): quiz/quiz.json against the build of its inputs. 0 identical; 1 stale or missing; 3 INDETERMINATE (an input is
+# missing or the bank cannot be built).
+quiz_bank_state <- function(root, cfg) {
   inputs <- c(values = file.path(root, FAQ_VALUES_PATH), glossary = file.path(root, GLOSSARY_TERMS_PATH), quiz = file.path(root, QUIZ_YML_PATH),
               faq = file.path(root, FAQ_YML_PATH))
   gone <- inputs[!file.exists(inputs)]
@@ -549,22 +577,124 @@ quiz_check_files <- function(root = ".", cfg, after = NULL) { # `after`: the wri
   if (inherits(built, "error")) {
     return(list(code = QUIZ_EXIT[["indeterminate"]], message = paste("INDETERMINATE: the quiz cannot be built from its inputs:", conditionMessage(built))))
   }
-  read_text <- function(p) {
-    x <- rawToChar(readBin(p, "raw", file.size(p)))
-    Encoding(x) <- "UTF-8"
-    x
-  }
   json <- file.path(root, QUIZ_JSON_PATH)
-  page <- file.path(root, QUIZ_PAGE_PATH)
-  newer <- names(inputs)[which.max(file.mtime(inputs))]
   if (!file.exists(json)) {
-    return(list(code = QUIZ_EXIT[["stale"]], message = paste(QUIZ_JSON_PATH, "is missing; run the quiz_bank_file target")))
+    return(list(code = QUIZ_EXIT[["stale"]], message = paste(QUIZ_JSON_PATH, "is missing; run the quiz_bank_file target"), built = built))
   }
-  if (!identical(read_text(json), enc2utf8(built))) {
-    return(list(code = QUIZ_EXIT[["stale"]], message = paste0(QUIZ_JSON_PATH, " is stale: it differs from the build of its inputs (", inputs[[newer]], " is newer)")))
+  if (!identical(quiz_read_text(json), enc2utf8(built))) {
+    newer <- names(inputs)[which.max(file.mtime(inputs))]
+    return(list(code = QUIZ_EXIT[["stale"]], built = built,
+                message = paste0(QUIZ_JSON_PATH, " is stale: it differs from the build of its inputs (", inputs[[newer]], " is newer); run the quiz_bank_file target")))
   }
-  if (!file.exists(page) || !identical(read_text(page), enc2utf8(quiz_page_text(built)))) {
+  list(code = QUIZ_EXIT[["ok"]], message = paste(QUIZ_JSON_PATH, "is up to date"), built = built)
+}
+
+quiz_read_text <- function(p) {
+  x <- rawToChar(readBin(p, "raw", file.size(p)))
+  Encoding(x) <- "UTF-8"
+  x
+}
+
+# Writes dashboard/_quiz.md from quiz/quiz.json, and stops when that file is not what the inputs build (a quiz that is out of step with
+# the FAQ must not be shipped).
+build_quiz_files <- function(root = ".", cfg) {
+  st <- quiz_bank_state(root, cfg)
+  if (st$code != QUIZ_EXIT[["ok"]]) {
+    cli::cli_abort(c("x" = "The quiz is not in step with its inputs.", "i" = "{st$message}"))
+  }
+  faq_write_text(file.path(root, QUIZ_PAGE_PATH), quiz_page_text(st$built))
+  QUIZ_PAGE_PATH
+}
+
+# The check behind `scripts/build_quiz.R --check`: list(code, message). 0 quiz/quiz.json and the page are what the inputs build; 1
+# stale (and which input is newer); 3 INDETERMINATE (an input is missing or the bank cannot be built), never 0. Usage errors (2) are
+# the script's.
+quiz_check_files <- function(root = ".", cfg, after = NULL) { # `after`: the written bank file, so a target runs the check once it exists
+  st <- quiz_bank_state(root, cfg)
+  if (st$code != QUIZ_EXIT[["ok"]]) {
+    return(list(code = st$code, message = st$message))
+  }
+  page <- file.path(root, QUIZ_PAGE_PATH)
+  if (!file.exists(page) || !identical(quiz_read_text(page), enc2utf8(quiz_page_text(st$built)))) {
     return(list(code = QUIZ_EXIT[["stale"]], message = paste(QUIZ_PAGE_PATH, "is missing or stale; run scripts/build_quiz.R")))
   }
   list(code = QUIZ_EXIT[["ok"]], message = paste(QUIZ_JSON_PATH, "and", QUIZ_PAGE_PATH, "are up to date"))
+}
+
+# ---- scans of the hand-written files (tests 8 and 9) ---------------------------------------------------------------------------------
+# The displayed text of a source file: its string literals that hold a space (a sentence, not a key, a class name or a length). JS
+# strings may be '..', ".." or `..` (a `${..}` inside a template is code and is removed first); CSS strings are those of `content:`.
+quiz_prose_strings <- function(lines, lang = c("js", "r", "css")) {
+  lang <- match.arg(lang)
+  text <- paste(lines, collapse = "\n")
+  if (identical(lang, "js")) {
+    text <- gsub("(?m)(?<![:\"'\\w])//.*$", " ", text, perl = TRUE) # a line comment may name a number
+    text <- gsub("(?s)/\\*.*?\\*/", " ", text, perl = TRUE)
+    text <- gsub("\\$\\{[^}]*\\}", " ", text, perl = TRUE)
+    m <- regmatches(text, gregexpr("\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'|`(?:[^`\\\\]|\\\\.)*`", text, perl = TRUE))[[1L]]
+  } else if (identical(lang, "css")) {
+    text <- gsub("(?s)/\\*.*?\\*/", " ", text, perl = TRUE)
+    m <- regmatches(text, gregexpr("content\\s*:\\s*(\"[^\"]*\"|'[^']*')", text, perl = TRUE))[[1L]]
+  } else {
+    pd <- utils::getParseData(parse(text = lines, keep.source = TRUE))
+    m <- pd$text[pd$token == "STR_CONST"]
+  }
+  m <- sub("(?s)^.(.*).$", "\\1", m, perl = TRUE) # without the quotes
+  m[grepl("[A-Za-z]+ [A-Za-z]+", m)]
+}
+
+# Digits and spelled-out quantities in prose strings, outside `allow` (list of list(pattern, reason); an entry with no reason aborts).
+quiz_prose_numbers <- function(strings, allow = list()) {
+  for (a in allow) {
+    if (is.null(a$pattern) || is.null(a$reason) || !nzchar(trimws(a$reason))) cli::cli_abort("An allow entry needs a pattern and a reason.")
+  }
+  word_re <- paste0("(?i)\\b(", paste(FAQ_NUMBER_WORDS, collapse = "|"), ")\\b")
+  hits <- character()
+  for (s in strings) {
+    t <- gsub("%[a-z]", " ", s) # a format code is not a quantity
+    t <- gsub("<[^>]*>|\\{[^}]*\\}|\\\\.", " ", t) # nor are markup, a glue expression or an escape
+    found <- c(regmatches(t, gregexpr("[0-9]+", t))[[1L]], regmatches(t, gregexpr(word_re, t, perl = TRUE))[[1L]])
+    for (x in found) {
+      ok <- any(vapply(allow, function(a) grepl(a$pattern, x, perl = TRUE), logical(1)))
+      if (!ok) hits <- c(hits, paste0(x, " in: ", s))
+    }
+  }
+  hits
+}
+
+# The numeric strings of faq/values.json a hand-written file must not repeat (a scalar's shown text and a table cell formatted as the
+# FAQ shows it), at least `min_chars` long.
+quiz_home_values <- function(values, min_chars) {
+  out <- vapply(values$scalars, function(s) if (is.null(s$shown)) NA_character_ else as.character(s$shown), character(1))
+  for (nm in names(values$tables)) {
+    tab <- values$tables[[nm]]
+    for (cl in tab$columns) {
+      for (r in tab$rows) {
+        x <- r[[cl$id]]
+        if (!is.null(x) && !is.na(x) && is.numeric(x)) out <- c(out, faq_cell_text(x, cl$decimals))
+      }
+    }
+  }
+  out <- unique(out[!is.na(out) & grepl("[0-9]", out) & nchar(out) >= min_chars])
+  out[!grepl("^[a-f0-9]{40,}$", out)]
+}
+
+# list(status, problems, n). status "INDETERMINATE" when fewer than `min_n` home values were collected: an empty list certifies nothing.
+quiz_home_value_problems <- function(home, files, allow = list(), min_n = 1L) {
+  for (a in allow) {
+    if (is.null(a$pattern) || is.null(a$reason) || !nzchar(trimws(a$reason))) cli::cli_abort("An allow entry needs a pattern and a reason.")
+  }
+  if (length(home) < min_n) {
+    return(list(status = "INDETERMINATE", problems = paste("only", length(home), "home values were collected; refusing to certify"), n = length(home)))
+  }
+  p <- character()
+  for (f in names(files)) {
+    txt <- paste(files[[f]], collapse = "\n")
+    for (h in home) {
+      if (any(vapply(allow, function(a) grepl(a$pattern, h, perl = TRUE), logical(1)))) next
+      re <- paste0("(?<![0-9A-Za-z.,])", gsub("([.,])", "\\\\\\1", h), "(?![0-9A-Za-z%]|[.,][0-9])")
+      if (grepl(re, txt, perl = TRUE)) p <- c(p, paste0(f, " holds the value ", h, " of faq/values.json"))
+    }
+  }
+  list(status = if (length(p) == 0L) "ok" else "FAIL", problems = p, n = length(home))
 }

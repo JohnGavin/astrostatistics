@@ -480,7 +480,9 @@ CONFIG <- list(
   quiz_int_offsets = c(-10L, -5L, -2L, -1L, 1L, 2L, 5L, 10L), # wrong counts made by adding one of these to the true count
   quiz_date_offsets_d = c(-365, -30, -7, -1, 1, 7, 30, 365), # wrong dates: whole days added to the true date
   quiz_min_distractor_gap = 0.005, # any two options differ by at least this share of the larger (after display rounding)
-  quiz_pair_ratio_min = 1.1, # a pair question needs the larger to be at least this many times the smaller
+  # a pair question needs the larger to be at least this many times the smaller. Most sector lengths lie within a factor of about 1.2 of
+  # each other (24.45 to 28.76 days), so a window starting at 1.3 keeps only the pairs with an outlier, the only close calls worth asking.
+  quiz_pair_ratio_min = 1.3,
   quiz_pair_ratio_max = 10, # and at most this many (a ratio beyond it is not a close call worth asking)
   quiz_max_uses_per_item = 2L, # one sector appears in at most this many pair questions
   quiz_questions_per_round = 10L, # the seeded round shown on the page

@@ -1,0 +1,111 @@
+# The words of the quiz on the FAQ page (plans/0035-faq-quiz.md). These are templates, not questions: every number, every sector and
+# every date is a placeholder filled from faq/values.json by the quiz_bank target (R/faq_quiz.R), and every rule about options and
+# wrong answers is in config.R (the quiz stage). No digit and no spelled-out quantity is typed here: tests/testthat/test-quiz-pages.R
+# fails if one is, and fails if a value of faq/values.json is typed.
+#
+# Placeholders: {{as_of}} the date of the table or scalar a count belongs to; {{correct}} the true value as shown; {{unit}} its unit;
+# {{sector}} (or the key column of the table) the row asked about; {{sector_a}}, {{sector_b}}, {{value_a}}, {{value_b}} the two
+# items of a pair; {{subject}} the glossary term a term question is about; {{term:id|text}} a glossary link (the first use of a
+# technical term in a stem and in an explanation must be one). Links to the FAQ entry are added from faq_entry, never typed here.
+
+title: "Quiz"
+intro: "Each question tests one fact from the FAQ page. Pick an answer, then read why it is right, with links to the FAQ entry and to the glossary. Your answers stay in this page and are never sent anywhere."
+
+templates:
+  - id: sectors-completed
+    format: mc_number
+    faq_entry: sectors-so-far
+    glossary_terms: [sector, orbit]
+    source: {scalar: sectors_completed}
+    distractor_rule: int_offsets
+    stem: "As of {{as_of}}, how many {{term:sector|sectors}} had the mission completed?"
+    explanation: "The mission's table, dated {{as_of}}, lists {{correct}} completed {{term:sector|sectors}}. A sector counts as completed when its last {{term:orbit|orbit}} has ended by the date the table was created."
+
+  - id: sectors-in-progress
+    format: mc_number
+    faq_entry: sectors-so-far
+    glossary_terms: [sector, orbit]
+    source: {scalar: sectors_in_progress}
+    distractor_rule: int_offsets
+    stem: "As of {{as_of}}, how many {{term:sector|sectors}} were in progress?"
+    explanation: "The mission's table, dated {{as_of}}, lists {{correct}} {{term:sector|sectors}} in progress: started, but with the last {{term:orbit|orbit}} not yet ended."
+
+  - id: sectors-scheduled
+    format: mc_number
+    faq_entry: sectors-so-far
+    glossary_terms: [sector]
+    source: {scalar: sectors_scheduled}
+    distractor_rule: int_offsets
+    stem: "As of {{as_of}}, how many {{term:sector|sectors}} were scheduled but not yet started?"
+    explanation: "The mission's table, dated {{as_of}}, lists {{correct}} scheduled {{term:sector|sectors}}."
+
+  - id: sectors-listed
+    format: mc_number
+    faq_entry: sectors-so-far
+    glossary_terms: [sector]
+    source: {scalar: sectors_listed}
+    distractor_rule: int_offsets
+    stem: "As of {{as_of}}, how many {{term:sector|sectors}} does the mission's table list in all?"
+    explanation: "The mission's table, dated {{as_of}}, lists {{correct}} {{term:sector|sectors}}: completed, in progress and scheduled together."
+
+  - id: cadence-held
+    format: mc_number
+    faq_entry: cadence
+    glossary_terms: [cadence, light-curve, sector]
+    source: {table: cadence, column: held_step_s, key: sector}
+    distractor_rule: scales
+    stem: "What {{term:cadence|cadence}}, in {{unit}}, does the pipeline find in the held {{term:light-curve|light curves}} of {{term:sector|sector}} {{sector}}?"
+    explanation: "The held {{term:light-curve|light curves}} of {{term:sector|sector}} {{sector}} are measured every {{correct}} {{unit}}, found by the pipeline from the data itself."
+
+  - id: points-median
+    format: mc_number
+    faq_entry: light-curve-size
+    glossary_terms: [median, light-curve, sector]
+    source: {table: held_points, column: median, key: sector}
+    distractor_rule: scales
+    stem: "What is the {{term:median|median}} number of points in a held {{term:light-curve|light curve}} of {{term:sector|sector}} {{sector}}?"
+    explanation: "In {{term:sector|sector}} {{sector}} the {{term:median|median}} is {{correct}} points per {{term:light-curve|light curve}}: as many held stars have fewer points as have more."
+
+  - id: gap-longest
+    format: mc_number
+    faq_entry: gaps
+    glossary_terms: [sector]
+    source: {table: gaps, column: length_d, key: sector, aggregate: max}
+    distractor_rule: scales
+    stem: "Among the held stars of {{term:sector|sector}} {{sector}}, how long, in {{unit}}, is the longest gap in the data?"
+    explanation: "The longest break in the held data of {{term:sector|sector}} {{sector}} is {{correct}} {{unit}}."
+
+  - id: btjd-zero-date
+    format: mc_number
+    faq_entry: time-system
+    glossary_terms: [btjd, julian-date]
+    source: {scalar: btjd_offset_date}
+    distractor_rule: date_offsets_d
+    stem: "On which calendar date is {{term:btjd|BTJD}} zero?"
+    explanation: "{{term:btjd|BTJD}} counts days from a fixed {{term:julian-date|Julian date}}, and that day falls on {{correct}}."
+
+  - id: term-describe
+    format: mc_term
+    glossary_terms: []
+    source: {glossary: faq_linked}
+    distractor_rule: other_terms
+    stem: "Which description fits {{subject}}?"
+    explanation: "The glossary describes {{subject}} as the first option says; each other option describes a different term."
+
+  - id: pair-length
+    format: pair_larger
+    faq_entry: sector-length
+    glossary_terms: [sector]
+    source: {table: sectors, column: length_d, key: sector}
+    distractor_rule: none
+    stem: "Which completed {{term:sector|sector}} was longer: sector {{sector_a}} or sector {{sector_b}}?"
+    explanation: "{{term:sector|Sector}} {{sector_a}} lasted {{value_a}} {{unit}} and sector {{sector_b}} lasted {{value_b}} {{unit}}."
+
+  - id: pair-orbit
+    format: pair_larger
+    faq_entry: sector-length
+    glossary_terms: [sector, orbit]
+    source: {table: sectors, column: orbit_len_d, key: sector}
+    distractor_rule: none
+    stem: "Which completed {{term:sector|sector}} had the longer {{term:orbit|orbit}}: sector {{sector_a}} or sector {{sector_b}}?"
+    explanation: "In {{term:sector|sector}} {{sector_a}} the {{term:orbit|orbit}} lasted {{value_a}} {{unit}}, and in sector {{sector_b}} it lasted {{value_b}} {{unit}}."
