@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { parseHash, hashFor, mountKey, RESERVED } from "../lib/route.js";
 import { decodeStar, decodeChunk, rowsFromColumns } from "../lib/backend-snapshot.js";
 
-const pages = ["sector", "star", "signal", "control", "predictions", "calibration", "faq", "glossary", "details"];
+const pages = ["sector", "star", "signal", "control", "predictions", "calibration", "faq", "quiz", "glossary", "details"];
 
 test("an empty or unknown address opens the first page", () => {
   assert.equal(parseHash("", pages).page, "sector");
