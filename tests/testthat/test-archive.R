@@ -5,7 +5,7 @@ testthat::local_edition(3)
 
 archive_dir <- function() file.path(project_root, "scripts", "archive")
 archived_scripts <- function() {
-  skip_if_not(dir.exists(archive_dir()), "scripts/archive is not in this checkout")
+  expect_tracked(archive_dir()) # tracked by git: a missing directory is a failure, not a skip (plan 0034)
   list.files(archive_dir(), pattern = "\\.R$")
 }
 

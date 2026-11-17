@@ -86,8 +86,7 @@ test_that("a missing metric row is an error, not an NA", {
 })
 
 test_that("ev_a4 reports INDETERMINATE (input) when the window table is not the one the plan states", {
-  skip_if_not(file.exists(file.path(root, FT$ft_files$thr_main)))
-  skip_if_not(file.exists(file.path(root, FT$ft_files$plans_dir, "flipped_tail_a2_windows.csv")))
+  if (!expect_tracked(c(file.path(root, FT$ft_files$thr_main), file.path(root, FT$ft_files$plans_dir, "flipped_tail_a2_windows.csv")))) return(invisible())
   a4 <- FT$ft_a4
   a4$expect_u <- a4$expect_u + 1L
   r <- ev_a4(file.path(root, FT$ft_files$plans_dir, "flipped_tail_a2_windows.csv"), file.path(root, FT$ft_files$thr_main),
@@ -101,7 +100,7 @@ test_that("ev_a4 reports INDETERMINATE (input) when the window table is not the 
 test_that("ev_posthoc_tracks rebuilds the committed post hoc track table from the committed stars table, to 1e-10 in the doubles", {
   stars <- file.path(root, FT$ft_files$stars_first)
   committed <- file.path(root, FT$ft_files$posthoc_tracks)
-  skip_if_not(file.exists(stars) && file.exists(committed), "the committed plans/ tables are not in this checkout")
+  if (!expect_tracked(c(stars, committed))) return(invisible())
   out <- withr::local_tempfile(fileext = ".csv")
   ev_csv(ev_posthoc_tracks(stars, FT$ft_core), out)
   # The header and every non-numeric or whole-number column must match exactly; doubles to 1e-10

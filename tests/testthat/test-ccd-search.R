@@ -2,21 +2,7 @@ testthat::local_edition(3)
 
 # ---- one GET with retries ---------------------------------------------------------------
 
-mock_curl_sequence <- function(statuses, env = parent.frame()) {
-  calls <- new.env()
-  calls$n <- 0L
-  testthat::local_mocked_bindings(
-    curl_fetch_disk = function(url, path, handle) {
-      calls$n <- calls$n + 1L
-      s <- statuses[[min(calls$n, length(statuses))]]
-      if (is.character(s)) stop(s)
-      if (s == 200L) writeBin(as.raw(1:10), path)
-      list(status_code = s, url = url)
-    },
-    .package = "curl", .env = env
-  )
-  calls
-}
+# mock_curl_sequence() lives in helper-curl-mock.R (shared with test-download-retry.R)
 
 test_that("a rate limit or server error is retried with a doubling wait, then the file arrives", {
   calls <- mock_curl_sequence(list(429L, 503L, 200L))
