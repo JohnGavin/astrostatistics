@@ -1169,3 +1169,7 @@
 "dashboard-artifact","dashboard-artifact-20261117T100416","artifact:build",,,3.88833808898926,,,,"2026-11-17T10:04:16Z","1b8ba8b1a50c"
 "dashboard-artifact","dashboard-artifact-20261117T100416","artifact:folder",,,,,,42119368,"2026-11-17T10:04:16Z","1b8ba8b1a50c"
 "dashboard-artifact","dashboard-artifact-20261117T100416","artifact:checks",,,190.815716028214,,,,"2026-11-17T10:04:16Z","1b8ba8b1a50c"
+"1c-int","20261123T171202Z-dc041b1da549","pm:total_wall",35,8,13.1444199085236,0.375554854529245,,,"2026-11-23T17:12:02Z","dc041b1da549"
+"1c-int","20261123T171202Z-dc041b1da549","pm:targets_built",35,8,5.065,0.144714285714286,,,"2026-11-23T17:12:02Z","dc041b1da549"
+"1c-int","20261123T171202Z-dc041b1da549","pm:store_bytes",,8,,,,1006258771,"2026-11-23T17:12:02Z","dc041b1da549"
+"1c-int","20261123T171202Z-dc041b1da549","pm:free_min_bytes",,8,,,,176804225024,"2026-11-23T17:12:02Z","dc041b1da549"

@@ -191,7 +191,12 @@ test_that("B's own freeze: nothing to freeze is 'none'; written once; one change
   expect_equal(none$status, "none")
   expect_length(none$files, 0L)
   expect_false(file.exists(csv))
-  w <- signal_b_freeze(fc$table, csv, sha, cfg_fc, today)
+  # signal_b_freeze() brings no evidence about cached Sector 110 data (R/signal_b.R is held byte-identical to origin/main by
+  # test-b110.R), so forecast_freeze() refuses its first write as undecidable and writes nothing (GitHub #30 finding 5); the file
+  # is then written through forecast_freeze() with the evidence, and signal_b_freeze() verifies it
+  expect_error(signal_b_freeze(fc$table, csv, sha, cfg_fc, today), "cannot be decided")
+  expect_false(file.exists(csv))
+  w <- forecast_freeze(fc$table, csv, sha, cfg_fc, today, s110_cached = FALSE)
   expect_equal(w$status, "written")
   expect_equal(w$sha256, file_sha256(csv))
   expect_equal(signal_b_freeze(fc$table, csv, sha, cfg_fc, today)$status, "verified")
@@ -223,7 +228,7 @@ test_that("B's rows join the database labelled signal B under their own example;
   d <- withr::local_tempdir()
   freeze <- function(fwd, sig, stem) {
     tab <- forecast_frozen_table(fwd, 1, sig, cfgw)
-    forecast_freeze(tab, file.path(d, paste0(stem, ".csv")), file.path(d, paste0(stem, ".sha256")), cfgw, as.Date("2026-11-10"))
+    forecast_freeze(tab, file.path(d, paste0(stem, ".csv")), file.path(d, paste0(stem, ".sha256")), cfgw, as.Date("2026-11-10"), s110_cached = FALSE)
     forecast_read_frozen(file.path(d, paste0(stem, ".csv")), file.path(d, paste0(stem, ".sha256")))
   }
   fa <- freeze(fw, "A", "a")

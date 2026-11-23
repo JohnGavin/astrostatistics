@@ -239,12 +239,17 @@ CONFIG <- list(
   forecast_wide_period_share = 0.5, # plan 0026 note 2026-11-11 item 3: a forecast whose central outer interval is wider than this share of the period is INDETERMINATE (too wide)
   forecast_naive_label = "best alias, scaled errors", # plan 0026 note 2026-11-11 item 4: what the page calls the naive forecast
   forecast_shift_period_fraction = 0.5, # the falsification test shifts observed times by this share of a period
+  forecast_shift_sd_multiple = 4, # the second falsification test shifts them by this many predictive sd of the backtest's own epoch forecast (GitHub #30 finding 4: a fixed half period tests nothing about a forecast tight enough to be contradicted)
   forecast_quantile_tol_d = 1e-9, # tolerance of the mixture quantile root search (days)
   forecast_prereg_match_tol_d = 1e-6, # a pre-registered time and the record's epoch with its stated sigma are the same when they differ by less (days)
   forecast_b_none_label = "no forecast of ours (see #37)", # shown in the 'ours' lane of a signal B time we have no forecast for
   forecast_drift_tol_d = 1e-6, # a recomputed forecast differing from the frozen file by more is reported as drift (days)
   forecast_frozen_stem = "forecast_s110", # plans/<stem>.csv, plans/<stem>.sha256
   forecast_freeze_deadline = "2026-12-01", # the freeze is committed before this date (plan 0026, "Freezing")
+  forecast_amended_stem = "forecast_s110_amended", # plans/<stem>.csv, plans/<stem>.sha256: the amended freeze of 2026-11-23 (plan 0026 dated note; GitHub #30, #31), its own write-once file; forecast_frozen_stem's file is kept, verified and superseded
+  forecast_record_status = "of record", # database column record_status of the rows of a frozen forecast that stands
+  forecast_superseded_status = "superseded", # ... and of the original frozen forecast's rows, superseded by the amended one
+  forecast_superseded_example = "s110_superseded", # the database example of the original's rows (not "_forward": the Predictions page plots the forecast of record only)
   forecast_btjd_offset = 2457000, # BTJD = JD - this (fixed by the mission)
   forecast_unix_epoch_jd = 2440587.5, # Julian date of 1970-01-01 00:00 UTC
   forecast_tdb_minus_utc_s = 69.184, # TDB - UTC in seconds: 37 leap seconds + 32.184 (the pre-registered calendar uses it)
@@ -593,8 +598,9 @@ CONFIG_STAGES <- list(
                "forecast_backtest_fit_sectors", "forecast_backtest_held_sector", "forecast_scale_floor",
                "forecast_weight_cut", "forecast_inner", "forecast_outer", "forecast_cdf_at_obs_lo", "forecast_cdf_at_obs_hi",
                "forecast_wide_period_share", "forecast_naive_label",
-               "forecast_shift_period_fraction", "forecast_quantile_tol_d", "forecast_drift_tol_d", "forecast_prereg_match_tol_d", "forecast_b_none_label",
-               "forecast_frozen_stem", "forecast_freeze_deadline", "forecast_btjd_offset",
+               "forecast_shift_period_fraction", "forecast_shift_sd_multiple", "forecast_quantile_tol_d", "forecast_drift_tol_d", "forecast_prereg_match_tol_d", "forecast_b_none_label",
+               "forecast_frozen_stem", "forecast_freeze_deadline", "forecast_amended_stem", "forecast_record_status",
+               "forecast_superseded_status", "forecast_superseded_example", "forecast_btjd_offset",
                "forecast_unix_epoch_jd", "forecast_tdb_minus_utc_s", "forecast_db_file"),
   # where the forecast history is written (plan 0029); the target also reads cfg_plans and the settings it hashes as arguments
   forecast_history = c("history_stem", "history_sources_stem"),

@@ -9,8 +9,10 @@
 #
 # Which transit is "transit n": the hypotheses count cycles differently between the fitted sectors, so the same raw
 # index n is a different physical transit in each of them. A forecast of "cycle n" is therefore labelled by the BEST
-# hypothesis' index, and hypothesis i uses n_i = n + (its offset of the LAST fitted sector - the best one's), so that
-# every component of the mixture forecasts the same physical transit, counted from the last fitted sector.
+# hypothesis' index, and hypothesis i forecasts the SAME physical transit: the cycle n_i of its own line that lands nearest
+# the time the best hypothesis predicts for cycle n, n_i = round((t_best(n) - t0_i) / P_i), recorded as n_hyp_cycle.
+# Counting from the last fitted sector (n + the offset difference) is wrong far from it: the periods differ, so after
+# hundreds of cycles that index lands several periods from the best one's transit (GitHub #30 finding 3, #31 finding 1).
 
 # ---- the mixture ----------------------------------------------------------------------------------------------------
 
@@ -91,10 +93,13 @@ forecast_aliases <- function(eph, cfg) {
 }
 
 # The components of the mixture for the transit that is cycle `n` of the best hypothesis: per kept hypothesis its
-# weight, mean and sd (days). Returns a table with one row per hypothesis, ordered by weight (alias 1 = heaviest).
+# weight, mean and sd (days). Hypothesis i uses the cycle n_hyp_cycle of its own line nearest the best hypothesis' time for
+# cycle n, so every mean is within half a period of the others. Returns a table with one row per hypothesis, ordered by
+# weight (alias 1 = heaviest).
 forecast_components <- function(al, n, cfg) {
   h <- al$hyp
-  ni <- n + (h$off - h$off[al$best])
+  t_target <- h$t0[al$best] + n * h$period[al$best]
+  ni <- round((t_target - h$t0) / h$period)
   var <- al$s^2 * (h$var_t0 + ni^2 * h$var_p + 2 * ni * h$cov)
   out <- tibble::tibble(hyp = h$hyp, weight = h$w, n_hyp_cycle = ni, mean = h$t0 + ni * h$period, sd = sqrt(pmax(0, var)))
   out <- out[order(-out$weight), , drop = FALSE]
@@ -337,14 +342,10 @@ forecast_backtest <- function(eph, times, epoch, sector, tic, signal, cfg, shift
        scores = scores, aliases = al)
 }
 
-# The check that the scoring can go red (plan 0026 "Must go red once"): the backtest's observed times moved by a share
-# of a period (cfg$forecast_shift_period_fraction) must leave the epoch's CDF at the observed time outside [lo, hi]. It judges the CDF at the observed time itself, not
-# the outcome, so the too-wide rule (which makes the outcome INDETERMINATE) does not hide whether the shift is detected.
-# Returns list(status, reason): PASS when the shifted epoch's CDF at the observed time is outside the band, FAIL when it is still inside (the
-# forecast is too wide to be contradicted by that shift), INDETERMINATE when the shifted run has no CDF at the observed time for the epoch.
-forecast_shift_check <- function(eph, times, epoch, sector, tic, signal, cfg) {
-  shift <- cfg$forecast_shift_period_fraction * eph$period
-  bt <- forecast_backtest(eph, times, epoch, sector, tic, signal, cfg, shift = shift)
+# Judge a shifted backtest `bt` (forecast_backtest() with a shift): `what` says how far it was moved (text). PASS when the
+# shifted epoch's CDF at the observed time is outside [lo, hi], FAIL when it is still inside (the forecast cannot be
+# contradicted by that shift), INDETERMINATE when the shifted run has no CDF at the observed time for the epoch.
+forecast_shift_judge <- function(bt, what, cfg) {
   cdf_at_obs <- bt$scores$cdf_at_obs[bt$scores$kind == "epoch" & bt$scores$source == "ours"]
   cdf_at_obs <- cdf_at_obs[is.finite(cdf_at_obs)]
   if (length(cdf_at_obs) == 0L) {
@@ -352,12 +353,100 @@ forecast_shift_check <- function(eph, times, epoch, sector, tic, signal, cfg) {
   }
   cdf_at_obs <- cdf_at_obs[1]
   if (cdf_at_obs < cfg$forecast_cdf_at_obs_lo || cdf_at_obs > cfg$forecast_cdf_at_obs_hi) {
-    list(status = "PASS", reason = sprintf("shifted by %g of a period, the epoch's CDF at the observed time is %.4f: outside [%g, %g], FAIL as it must",
-                                           cfg$forecast_shift_period_fraction, cdf_at_obs, cfg$forecast_cdf_at_obs_lo, cfg$forecast_cdf_at_obs_hi))
+    list(status = "PASS", reason = sprintf("shifted by %s, the epoch's CDF at the observed time is %.4f: outside [%g, %g], FAIL as it must",
+                                           what, cdf_at_obs, cfg$forecast_cdf_at_obs_lo, cfg$forecast_cdf_at_obs_hi))
   } else {
-    list(status = "FAIL", reason = sprintf("shifted by %g of a period, the epoch's CDF at the observed time is still %.4f: inside [%g, %g]; this forecast cannot be contradicted by that shift",
-                                           cfg$forecast_shift_period_fraction, cdf_at_obs, cfg$forecast_cdf_at_obs_lo, cfg$forecast_cdf_at_obs_hi))
+    list(status = "FAIL", reason = sprintf("shifted by %s, the epoch's CDF at the observed time is still %.4f: inside [%g, %g]; this forecast cannot be contradicted by that shift",
+                                           what, cdf_at_obs, cfg$forecast_cdf_at_obs_lo, cfg$forecast_cdf_at_obs_hi))
   }
+}
+
+# The check that the scoring can go red (plan 0026 "Must go red once"): the backtest's observed times moved by a share
+# of a period (cfg$forecast_shift_period_fraction, half a period as pre-registered) must leave the epoch's CDF at the observed time outside [lo, hi]. It judges the CDF at the observed time itself, not
+# the outcome, so the too-wide rule (which makes the outcome INDETERMINATE) does not hide whether the shift is detected.
+# Returns list(check, status, reason, shift_d): PASS when the shifted epoch's CDF at the observed time is outside the band, FAIL when it is still inside (the
+# forecast is too wide to be contradicted by that shift), INDETERMINATE when the shifted run has no CDF at the observed time for the epoch.
+forecast_shift_check <- function(eph, times, epoch, sector, tic, signal, cfg) {
+  shift <- cfg$forecast_shift_period_fraction * eph$period
+  bt <- forecast_backtest(eph, times, epoch, sector, tic, signal, cfg, shift = shift)
+  c(list(check = "shift_by_half_period"), forecast_shift_judge(bt, sprintf("%g of a period", cfg$forecast_shift_period_fraction), cfg),
+    list(shift_d = shift))
+}
+
+# The predictive sd of a forecast (components `comp`: weight, mean, sd) for an observation with error `sigma_obs`: the sd of
+# the mixture of the components each widened by sigma_obs, as the CDF at the observed time scores it. NA when there is
+# nothing to measure.
+forecast_predictive_sd <- function(comp, sigma_obs) {
+  if (nrow(comp) == 0L || !is.finite(sigma_obs)) {
+    return(NA_real_)
+  }
+  m <- sum(comp$weight * comp$mean)
+  sqrt(sum(comp$weight * (comp$sd^2 + sigma_obs^2 + (comp$mean - m)^2)))
+}
+
+# The same check with a shift sized by the backtest's OWN predictive sd (cfg$forecast_shift_sd_multiple times the sd of the
+# epoch's forecast, GitHub #30 finding 4): a fixed half period is detected only by a forecast narrower than that, and so
+# says nothing about a forecast tight enough to be tested. A shift of half a period or more lands on another transit's cycle,
+# so it cannot be judged: INDETERMINATE (the forecast is too wide for this check) with the reason.
+# Returns list(check, status, reason, shift_d).
+forecast_shift_check_sd <- function(eph, times, epoch, sector, tic, signal, cfg) {
+  out <- function(status, reason, shift = NA_real_) list(check = "shift_by_predictive_sd", status = status, reason = reason, shift_d = shift)
+  base <- forecast_backtest(eph, times, epoch, sector, tic, signal, cfg)
+  ep <- base$observations[base$observations$kind == "epoch", , drop = FALSE]
+  if (!isTRUE(base$ok) || nrow(ep) != 1L || !is.finite(ep$t_obs)) {
+    return(out("INDETERMINATE", "the backtest has no forecast, or no time for the sector epoch, to size the shift by"))
+  }
+  comp <- base$components[base$components$source == "ours" & base$components$cycle == ep$cycle, , drop = FALSE]
+  sd_pred <- forecast_predictive_sd(comp, ep$sigma_obs)
+  if (!is.finite(sd_pred)) {
+    return(out("INDETERMINATE", "the predictive sd of the sector epoch's forecast cannot be computed"))
+  }
+  shift <- cfg$forecast_shift_sd_multiple * sd_pred
+  if (shift >= eph$period / 2) {
+    return(out("INDETERMINATE", sprintf("a shift of %g predictive sd is %.3f d, not under half a period (%.3f d): the shifted time would land on another transit's cycle, so this forecast is too wide for this check",
+                                        cfg$forecast_shift_sd_multiple, shift, eph$period / 2), shift))
+  }
+  bt <- forecast_backtest(eph, times, epoch, sector, tic, signal, cfg, shift = shift)
+  j <- forecast_shift_judge(bt, sprintf("%g predictive sd (%.4f d)", cfg$forecast_shift_sd_multiple, shift), cfg)
+  out(j$status, j$reason, shift)
+}
+
+# The shift checks (the lists forecast_shift_check*() return) as one table: check, status, reason.
+forecast_shift_table <- function(results) {
+  tibble::tibble(check = vapply(results, function(r) r$check, character(1)),
+                 status = vapply(results, function(r) r$status, character(1)),
+                 reason = vapply(results, function(r) r$reason, character(1)))
+}
+
+# A backtest PASS needs every shift check to have gone red as it must (GitHub #31 finding 2, #30 finding 4): when one of
+# `checks` (forecast_shift_table()) is FAIL or INDETERMINATE the sector epoch's PASS is withdrawn, as INDETERMINATE with the
+# reason naming the check(s) and keeping the PASS's own reason. A FAIL or INDETERMINATE outcome is left as it is. Returns
+# the backtest with its scores changed. An empty table of checks is an error: no shift check at all cannot be read as all clear.
+forecast_backtest_gate <- function(bt, checks) {
+  if (is.null(checks) || nrow(checks) == 0L) {
+    cli::cli_abort(c("x" = "There is no shift check to gate the backtest outcome on.",
+                     "i" = "A backtest PASS needs the checks that show the scoring can go red."))
+  }
+  bad <- checks[is.na(checks$status) | checks$status != "PASS", , drop = FALSE]
+  if (nrow(bad) == 0L) {
+    return(bt)
+  }
+  sc <- bt$scores
+  hit <- which(sc$kind == "epoch" & sc$source == "ours" & sc$outcome %in% "PASS")
+  why <- paste(sprintf("%s is %s (%s)", bad$check, ifelse(is.na(bad$status), "NA", bad$status), bad$reason), collapse = "; ")
+  sc$reason[hit] <- sprintf("the PASS is withdrawn because a shift check did not go red as it must: %s. The score was: %s", why, sc$reason[hit])
+  sc$outcome[hit] <- "INDETERMINATE"
+  bt$scores <- sc
+  bt
+}
+
+# The table of plans/forecast_checks.csv: the original freeze, the amended freeze and the shift checks
+# (forecast_shift_check*() results), each with the name it gave itself.
+forecast_checks_table <- function(freeze, amended, shifts) {
+  dplyr::bind_rows(
+    tibble::tibble(check = c("freeze", "freeze_amended"), status = c(freeze$status, amended$status),
+                   reason = c(sprintf("sha256 %s", freeze$sha256), sprintf("sha256 %s", amended$sha256))),
+    forecast_shift_table(shifts))
 }
 
 # ---- inputs rebuilt from the stage's tables -------------------------------------------------------------------------
@@ -493,7 +582,10 @@ forecast_read_hash <- function(path) {
 # Returns list(status, sha256, files, drift): status "written" or "verified"; `drift` the recomputed table against the
 # frozen values (rows that differ by more than cfg$forecast_drift_tol_d, or are in only one of them); the frozen values
 # stay the forecast of record. `today` is a Date (injected so a test can place itself after the deadline).
-forecast_freeze <- function(table, csv, sha_path, cfg, today = Sys.Date()) {
+#  - a first write is also refused unless `s110_cached` is FALSE: TRUE (Sector 110 data is already cached, so the forecast
+#    would not be made before the data, GitHub #30 finding 5) and NA (cannot be decided, the default) both refuse. It is a
+#    lazy argument, evaluated only when a file is to be written, so a verification never runs the probe.
+forecast_freeze <- function(table, csv, sha_path, cfg, today = Sys.Date(), s110_cached = NA) {
   if (!file.exists(csv)) {
     if (today >= as.Date(cfg$forecast_freeze_deadline)) {
       cli::cli_abort(c("x" = "There is no frozen forecast {.path {csv}} and the freeze deadline {cfg$forecast_freeze_deadline} has passed.",
@@ -501,6 +593,14 @@ forecast_freeze <- function(table, csv, sha_path, cfg, today = Sys.Date()) {
     }
     if (nrow(table) == 0L) {
       cli::cli_abort(c("x" = "The forecast table is empty; nothing was frozen."))
+    }
+    if (isTRUE(s110_cached)) {
+      cli::cli_abort(c("x" = "Sector 110 data is already cached, so a forecast written now is not a forecast made before the data.",
+                       "i" = "Nothing was written to {.path {csv}}."))
+    }
+    if (!isFALSE(s110_cached)) {
+      cli::cli_abort(c("x" = "Whether Sector 110 data is cached cannot be decided, so the forecast was not frozen (INDETERMINATE).",
+                       "i" = "Pass {.code s110_cached = FALSE} only with evidence that no Sector 110 data is cached; nothing was written to {.path {csv}}."))
     }
     dir.create(dirname(csv), recursive = TRUE, showWarnings = FALSE)
     utils::write.csv(table, csv, row.names = FALSE, na = "")
@@ -519,6 +619,23 @@ forecast_freeze <- function(table, csv, sha_path, cfg, today = Sys.Date()) {
                      "i" = "Recorded {want}; the file hashes to {got}. The file was not changed or rewritten."))
   }
   list(status = "verified", sha256 = got, files = c(csv, sha_path), drift = forecast_drift(table, csv, cfg))
+}
+
+# Whether Sector 110 data is cached under `data_dir`: TRUE when the fetch stage is set to that sector (`fetch_sector`, so its
+# next run writes it) or any file or folder name under data_dir holds the sector's QLP tag (s0110, as in
+# hlsp_qlp_tess_ffi_s0110-<tic>_tess_v01_llc.fits, s0110.csv, ccd/s0110-cam1-...); FALSE when neither; NA (cannot decide) when
+# data_dir does not exist or the fetch sector is not known. It reads names, not file contents: a parquet written by a fetch of
+# another sector name is not opened. The pre-registered record's zip (S110, capital, no padding) is not data and is not matched.
+forecast_s110_cached <- function(data_dir, fetch_sector, cfg) {
+  if (is.na(fetch_sector) || !dir.exists(data_dir)) {
+    return(NA)
+  }
+  sector <- as.integer(cfg$forecast_s110_sector)
+  if (identical(as.integer(fetch_sector), sector)) {
+    return(TRUE)
+  }
+  files <- list.files(data_dir, recursive = TRUE, include.dirs = TRUE, all.files = TRUE)
+  any(grepl(sprintf("s%04d", sector), basename(files), fixed = TRUE))
 }
 
 # The numeric columns of the frozen table that forecast_drift() compares, and that the forecast history hashes
@@ -587,22 +704,38 @@ forecast_read_frozen <- function(csv, sha_path) {
 # Predictions page types neither.
 # `history` (forecast_history_read()'s result, plan 0029) adds the tables forecast_history (one row per run, forecast and
 # component, with `changed` derived) and forecast_history_sources; empty tables of the same schema when it is NULL.
+# `frozen` is the forecast of record; `superseded` (forecast_read_frozen() of the original frozen file, kept and still
+# hash-verified, plan 0026's note of 2026-11-23) adds its rows and components under the example
+# cfg$forecast_superseded_example, each row with that file's hash. Every row of a frozen file has `record_status`
+# (cfg$forecast_record_status, or cfg$forecast_superseded_status for the superseded file's); the backtest's rows have NA.
 forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL, cfg_b = NULL, extra = NULL, prereg_b = NULL,
-                            prereg_unc = NULL, history = NULL) {
+                            prereg_unc = NULL, history = NULL, superseded = NULL) {
   fw <- frozen$forecasts
   fw$frozen_sha256 <- rep(frozen$sha256, nrow(fw))
+  fw$record_status <- rep(cfg$forecast_record_status, nrow(fw))
   fcomp_fw <- frozen$components
   if (!is.null(extra)) {
     ex <- extra$forecasts
     ex$frozen_sha256 <- rep(extra$sha256, nrow(ex))
+    ex$record_status <- rep(cfg$forecast_record_status, nrow(ex))
     fw <- dplyr::bind_rows(fw, ex)
     fcomp_fw <- dplyr::bind_rows(fcomp_fw, extra$components)
+  }
+  # the original frozen forecast, superseded by the amended one (`frozen`): its own example, so the page that plots the forward
+  # example shows the forecast of record only, and the column record_status says which is which
+  so <- NULL
+  if (!is.null(superseded)) {
+    so <- superseded$forecasts
+    so$example <- rep(cfg$forecast_superseded_example, nrow(so))
+    so$frozen_sha256 <- rep(superseded$sha256, nrow(so))
+    so$record_status <- rep(cfg$forecast_superseded_status, nrow(so))
   }
   fb <- NULL
   if (!is.null(frozen_b)) {
     fb <- frozen_b$forecasts
     fb$example <- rep(cfg_b$signal_b_example, nrow(fb))
     fb$frozen_sha256 <- rep(frozen_b$sha256, nrow(fb))
+    fb$record_status <- rep(cfg$forecast_record_status, nrow(fb))
   }
   bt <- backtest$forecasts
   if (nrow(bt) > 0L) {
@@ -610,11 +743,12 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
     bt$signal <- signal
     bt$sector <- backtest$observations$sector[1]
     bt$frozen_sha256 <- NA_character_
+    bt$record_status <- NA_character_
   }
   cols <- c("example", "star", "signal", "source", "sector", "cycle", "median", "lo68", "hi68", "lo95", "hi95",
-            "scale_s", "n_alias", "frozen_sha256")
+            "scale_s", "n_alias", "frozen_sha256", "record_status")
   pb <- forecast_prereg_b_rows(prereg_b, tic, cfg, cfg_b, no_b_forecast = is.null(fb))
-  forecasts <- dplyr::bind_rows(fw[, cols], if (nrow(bt) > 0L) bt[, cols], if (!is.null(fb)) fb[, cols], pb)
+  forecasts <- dplyr::bind_rows(fw[, cols], if (!is.null(so)) so[, cols], if (nrow(bt) > 0L) bt[, cols], if (!is.null(fb)) fb[, cols], pb)
   for (extra_col in c("note", "ours_label")) {
     if (!extra_col %in% names(forecasts)) {
       forecasts[[extra_col]] <- rep(NA_character_, nrow(forecasts))
@@ -629,6 +763,9 @@ forecast_tables <- function(frozen, backtest, tic, signal, cfg, frozen_b = NULL,
   forecasts$outer <- cfg$forecast_outer
   fcomp <- dplyr::bind_rows(
     dplyr::bind_cols(tibble::tibble(example = rep("s110_forward", nrow(fcomp_fw))), fcomp_fw),
+    if (!is.null(superseded)) {
+      dplyr::bind_cols(tibble::tibble(example = rep(cfg$forecast_superseded_example, nrow(superseded$components))), superseded$components)
+    },
     if (nrow(backtest$components) > 0L) {
       dplyr::bind_cols(tibble::tibble(example = rep("s98_backtest", nrow(backtest$components))),
                        backtest$components[, c("source", "cycle", "alias", "weight", "mean", "sd")])
