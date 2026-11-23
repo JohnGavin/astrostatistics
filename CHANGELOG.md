@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-23 (restore R/forecast*.R to the protected-files guard test)
+
+### Completed
+- `tests/testthat/test-quiz-pages.R` test 18: `R/forecast*.R` is back in the protected-paths diff against `origin/main` (removed temporarily by #36 so the amended-freeze fix could land); the two explanatory comment lines are gone. Follow-up to #36.
+- Seen red first: appending a comment line to `R/forecast.R` makes test 18 fail with `actual: "R/forecast.R"` (`[ FAIL 1 | PASS 83 ]`); after `git checkout -- R/forecast.R` the file gives `[ FAIL 0 | WARN 0 | SKIP 0 | PASS 84 ]`.
+
 ## 2026-11-23 (Sector 110 forecast of signal A: alias alignment, shift checks, freeze guard and an amended freeze; GitHub #30 and #31)
 
 ### Completed
