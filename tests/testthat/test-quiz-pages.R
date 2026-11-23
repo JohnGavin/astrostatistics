@@ -204,10 +204,8 @@ test_that("18. nothing outdated but the quiz's own targets; an empty baseline is
   skip_if(!nzchar(Sys.which("git")), "no git")
   has_main <- system2("git", c("-C", shQuote(project_root), "rev-parse", "--verify", "--quiet", "origin/main"), stdout = FALSE, stderr = FALSE) == 0L
   skip_if(!has_main, "no origin/main in this checkout")
-  # R/forecast*.R left this list on 2026-11-23: the amended-freeze fix of GitHub #30 and #31 changes R/forecast.R by owner decision
-  # (the frozen forecast files, plans/forecast_s110.sha256 among them, still must not change)
   protected <- c("R/fetch.R", "R/bin.R", "R/confirm.R", "R/confirm_fresh.R", "R/signal_b.R", "plans/forecast_s110.sha256")
-  d <- system2("git", c("-C", shQuote(project_root), "diff", "--no-ext-diff", "--name-only", "origin/main", "--", protected), stdout = TRUE)
+  d <- system2("git", c("-C", shQuote(project_root), "diff", "--no-ext-diff", "--name-only", "origin/main", "--", protected, "'R/forecast*.R'"), stdout = TRUE)
   expect_identical(d, character(0))
   sha <- root_file("plans", "forecast_s110.sha256")
   expect_true(file.exists(sha))
