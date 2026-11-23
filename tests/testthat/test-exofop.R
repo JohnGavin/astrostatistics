@@ -232,7 +232,7 @@ test_that("the exofop forecast freezes in its own write-once file, apart from pl
   csv <- file.path(d, paste0(cfg_x$exofop_frozen_stem, ".csv"))
   sha <- file.path(d, paste0(cfg_x$exofop_frozen_stem, ".sha256"))
   expect_false(identical(cfg_x$exofop_frozen_stem, cfg_f$forecast_frozen_stem))
-  w <- forecast_freeze(tab, csv, sha, cfg_f, today = as.Date("2026-11-10"))
+  w <- forecast_freeze(tab, csv, sha, cfg_f, today = as.Date("2026-11-10"), s110_cached = FALSE)
   expect_identical(w$status, "written")
   expect_identical(forecast_freeze(tab, csv, sha, cfg_f, today = as.Date("2026-11-10"))$status, "verified")
   # a changed byte stops it

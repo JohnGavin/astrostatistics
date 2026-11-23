@@ -51,6 +51,28 @@ test_that("every component forecasts the same physical transit: cycles shift wit
   expect_true(all(diff(comp$weight) <= 0))
 })
 
+test_that("far from the fitted sectors every component still targets the SAME physical transit (GitHub #30 finding 3, #31 finding 1)", {
+  # Two hypotheses agree on the last fitted sector (t = 1318: cycle 100 of the best, 101 of the other) but their periods differ
+  # by 0.03 d, so after 800 cycles the old index (n + 1) lands 21 d, about 6.6 periods, from the best one's transit.
+  h <- hyp_tbl(t0 = c(1000, 1318 - 101 * 3.15), period = c(3.18, 3.15), chi2 = c(5, 6), off_20 = c(100, 101))
+  al <- forecast_aliases(fake_eph(h), cfg_f)
+  n <- 800
+  comp <- forecast_components(al, n, cfg_f)
+  best <- comp[comp$hyp == 1, ]
+  other <- comp[comp$hyp == 2, ]
+  expect_equal(best$mean, 1000 + n * 3.18)
+  expect_equal(best$n_hyp_cycle, n)
+  expect_lte(abs(other$mean - best$mean), 3.15 / 2)         # within half a period of the best one's transit
+  expect_equal(other$n_hyp_cycle, round((best$mean - h$t0[2]) / 3.15))   # the cycle is recorded
+  # the spread of all components is under one period for every target cycle, near and far
+  for (k in c(0, 5, 100, 400, 800, 1200)) {
+    cm <- forecast_components(al, k, cfg_f)
+    expect_lte(max(abs(cm$mean - cm$mean[cm$hyp == 1])), max(h$period) / 2 + 1e-9)
+  }
+  # the variance is that of the cycle the hypothesis really uses
+  expect_equal(other$sd^2, al$s^2 * (h$var_t0[2] + other$n_hyp_cycle^2 * h$var_p[2] + 2 * other$n_hyp_cycle * h$cov[2]))
+})
+
 test_that("component variance is s^2 (var_t0 + n^2 var_p + 2 n cov); the naive forecast keeps the quoted errors", {
   h <- hyp_tbl(var_t0 = 4e-6, var_p = 9e-10, cov = -1e-8)
   al <- forecast_aliases(fake_eph(h, chi2_red = 9), cfg_f)
@@ -229,6 +251,31 @@ test_that("the committed Sector 98 backtest is INDETERMINATE (too wide), post ho
   expect_equal(forecast_outcome(e$cdf_at_obs, cfg_f, width_d = f$hi95 - f$lo95, period_d = period)$outcome, "INDETERMINATE")
 })
 
+test_that("in the committed tables the components of one target lie within one period of each other (the backtest's and the amended forecast's)", {
+  rd <- function(f) utils::read.csv(file.path(project_root, "plans", f), stringsAsFactors = FALSE)
+  ob <- rd("forecast_backtest_observations.csv")
+  tr <- ob[ob$kind == "transit", ]
+  period <- stats::median(diff(tr$t_obs) / diff(tr$cycle))
+  bt <- rd("forecast_backtest_components.csv")
+  bt <- bt[bt$source == "ours", ]
+  spread <- tapply(bt$mean, bt$cycle, function(x) diff(range(x)))
+  expect_gt(length(spread), 0L)
+  expect_true(all(spread < period), info = paste("spread (d):", paste(round(spread, 2), collapse = " ")))   # the old index gave 15.8 d at cycle 798
+  am <- rd(paste0(cfg_f$forecast_amended_stem, ".csv"))
+  am <- am[am$row_type == "component" & am$source == "ours", ]
+  spread_a <- tapply(am$mean_btjd, am$cycle, function(x) diff(range(x)))
+  expect_gt(length(spread_a), 0L)
+  expect_true(all(spread_a < period))
+  # the amended file is its own hash's file, and the original is still the one it was
+  expect_equal(forecast_read_hash(file.path(project_root, "plans", paste0(cfg_f$forecast_amended_stem, ".sha256"))),
+               file_sha256(file.path(project_root, "plans", paste0(cfg_f$forecast_amended_stem, ".csv"))))
+  expect_equal(forecast_read_hash(file.path(project_root, "plans", paste0(cfg_f$forecast_frozen_stem, ".sha256"))),
+               file_sha256(file.path(project_root, "plans", paste0(cfg_f$forecast_frozen_stem, ".csv"))))
+  # the committed checks name both freezes and both shift checks
+  ck <- rd("forecast_checks.csv")
+  expect_equal(ck$check, c("freeze", "freeze_amended", "shift_by_half_period", "shift_by_predictive_sd"))
+})
+
 test_that("shifting the observed times by half a period must be scored FAIL, and the unshifted ones PASS", {
   b <- bt_fixture()
   shifted <- forecast_backtest(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f, shift = cfg_f$forecast_shift_period_fraction * b$eph$period)
@@ -249,6 +296,94 @@ test_that("a forecast too wide to be contradicted by the shift makes the shift c
   chk <- forecast_shift_check(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
   expect_equal(chk$status, "FAIL")
   expect_match(chk$reason, "cannot be contradicted")
+})
+
+test_that("the shift check names itself, and the sd-sized shift check goes red on a tight forecast and cannot be passed by shifting nothing (#30 finding 4)", {
+  b <- bt_fixture()
+  half <- forecast_shift_check(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
+  expect_equal(half$check, "shift_by_half_period")
+  expect_equal(cfg_f$forecast_shift_sd_multiple, 4)
+  chk <- forecast_shift_check_sd(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
+  expect_equal(chk$check, "shift_by_predictive_sd")
+  expect_equal(chk$status, "PASS")
+  expect_match(chk$reason, "4 predictive sd")
+  # the shift is a multiple of the backtest's own predictive sd (mixture sd widened by the observation's sigma), not a fixed time:
+  # a tight forecast is moved by a small shift that still takes the CDF at the observed time outside the band
+  bt0 <- forecast_backtest(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
+  sd_pred <- forecast_predictive_sd(bt0$components[bt0$components$source == "ours" & bt0$components$cycle == 202L, ], b$epoch$sigma_d)
+  expect_equal(chk$shift_d, cfg_f$forecast_shift_sd_multiple * sd_pred)
+  expect_lt(chk$shift_d, 0.1)
+  moved <- forecast_backtest(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f, shift = chk$shift_d)
+  cdf <- moved$scores$cdf_at_obs[moved$scores$kind == "epoch" & moved$scores$source == "ours"]
+  expect_true(cdf < cfg_f$forecast_cdf_at_obs_lo || cdf > cfg_f$forecast_cdf_at_obs_hi)
+  # the control: a shift of nothing leaves the CDF at the observed time at 0.5, so the check reports it cannot be contradicted (FAIL)
+  cfg0 <- cfg_f
+  cfg0$forecast_shift_sd_multiple <- 0
+  zero <- forecast_shift_check_sd(b$eph, b$times, b$epoch, 30L, 1, "A", cfg0)
+  expect_equal(zero$status, "FAIL")
+  expect_match(zero$reason, "cannot be contradicted")
+})
+
+test_that("an sd shift as large as half a period cannot be judged (the transit it lands on is another cycle): INDETERMINATE, with the reason", {
+  b <- bt_fixture()
+  b$eph$hypotheses$var_t0 <- 4                              # 2 d sd: 4 sd is 8 d, far over half of the 3 d period
+  b$eph$t0_err <- 2
+  chk <- forecast_shift_check_sd(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
+  expect_equal(chk$status, "INDETERMINATE")
+  expect_match(chk$reason, "half a period")
+  # no epoch time: INDETERMINATE too
+  b <- bt_fixture()
+  b$epoch <- tibble::tibble(status = "no_dip", mid = 1, sigma_d = NA_real_)
+  expect_equal(forecast_shift_check_sd(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)$status, "INDETERMINATE")
+})
+
+test_that("a shift check that is FAIL or INDETERMINATE withdraws a backtest PASS (INDETERMINATE, naming the check); other outcomes stay (#31 finding 2)", {
+  b <- bt_fixture()
+  bt <- forecast_backtest(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
+  ep <- function(x) x$scores[x$scores$kind == "epoch" & x$scores$source == "ours", ]
+  expect_equal(ep(bt)$outcome, "PASS")
+  ok <- tibble::tibble(check = c("shift_by_half_period", "shift_by_predictive_sd"), status = "PASS", reason = "went red as it must")
+  expect_equal(ep(forecast_backtest_gate(bt, ok))$outcome, "PASS")
+  for (st in c("FAIL", "INDETERMINATE")) {
+    bad <- ok
+    bad$status[1] <- st
+    bad$reason[1] <- "shifted by half a period and still inside"
+    g <- forecast_backtest_gate(bt, bad)
+    expect_equal(ep(g)$outcome, "INDETERMINATE")
+    expect_match(ep(g)$reason, "shift_by_half_period")
+    expect_match(ep(g)$reason, st)
+    expect_match(ep(g)$reason, "CDF at the observed time 0.500")   # the withdrawn PASS's own reason is kept
+    expect_true(ep(g)$post_hoc)                                    # a row that still carries an outcome stays post hoc
+    expect_equal(nrow(g$scores), nrow(bt$scores))
+    expect_equal(g$components, bt$components)
+  }
+  # the second check alone does it too
+  bad2 <- ok
+  bad2$status[2] <- "FAIL"
+  expect_match(ep(forecast_backtest_gate(bt, bad2))$reason, "shift_by_predictive_sd")
+  # only the sector epoch of ours carries an outcome to withdraw: the transits and the naive rows are untouched
+  g <- forecast_backtest_gate(bt, bad)
+  expect_equal(g$scores[g$scores$kind != "epoch" | g$scores$source != "ours", ], bt$scores[bt$scores$kind != "epoch" | bt$scores$source != "ours", ])
+  # a FAIL outcome stays FAIL (the check withdraws a PASS, it does not soften a failure), and so does INDETERMINATE
+  bt_fail <- bt
+  bt_fail$scores$outcome[bt_fail$scores$kind == "epoch" & bt_fail$scores$source == "ours"] <- "FAIL"
+  expect_equal(ep(forecast_backtest_gate(bt_fail, bad))$outcome, "FAIL")
+  bt_ind <- bt
+  bt_ind$scores$outcome[bt_ind$scores$kind == "epoch" & bt_ind$scores$source == "ours"] <- "INDETERMINATE"
+  expect_equal(ep(forecast_backtest_gate(bt_ind, bad))$reason, ep(bt_ind)$reason)
+  # a missing or unreadable list of checks cannot be read as all clear
+  expect_error(forecast_backtest_gate(bt, ok[0, ]), "no shift check")
+})
+
+test_that("the checks table lists both freezes and both shift checks, each with the name the check gave itself", {
+  fr <- list(status = "verified", sha256 = strrep("a", 64))
+  am <- list(status = "written", sha256 = strrep("b", 64))
+  sh1 <- list(check = "shift_by_half_period", status = "FAIL", reason = "r1")
+  sh2 <- list(check = "shift_by_predictive_sd", status = "PASS", reason = "r2")
+  tab <- forecast_checks_table(fr, am, list(sh1, sh2))
+  expect_equal(tab$check, c("freeze", "freeze_amended", "shift_by_half_period", "shift_by_predictive_sd"))
+  expect_equal(tab$status, c("verified", "written", "FAIL", "PASS"))
+  expect_match(tab$reason[2], strrep("b", 64))
 })
 
 test_that("a held-out sector with no stacked epoch has an INDETERMINATE epoch outcome with the status as the reason", {
@@ -338,7 +473,7 @@ test_that("freezing writes the file and its hash once; a second run only verifie
   csv <- file.path(d, "f.csv")
   sha <- file.path(d, "f.sha256")
   today <- as.Date("2026-11-09")
-  r1 <- forecast_freeze(f$table, csv, sha, f$cfg, today)
+  r1 <- forecast_freeze(f$table, csv, sha, f$cfg, today, s110_cached = FALSE)
   expect_equal(r1$status, "written")
   expect_equal(r1$sha256, file_sha256(csv))
   expect_equal(forecast_read_hash(sha), r1$sha256)
@@ -350,12 +485,52 @@ test_that("freezing writes the file and its hash once; a second run only verifie
   expect_equal(nrow(r2$drift), 0L)
 })
 
+test_that("a first write is refused when Sector 110 data is already cached, and when that cannot be decided; nothing is written (#30 finding 5)", {
+  f <- frozen_fixture()
+  d <- withr::local_tempdir()
+  csv <- file.path(d, "f.csv")
+  sha <- file.path(d, "f.sha256")
+  today <- as.Date("2026-11-09")
+  expect_error(forecast_freeze(f$table, csv, sha, f$cfg, today, s110_cached = TRUE), "Sector 110 data is already cached")
+  expect_false(file.exists(csv))
+  expect_false(file.exists(sha))
+  expect_error(forecast_freeze(f$table, csv, sha, f$cfg, today, s110_cached = NA), "cannot be decided")
+  expect_false(file.exists(csv))
+  # the default is "cannot be decided": a caller that brings no evidence writes nothing
+  expect_error(forecast_freeze(f$table, csv, sha, f$cfg, today), "cannot be decided")
+  expect_false(file.exists(csv))
+  # the control: with evidence that nothing is cached the same call writes
+  expect_equal(forecast_freeze(f$table, csv, sha, f$cfg, today, s110_cached = FALSE)$status, "written")
+  # a present file is only verified: the guard concerns a first write, so cached data then changes nothing
+  expect_equal(forecast_freeze(f$table, csv, sha, f$cfg, today, s110_cached = TRUE)$status, "verified")
+  # the evidence is not looked at when the file is already there (lazy), so a failing probe cannot break a verification
+  expect_equal(forecast_freeze(f$table, csv, sha, f$cfg, today, s110_cached = stop("not evaluated"))$status, "verified")
+})
+
+test_that("the cache probe: TRUE when a Sector 110 file or folder is under data_dir or the fetch is set to 110, FALSE when none is, NA when it cannot look", {
+  d <- withr::local_tempdir()
+  dir.create(file.path(d, "ccd", "s0098-cam1-ccd3-full"), recursive = TRUE)
+  file.create(file.path(d, "s0098.csv"), file.path(d, "tic4206066_S110_prereg_final.zip"))   # the pre-registered record is not data
+  expect_false(forecast_s110_cached(d, 98L, cfg_f))
+  expect_true(forecast_s110_cached(d, 110L, cfg_f))                            # the fetch stage is pointed at Sector 110
+  file.create(file.path(d, "s0110.csv"))
+  expect_true(forecast_s110_cached(d, 98L, cfg_f))
+  unlink(file.path(d, "s0110.csv"))
+  dir.create(file.path(d, "ccd", "s0110-cam1-ccd3-1k"))
+  expect_true(forecast_s110_cached(d, 98L, cfg_f))
+  dir.create(file.path(d, "ccd", "s0110-cam1-ccd3-1k", "x"))
+  file.create(file.path(d, "ccd", "hlsp_qlp_tess_ffi_s0110-0000000004206066_tess_v01_llc.fits"))
+  expect_true(forecast_s110_cached(d, 98L, cfg_f))
+  expect_true(is.na(forecast_s110_cached(file.path(d, "nope"), 98L, cfg_f)))   # no folder to look in: cannot decide
+  expect_true(is.na(forecast_s110_cached(d, NA_integer_, cfg_f)))              # the fetch sector is not known
+})
+
 test_that("one changed byte in the frozen file stops the run (the hash check goes red)", {
   f <- frozen_fixture()
   d <- withr::local_tempdir()
   csv <- file.path(d, "f.csv")
   sha <- file.path(d, "f.sha256")
-  forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09"))
+  forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09"), s110_cached = FALSE)
   bytes <- readBin(csv, "raw", file.size(csv))
   i <- which(bytes == charToRaw("1"))[3]
   bytes[i] <- charToRaw("2")
@@ -374,7 +549,7 @@ test_that("a frozen file without a readable hash, and a freeze after the deadlin
   sha <- file.path(d, "f.sha256")
   expect_error(forecast_freeze(f$table, csv, sha, f$cfg, as.Date(f$cfg$forecast_freeze_deadline)), "deadline")
   expect_false(file.exists(csv))
-  forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09"))
+  forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09"), s110_cached = FALSE)
   writeLines("not a hash", sha)
   expect_error(forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09")), "hash file")
   file.remove(sha)
@@ -387,7 +562,7 @@ test_that("drift is reported, not applied: a recomputed table that differs leave
   d <- withr::local_tempdir()
   csv <- file.path(d, "f.csv")
   sha <- file.path(d, "f.sha256")
-  forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09"))
+  forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09"), s110_cached = FALSE)
   moved <- f$table
   i <- which(moved$row_type == "forecast")[1]
   moved$median_btjd[i] <- moved$median_btjd[i] + 10 * f$cfg$forecast_drift_tol_d + 0.01
@@ -407,7 +582,7 @@ test_that("the frozen file read back gives the forecast of record with its hash"
   d <- withr::local_tempdir()
   csv <- file.path(d, "f.csv")
   sha <- file.path(d, "f.sha256")
-  fr <- forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09"))
+  fr <- forecast_freeze(f$table, csv, sha, f$cfg, as.Date("2026-11-09"), s110_cached = FALSE)
   back <- forecast_read_frozen(csv, sha)
   expect_equal(back$sha256, fr$sha256)
   expect_true(all(c("median", "lo68", "hi95", "scale_s") %in% names(back$forecasts)))
@@ -432,7 +607,7 @@ test_that("the four tables are written to the database and read back; the writer
   bt <- forecast_backtest(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
   f <- frozen_fixture()
   d <- withr::local_tempdir()
-  fr <- forecast_freeze(f$table, file.path(d, "f.csv"), file.path(d, "f.sha256"), f$cfg, as.Date("2026-11-09"))
+  fr <- forecast_freeze(f$table, file.path(d, "f.csv"), file.path(d, "f.sha256"), f$cfg, as.Date("2026-11-09"), s110_cached = FALSE)
   frozen <- forecast_read_frozen(file.path(d, "f.csv"), file.path(d, "f.sha256"))
   tabs <- forecast_tables(frozen, bt, 1, "A", cfg_f)
   expect_setequal(names(tabs), c("forecasts", "forecast_components", "observations", "scores", "forecast_history",
@@ -474,6 +649,43 @@ test_that("the four tables are written to the database and read back; the writer
   forecast_db_write(tabs, path)
   expect_equal(nrow(forecast_db_read(path)$forecasts), nrow(tabs$forecasts))
   expect_error(forecast_db_read(file.path(d, "none.duckdb")), "does not exist")
+})
+
+test_that("the database carries both frozen forecasts, each row with its own file's hash; the amended one is of record, the original superseded, by a column", {
+  b <- bt_fixture()
+  bt <- forecast_backtest(b$eph, b$times, b$epoch, 30L, 1, "A", cfg_f)
+  f <- frozen_fixture()
+  d <- withr::local_tempdir()
+  today <- as.Date("2026-11-09")
+  orig <- forecast_freeze(f$table, file.path(d, "o.csv"), file.path(d, "o.sha256"), f$cfg, today, s110_cached = FALSE)
+  moved <- f$table
+  moved$median_btjd <- moved$median_btjd + 0.25
+  amend <- forecast_freeze(moved, file.path(d, "a.csv"), file.path(d, "a.sha256"), f$cfg, today, s110_cached = FALSE)
+  expect_false(identical(orig$sha256, amend$sha256))
+  fo <- forecast_read_frozen(file.path(d, "o.csv"), file.path(d, "o.sha256"))
+  fa <- forecast_read_frozen(file.path(d, "a.csv"), file.path(d, "a.sha256"))
+  tabs <- forecast_tables(fa, bt, 1, "A", cfg_f, superseded = fo)
+  fc <- tabs$forecasts
+  rec <- fc[fc$example == "s110_forward", ]
+  old <- fc[fc$example == cfg_f$forecast_superseded_example, ]
+  expect_gt(nrow(old), 0L)
+  expect_equal(nrow(old), nrow(fo$forecasts))
+  expect_true(all(rec$frozen_sha256 == amend$sha256))
+  expect_true(all(old$frozen_sha256 == orig$sha256))
+  expect_true(all(rec$record_status == cfg_f$forecast_record_status))
+  expect_true(all(old$record_status == cfg_f$forecast_superseded_status))
+  expect_true(all(is.na(fc$record_status[fc$example == "s98_backtest"])))
+  expect_equal(old$median, fo$forecasts$median)                # the original's numbers are carried as frozen, not recomputed
+  expect_equal(rec$median[rec$source == "ours"], fa$forecasts$median[fa$forecasts$source == "ours"])
+  # the components of both are in the table, each under its own example, and the dashboard's `_forward` example is the amended one only
+  cm <- tabs$forecast_components
+  expect_equal(sum(cm$example == cfg_f$forecast_superseded_example), nrow(fo$components))
+  expect_equal(sum(cm$example == "s110_forward"), nrow(fa$components))
+  expect_false(any(endsWith(unique(fc$example[fc$record_status %in% cfg_f$forecast_superseded_status]), "_forward")))
+  # with nothing superseded the table is as before, and the column says "of record" for the frozen forward rows
+  one <- forecast_tables(fa, bt, 1, "A", cfg_f)
+  expect_false(any(one$forecasts$example == cfg_f$forecast_superseded_example))
+  expect_true(all(one$forecasts$record_status[one$forecasts$example == "s110_forward"] == cfg_f$forecast_record_status))
 })
 
 test_that("the database has one writer: only the forecast_db target calls the writer and nothing else writes a duckdb file", {

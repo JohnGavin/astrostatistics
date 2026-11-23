@@ -130,7 +130,7 @@ artifact_export_forecast_tables <- function(forecast_tables, data_dir) {
     forecasts = data.frame(example = character(), star = numeric(), signal = character(), source = character(),
                            sector = integer(), cycle = integer(), median = numeric(), lo68 = numeric(), hi68 = numeric(),
                            lo95 = numeric(), hi95 = numeric(), scale_s = numeric(), n_alias = integer(),
-                           frozen_sha256 = character(), note = character(), ours_label = character(), median_utc = character(), source_label = character(), inner = numeric(), outer = numeric()),
+                           frozen_sha256 = character(), record_status = character(), note = character(), ours_label = character(), median_utc = character(), source_label = character(), inner = numeric(), outer = numeric()),
     forecast_components = data.frame(example = character(), source = character(), cycle = integer(), alias = integer(),
                                      weight = numeric(), mean = numeric(), sd = numeric(), mean_utc = character(),
                                      weight_cut = numeric()),

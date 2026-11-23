@@ -618,12 +618,29 @@ list(
     forecast_freeze_files,
     {
       stem <- file.path(cfg_plans$plans_dir, cfg_forecast$forecast_frozen_stem)
-      forecast_freeze(forecast_table, paste0(stem, ".csv"), paste0(stem, ".sha256"), cfg_forecast)$files
+      forecast_freeze(forecast_table, paste0(stem, ".csv"), paste0(stem, ".sha256"), cfg_forecast,
+                      s110_cached = forecast_s110_cached(cfg_output$data_dir, cfg_fetch$sector, cfg_forecast))$files
     },
     format = "file"
   ),
   tar_target(forecast_freeze_status, forecast_freeze(forecast_table, forecast_freeze_files[1], forecast_freeze_files[2], cfg_forecast)),
   tar_target(forecast_frozen, forecast_read_frozen(forecast_freeze_files[1], forecast_freeze_files[2])),
+  # The AMENDED freeze (owner decision 2026-11-23; plans/0026 dated note; GitHub #30, #31): the forecast above, frozen in
+  # plans/forecast_s110.{csv,sha256} on 2026-11-09, used a component alignment that put the aliases on different transits.
+  # The corrected forecast is frozen in its own file with its own hash, written once through the same forecast_freeze() path,
+  # before the deadline and only while no Sector 110 data is cached. The original is never modified: it is still verified
+  # on every run, its drift from the corrected code is plans/forecast_drift.csv, and the database labels it superseded.
+  tar_target(
+    forecast_amended_files,
+    {
+      stem <- file.path(cfg_plans$plans_dir, cfg_forecast$forecast_amended_stem)
+      forecast_freeze(forecast_table, paste0(stem, ".csv"), paste0(stem, ".sha256"), cfg_forecast,
+                      s110_cached = forecast_s110_cached(cfg_output$data_dir, cfg_fetch$sector, cfg_forecast))$files
+    },
+    format = "file"
+  ),
+  tar_target(forecast_amended_status, forecast_freeze(forecast_table, forecast_amended_files[1], forecast_amended_files[2], cfg_forecast)),
+  tar_target(forecast_amended_frozen, forecast_read_frozen(forecast_amended_files[1], forecast_amended_files[2])),
   tar_target(
     forecast_s98_epoch,
     forecast_sector_epoch(timing_prepared, control_claims$claimed_period_days, cfg_timing$inj_tolerance,
@@ -634,24 +651,34 @@ list(
     forecast_backtest(forecast_fit_bt, timing_result$times, forecast_s98_epoch, cfg_forecast$forecast_backtest_held_sector,
                       control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)
   ),
-  # PASS / FAIL / INDETERMINATE: the backtest's observed times moved by half a period must be scored FAIL (plan 0026)
+  # PASS / FAIL / INDETERMINATE: the backtest's observed times moved by half a period (as pre-registered), and by a multiple
+  # of the backtest's own predictive sd (GitHub #30 finding 4), must be scored FAIL. A backtest PASS needs both to have
+  # gone red: forecast_bt_gated withdraws it otherwise (GitHub #31 finding 2); the tables and the database use the gated one.
   tar_target(
     forecast_shift_status,
     forecast_shift_check(forecast_fit_bt, timing_result$times, forecast_s98_epoch, cfg_forecast$forecast_backtest_held_sector,
                          control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)
   ),
   tar_target(
+    forecast_shift_sd_status,
+    forecast_shift_check_sd(forecast_fit_bt, timing_result$times, forecast_s98_epoch, cfg_forecast$forecast_backtest_held_sector,
+                            control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast)
+  ),
+  tar_target(
+    forecast_bt_gated,
+    forecast_backtest_gate(forecast_bt, forecast_shift_table(list(forecast_shift_status, forecast_shift_sd_status)))
+  ),
+  tar_target(
     forecast_bt_tables,
-    list(forecasts = forecast_bt$forecasts, components = forecast_bt$components, observations = forecast_bt$observations,
-         scores = forecast_bt$scores)
+    list(forecasts = forecast_bt_gated$forecasts, components = forecast_bt_gated$components,
+         observations = forecast_bt_gated$observations, scores = forecast_bt_gated$scores)
   ),
   rec_out_targets("forecast_bt_tables", "forecast_backtest", c("forecasts", "components", "observations", "scores")),
   tar_target(
     forecast_report,
     list(drift = forecast_freeze_status$drift,
-         checks = tibble::tibble(check = c("freeze", "shift_by_half_period"),
-                                 status = c(forecast_freeze_status$status, forecast_shift_status$status),
-                                 reason = c(sprintf("sha256 %s", forecast_freeze_status$sha256), forecast_shift_status$reason)))
+         checks = forecast_checks_table(forecast_freeze_status, forecast_amended_status,
+                                        list(forecast_shift_status, forecast_shift_sd_status)))
   ),
   rec_out_targets("forecast_report", "forecast", c("drift", "checks")),
   # 10h. signal B (11.13 d): the search with A masked, the detection gate, and a forecast in its own frozen file only when
@@ -713,7 +740,7 @@ list(
       forecast_table, forecast_fwd$components, forecast_history_code,
       settings = list(cfg_control = cfg_control, cfg_fetch = cfg_fetch, cfg_forecast = cfg_forecast, cfg_other_years = cfg_other_years,
                       cfg_prereg = cfg_prereg, cfg_search = cfg_search, cfg_timing = cfg_timing, cfg_timing_epoch = cfg_timing_epoch),
-      inputs = forecast_history_inputs, env_file = env_file, frozen_sha256 = forecast_freeze_status$sha256,
+      inputs = forecast_history_inputs, env_file = env_file, frozen_sha256 = forecast_amended_status$sha256,
       tol = cfg_forecast$forecast_drift_tol_d,
       history_csv = rec_path(cfg_plans$plans_dir, cfg_forecast_history$history_stem),
       sources_csv = rec_path(cfg_plans$plans_dir, cfg_forecast_history$history_sources_stem)
@@ -723,8 +750,8 @@ list(
   ),
   tar_target(
     forecast_db,
-    forecast_db_write(forecast_tables(forecast_frozen, forecast_bt, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
-                                      extra = exofop_frozen,
+    forecast_db_write(forecast_tables(forecast_amended_frozen, forecast_bt_gated, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
+                                      superseded = forecast_frozen, extra = exofop_frozen,
                                       frozen_b = if (length(signal_b_frozen) > 0L) signal_b_frozen, cfg_b = cfg_signal_b,
                                       prereg_b = prereg_ephemeris_b, prereg_unc = prereg_uncertainty,
                                       history = forecast_history_read(forecast_history_file)),
@@ -961,7 +988,8 @@ list(
     if (isTRUE(exofop_fwd$ok)) {
       stem <- file.path(cfg_plans$plans_dir, cfg_exofop$exofop_frozen_stem)
       forecast_freeze(forecast_frozen_table(exofop_fwd, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast),
-                      paste0(stem, ".csv"), paste0(stem, ".sha256"), cfg_forecast)$files
+                      paste0(stem, ".csv"), paste0(stem, ".sha256"), cfg_forecast,
+                      s110_cached = forecast_s110_cached(cfg_output$data_dir, cfg_fetch$sector, cfg_forecast))$files
     } else {
       character()
     },
