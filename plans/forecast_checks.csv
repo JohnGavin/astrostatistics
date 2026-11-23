@@ -1,3 +1,5 @@
 "check","status","reason"
 "freeze","verified","sha256 f49544e0c980152fa443f1e6d52002b68e7efe4afcc1b4a0ae4c41a2958a4bca"
-"shift_by_half_period","FAIL","shifted by 0.5 of a period, the epoch's CDF at the observed time is still 0.4157: inside [0.025, 0.975]; this forecast cannot be contradicted by that shift"
+"freeze_amended","verified","sha256 bdb7b2b470dac91d45ead555e2d51459a03737c8d042f13b6f7c4af642f4cc80"
+"shift_by_half_period","FAIL","shifted by 0.5 of a period, the epoch's CDF at the observed time is still 0.4039: inside [0.025, 0.975]; this forecast cannot be contradicted by that shift"
+"shift_by_predictive_sd","INDETERMINATE","a shift of 4 predictive sd is 8.709 d, not under half a period (1.580 d): the shifted time would land on another transit's cycle, so this forecast is too wide for this check"

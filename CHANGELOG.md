@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-11-23 (Sector 110 forecast of signal A: alias alignment, shift checks, freeze guard and an amended freeze; GitHub #30 and #31)
+
+### Completed
+- #30 finding 1 (scatter scaled twice) and finding 2 (no per-hypothesis inputs): already resolved before this change. `timing_fit_ephemeris()` returns `hypotheses` with raw `var_t0`, `var_p`, `cov` (`R/transit_timing.R`), and `forecast_components()` applies `s^2 = max(floor, chi2_red)` once. No code change.
+- #31 finding 1 = #30 finding 3 (fixed): `forecast_components()` (`R/forecast.R`) now gives each alias the cycle of its own line nearest the time the best alias predicts, `n_i = round((t_best(n) - t0_i) / P_i)`, recorded as `n_hyp_cycle`; the output columns are unchanged. Callers (`forecast_cycles`, `forecast_window_cycles`, `forecast_forward`, `forecast_backtest`, `signal_b`) use the function unchanged. In the Sector 98 backtest the component means of one cycle spanned 23.6 d at cycle 798 (3990.1 to 4013.7; period 3.18 d); now every cycle's components are within one period (`plans/forecast_backtest_components.csv`).
+- #31 finding 2 and #30 finding 4 (fixed): a backtest PASS is withdrawn to INDETERMINATE, naming the check, when a shift check is FAIL or INDETERMINATE (`forecast_backtest_gate()`; the target `forecast_bt_gated` feeds the tables and the database). I kept the pre-registered half-period shift (`shift_by_half_period`, plan 0026) and added `shift_by_predictive_sd`: the shift is `forecast_shift_sd_multiple` (4) predictive sd of the backtest's own epoch forecast (`config.R`); a shift of half a period or more cannot be judged and is INDETERMINATE. Result for Sector 98: half-period FAIL (cannot be contradicted), predictive-sd INDETERMINATE (4 sd is 8.7 d, over half the 3.16 d period); the outcome stays INDETERMINATE (too wide, as before), now with the dependency tested.
+- #30 finding 5 (fixed): `forecast_freeze()` writes a first file only when `s110_cached` is FALSE; TRUE (Sector 110 data cached) and NA (the default, cannot be decided) refuse and write nothing. `forecast_s110_cached()` decides from file and folder names under `data/` (QLP tag `s0110`) and the fetch stage's sector; on this project's data it is FALSE. The argument is lazy, so verifying an existing file never runs the probe.
+- Amended freeze (owner decision 2026-11-23): `plans/forecast_s110_amended.{csv,sha256}` written once by the pipeline (sha256 `bdb7b2b4...`); `plans/forecast_s110.{csv,sha256}` is untouched (`f49544e0...`) and still verified. `plans/forecast_drift.csv` (generated) is the original's drift from the corrected code; `plans/forecast_checks.csv` has rows `freeze`, `freeze_amended`, `shift_by_half_period`, `shift_by_predictive_sd`. The database carries both files' rows, each with its own hash, and a new column `record_status` ("of record" for the amended one, "superseded" for the original, whose rows have the example `s110_superseded`, so the Predictions page still plots the forecast of record only). Dated note in `plans/0026-s110-forecast.md`.
+- Forecast movement, frozen to amended, per cycle 903 to 911 (`plans/forecast_drift.csv`): median earlier by 21.7 to 22.0 s, 95% lower bound earlier by 66.1 to 67.1 s, 95% upper bound earlier by 69.8 to 70.8 s; one alias component (alias 6) moves by a whole period (3.19 d, weight 0.001 to 0.002).
+- Tests (`tests/testthat/test-forecast.R`, plus first-write calls in `test-exofop.R` and `test-signal-b.R` given `s110_cached = FALSE`): seen red first on the old `ni` expression (`failed=7`), and the sd-shift tests seen red with `forecast_shift_sd_multiple = 0` (`failed=6`), then green.
+
+### Failed Approaches
+- None needing a note beyond: the pipeline was run with `scripts/run_pipeline.R --names=...` for the forecast targets only; the full outdated set (183 targets, including `b110_*` and `confirm_fresh_*` fetches) was left alone because the store is older than the config. `--offline` refuses the run because the exofop and prereg file targets are outdated; both read a cache that exists (`data/exofop/`, `data/prereg/`), and `plans/run_log.csv` has no new `fetch:` row.
+
+### Known Limitations
+- Choosing the nearest transit per alias makes the mixture agree on which transit it forecasts; it does not say which alias's period is right, and an alias that predicts a transit more than half a period away is folded into the nearest one (noted in plan 0026).
+- `forecast_s110_cached()` reads names, not file contents: a parquet written by a fetch of Sector 110 under another name is not opened (the fetch sector setting covers the pipeline's own fetch).
+- `R/signal_b.R` is held byte-identical to `origin/main` by `test-b110.R`, so `signal_b_freeze()` was not given the `s110_cached` argument: the default (undecidable) means signal B's first freeze would now be refused until a PR that may touch `R/signal_b.R` passes the evidence. No B forecast exists today (status "none"), so nothing is affected now; it fails loud, not silent.
+- `tests/testthat/test-quiz-pages.R` test 18 listed `R/forecast*.R` among files that must equal `origin/main` (a guard for the quiz PR); it no longer does, because this fix changes `R/forecast.R` by owner decision. `plans/forecast_s110.sha256` stays protected there.
+- `tests/testthat/_snaps/config-deps.md` accepted: the only difference is the five new `forecast_*` settings.
+- The `freeze_amended` row reads "verified" (the status target runs after the file target wrote it), as the `freeze` row did for the original.
+- This PR changes a frozen-forecast record: a Class C merge.
+
 ## 2026-11-16 (test-suite hardening: nine high findings of the test review, plan 0034, no GitHub issue yet)
 
 ### Completed
