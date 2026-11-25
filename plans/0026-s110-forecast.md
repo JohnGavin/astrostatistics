@@ -293,3 +293,13 @@ The amended file is written by the pipeline's write-once `forecast_freeze()` pat
 **Not changed.** The scoring rules of the 2026-11-11 note, the cutoff and the too-wide rule (0.5 of a period). The Sector 98 backtest is still INDETERMINATE (too wide): its central 95% interval is far wider than half a period, so it cannot pass or fail, and both shift checks say so (half-period shift: FAIL, the forecast cannot be contradicted; predictive-sd shift: INDETERMINATE, 4 predictive sd is more than half a period).
 
 **A limit of the fix.** Choosing, for each alias, the transit nearest the best alias's time makes the mixture agree on which transit it forecasts; it does not say which alias's period is right. Where the aliases genuinely predict transits more than half a period apart, that disagreement is now folded into the nearest transit, not shown as separate peaks.
+
+### 2026-11-25: a post hoc Sector 110 forecast of signal B was frozen (plan 0036)
+
+On the owner's instruction (2026-11-25) a forecast of signal B for Sector 110 was frozen before 2026-12-01 and before any Sector 110
+data was cached: `plans/forecast_s110_b_posthoc.csv` (sha256 `f627d0e7...`). It is **post hoc** for this plan's gate: the gate above
+failed, and the outcome of record, "no B forecast" (`plans/signal_b_outcome.csv`), stands and was not edited. Nothing above this note
+changed. The file holds the pre-registered record's B times (frozen) and ExoFOP's TOI 7930.01 ephemeris (frozen); ours is
+INDETERMINATE: B could not be timed in Sectors 6, 32 or 98 by plans 0024 and 0025's code (no entry in any sector), so there is no
+mixture of ours. It is scored in December on the rules of the note of 2026-11-11, reported apart from plan 0032's pre-registered
+test, and every row says post hoc. Details: `plans/0036-b-forecast-posthoc.md`.

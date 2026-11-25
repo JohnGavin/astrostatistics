@@ -1,0 +1,4 @@
+"source","outcome","reason","n_transits","gate_outcome","gate_reason","label","freeze_status","sha256"
+"ours","INDETERMINATE","post hoc, with the failed gate's verdict set aside: there is no ephemeris: ephemeris not fitted: no entry in sector 6, 32, 98 (not_covered, calibration_failed, calibration_failed)",0,"no B forecast","0 of 3 sectors have a peak with SNR at least 52.04 within 0.05 d of 11.13 d; 2 are needed","post hoc","verified","f627d0e7761ff58ca44cd5442bd529d585bacf3df21fee91bbec3f7f08c5ac5f"
+"prereg","FROZEN",,3,"no B forecast","0 of 3 sectors have a peak with SNR at least 52.04 within 0.05 d of 11.13 d; 2 are needed","post hoc","verified","f627d0e7761ff58ca44cd5442bd529d585bacf3df21fee91bbec3f7f08c5ac5f"
+"exofop","FROZEN",,3,"no B forecast","0 of 3 sectors have a peak with SNR at least 52.04 within 0.05 d of 11.13 d; 2 are needed","post hoc","verified","f627d0e7761ff58ca44cd5442bd529d585bacf3df21fee91bbec3f7f08c5ac5f"

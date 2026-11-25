@@ -129,3 +129,44 @@ that its next run carries the post hoc rows.
 ## Dated notes
 
 Nothing above this heading is edited. Each note is dated and only appended.
+
+### 2026-11-25: frozen (plan 0036 followed as written; deviations listed)
+
+Run in this worktree against APFS clones (`cp -cR`) of the main checkout's `_targets/` and `data/` (main read only, never written),
+with `scripts/run_pipeline.R --names=bph_report,out_bph_report_outcome,out_bph_report_comparison,out_bph_report_components --offline`
+(`--offline` passed: no `PIPELINE_NETWORK_TARGETS` target was among those that ran). `forecast_s110_cached()` on the cloned `data/`
+returned FALSE (no `s0110` name; the pre-registered record's `S110` zip is not data); today is before `forecast_freeze_deadline`.
+No request was made and no Sector 110 data or target list was read.
+
+- `plans/forecast_s110_b_posthoc.csv`, sha256 `f627d0e7761ff58ca44cd5442bd529d585bacf3df21fee91bbec3f7f08c5ac5f` (also in
+  `plans/forecast_s110_b_posthoc.sha256`).
+- **prereg: FROZEN**, 3 transits (record epochs 31 to 33). **exofop: FROZEN**, 3 transits (n = 28 to 30). They agree to 0.12 to
+  0.18 min; their central 95% intervals are 0.0111 d (record) and 0.0072 d (ExoFOP).
+- **ours: INDETERMINATE.** Reason, as frozen: "post hoc, with the failed gate's verdict set aside: there is no ephemeris:
+  ephemeris not fitted: no entry in sector 6, 32, 98 (not_covered, calibration_failed, calibration_failed)". B could not be timed
+  in any of the three sectors by plans 0024 and 0025's code with unchanged settings, so no cycle count, alias weight or mixture
+  exists for B. Nothing of ours is frozen, and the status row says so.
+- The gate stays failed (`plans/signal_b_outcome.csv` and `plans/signal_b_search.csv` unchanged); every outcome row repeats it.
+
+Deviations from the plan above:
+
+1. The first run wrote the file with the reason worded "the gate passed but there is no ephemeris" (the wording of
+   `signal_b_forecast()`, which assumes a passed gate). That was false here. Before anything was committed, the reason was changed
+   (commit `bb8f24a`, with a test that no reason says the gate passed), the five untracked outputs of that run (sha256
+   `6933d43d...`) were deleted and the targets were run again, giving the hash above. Both runs are in `plans/run_log.csv` and
+   `plans/pipeline_metrics.csv`. The numbers in the first file are the ones in the second; only the status text differs.
+2. Test 6 (determinism) is on the committed CSV inputs with stand-in stages for ours, not on the stored light curves, because on the
+   stored light curves ours is INDETERMINATE and has no table to compare. The two real-data runs gave the same INDETERMINATE reason.
+3. The database `data/astro.duckdb` and the forecast history were not rebuilt (the plan says so). `forecast_db` is changed to carry
+   the rows on its next run through `b_posthoc_add_tables()`; that path is tested on stand-in tables only. The Predictions page
+   charts only examples ending in `_forward` and is not changed.
+4. Falsification (a scratch change to the code, then restored): with the `label` column set to NA, 4 of the new tests failed
+   (`test-signal-b-posthoc.R` lines 163, 164, 237, 336: the labelled table, its read-back and the report); with `forecast_freeze()`
+   handed a typed `s110_cached = FALSE`, 8 failed (the refusal tests when Sector 110 data is cached or undecidable, and after the
+   deadline). Both restored; `[ FAIL 0 | PASS 122 ]`.
+5. Full suite (`scripts/run_tests.R`, dashboard-timing excluded): the first run had one error, `test-frozen-evidence.R` (its stand-in
+   settings did not know `cfg_b_posthoc`; fixed in commit `8f8af68`), and one failure, `test-faq-values.R` test 15 ("against the
+   real store"), which is not from this change: the same test fails identically (`forecast_bt_gated`, `forecast_amended_files`,
+   `forecast_amended_status`, `forecast_amended_frozen`, `forecast_shift_sd_status` outdated beyond `faq/outdated_baseline.txt`) on an
+   unpacked `origin/main` with a clone of the main checkout's untouched `_targets/` and `data/`. Those five targets came with the
+   amended freeze (#36) and were never built in main's store; the baseline file predates them.

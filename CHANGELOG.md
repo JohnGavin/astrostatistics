@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-25 (post hoc Sector 110 forecast of signal B, frozen before 2026-12-01; plan 0036, GitHub #21)
+
+### Completed
+- Owner instruction 2026-11-25. Plan 0036 written and committed alone first. `R/signal_b_posthoc.R` (new) freezes three sources for signal B in `plans/forecast_s110_b_posthoc.{csv,sha256}` (sha256 `f627d0e7...`), once, through `forecast_freeze()` with `s110_cached = forecast_s110_cached(...)` (FALSE on this data): the pre-registered record's B times with their stated sigma (FROZEN, 3 transits), ExoFOP's TOI 7930.01 ephemeris (FROZEN, 3 transits; within 0.18 min of the record's) and ours (INDETERMINATE: B could not be timed in Sectors 6, 32 or 98, "no entry in sector 6, 32, 98 (not_covered, calibration_failed, calibration_failed)"; a status row with the reason is frozen, nothing else of ours).
+- Every row, the file name, the database rows (example `s110_posthoc_b`, `record_status` "post hoc", a `note`) and the outcome tables (`plans/signal_b_posthoc_{outcome,comparison,components}.csv`) say post hoc. Plan 0026's outcome of record, "no B forecast" (`plans/signal_b_outcome.csv`), is unchanged, as are A's three freezes, `R/signal_b.R`, `R/b110.R`, `R/forecast*.R` and plan 0032.
+- Settings `b_posthoc_*` (new stage `b_posthoc`, target `cfg_b_posthoc`); `config-deps` snapshot accepted for the new keys only. Targets `bph_*` in `_targets.R`; `forecast_db` now wraps `forecast_tables()` in `b_posthoc_add_tables()` (not run: the database and the forecast history were not rebuilt).
+- Tests (`test-signal-b-posthoc.R`, 122 expectations): written first; falsified twice on purpose (label dropped: 4 failed; refusal bypassed by a typed `s110_cached = FALSE`: 8 failed), restored.
+- Plan 0026 got a dated note; plan 0036 has its own dated note with the deviations.
+
+### Failed Approaches
+- The first run wrote the frozen file with the reason "the gate passed but there is no ephemeris" (wording of `signal_b_forecast()`, false here). Fixed before any commit (`bb8f24a`), the untracked outputs of that run (sha256 `6933d43d...`) deleted and the targets re-run. Both runs are in `plans/run_log.csv`.
+
+### Known Limitations
+- Ours is INDETERMINATE, so December can score only the record's and ExoFOP's B times; they are a post hoc comparison, not a test of B (plan 0032 is the test).
+- The Predictions page charts only examples ending in `_forward` and does not show the post hoc forecast. The database path is tested on stand-in tables only.
+- Run against APFS clones of main's `_targets/` and `data/` (`cp -cR`), main never written; `--offline`, no request.
+- This PR adds a frozen-forecast record: a Class C merge.
+
 ## 2026-11-23 (restore R/forecast*.R to the protected-files guard test)
 
 ### Completed
