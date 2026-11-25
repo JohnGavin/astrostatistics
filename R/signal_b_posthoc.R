@@ -95,7 +95,9 @@ b_posthoc_ours <- function(search, tic, claimed_period_b, tol, cfg_timing, cfg_e
     error = function(e) list(outcome = "stopped", reason = paste("the computation stopped:", conditionMessage(e)), fwd = NULL)
   )
   if (!identical(res$outcome, "frozen forecast")) {
-    return(b_posthoc_none(res$reason))
+    # signal_b_forecast() words its reasons for a passed gate ("the gate passed but ..."); here the gate failed and was set aside
+    why <- sub("^the gate passed but ", "", res$reason)
+    return(b_posthoc_none(paste0("post hoc, with the failed gate's verdict set aside: ", why)))
   }
   list(ok = TRUE, reason = res$reason, forecasts = res$fwd$forecasts, components = res$fwd$components)
 }

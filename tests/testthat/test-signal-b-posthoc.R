@@ -126,6 +126,8 @@ test_that("ours is INDETERMINATE with the reason when B cannot be timed: too few
   few <- ours_of()
   expect_false(few$ok)
   expect_match(few$reason, "fewer entry times than needed in sector 32")
+  expect_match(few$reason, "failed gate's verdict set aside")
+  expect_false(grepl("gate passed", few$reason, fixed = TRUE))     # the gate failed: no reason may say it passed
   expect_equal(nrow(few$forecasts), 0L)
   local_override("timing_run", function(...) stop("no usable light curve in sector 6"))
   err <- ours_of()
