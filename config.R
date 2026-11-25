@@ -310,6 +310,17 @@ CONFIG <- list(
   signal_b_prereg_note_none = "point forecast: the pre-registered time of signal B (Zenodo 23175179), no bounds; no forecast of ours exists for signal B (plan 0026: the gate failed). cycle is the record's own epoch number",
   signal_b_prereg_note = "point forecast: the pre-registered time of signal B (Zenodo 23175179), no bounds; our own B forecast is the rows with source ours. cycle is the record's own epoch number",
 
+  # --- the post hoc Sector 110 forecast of signal B (plans/0036-b-forecast-posthoc.md; GitHub #21, owner instruction 2026-11-25) ---
+  # Written in the plan before any code. The search, timing, epoch and forecast settings are unchanged (cfg_search, cfg_timing,
+  # cfg_timing_epoch, cfg_forecast, cfg_signal_b); these say only where the post hoc forecast lives and how it is labelled.
+  b_posthoc_stem = "forecast_s110_b_posthoc", # plans/<stem>.csv, plans/<stem>.sha256: its own write-once freeze (A's, A's amended, exofop's and B's gate outcome are never touched)
+  b_posthoc_example = "s110_posthoc_b", # the database example of its rows (not "..._forward": the Predictions page charts only those)
+  b_posthoc_label = "post hoc", # on every row of the frozen file, every database row (record_status) and every outcome table
+  b_posthoc_note = "POST HOC: made after plan 0026's detection gate for signal B failed (outcome of record: no B forecast); not a pass of that gate and not plan 0032's pre-registered test (plan 0036)", # the database note on every row
+  b_posthoc_exofop_stem = "exofop_rows", # plans/<stem>.csv: the parsed ExoFOP rows (plan 0027); the row of signal B is found by b110_exofop_id_b
+  b_posthoc_prereg_stem = "prereg_uncertainty_epochs", # plans/<stem>.csv: the pre-registered record's times with their stated sigma (plan 0028)
+  b_posthoc_match_period_share = 0.5, # a source's time is the same transit as a reference time when they differ by less than this share of the period
+
   # --- confirmation cutoff for one named period (plans/0030-confirm-cutoff.md, GitHub #21) ---
   # Values written in the plan before any run; not tuned. R/confirm.R reads them as cfg_confirm and types none of them.
   confirm_far = 0.01, # the false-alarm rate the whole gate (at least confirm_min_sectors of confirm_n_sectors) may have
@@ -614,6 +625,10 @@ CONFIG_STAGES <- list(
   signal_b = c("signal_b_signal", "signal_b_example", "signal_b_period_d", "signal_b_period_min_d", "signal_b_period_max_d",
                "signal_b_mask_half_width_durations", "signal_b_match_tol_d", "signal_b_min_sectors", "signal_b_frozen_stem",
                "signal_b_prereg_note_none", "signal_b_prereg_note"),
+  # the post hoc forecast of signal B (plans/0036): its targets also read the search, timing, epoch, forecast, signal_b and b110
+  # settings (the ExoFOP row's id) as arguments; the earlier stages read none of these keys
+  b_posthoc = c("b_posthoc_stem", "b_posthoc_example", "b_posthoc_label", "b_posthoc_note", "b_posthoc_exofop_stem",
+                "b_posthoc_prereg_stem", "b_posthoc_match_period_share"),
   # the confirmation cutoff (plans/0030): it also reads `control_claims_file` (the stars it must not compute on) and `sector`
   # (the cutoff's label); both are shared keys. It reads no `control_*` setting and no survey cutoff.
   confirm = c("confirm_far", "confirm_min_sectors", "confirm_n_sectors", "confirm_window_d", "confirm_grid_oversample",

@@ -86,6 +86,7 @@ list(
   tar_target(cfg_forecast_history, CFG_FORECAST_HISTORY),
   tar_target(cfg_exofop, CFG_EXOFOP),
   tar_target(cfg_signal_b, CFG_SIGNAL_B),
+  tar_target(cfg_b_posthoc, CFG_B_POSTHOC),
   tar_target(cfg_confirm, CFG_CONFIRM),
   tar_target(cfg_confirm_fresh, CFG_CONFIRM_FRESH),
   tar_target(cfg_b110, CFG_B110),
@@ -717,6 +718,45 @@ list(
          outcome = signal_b_outcome_table(signal_b_search_result, signal_b_fc, signal_b_freeze_status, cfg_signal_b))
   ),
   rec_out_targets("signal_b_report", "signal_b", c("search", "outcome")),
+  # 10h'. the POST HOC Sector 110 forecast of signal B (plans/0036-b-forecast-posthoc.md; GitHub #21). Plan 0026's gate failed, so
+  #       signal_b_outcome.csv says "no B forecast" and is never touched; this forecast is made after that, from the same
+  #       search with the gate's verdict set aside, beside the pre-registered record's B times (plans/prereg_uncertainty_epochs.csv)
+  #       and ExoFOP's TOI 7930.01 (plans/exofop_rows.csv), both read from their committed tables, so nothing is fetched. The three
+  #       are frozen once in plans/forecast_s110_b_posthoc.{csv,sha256} through forecast_freeze() with the cached-data probe (refused
+  #       when Sector 110 data is cached or undecidable, and after the deadline); every row says "post hoc". bph_report writes
+  #       plans/signal_b_posthoc_{outcome,comparison,components}.csv. The target names are short (bph_) so they never shadow a function.
+  tar_target(bph_exofop_file, rec_path(cfg_plans$plans_dir, cfg_b_posthoc$b_posthoc_exofop_stem), format = "file"),
+  tar_target(bph_prereg_file, rec_path(cfg_plans$plans_dir, cfg_b_posthoc$b_posthoc_prereg_stem), format = "file"),
+  tar_target(
+    bph_ours,
+    b_posthoc_ours(signal_b_search_result, control_claims$tic_id[1], cfg_signal_b$signal_b_period_d, cfg_timing$inj_tolerance,
+                   cfg_timing, cfg_timing_epoch, cfg_forecast, cfg_signal_b)
+  ),
+  tar_target(bph_prereg, b_posthoc_prereg_forward(bph_prereg_file, control_claims$tic_id[1], cfg_forecast, cfg_signal_b)),
+  tar_target(bph_exofop, b_posthoc_exofop_forward(bph_exofop_file, control_claims$tic_id[1], cfg_b110, cfg_forecast, cfg_signal_b)),
+  tar_target(
+    bph_table,
+    b_posthoc_frozen_table(list(ours = bph_ours, prereg = bph_prereg, exofop = bph_exofop), control_claims$tic_id[1],
+                           cfg_signal_b$signal_b_signal, cfg_forecast, cfg_signal_b, cfg_b_posthoc)
+  ),
+  tar_target(bph_stem, file.path(cfg_plans$plans_dir, cfg_b_posthoc$b_posthoc_stem)),
+  tar_target(
+    bph_freeze_files,
+    b_posthoc_freeze(bph_table, paste0(bph_stem, ".csv"), paste0(bph_stem, ".sha256"), cfg_forecast,
+                     s110_cached = forecast_s110_cached(cfg_output$data_dir, cfg_fetch$sector, cfg_forecast))$files,
+    format = "file"
+  ),
+  tar_target(bph_freeze_status, b_posthoc_freeze(bph_table, paste0(bph_stem, ".csv"), paste0(bph_stem, ".sha256"), cfg_forecast)),
+  tar_target(
+    bph_frozen,
+    if (length(bph_freeze_files) == 2L) b_posthoc_read_frozen(bph_freeze_files[1], bph_freeze_files[2], cfg_b_posthoc) else list()
+  ),
+  tar_target(
+    bph_report,
+    b_posthoc_report_tables(list(ours = bph_ours, prereg = bph_prereg, exofop = bph_exofop), signal_b_search_result, bph_frozen,
+                            bph_freeze_status, cfg_forecast, cfg_b_posthoc)
+  ),
+  rec_out_targets("bph_report", "signal_b_posthoc", c("outcome", "comparison", "components")),
   # 10g'. the forecast history (plans/0029-forecast-history.md, GitHub #20): the recomputed forward forecast, recorded at the
   #       point in time of each run that changed the forecast or anything it is made from. forecast_history_file is the ONLY
   #       caller of forecast_history_append(); forecast_db gets the rows through it (so targets runs it after the append).
@@ -750,11 +790,12 @@ list(
   ),
   tar_target(
     forecast_db,
-    forecast_db_write(forecast_tables(forecast_amended_frozen, forecast_bt_gated, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
+    forecast_db_write(b_posthoc_add_tables(forecast_tables(forecast_amended_frozen, forecast_bt_gated, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
                                       superseded = forecast_frozen, extra = exofop_frozen,
                                       frozen_b = if (length(signal_b_frozen) > 0L) signal_b_frozen, cfg_b = cfg_signal_b,
                                       prereg_b = prereg_ephemeris_b, prereg_unc = prereg_uncertainty,
                                       history = forecast_history_read(forecast_history_file)),
+                                      bph_frozen, cfg_forecast, cfg_b_posthoc),
                       file.path(cfg_output$data_dir, cfg_forecast$forecast_db_file)),
     format = "file",
     cue = tar_cue(mode = "always")
