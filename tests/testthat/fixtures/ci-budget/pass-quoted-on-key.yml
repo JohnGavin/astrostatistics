@@ -1,0 +1,14 @@
+name: fixture
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: x
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: self-hosted
+    timeout-minutes: 20
+    steps:
+      - run: echo ok

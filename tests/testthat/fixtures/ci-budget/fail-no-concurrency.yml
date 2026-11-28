@@ -1,0 +1,10 @@
+name: fixture
+on:
+  push:
+    branches: [main]
+jobs:
+  tests:
+    runs-on: self-hosted
+    timeout-minutes: 20
+    steps:
+      - run: echo ok

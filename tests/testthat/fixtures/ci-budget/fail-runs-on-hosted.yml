@@ -1,0 +1,13 @@
+name: fixture
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: x
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: echo ok

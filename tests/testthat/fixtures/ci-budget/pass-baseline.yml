@@ -1,0 +1,16 @@
+name: fixture
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: x-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: [self-hosted, macOS, ARM64, nix]
+    timeout-minutes: 20
+    steps:
+      - run: echo ok

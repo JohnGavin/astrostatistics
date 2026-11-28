@@ -1,0 +1,12 @@
+name: fixture
+on:
+  push:
+concurrency:
+  group: x
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: self-hosted
+    timeout-minutes: 20
+    steps:
+      - run: echo ok
