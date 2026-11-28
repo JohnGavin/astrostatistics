@@ -13,21 +13,16 @@
 # - This workflow never renders the Quarto dashboard (owner decision); a render on a
 #   runner would now complete, because scripts/post_render_contrast.sh prints a
 #   "contrast check SKIPPED" line and exits 0 where the external checker is absent.
-# - The Nix store (/nix) is cached between runs with nix-community/cache-nix-action,
-#   keyed on the hash of default.nix. Without it the shell's ~60 derivations (R,
-#   duckdb, targets, quarto, ...) were built from source on every run (~61 of ~70
-#   minutes). A changed default.nix misses the exact key and restores the newest
-#   cache with the "nix-<os>-" prefix, so most of the store still comes back. The
-#   save step runs even when the tests fail (the combined action saves only on
-#   success), so a red run still warms the cache. No garbage collection is run:
-#   the shell has no GC root, so a collection would delete it. GitHub's own
-#   eviction (10 GB limit, unused for 7 days) removes old caches. The key uses
-#   default.nix only, so edits to this file, or to nix/**, do not change the key.
-#   (nix/** is imported by default.nix; a change there alone reuses the old
-#   cache, so bump default.nix too when nix/** changes the shell.)
-# - STORAGE: one Nix-store cache is about 1.86 GB; private repos get about
-#   0.5 GB of free Actions cache storage. Each new default.nix hash adds another
-#   1.86 GB entry, so keep default.nix edits rare.
+# - Runs on the self-hosted Mac runner `mac-astro` (labels self-hosted, macOS, ARM64, nix), so
+#   it uses 0 GitHub-hosted minutes. Why: while this repo is private its hosted minutes come
+#   out of a 2,000-minute monthly allowance shared with every other private repo, and
+#   November used 1,512 of them here (llm#1873, astrostatistics#39). The Nix store lives on
+#   the runner, so there is no install-Nix step and no Nix cache step. tests/testthat/
+#   test-ci-budget.R fails if any job in .github/workflows/ goes back to a hosted runner
+#   (or lacks timeout-minutes, or runs on a schedule or on a push to any branch). When the
+#   repo is public, hosted minutes are free: put `# hosted-ok: public repo` on the line
+#   above that job's `runs-on:` (that exact reason, per job) and restore the Nix install
+#   and cache steps, or the cold Nix build (~60 minutes) will not fit.
 # - The paths filter lists what tests read (R/, tests/, plans/, scripts/,
 #   config.R, ISSUES.md, README.md, VERSION, glossary/, controls/, browser/,
 #   dashboard/, the targets files, the Nix files). CHANGELOG.md, issues/**,
@@ -61,7 +56,7 @@ on:
       - "README.md"
       - "README.qmd"
       - "VERSION"
-      - ".github/workflows/tests.yml"
+      - ".github/workflows/**"
   push:
     branches: [main]
     paths:
@@ -82,7 +77,7 @@ on:
       - "README.md"
       - "README.qmd"
       - "VERSION"
-      - ".github/workflows/tests.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -96,25 +91,11 @@ jobs:
   tests:
     name: tests
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, macOS, ARM64, nix]
     timeout-minutes: 30
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Nix
-        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
-        with:
-          extra_nix_config: |
-            extra-substituters = https://rstats-on-nix.cachix.org
-            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
-
-      - name: Restore the Nix store cache
-        id: nix-cache
-        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
 
       - name: Install Node.js for the dashboard tests
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -131,9 +112,3 @@ jobs:
 
       - name: Dashboard JavaScript tests
         run: node --test dashboard/tests/*.test.mjs
-
-      - name: Save the Nix store cache
-        if: always() && steps.nix-cache.outputs.hit-primary-key != 'true'
-        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
