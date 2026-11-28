@@ -23,6 +23,7 @@
 #   repo is public, hosted minutes are free: put `# hosted-ok: public repo` on the line
 #   above that job's `runs-on:` (that exact reason, per job) and restore the Nix install
 #   and cache steps, or the cold Nix build (~60 minutes) will not fit.
+#   timeout-minutes is 20: the suite took about 9 minutes on the Mac (2026-11-28).
 # - The paths filter lists what tests read (R/, tests/, plans/, scripts/,
 #   config.R, ISSUES.md, README.md, VERSION, glossary/, controls/, browser/,
 #   dashboard/, the targets files, the Nix files). CHANGELOG.md, issues/**,
@@ -92,7 +93,7 @@ jobs:
     name: tests
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: [self-hosted, macOS, ARM64, nix]
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

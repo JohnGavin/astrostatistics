@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-28 (tests run on the self-hosted Mac runner; guard test against hosted minutes; GitHub #39)
+
+### Completed
+- `.github/workflows/tests.yml`: `runs-on: [self-hosted, macOS, ARM64, nix]` (runner `mac-astro`), so the repo uses 0 GitHub-hosted minutes while private (1,512 of the shared 2,000 went here in November; llm#1873). The Install Nix step and both Nix cache steps are gone; setup-node stays (Node is not in the project shell). `timeout-minutes` 20 (suite measured at 526 s). Both paths filters now list `.github/workflows/**`.
+- `tests/testthat/test-ci-budget.R` with `helper-ci-budget.R` (`ci_budget_check()`) and 13 fixtures in `tests/testthat/fixtures/ci-budget/`. Every job must run on `self-hosted` (unless `# hosted-ok: public repo` is the line above its `runs-on:`), set `timeout-minutes`, and the workflow or job must set `cancel-in-progress: true`; triggers are only `pull_request` and `push` on `main`, and `workflow_dispatch`. Both the `TRUE` key (a bare `on:`) and a quoted `"on":` are read.
+- `tests/expected_skips.csv`: a row for `test-faq-values.R` test 15 in CI (no `_targets` store); it was the one unlisted skip, so the suite exited 3 in a CI-like checkout. `README.md` tests/ file count updated.
+
+### Known Limitations
+- No test runs before a push, so a PR that adds a hosted job can run it once on hosted before the guard goes red.
+- When the repo goes public the job returns to a hosted runner with `# hosted-ok: public repo` (step 3 of #39); the Nix install and cache steps then need restoring.
+
 ## 2026-11-25 (post hoc Sector 110 forecast of signal B, frozen before 2026-12-01; plan 0036, GitHub #21)
 
 ### Completed
