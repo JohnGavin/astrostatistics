@@ -61,6 +61,25 @@ test_that("2. every number is looked up in values.json and formatted by the FAQ'
     }
   }
   expect_gte(checked, 6L) # one correct option for each of the six number questions of the fixture
+  # the stem and the explanation carry numbers too: each is the looked-up, formatted one, never a raw cell (roborev 15860)
+  for (q in bank$questions) {
+    txt <- paste(quiz_text(q$stem), quiz_text(q$explanation))
+    expect_false(grepl("[0-9]\\.[0-9]{6}", txt), info = q$id)
+    if (q$format == "mc_number") {
+      ok <- Filter(function(o) isTRUE(o$correct), q$options)[[1L]]
+      expect_true(grepl(ok$shown, quiz_text(q$explanation), fixed = TRUE), info = q$id) # {{correct}} is the looked-up answer
+    }
+    if (q$format == "pair_larger") {
+      ids <- as.integer(sub("^Sector ", "", vapply(q$options, function(o) o$shown, character(1))))
+      column <- if (grepl("orbit", q$template)) "orbit_len_d" else "length_d"
+      dec <- Filter(function(cl) cl$id == column, raw$tables$sectors$columns)[[1L]]$decimals
+      for (id in ids) {
+        row <- Filter(function(r) identical(as.integer(r$sector), id), raw$tables$sectors$rows)[[1L]]
+        expect_true(grepl(faq_cell_text(as.numeric(row[[column]]), dec), quiz_text(q$explanation), fixed = TRUE), info = paste(q$id, id))
+      }
+    }
+  }
+  expect_true(any(vapply(bank$questions, function(q) q$format == "pair_larger", logical(1)))) # the loop above saw a pair question
   # the table cells are raw (27.8055555555556): none is shown unformatted
   expect_false(any(grepl("[0-9]\\.[0-9]{6}", vapply(all_options(bank), function(o) o$shown, character(1)))))
   # a changed cell changes exactly the answer that reads it
@@ -104,7 +123,8 @@ test_that("3. distractors: count, distinct after rounding, the gap, never the tr
   # a scale factor of 1 is never the truth; factors that round to the same text leave too few options: skipped, not padded
   b1 <- quiz_fix_bank(p, quiz_fix_cfg(quiz_scale_factors = c(1, 2, 0.5, 4, 0.25)))
   for (o in quiz_by_id(b1)[["points-median-98"]]$options) if (!isTRUE(o$correct)) expect_false(identical(o$shown, "12,573"))
-  b2 <- quiz_fix_bank(p, quiz_fix_cfg(quiz_scale_factors = c(1, 1.0001)))
+  # five factors, so the option count alone cannot cause the skip: every factor but 1 rounds to the truth's own text (12573.13 -> "12,573")
+  b2 <- quiz_fix_bank(p, quiz_fix_cfg(quiz_scale_factors = c(1, 1.00001, 1.00002, 1.00003, 1.000035)))
   expect_false("points-median-98" %in% names(quiz_by_id(b2)))
   expect_identical(b2$families[["points-median"]]$status, "INDETERMINATE")
   expect_match(b2$families[["points-median"]]$reason, "distinct")
@@ -114,7 +134,9 @@ test_that("4. exactly one correct answer, and it is right", {
   p <- quiz_fix_project()
   bank <- quiz_fix_bank(p)
   raw <- quiz_fix_sectors()
-  for (q in bank$questions[vapply(bank$questions, function(q) q$format == "pair_larger", logical(1))]) {
+  pair_qs <- bank$questions[vapply(bank$questions, function(q) q$format == "pair_larger", logical(1))]
+  expect_gt(length(pair_qs), 0L) # the checks below must run on real questions, not pass on none (roborev 15860)
+  for (q in pair_qs) {
     ids <- as.integer(sub("^Sector ", "", vapply(q$options, function(o) o$shown, character(1))))
     col <- sub("^pair-([a-z_]+)-.*$", "\\1", q$id)
     column <- if (grepl("orbit", q$template)) "orbit_len_d" else "length_d"
@@ -149,6 +171,7 @@ test_that("5. pairs: ratio window from config, per-item cap, no mirrored pair, s
   expect_identical(anyDuplicated(t(apply(cbind(pool$a, pool$b), 1L, sort)) |> as.data.frame()), 0L) # no mirrored pair
   bank <- quiz_fix_bank(p, cfg)
   pairs <- Filter(function(q) q$format == "pair_larger" && grepl("length", q$id), bank$questions)
+  expect_gt(length(pairs), 0L)
   items <- unlist(lapply(pairs, function(q) q$options |> vapply(function(o) o$shown, character(1))))
   expect_true(all(table(items) <= cfg$quiz_max_uses_per_item))
   other <- quiz_fix_bank(p, quiz_fix_cfg(quiz_seed = cfg$quiz_seed + 1L))
@@ -156,6 +179,7 @@ test_that("5. pairs: ratio window from config, per-item cap, no mirrored pair, s
   expect_identical(quiz_fix_bank(p, cfg)$questions, bank$questions)
   # a cap of one use per item is obeyed too
   tight <- quiz_fix_bank(p, quiz_fix_cfg(quiz_max_uses_per_item = 1L))
+  expect_gt(length(Filter(function(q) q$format == "pair_larger" && grepl("length", q$id), tight$questions)), 0L)
   items1 <- unlist(lapply(Filter(function(q) q$format == "pair_larger" && grepl("length", q$id), tight$questions),
                           function(q) vapply(q$options, function(o) o$shown, character(1))))
   expect_true(all(table(items1) <= 1L))
@@ -167,6 +191,7 @@ test_that("6. completed sectors only, and the as-of date", {
   v <- faq_read_values(p$values)
   pool <- quiz_pair_pool(v, "length_d", quiz_fix_cfg())
   expect_false(any(c(pool$a, pool$b) %in% 10:12)) # in progress, scheduled and the truncated 12.4-day sector
+  expect_true(any(vapply(bank$questions, function(q) q$format == "pair_larger", logical(1))))
   for (q in bank$questions) {
     if (q$format == "pair_larger") {
       ids <- as.integer(sub("^Sector ", "", vapply(q$options, function(o) o$shown, character(1))))

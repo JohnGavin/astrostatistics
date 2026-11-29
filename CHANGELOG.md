@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-29 (quiz-bank tests: roborev 15860 findings still open; 16067 checked)
+
+### Completed
+- `tests/testthat/test-quiz-bank.R` only. Test 2 now also checks the stem and explanation of every question: no raw 6-decimal value, the correct option's text appears in a number question's explanation, and each pair question's explanation shows both sectors' lengths formatted from `values.json`. Tests 4, 5 and 6 assert that pair questions exist before looping over them (the loops no longer pass on none). Test 3's rounding-collision case uses five factors that all round to the truth's text (1.00001 .. 1.000035), so only the collision, not the option count, can cause the skip.
+- Seen red first, each by changing the input and not the code: planting `0.662747877410766` in an explanation fails test 2 (2 failed); a ratio window that yields no pair question fails test 4 (1 failed); distinct factors in the test 3 case fail it (3 failed). Restored: 9 tests, 286 expectations, 0 failed.
+- Roborev 15860 findings 1 and 2 (unreachable thresholds) were already fixed on main (`expect_gte(checked, 6L)`, `expect_gte(n_mc, 5L)`).
+- Roborev 16067 checked: finding 1 already fixed (the amended files are tracked on main; `test-forecast.R` 39 tests, 253 expectations, 0 failed), findings 2 and 3 not changed (`R/signal_b.R` is protected; the drift table schema needs an owner decision).
+
 ## 2026-11-28 (tests run on the self-hosted Mac runner; guard test against hosted minutes; GitHub #39)
 
 ### Completed
