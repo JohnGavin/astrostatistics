@@ -1,0 +1,14 @@
+name: fixture
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: x
+  cancel-in-progress: true
+jobs:
+  tests:
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - run: echo ok
