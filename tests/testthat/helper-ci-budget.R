@@ -1,8 +1,10 @@
 # The checker behind tests/testthat/test-ci-budget.R (astrostatistics#39, llm#1873).
 #
-# While this repo is private its GitHub-hosted Actions minutes come out of a 2,000-minute monthly allowance shared
-# with every other private repo; November used 1,512 of them here. The bound is structural: every workflow job runs
-# on the self-hosted runner, and a workflow cannot start on every branch push or on a schedule.
+# A private repo's GitHub-hosted Actions minutes come out of a 2,000-minute monthly allowance shared with the owner's
+# other private repos (November 2026 used 1,512 of them here). This repo is now public, so hosted minutes are free,
+# but the bound stays structural: a hosted job needs the named reason `# hosted-ok: public repo` above its
+# `runs-on:` (so a hosted runner is a decision, not a default), and a workflow cannot start on every branch push or on
+# a schedule. A self-hosted runner must never be attached to a public repo: fork pull requests could run code on it.
 #
 # ci_budget_check(path) returns one row per broken rule: file, job ("(workflow)" for a trigger rule), rule, message.
 # No rows means the workflow follows every rule. The rules:
