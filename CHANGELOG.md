@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29 (tests back on GitHub-hosted runners now the repo is public; GitHub #39 step 3)
+
+### Completed
+- `.github/workflows/tests.yml`: `runs-on: ubuntu-24.04` under the line `# hosted-ok: public repo` (hosted minutes are free for a public repo). The Install Nix step and the Nix store cache restore and save steps are back, with the same pinned SHAs as before PR #40 (a cold Nix build takes 57-68 minutes without the cache). `timeout-minutes` 90. `fetch-depth: 0`, the draft skip, the concurrency cancel, the paths filters and `permissions` are unchanged. The header says why, that a public repo has 10 GB of cache storage, and that a self-hosted runner must never be attached to this public repo (fork pull requests could run code on it).
+- `tests/testthat/helper-ci-budget.R` comments updated for a public repo; no assertion or fixture changed.
+- `.claude/CLAUDE.md` Visibility row: public since 2026-11-29.
+
 ## 2026-11-29 (tests workflow: full-history checkout; refs #39)
 
 ### Completed
