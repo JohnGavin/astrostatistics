@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29 (tests workflow: full-history checkout; refs #39)
+
+### Completed
+- `.github/workflows/tests.yml`: the checkout step uses `fetch-depth: 0`. On a pull request run the default depth of 1 left no merge base with `origin/main`, so test 11 of `test-forecast-history.R` was an unlisted INDETERMINATE skip and the run exited 3 (run 46258356184). The skip is not added to `expected_skips.csv`; the check now runs in CI.
+
 ## 2026-11-29 (quiz-bank tests: roborev 15860 findings still open; 16067 checked)
 
 ### Completed
