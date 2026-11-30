@@ -677,7 +677,7 @@ list(
   rec_out_targets("forecast_bt_tables", "forecast_backtest", c("forecasts", "components", "observations", "scores")),
   tar_target(
     forecast_report,
-    list(drift = forecast_freeze_status$drift,
+    list(drift = forecast_drift_table(list(forecast_freeze_status, forecast_amended_status)),
          checks = forecast_checks_table(forecast_freeze_status, forecast_amended_status,
                                         list(forecast_shift_status, forecast_shift_sd_status)))
   ),
