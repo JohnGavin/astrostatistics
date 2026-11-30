@@ -701,7 +701,8 @@ list(
   tar_target(signal_b_stem, file.path(cfg_plans$plans_dir, cfg_signal_b$signal_b_frozen_stem)),
   tar_target(
     signal_b_freeze_files,
-    signal_b_freeze(signal_b_fc$table, paste0(signal_b_stem, ".csv"), paste0(signal_b_stem, ".sha256"), cfg_forecast)$files,
+    signal_b_freeze(signal_b_fc$table, paste0(signal_b_stem, ".csv"), paste0(signal_b_stem, ".sha256"), cfg_forecast,
+                    s110_cached = forecast_s110_cached(cfg_output$data_dir, cfg_fetch$sector, cfg_forecast))$files,
     format = "file"
   ),
   tar_target(

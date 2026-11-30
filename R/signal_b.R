@@ -168,7 +168,9 @@ signal_b_forecast <- function(search, tic, claimed_period_b, tol, cfg_timing, cf
 # is written once, with its hash; a present file's hash must match or the run stops. The one difference: with no
 # forecast and no file there is nothing to freeze, which is a status "none", not an error. Returns forecast_freeze()'s
 # list, or list(status = "none", sha256 = NA, files = character(), drift = <empty>).
-signal_b_freeze <- function(table, csv, sha_path, cfg_forecast, today = Sys.Date()) {
+# `s110_cached` is passed to forecast_freeze() for a first write (FALSE only with evidence that no Sector 110 data is cached;
+# NA, the default, and TRUE refuse); the pipeline passes forecast_s110_cached(...) (GitHub #42).
+signal_b_freeze <- function(table, csv, sha_path, cfg_forecast, today = Sys.Date(), s110_cached = NA) {
   if (!file.exists(csv) && nrow(table) == 0L) {
     return(list(status = "none", sha256 = NA_character_, files = character(),
                 drift = tibble::tibble(key = character(), column = character(), frozen = numeric(),
@@ -178,7 +180,7 @@ signal_b_freeze <- function(table, csv, sha_path, cfg_forecast, today = Sys.Date
   if (nrow(table) == 0L) {
     table <- utils::read.csv(csv, stringsAsFactors = FALSE)[0, , drop = FALSE]
   }
-  forecast_freeze(table, csv, sha_path, cfg_forecast, today)
+  forecast_freeze(table, csv, sha_path, cfg_forecast, today, s110_cached = s110_cached)
 }
 
 # The outcome table written to plans/ beside the search table: one row with the gate's outcome, what became of the
