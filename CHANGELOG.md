@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 (Signal B first freeze takes the cached-data probe; the drift table reports the amended forecast; refs GitHub #42)
+
+### Completed
+- Finding 2 (owner approved changing protected `R/signal_b.R`): `signal_b_freeze()` has a new argument `s110_cached = NA` and passes it to `forecast_freeze()`. Before, a first write of B's file would abort ("cannot be decided") once the B gate passed. The `signal_b_freeze_files` target passes `forecast_s110_cached(...)` like the other freeze targets. Status "none" for an empty table and verification of an existing file are unchanged. The protected-file check for `R/signal_b.R` in `test-b110.R` and `test-quiz-pages.R` is now a pinned hash (`tests/testthat/helper-protected-files.R`), updated in the same commit. Red first: the new test failed with `unused argument (s110_cached = NA)`; `FALSE` writes B's file in a tempdir, `NA` and `TRUE` refuse and write nothing.
+- Finding 3: `forecast_report$drift` held only the drift against the superseded original file. New `forecast_drift_table()` stacks the drift of the original and the amended freeze, with a first column `frozen_file` naming the file each row is compared with. Red first: `could not find function "forecast_drift_table"`.
+
+### Known Limitations
+- `plans/forecast_drift.csv` is not regenerated in this change (it keeps its old columns until the next pipeline run): its input `forecast_table` needs the full forecast fit chain over the light curves, and this checkout has no store for it. Follow-up: run the pipeline and commit the regenerated file (never edit it by hand). The frozen `plans/forecast_s110*` files are untouched.
+- No root `DESCRIPTION` exists, so there is no `Version:` to bump.
+
 ## 2026-11-29 (tests back on GitHub-hosted runners now the repo is public; GitHub #39 step 3)
 
 ### Completed
