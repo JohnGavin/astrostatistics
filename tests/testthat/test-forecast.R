@@ -577,6 +577,31 @@ test_that("drift is reported, not applied: a recomputed table that differs leave
   expect_equal(forecast_freeze(fewer, csv, sha, f$cfg, as.Date("2026-11-09"))$drift$note, "only in the frozen file")
 })
 
+test_that("the drift table names the frozen file each row is compared with, and includes the amended forecast (GitHub #42 finding 3)", {
+  f <- frozen_fixture()
+  d <- withr::local_tempdir()
+  orig <- forecast_freeze(f$table, file.path(d, "orig.csv"), file.path(d, "orig.sha256"), f$cfg, as.Date("2026-11-09"), s110_cached = FALSE)
+  amend <- forecast_freeze(f$table, file.path(d, "amend.csv"), file.path(d, "amend.sha256"), f$cfg, as.Date("2026-11-09"), s110_cached = FALSE)
+  moved <- f$table
+  i <- which(moved$row_type == "forecast")[1]
+  moved$median_btjd[i] <- moved$median_btjd[i] + 10 * f$cfg$forecast_drift_tol_d + 0.01
+  orig_v <- forecast_freeze(f$table, orig$files[1], orig$files[2], f$cfg, as.Date("2026-11-09"))        # no drift against the original
+  amend_v <- forecast_freeze(moved, amend$files[1], amend$files[2], f$cfg, as.Date("2026-11-09"))       # drift against the amended file only
+  tab <- forecast_drift_table(list(orig_v, amend_v))
+  expect_named(tab, c("frozen_file", "key", "column", "frozen", "recomputed", "note"))
+  expect_equal(tab$frozen_file, "amend.csv")
+  expect_equal(tab$column, "median_btjd")
+  both <- forecast_drift_table(list(forecast_freeze(moved, orig$files[1], orig$files[2], f$cfg, as.Date("2026-11-09")), amend_v))
+  expect_equal(both$frozen_file, c("orig.csv", "amend.csv"))
+  # no drift anywhere: an empty table of the same shape
+  none <- forecast_drift_table(list(orig_v))
+  expect_equal(nrow(none), 0L)
+  expect_named(none, names(tab))
+  # the pipeline's report target passes both statuses
+  targets_txt <- paste(readLines(file.path(project_root, "_targets.R"), warn = FALSE), collapse = "\n")
+  expect_match(targets_txt, "forecast_drift_table\\(list\\(forecast_freeze_status, forecast_amended_status\\)\\)")
+})
+
 test_that("the frozen file read back gives the forecast of record with its hash", {
   f <- frozen_fixture()
   d <- withr::local_tempdir()

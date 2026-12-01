@@ -510,13 +510,14 @@ test_that("no b110 target has the survey cutoff upstream, no target calls the ga
   expect_false(grepl("signal_b_keep|signal_b_a_centres|signal_b_search", txt))
 })
 
-test_that("R/confirm.R, R/confirm_fresh.R and R/signal_b.R are byte-identical to origin/main", {
+test_that("R/signal_b.R is the owner-approved version (GitHub #42), and R/confirm.R and R/confirm_fresh.R are byte-identical to origin/main", {
+  expect_identical(file_sha256(file.path(project_root, "R", "signal_b.R")), SIGNAL_B_R_SHA256)
   skip_if_not(nzchar(Sys.which("git")))
   ref <- suppressWarnings(system2("git", c("-C", project_root, "rev-parse", "--verify", "--quiet", "origin/main"),
                                   stdout = TRUE, stderr = FALSE))
   skip_if(length(ref) == 0L, "no origin/main in this checkout")
-  d <- system2("git", c("-C", project_root, "diff", "--no-ext-diff", "origin/main", "--", "R/confirm.R", "R/confirm_fresh.R",
-                        "R/signal_b.R"), stdout = TRUE)
+  d <- system2("git", c("-C", project_root, "diff", "--no-ext-diff", "origin/main", "--", "R/confirm.R", "R/confirm_fresh.R"),
+             stdout = TRUE)
   expect_identical(d, character(0))
 })
 

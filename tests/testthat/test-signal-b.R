@@ -191,13 +191,16 @@ test_that("B's own freeze: nothing to freeze is 'none'; written once; one change
   expect_equal(none$status, "none")
   expect_length(none$files, 0L)
   expect_false(file.exists(csv))
-  # signal_b_freeze() brings no evidence about cached Sector 110 data (R/signal_b.R is held byte-identical to origin/main by
-  # test-b110.R), so forecast_freeze() refuses its first write as undecidable and writes nothing (GitHub #30 finding 5); the file
-  # is then written through forecast_freeze() with the evidence, and signal_b_freeze() verifies it
+  # signal_b_freeze() takes the evidence about cached Sector 110 data (GitHub #42 finding 2) and passes it to
+  # forecast_freeze(): undecidable (NA, the default) and cached (TRUE) refuse the first write and write nothing (GitHub #30
+  # finding 5); FALSE writes the file, and a later call verifies it
   expect_error(signal_b_freeze(fc$table, csv, sha, cfg_fc, today), "cannot be decided")
+  expect_error(signal_b_freeze(fc$table, csv, sha, cfg_fc, today, s110_cached = NA), "cannot be decided")
+  expect_error(signal_b_freeze(fc$table, csv, sha, cfg_fc, today, s110_cached = TRUE), "already cached")
   expect_false(file.exists(csv))
-  w <- forecast_freeze(fc$table, csv, sha, cfg_fc, today, s110_cached = FALSE)
+  w <- signal_b_freeze(fc$table, csv, sha, cfg_fc, today, s110_cached = FALSE)
   expect_equal(w$status, "written")
+  expect_equal(w$files, c(csv, sha))
   expect_equal(w$sha256, file_sha256(csv))
   expect_equal(signal_b_freeze(fc$table, csv, sha, cfg_fc, today)$status, "verified")
   # a later run that finds no forecast still checks the frozen file, it does not forget it
@@ -215,6 +218,8 @@ test_that("B's own freeze: nothing to freeze is 'none'; written once; one change
   targets_txt <- paste(readLines(file.path(project_root, "_targets.R"), warn = FALSE), collapse = "\n")
   expect_match(targets_txt, "signal_b_stem, file.path\\(cfg_plans\\$plans_dir, cfg_signal_b\\$signal_b_frozen_stem\\)")
   expect_match(targets_txt, "signal_b_freeze\\(signal_b_fc\\$table, paste0\\(signal_b_stem")
+  # the target that writes B's file passes the probe, like the other freeze targets (GitHub #42 finding 2)
+  expect_true(grepl("signal_b_freeze_files,\\s*signal_b_freeze\\([^;]*s110_cached = forecast_s110_cached\\(", targets_txt))
 })
 
 # ---- the database --------------------------------------------------------------------------------------------------------

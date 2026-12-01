@@ -200,11 +200,12 @@ test_that("18. nothing outdated but the quiz's own targets; an empty baseline is
   names_only <- b[!startsWith(b, "#")]
   expect_gt(length(names_only), 20L)
   expect_match(b[1], paste0("^# ", length(names_only), " "))
-  # the protected files
+  # the protected files (R/signal_b.R is pinned by hash: GitHub #42)
+  expect_identical(file_sha256(file.path(project_root, "R", "signal_b.R")), SIGNAL_B_R_SHA256)
   skip_if(!nzchar(Sys.which("git")), "no git")
   has_main <- system2("git", c("-C", shQuote(project_root), "rev-parse", "--verify", "--quiet", "origin/main"), stdout = FALSE, stderr = FALSE) == 0L
   skip_if(!has_main, "no origin/main in this checkout")
-  protected <- c("R/fetch.R", "R/bin.R", "R/confirm.R", "R/confirm_fresh.R", "R/signal_b.R", "plans/forecast_s110.sha256")
+  protected <- c("R/fetch.R", "R/bin.R", "R/confirm.R", "R/confirm_fresh.R", "plans/forecast_s110.sha256")
   d <- system2("git", c("-C", shQuote(project_root), "diff", "--no-ext-diff", "--name-only", "origin/main", "--", protected, "'R/forecast*.R'"), stdout = TRUE)
   expect_identical(d, character(0))
   sha <- root_file("plans", "forecast_s110.sha256")
