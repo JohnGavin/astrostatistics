@@ -232,7 +232,56 @@ test_that("a stage appends one run-log row with the folder's size", {
   expect_gte(log$seconds_sum, 0)
 })
 
-# ---- the script: exit codes through a real Rscript --------------------------------------------------
+# ---- --record hashes the staged copy, not the live folder (GitHub issue #1, review 15222) ------------
+test_that("record with a staged copy and an unchanged live folder records the staged hashes, exit 0", {
+  fx <- make_publish_fixture()
+  expect_identical(stage(fx)$status, 0L)
+  expect_true(file.exists(file.path(fx$dest, ARTIFACT_STAGED_MANIFEST)))
+  rec <- record_artifact_publish("v-one", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(rec$status, 0L)
+  got <- utils::read.csv(fx$record, stringsAsFactors = FALSE, colClasses = "character")
+  want <- artifact_hash_table(fx$dest)
+  want <- want[!want$file %in% c("files_map.json", ARTIFACT_STAGED_MANIFEST), ]
+  expect_setequal(got$file, want$file)
+  expect_identical(got$sha256[match(want$file, got$file)], want$sha256)
+  expect_identical(unique(got$version_id), "v-one")
+})
+
+test_that("a live file changed after staging is exit 3 and nothing is recorded", {
+  fx <- make_publish_fixture()
+  expect_identical(stage(fx)$status, 0L)
+  writeLines("export const a = 999;", file.path(fx$folder, "lib", "a.js"))
+  rec <- record_artifact_publish("v-one", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(rec$status, 3L)
+  expect_match(rec$message, "INDETERMINATE.*lib/a.js")
+  expect_false(file.exists(fx$record))
+})
+
+test_that("a live file added or removed after staging, or an edited staged copy, is exit 3", {
+  fx <- make_publish_fixture()
+  stage(fx)
+  writeLines("x", file.path(fx$folder, "lib", "extra.js"))
+  expect_identical(record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)$status, 3L)
+  file.remove(file.path(fx$folder, "lib", "extra.js"))
+  file.remove(file.path(fx$folder, "lib", "a.js"))
+  expect_identical(record_artifact_publish("v-2", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)$status, 3L)
+  fx2 <- make_publish_fixture()
+  stage(fx2)
+  writeLines("tampered", file.path(fx2$dest, "lib", "a.js"))
+  expect_identical(record_artifact_publish("v-3", fx2$folder, fx2$record, staged = fx2$dest, quiet = TRUE)$status, 3L)
+  expect_false(file.exists(fx$record))
+  expect_false(file.exists(fx2$record))
+})
+
+test_that("a staged folder with no manifest, or a missing one, is exit 3", {
+  fx <- make_publish_fixture()
+  stage(fx)
+  file.remove(file.path(fx$dest, ARTIFACT_STAGED_MANIFEST))
+  expect_identical(record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)$status, 3L)
+  expect_identical(record_artifact_publish("v-1", fx$folder, fx$record, staged = file.path(fx$root, "nowhere"), quiet = TRUE)$status, 3L)
+})
+
+# ---- the script: exit codes through a real Rscript -------------------------------------------------- --------------------------------------------------
 # A scratch copy of the project (config, R/, the script) so nothing real is touched.
 scratch_publish_project <- function() {
   root <- withr::local_tempdir(.local_envir = parent.frame())
