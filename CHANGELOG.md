@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-01 (artifact publish records the staged copy's hashes; roborev 15222, refs GitHub #1)
+
+### Completed
+- `stage_artifact_publish.R --dest` now writes `staged_hashes.csv` (file, bytes, sha256 of every copied file) into the dest folder, taken from the copy itself; a live file that changes during the copy is exit 3.
+- `--record VERSION_ID` now needs `--dest DIR` (the folder that was published) and records the staged copy's hashes from that manifest, not a fresh hash of the live `dashboard/_artifact/`. If the live folder or the staged copy no longer matches the manifest (a file changed, added or removed), it exits 3 (INDETERMINATE) and records nothing; stage again. Exit codes are unchanged: 0 / 1 / 2 / 3.
+- `record_artifact_publish()` has a `staged` argument; without it the old behaviour (hash the live folder) remains for direct callers.
+- Red first: the four new tests in `test-artifact-publish.R` failed (`unused argument (staged = ...)`, `object 'ARTIFACT_STAGED_MANIFEST' not found`).
+
+### Known Limitations
+- No root `DESCRIPTION` exists, so there is no `Version:` to bump.
+
 ## 2026-11-30 (Signal B first freeze takes the cached-data probe; the drift table reports the amended forecast; refs GitHub #42)
 
 ### Completed
