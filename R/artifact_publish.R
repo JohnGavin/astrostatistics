@@ -160,37 +160,54 @@ artifact_table_differences <- function(a, b, a_name, b_name) {
     })
 }
 
-# The staged copy's hashes for --record: the manifest, after checking that the copy still
-# matches it and that the live folder still matches it. Returns list(hashes, error).
+# The staged copy's hashes for --record. What was published is the staged copy, so the rows
+# come from the copy as hashed now, once it agrees with its manifest (same files, same
+# sha256, no file listed twice). The live folder is only compared: a difference or a failure
+# to hash it is a `note` for the message, never a reason to refuse, because the live
+# folder is not what was published. Returns list(hashes, error, note).
 artifact_staged_hashes <- function(staged, folder, sha_fn) {
+  flat <- function(x) gsub("\n", " ", x)
+  fail <- function(msg) list(hashes = NULL, error = msg, note = NULL)
   manifest <- file.path(staged, ARTIFACT_STAGED_MANIFEST)
   if (!file.exists(manifest)) {
-    return(list(hashes = NULL, error = sprintf("%s has no %s; stage it again with --dest", staged, ARTIFACT_STAGED_MANIFEST)))
+    return(fail(sprintf("%s has no %s; stage and publish again with --dest", staged, ARTIFACT_STAGED_MANIFEST)))
   }
   want <- tryCatch(utils::read.csv(manifest, stringsAsFactors = FALSE, colClasses = "character"), error = function(e) conditionMessage(e))
   if (is.character(want) || !identical(names(want), c("file", "bytes", "sha256"))) {
-    return(list(hashes = NULL, error = sprintf("%s cannot be read as a hash manifest", manifest)))
+    return(fail(sprintf("%s cannot be read as a hash manifest", manifest)))
+  }
+  if (anyDuplicated(want$file) > 0) {
+    return(fail(sprintf("%s lists the same file more than once: %s", manifest, paste(unique(want$file[duplicated(want$file)]), collapse = ", "))))
   }
   copy <- tryCatch(artifact_hash_table(staged, sha_fn), error = function(e) conditionMessage(e))
-  live <- tryCatch(artifact_hash_table(folder, sha_fn), error = function(e) conditionMessage(e))
-  if (is.character(copy) || is.character(live)) {
-    return(list(hashes = NULL, error = paste("could not take sha256:", gsub("\n", " ", c(copy, live)[vapply(list(copy, live), is.character, logical(1))][1]))))
+  if (is.character(copy)) {
+    return(fail(paste("could not take sha256 of the staged copy:", flat(copy))))
   }
   copy <- copy[!copy$file %in% ARTIFACT_DEST_NON_ARTIFACT, , drop = FALSE]
-  bad <- c(artifact_table_differences(want, copy, "the manifest", "the staged copy"),
-           artifact_table_differences(want, live, "the staged copy", "the live folder"))
-  if (length(bad) > 0) {
-    return(list(hashes = NULL, error = paste0("the live folder or the staged copy changed since staging, so what was published cannot be recorded; stage again: ",
-                                              paste(bad, collapse = "; "))))
+  if (nrow(copy) == 0) {
+    return(fail(sprintf("the staged copy %s holds no files, so there is nothing to record", staged)))
   }
-  list(hashes = data.frame(file = want$file, bytes = as.numeric(want$bytes), sha256 = want$sha256, stringsAsFactors = FALSE), error = NULL)
+  bad <- artifact_table_differences(want, copy, "the manifest", "the staged copy")
+  if (length(bad) > 0) {
+    return(fail(paste0("the staged copy no longer matches its manifest, so what was published cannot be recorded; stage and publish again: ",
+                       paste(bad, collapse = "; "))))
+  }
+  live <- tryCatch(artifact_hash_table(folder, sha_fn), error = function(e) conditionMessage(e))
+  note <- if (is.character(live)) {
+    paste("the live folder could not be hashed to compare it:", flat(live))
+  } else {
+    d <- artifact_table_differences(copy, live, "the staged copy", "the live folder")
+    if (length(d) > 0) paste0("the live folder differs from what was published (", paste(d, collapse = "; "), "); the record holds the staged copy")
+  }
+  list(hashes = copy, error = NULL, note = note)
 }
 
-# Append the folder's files as one version of the record. Returns list(status, message).
-# With `staged` (the --dest folder of the stage), the hashes recorded are the staged
-# copy's manifest, and a live folder or copy that no longer matches it is exit 3.
-# Without it, the live folder is hashed as it is now.
-record_artifact_publish <- function(version_id, folder, record_csv, sha_fn = file_sha256, now = Sys.time(), quiet = FALSE, staged = NULL) {
+# Append the files of one version to the record. Returns list(status, message).
+# `source` is named, never defaulted silently: "staged" (the default) records the staged
+# copy `staged` (the --dest folder of the stage) as it was published; "live" hashes the
+# live `folder` as it is now (the old behaviour, for callers with no staged copy).
+record_artifact_publish <- function(version_id, folder, record_csv, source = "staged", staged = NULL, sha_fn = file_sha256,
+                                    now = Sys.time(), quiet = FALSE) {
   say <- function(...) if (!quiet) cat(..., "\n", sep = "")
   done <- function(status, msg) {
     say(msg)
@@ -198,6 +215,15 @@ record_artifact_publish <- function(version_id, folder, record_csv, sha_fn = fil
   }
   if (!is.character(version_id) || length(version_id) != 1L || is.na(version_id) || !nzchar(version_id)) {
     return(done(2L, "usage: --record needs a version id"))
+  }
+  if (!identical(source, "staged") && !identical(source, "live")) {
+    return(done(2L, "usage: source is \"staged\" or \"live\""))
+  }
+  if (identical(source, "staged") && is.null(staged)) {
+    return(done(2L, "usage: --record needs the staged folder (--dest) it records; source = \"live\" records the live folder instead"))
+  }
+  if (identical(source, "live") && !is.null(staged)) {
+    return(done(2L, "usage: a staged folder goes with source = \"staged\", not \"live\""))
   }
   if (!dir.exists(folder)) {
     return(done(3L, sprintf("INDETERMINATE: the folder %s does not exist; build it first", folder)))
@@ -209,11 +235,13 @@ record_artifact_publish <- function(version_id, folder, record_csv, sha_fn = fil
   if (!is.null(old$all) && version_id %in% old$all$version_id) {
     return(done(2L, sprintf("version id %s is already in %s; records are appended, never rewritten", version_id, record_csv)))
   }
-  if (is.null(staged)) {
+  note <- NULL
+  if (identical(source, "live")) {
     hashes <- tryCatch(artifact_hash_table(folder, sha_fn), error = function(e) conditionMessage(e))
     if (is.character(hashes)) {
       return(done(3L, paste("INDETERMINATE: could not take sha256 of the folder:", gsub("\n", " ", hashes))))
     }
+    from <- "the live folder"
   } else {
     if (!dir.exists(staged)) {
       return(done(3L, sprintf("INDETERMINATE: the staged folder %s does not exist; stage it first with --dest", staged)))
@@ -223,13 +251,16 @@ record_artifact_publish <- function(version_id, folder, record_csv, sha_fn = fil
       return(done(3L, paste("INDETERMINATE:", got$error)))
     }
     hashes <- got$hashes
+    note <- got$note
+    from <- sprintf("the staged copy %s", staged)
   }
   rows <- data.frame(file = hashes$file, bytes = format(hashes$bytes, scientific = FALSE, trim = TRUE), sha256 = hashes$sha256,
                      published_utc = format(now, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"), version_id = version_id, stringsAsFactors = FALSE)
   all <- rbind(old$all, rows)
   dir.create(dirname(record_csv), showWarnings = FALSE, recursive = TRUE)
   utils::write.csv(all, record_csv, row.names = FALSE)
-  done(0L, sprintf("recorded %d files as version %s in %s", nrow(rows), version_id, record_csv))
+  done(0L, paste0(sprintf("recorded %d files from %s as version %s in %s", nrow(rows), from, version_id, record_csv),
+                  if (!is.null(note)) paste0("; note: ", note)))
 }
 
 # ---- the stage --------------------------------------------------------------------------------------
@@ -264,6 +295,13 @@ stage_artifact_publish <- function(root, dest, folder = file.path(root, ARTIFACT
   }
   if (!dir.exists(folder) || length(artifact_folder_files(folder)) == 0) {
     msg <- sprintf("the folder %s is missing or empty; build it first (--build)", folder)
+    say("INDETERMINATE: ", msg)
+    return(out(3L, msg))
+  }
+
+  reserved <- intersect(artifact_folder_files(folder), ARTIFACT_DEST_NON_ARTIFACT)
+  if (length(reserved) > 0) {
+    msg <- sprintf("the folder %s holds %s, a name the stage writes itself; remove it from the build", folder, paste(reserved, collapse = " and "))
     say("INDETERMINATE: ", msg)
     return(out(3L, msg))
   }
@@ -329,14 +367,22 @@ stage_artifact_publish <- function(root, dest, folder = file.path(root, ARTIFACT
     say("INDETERMINATE: ", msg)
     return(out(3L, msg))
   }
-  utils::write.csv(copy_hashes, file.path(dest, ARTIFACT_STAGED_MANIFEST), row.names = FALSE)
   keys <- sort(c(setdiff(hashes$file, "index.html"), removed))
   esc <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE))
   entries <- sprintf("  %s: %s", vapply(keys, esc, character(1)), ifelse(keys %in% removed, "null", vapply(keys, esc, character(1))))
   map <- file.path(dest, "files_map.json")
   sep <- rep(",", length(entries))
   sep[length(sep)] <- ""
-  writeLines(c("{", paste0(entries, sep), "}"), map)
+  wrote <- tryCatch({
+    utils::write.csv(copy_hashes, file.path(dest, ARTIFACT_STAGED_MANIFEST), row.names = FALSE)
+    writeLines(c("{", paste0(entries, sep), "}"), map)
+    NULL
+  }, error = function(e) gsub("\n", " ", conditionMessage(e)), warning = function(w) gsub("\n", " ", conditionMessage(w)))
+  if (!is.null(wrote)) {
+    msg <- sprintf("could not write the manifest or the files map into %s: %s", dest, wrote)
+    say("INDETERMINATE: ", msg)
+    return(out(3L, msg))
+  }
 
   say("CHANGED/NEW (read these before publishing): ", length(changed) + length(new))
   if (length(changed) + length(new) > 0) say(paste0("  ", c(sprintf("CHANGED %s", changed), sprintf("NEW     %s", new)), collapse = "\n"))

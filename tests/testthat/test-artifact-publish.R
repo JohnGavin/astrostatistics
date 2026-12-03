@@ -132,7 +132,7 @@ test_that("artifact_problems() findings fail the stage and are listed", {
 
 test_that("a file changed since the record is CHANGED, a new one NEW, the rest UNCHANGED", {
   fx <- make_publish_fixture()
-  rec <- record_artifact_publish("v-one", fx$folder, fx$record)
+  rec <- record_artifact_publish("v-one", fx$folder, fx$record, source = "live")
   expect_identical(rec$status, 0L)
   writeLines("export const a = 2;", file.path(fx$folder, "lib", "a.js"))
   writeLines("export const b = 1;", file.path(fx$folder, "lib", "b.js"))
@@ -147,7 +147,7 @@ test_that("a file changed since the record is CHANGED, a new one NEW, the rest U
 
 test_that("a file removed since the record is null in the files map and listed REMOVED", {
   fx <- make_publish_fixture()
-  record_artifact_publish("v-one", fx$folder, fx$record)
+  record_artifact_publish("v-one", fx$folder, fx$record, source = "live")
   file.remove(file.path(fx$folder, "lib", "a.js"))
   r <- stage(fx)
   expect_identical(r$status, 0L)
@@ -161,7 +161,7 @@ test_that("a file removed since the record is null in the files map and listed R
 
 test_that("after a record, an unchanged folder is all UNCHANGED", {
   fx <- make_publish_fixture()
-  record_artifact_publish("v-one", fx$folder, fx$record)
+  record_artifact_publish("v-one", fx$folder, fx$record, source = "live")
   r <- stage(fx)
   expect_identical(r$status, 0L)
   expect_length(r$changed, 0)
@@ -172,9 +172,9 @@ test_that("after a record, an unchanged folder is all UNCHANGED", {
 
 test_that("the comparison is with the latest recorded version, not an older one", {
   fx <- make_publish_fixture()
-  record_artifact_publish("v-one", fx$folder, fx$record)
+  record_artifact_publish("v-one", fx$folder, fx$record, source = "live")
   writeLines("export const a = 2;", file.path(fx$folder, "lib", "a.js"))
-  record_artifact_publish("v-two", fx$folder, fx$record)
+  record_artifact_publish("v-two", fx$folder, fx$record, source = "live")
   r <- stage(fx)
   expect_length(r$changed, 0)
   rec <- utils::read.csv(fx$record, stringsAsFactors = FALSE, colClasses = "character")
@@ -184,12 +184,12 @@ test_that("the comparison is with the latest recorded version, not an older one"
 
 test_that("a version id recorded twice is refused (exit 2) and nothing is appended", {
   fx <- make_publish_fixture()
-  record_artifact_publish("v-one", fx$folder, fx$record)
+  record_artifact_publish("v-one", fx$folder, fx$record, source = "live")
   n <- nrow(utils::read.csv(fx$record))
-  again <- record_artifact_publish("v-one", fx$folder, fx$record)
+  again <- record_artifact_publish("v-one", fx$folder, fx$record, source = "live")
   expect_identical(again$status, 2L)
   expect_identical(nrow(utils::read.csv(fx$record)), n)
-  expect_identical(record_artifact_publish("", fx$folder, fx$record)$status, 2L)
+  expect_identical(record_artifact_publish("", fx$folder, fx$record, source = "live")$status, 2L)
 })
 
 test_that("--dest inside the repo, or a non-empty --dest, exits 2 and writes nothing", {
@@ -216,8 +216,8 @@ test_that("a missing folder, or no way to compute sha256, exits 3 (could not dec
   r2 <- stage(fx, sha_fn = broken)
   expect_identical(r2$status, 3L)
   expect_false(dir.exists(fx$dest))
-  expect_identical(record_artifact_publish("v-x", fx$folder, fx$record, sha_fn = broken)$status, 3L)
-  expect_identical(record_artifact_publish("v-x", file.path(fx$root, "nowhere"), fx$record)$status, 3L)
+  expect_identical(record_artifact_publish("v-x", fx$folder, fx$record, source = "live", sha_fn = broken)$status, 3L)
+  expect_identical(record_artifact_publish("v-x", file.path(fx$root, "nowhere"), fx$record, source = "live")$status, 3L)
 })
 
 test_that("a stage appends one run-log row with the folder's size", {
@@ -233,58 +233,193 @@ test_that("a stage appends one run-log row with the folder's size", {
 })
 
 # ---- --record hashes the staged copy, not the live folder (GitHub issue #1, review 15222) ------------
-test_that("record with a staged copy and an unchanged live folder records the staged hashes, exit 0", {
+rec_files <- function(fx) utils::read.csv(fx$record, stringsAsFactors = FALSE, colClasses = "character")
+
+test_that("record with a staged copy records the copy's hashes, exit 0, and names the source", {
   fx <- make_publish_fixture()
   expect_identical(stage(fx)$status, 0L)
   expect_true(file.exists(file.path(fx$dest, ARTIFACT_STAGED_MANIFEST)))
   rec <- record_artifact_publish("v-one", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
   expect_identical(rec$status, 0L)
-  got <- utils::read.csv(fx$record, stringsAsFactors = FALSE, colClasses = "character")
+  expect_match(rec$message, "from the staged copy")
+  expect_no_match(rec$message, "note:")
+  got <- rec_files(fx)
   want <- artifact_hash_table(fx$dest)
-  want <- want[!want$file %in% c("files_map.json", ARTIFACT_STAGED_MANIFEST), ]
+  want <- want[!want$file %in% ARTIFACT_DEST_NON_ARTIFACT, ]
   expect_setequal(got$file, want$file)
   expect_identical(got$sha256[match(want$file, got$file)], want$sha256)
+  expect_identical(got$bytes[match(want$file, got$file)], format(want$bytes, scientific = FALSE, trim = TRUE))
   expect_identical(unique(got$version_id), "v-one")
 })
 
-test_that("a live file changed after staging is exit 3 and nothing is recorded", {
+test_that("record has no silent default: no staged folder is exit 2; the live folder needs source = 'live' and is named", {
+  fx <- make_publish_fixture()
+  r <- record_artifact_publish("v-one", fx$folder, fx$record, quiet = TRUE)
+  expect_identical(r$status, 2L)
+  expect_match(r$message, "needs the staged folder")
+  expect_false(file.exists(fx$record))
+  stage(fx)
+  expect_identical(record_artifact_publish("v-one", fx$folder, fx$record, source = "live", staged = fx$dest, quiet = TRUE)$status, 2L)
+  expect_identical(record_artifact_publish("v-one", fx$folder, fx$record, source = "nowhere", quiet = TRUE)$status, 2L)
+  live <- record_artifact_publish("v-one", fx$folder, fx$record, source = "live", quiet = TRUE)
+  expect_identical(live$status, 0L)
+  expect_match(live$message, "from the live folder")
+})
+
+test_that("a live folder that moved on after staging does not block the record: the copy is recorded, the message has a note", {
   fx <- make_publish_fixture()
   expect_identical(stage(fx)$status, 0L)
   writeLines("export const a = 999;", file.path(fx$folder, "lib", "a.js"))
+  writeLines("x", file.path(fx$folder, "lib", "extra.js"))
+  file.remove(file.path(fx$folder, "data", "stars.json"))
   rec <- record_artifact_publish("v-one", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
-  expect_identical(rec$status, 3L)
-  expect_match(rec$message, "INDETERMINATE.*lib/a.js")
-  expect_false(file.exists(fx$record))
+  expect_identical(rec$status, 0L)
+  expect_match(rec$message, "note: the live folder differs from what was published")
+  expect_match(rec$message, "lib/a.js differs")
+  expect_match(rec$message, "lib/extra.js is in the live folder")
+  got <- rec_files(fx)
+  expect_true("data/stars.json" %in% got$file)
+  expect_false("lib/extra.js" %in% got$file)
+  expect_identical(got$sha256[got$file == "lib/a.js"], file_sha256(file.path(fx$dest, "lib", "a.js")))
+  # the next stage sees the moved-on live folder as changed since this publish
+  r <- stage(fx, dest = file.path(withr::local_tempdir(), "p2"))
+  expect_true("lib/a.js" %in% r$changed)
 })
 
-test_that("a live file added or removed after staging, or an edited staged copy, is exit 3", {
+test_that("an edited staged copy, or a file added to it, is exit 3, with the reason, and nothing is recorded", {
   fx <- make_publish_fixture()
   stage(fx)
-  writeLines("x", file.path(fx$folder, "lib", "extra.js"))
-  expect_identical(record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)$status, 3L)
-  file.remove(file.path(fx$folder, "lib", "extra.js"))
-  file.remove(file.path(fx$folder, "lib", "a.js"))
-  expect_identical(record_artifact_publish("v-2", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)$status, 3L)
+  writeLines("tampered", file.path(fx$dest, "lib", "a.js"))
+  r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(r$status, 3L)
+  expect_match(r$message, "INDETERMINATE: the staged copy no longer matches its manifest.*stage and publish again.*lib/a.js differs")
   fx2 <- make_publish_fixture()
   stage(fx2)
-  writeLines("tampered", file.path(fx2$dest, "lib", "a.js"))
-  expect_identical(record_artifact_publish("v-3", fx2$folder, fx2$record, staged = fx2$dest, quiet = TRUE)$status, 3L)
+  writeLines("x", file.path(fx2$dest, "lib", "added.js"))
+  r2 <- record_artifact_publish("v-2", fx2$folder, fx2$record, staged = fx2$dest, quiet = TRUE)
+  expect_identical(r2$status, 3L)
+  expect_match(r2$message, "lib/added.js is in the staged copy but not in the manifest")
   expect_false(file.exists(fx$record))
   expect_false(file.exists(fx2$record))
 })
 
-test_that("a staged folder with no manifest, or a missing one, is exit 3", {
+test_that("a staged folder with no manifest, or a missing one, is exit 3 with the reason and no record", {
   fx <- make_publish_fixture()
   stage(fx)
   file.remove(file.path(fx$dest, ARTIFACT_STAGED_MANIFEST))
-  expect_identical(record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)$status, 3L)
-  expect_identical(record_artifact_publish("v-1", fx$folder, fx$record, staged = file.path(fx$root, "nowhere"), quiet = TRUE)$status, 3L)
+  r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(r$status, 3L)
+  expect_match(r$message, "INDETERMINATE: .* has no staged_hashes.csv; stage and publish again")
+  r2 <- record_artifact_publish("v-1", fx$folder, fx$record, staged = file.path(fx$root, "nowhere"), quiet = TRUE)
+  expect_identical(r2$status, 3L)
+  expect_match(r2$message, "the staged folder .* does not exist")
+  expect_false(file.exists(fx$record))
 })
 
-# ---- the script: exit codes through a real Rscript -------------------------------------------------- --------------------------------------------------
+test_that("a malformed manifest (wrong columns, unreadable, a file listed twice) is exit 3 with the reason", {
+  fx <- make_publish_fixture()
+  stage(fx)
+  m <- file.path(fx$dest, ARTIFACT_STAGED_MANIFEST)
+  good <- readLines(m)
+  writeLines(c("name,size,hash", "a,1,x"), m)
+  r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(r$status, 3L)
+  expect_match(r$message, "cannot be read as a hash manifest")
+  writeLines(character(), m)
+  expect_match(record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)$message, "cannot be read as a hash manifest")
+  writeLines(c(good, good[2]), m)
+  r3 <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(r3$status, 3L)
+  expect_match(r3$message, "lists the same file more than once")
+  expect_false(file.exists(fx$record))
+})
+
+test_that("odd bytes in the manifest do not reach the record: the rows come from the freshly hashed copy", {
+  fx <- make_publish_fixture()
+  stage(fx)
+  m <- file.path(fx$dest, ARTIFACT_STAGED_MANIFEST)
+  man <- utils::read.csv(m, colClasses = "character")
+  man$bytes <- "not-a-number"
+  utils::write.csv(man, m, row.names = FALSE)
+  r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(r$status, 0L)
+  got <- rec_files(fx)
+  expect_false(anyNA(suppressWarnings(as.numeric(got$bytes))))
+  expect_identical(got$bytes[got$file == "index.html"], as.character(file.size(file.path(fx$dest, "index.html"))))
+})
+
+test_that("an empty staged copy with a header-only manifest is exit 3 (nothing to record), not a crash", {
+  fx <- make_publish_fixture()
+  dir.create(fx$dest)
+  writeLines("\"file\",\"bytes\",\"sha256\"", file.path(fx$dest, ARTIFACT_STAGED_MANIFEST))
+  r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(r$status, 3L)
+  expect_match(r$message, "holds no files, so there is nothing to record")
+  expect_false(file.exists(fx$record))
+})
+
+test_that("a sha256 failure on the staged copy shows the real error text, not a flattened data frame", {
+  fx <- make_publish_fixture()
+  stage(fx)
+  boom_on_copy <- function(path) if (startsWith(path, fx$dest)) stop("copy hash boom") else file_sha256(path)
+  r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, sha_fn = boom_on_copy, quiet = TRUE)
+  expect_identical(r$status, 3L)
+  expect_match(r$message, "could not take sha256 of the staged copy: .*copy hash boom")
+  boom_on_live <- function(path) if (startsWith(path, fx$folder)) stop("live hash boom") else file_sha256(path)
+  r2 <- record_artifact_publish("v-2", fx$folder, fx$record, staged = fx$dest, sha_fn = boom_on_live, quiet = TRUE)
+  expect_identical(r2$status, 0L)   # the live folder is only compared
+  expect_match(r2$message, "note: the live folder could not be hashed to compare it: .*live hash boom")
+})
+
+test_that("a live file that changes while it is copied is exit 3 and names it; an unhashable staged copy is exit 3", {
+  fx <- make_publish_fixture()
+  seen <- 0L
+  racy <- function(path) {
+    if (basename(path) == "a.js") {
+      seen <<- seen + 1L
+      if (seen == 2L) return(strrep("0", 64))
+    }
+    file_sha256(path)
+  }
+  r <- stage(fx, sha_fn = racy)
+  expect_identical(r$status, 3L)
+  expect_match(r$problems, "the live folder changed while it was copied: .*lib/a.js differs between the live folder and the staged copy")
+  expect_false(file.exists(file.path(fx$dest, ARTIFACT_STAGED_MANIFEST)))
+  fx2 <- make_publish_fixture()
+  no_copy <- function(path) if (startsWith(path, fx2$dest)) stop("copy boom") else file_sha256(path)
+  r2 <- stage(fx2, sha_fn = no_copy)
+  expect_identical(r2$status, 3L)
+  expect_match(r2$problems, "could not take sha256 of the staged copy: .*copy boom")
+})
+
+test_that("a manifest or map that cannot be written is exit 3, not an uncaught error", {
+  skip_if(identical(Sys.info()[["user"]], "root"), "a read-only folder does not stop root")
+  fx <- make_publish_fixture()
+  lock <- function(path) {
+    if (startsWith(path, fx$dest)) Sys.chmod(fx$dest, "555")
+    file_sha256(path)
+  }
+  withr::defer(Sys.chmod(fx$dest, "755"))
+  r <- stage(fx, sha_fn = lock)
+  expect_identical(r$status, 3L)
+  expect_match(r$problems, "could not write the manifest or the files map into")
+})
+
+test_that("a build folder that holds staged_hashes.csv or files_map.json is refused (exit 3) and nothing is copied", {
+  for (name in ARTIFACT_DEST_NON_ARTIFACT) {
+    fx <- make_publish_fixture()
+    writeLines("planted", file.path(fx$folder, name))
+    r <- stage(fx)
+    expect_identical(r$status, 3L)
+    expect_match(r$problems, paste0("holds ", name, ", a name the stage writes itself"), fixed = FALSE)
+    expect_false(dir.exists(fx$dest))
+  }
+})
+
+# ---- the script: exit codes through a real Rscript ----------------------------------------------------
 # A scratch copy of the project (config, R/, the script) so nothing real is touched.
-scratch_publish_project <- function() {
-  root <- withr::local_tempdir(.local_envir = parent.frame())
+scratch_publish_project <- function(env = parent.frame()) {
+  root <- withr::local_tempdir(.local_envir = env)
   file.copy(file.path(project_root, "config.R"), root)
   file.copy(file.path(project_root, "R"), root, recursive = TRUE)
   dir.create(file.path(root, "scripts"))
@@ -294,6 +429,18 @@ scratch_publish_project <- function() {
 run_stage_script <- function(root, args) {
   processx::run(file.path(R.home("bin"), "Rscript"), c("--vanilla", file.path(root, "scripts", "stage_artifact_publish.R"), args),
                 wd = root, error_on_status = FALSE)
+}
+# The scratch project plus a small built folder, and a file sourced last that replaces
+# artifact_problems() with "no problems" (the checks are tested on their own).
+scratch_project_with_artifact <- function(env = parent.frame()) {
+  root <- scratch_publish_project(env)
+  writeLines("artifact_problems <- function(dir, allow_path) data.frame(check = character(), file = character(), detail = character())",
+             file.path(root, "R", "zz_no_problems.R"))
+  folder <- file.path(root, ARTIFACT_DIR)
+  dir.create(file.path(folder, "lib"), recursive = TRUE)
+  writeLines("<p>page</p>", file.path(folder, "index.html"))
+  writeLines("export const a = 1;", file.path(folder, "lib", "a.js"))
+  root
 }
 
 test_that("the script exits 2 on usage errors and on a --dest inside the repo, 3 on a missing folder", {
@@ -307,4 +454,34 @@ test_that("the script exits 2 on usage errors and on a --dest inside the repo, 3
   expect_identical(missing$status, 3L, info = missing$stderr)
   expect_match(paste(missing$stdout, missing$stderr), "INDETERMINATE")
   expect_identical(run_stage_script(root, c("--record"))$status, 2L)
+})
+
+test_that("the script: --record with --dest records the staged copy (exit 0); a tampered copy is exit 3 and writes no record; no --dest is exit 2", {
+  root <- scratch_project_with_artifact()
+  dest <- file.path(withr::local_tempdir(), "publish")
+  staged <- run_stage_script(root, c("--dest", dest))
+  expect_identical(staged$status, 0L, info = paste(staged$stdout, staged$stderr))
+  record <- file.path(root, ARTIFACT_RECORD_CSV)
+
+  no_dest <- run_stage_script(root, c("--record", "v"))
+  expect_identical(no_dest$status, 2L)
+  expect_match(no_dest$stderr, "--dest is needed")
+  expect_false(file.exists(record))
+
+  # the live folder moves on after staging: recorded from the copy, with a note
+  writeLines("export const a = 2;", file.path(root, ARTIFACT_DIR, "lib", "a.js"))
+  # the staged copy is edited after staging: refused
+  writeLines("tampered", file.path(dest, "lib", "a.js"))
+  bad <- run_stage_script(root, c("--record", "v", "--dest", dest))
+  expect_identical(bad$status, 3L, info = paste(bad$stdout, bad$stderr))
+  expect_match(paste(bad$stdout, bad$stderr), "the staged copy no longer matches its manifest")
+  expect_false(file.exists(record))
+
+  writeLines("export const a = 1;", file.path(dest, "lib", "a.js"))
+  ok <- run_stage_script(root, c("--record", "v", "--dest", dest))
+  expect_identical(ok$status, 0L, info = paste(ok$stdout, ok$stderr))
+  expect_match(ok$stdout, "from the staged copy")
+  expect_match(ok$stdout, "note: the live folder differs from what was published")
+  got <- utils::read.csv(record, stringsAsFactors = FALSE, colClasses = "character")
+  expect_identical(got$sha256[got$file == "lib/a.js"], file_sha256(file.path(dest, "lib", "a.js")))
 })

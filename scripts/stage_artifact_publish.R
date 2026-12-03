@@ -11,8 +11,9 @@
 # --build      rebuild first with scripts/build_dashboard_artifact.R
 # --record ID  after a successful publish, append the STAGED copy's hashes (from the
 #              --dest folder it was published from) to plans/artifact_published.csv as
-#              version ID (the new "last publish"); exit 3 if the live folder or the copy
-#              no longer matches staged_hashes.csv, so stage again
+#              version ID (the new "last publish"); exit 3 if the copy no longer matches
+#              staged_hashes.csv (stage and publish again); a live folder that has moved
+#              on since staging is only a note in the message
 # Exit codes: 0 ready (or recorded), 1 a check failed, 2 usage, 3 could not decide
 # (folder missing, no sha256 tool, unreadable record or run log).
 args <- commandArgs(trailingOnly = TRUE)
@@ -35,7 +36,7 @@ rest <- args[!args %in% c("--dest", "--record", "--build", dest, record)]
 if (length(rest) > 0) usage(paste("unknown argument:", rest[1]))
 if (is.null(dest)) usage("--dest is needed (with --record, the folder that was staged and published)")
 if (!is.null(record) && build) usage("--build goes with staging, not with --record")
-if (!is.null(dest)) dest <- normalizePath(dest, mustWork = FALSE)   # relative to the caller's directory
+dest <- normalizePath(dest, mustWork = FALSE)   # relative to the caller's directory
 
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
 root <- if (length(this_file) == 1L) dirname(dirname(normalizePath(this_file))) else getwd()
