@@ -112,11 +112,64 @@ test_that("a refusal outranks an INDETERMINATE answer, and the shard mode asks t
   expect_false(asked)
 })
 
-test_that("pilot_assert_guard aborts with a class on a refusal or an indeterminate answer, and returns on a pass", {
-  expect_invisible(pilot_assert_guard(check()))
-  expect_error(pilot_assert_guard(check(repo = CONFIG$hf_repo)), class = "pilot_guard_refused")
-  expect_error(pilot_assert_guard(check(mode = "preflight", hub_fn = NULL)), class = "pilot_guard_indeterminate")
-  expect_error(pilot_assert_guard(check(repo = CONFIG$hf_repo)), "production dataset")
+test_that("the guard's reasons are printed by one function, with the state in front of each", {
+  out <- utils::capture.output(pilot_guard_report(check(repo = CONFIG$hf_repo)))
+  expect_true(all(startsWith(out, "REFUSE: ")))
+  expect_match(paste(out, collapse = " "), "production dataset")
+  expect_identical(utils::capture.output(pilot_guard_report(check())), character(0))
+})
+
+test_that("pilot_guard_run builds the guard from the settings and the project's own files, the same way for every script", {
+  cfgs <- all_configs()
+  files <- file.path(project_root, c("R", "scripts"))
+  ok <- pilot_guard_run(CONFIG_PILOT, good_prefix(), cfgs, files, mode = "shard")
+  expect_identical(ok$state, "PASS")
+  # the production dataset, taken from another config object, is refused
+  bad_cfg <- modifyList(CONFIG_PILOT, list(pilot_hf_repo = CONFIG$hf_repo))
+  expect_identical(pilot_guard_run(bad_cfg, good_prefix(), cfgs, files, mode = "shard")$state, "REFUSE")
+  # the production prefix, with the pilot root pointed at it
+  prod <- CONFIG_CCD_FULL$hf_prefix
+  expect_identical(pilot_guard_run(modifyList(CONFIG_PILOT, list(pilot_prefix_root = dirname(prod))), prod, cfgs, files,
+                                   mode = "shard")$state, "REFUSE")
+  # preflight asks the Hub through hub_fn
+  expect_identical(pilot_guard_run(CONFIG_PILOT, good_prefix(), cfgs, files, mode = "preflight", hub_fn = hub())$state, "PASS")
+  expect_identical(pilot_guard_run(CONFIG_PILOT, good_prefix(), cfgs, files, mode = "preflight", hub_fn = hub(prefix = 200L))$state,
+                   "REFUSE")
+})
+
+test_that("an INDETERMINATE answer carries the condition's message into its reason (not a bare 'none')", {
+  boom <- function(path) stop("Could not resolve host: huggingface.co")
+  r <- check(mode = "preflight", hub_fn = boom)
+  expect_identical(r$state, "INDETERMINATE")
+  expect_match(paste(r$reasons, collapse = " "), "Could not resolve host")
+  # the same through the real status function, whose own failure is turned into NA with a reason
+  via <- function(path) pilot_hub_status(path, get_fn = function(url) stop("SSL connect error"))
+  r2 <- check(mode = "preflight", hub_fn = via)
+  expect_identical(r2$state, "INDETERMINATE")
+  expect_match(paste(r2$reasons, collapse = " "), "SSL connect error")
+  # a function that returns something that is not one status code is INDETERMINATE too, and says so
+  r3 <- check(mode = "preflight", hub_fn = function(path) "yes")
+  expect_identical(r3$state, "INDETERMINATE")
+  expect_match(paste(r3$reasons, collapse = " "), "not one status code")
+  # the reason of a prefix question that failed, once the dataset answered
+  r4 <- check(mode = "preflight", hub_fn = function(path) if (grepl("/tree/main/", path, fixed = TRUE)) stop("reset by peer") else 200L)
+  expect_match(paste(r4$reasons, collapse = " "), "reset by peer")
+  expect_match(paste(r4$reasons, collapse = " "), "prefix")
+})
+
+test_that("a 401 or 403 from the Hub hints that the dataset may not be public", {
+  r <- check(mode = "preflight", hub_fn = hub(repo = 401L, prefix = 404L))
+  expect_identical(r$state, "INDETERMINATE")
+  expect_match(paste(r$reasons, collapse = " "), "HTTP 401")
+  expect_match(paste(r$reasons, collapse = " "), "is the dataset public?", fixed = TRUE)
+  r2 <- check(mode = "preflight", hub_fn = hub(repo = 200L, prefix = 403L))
+  expect_match(paste(r2$reasons, collapse = " "), "is the dataset public?", fixed = TRUE)
+  r3 <- check(mode = "preflight", hub_fn = hub(repo = 503L, prefix = 404L))
+  expect_false(grepl("public", paste(r3$reasons, collapse = " "), fixed = TRUE))
+})
+
+test_that("the old assertion helper is gone: the scripts use the guard's exit path and a process test holds it", {
+  expect_false(exists("pilot_assert_guard"))
 })
 
 test_that("the Hub status function maps an answer to a code and an error to NA", {
@@ -125,7 +178,9 @@ test_that("the Hub status function maps an answer to a code and an error to NA",
     expect_match(url, "^https://huggingface.co/api/datasets/a/b/tree/main/p$")
     404L
   }), 404L)
-  expect_identical(pilot_hub_status("a/b", get_fn = function(url) stop("offline")), NA_integer_)
+  off <- pilot_hub_status("a/b", get_fn = function(url) stop("offline"))
+  expect_true(is.na(off))
+  expect_identical(attr(off, "reason"), "offline")
 })
 
 test_that("a run label is lower case letters, digits and hyphens, and the prefix is built from the detector", {

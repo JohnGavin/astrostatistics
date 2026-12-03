@@ -8,6 +8,33 @@
 
 # ---- the detector and the shard -----------------------------------------------------------------
 
+# Detectors by star count, most stars first, ties to the lowest camera, then ccd: the order of ccd_choose(). The one
+# place the order is written: the detector check, the scripts and the run folder all take it from here.
+pilot_order_by_stars <- function(tab) {
+  tab[order(-tab$n_stars, tab$camera, tab$ccd), , drop = FALSE]
+}
+
+# The detector of a run (its `pilot_detector_rank`-th row of the committed `selection`) and the run's folder in the
+# pilot dataset: list(row, prefix). Stops on a rank outside the table or a label that is not allowed.
+pilot_run_target <- function(cfg, label, selection) {
+  sel <- pilot_order_by_stars(selection)
+  rank <- cfg$pilot_detector_rank
+  if (!is.numeric(rank) || length(rank) != 1L || is.na(rank) || rank < 1L || rank > nrow(sel)) {
+    cli::cli_abort("The detector rank must be one whole number from 1 to {nrow(sel)}.")
+  }
+  row <- sel[rank, , drop = FALSE]
+  list(row = row, prefix = pilot_prefix_for(cfg$sector, row$camera, row$ccd, label, cfg$pilot_prefix_root))
+}
+
+# A whole number written as 1 to 9 digits: that number; anything else (empty, a sign, a point, an exponent, a
+# space, too long, NA, more than one string) is NA. The text is checked before it is converted, so nothing warns.
+pilot_whole_number <- function(txt) {
+  if (!is.character(txt) || length(txt) != 1L || is.na(txt) || !grepl("^[0-9]{1,9}$", txt)) {
+    return(NA_integer_)
+  }
+  as.integer(txt)
+}
+
 # The pilot detector: the `rank`-th row, by star count, of the committed selection table (the same order as
 # ccd_choose(): most stars first, ties to the lowest camera, then ccd). `counts` is ccd_choose()'s counts table for
 # the live target list; the run stops when it does not reproduce the committed table for that detector (a changed
@@ -17,12 +44,12 @@ pilot_detector <- function(counts, selection, rank) {
   if (length(setdiff(need, names(selection))) > 0L || length(setdiff(need, names(counts))) > 0L) {
     cli::cli_abort("The selection and counts tables need the columns {.field {need}}.")
   }
-  sel <- selection[order(-selection$n_stars, selection$camera, selection$ccd), , drop = FALSE]
+  sel <- pilot_order_by_stars(selection)
   if (!is.numeric(rank) || length(rank) != 1L || is.na(rank) || rank < 1L || rank > nrow(sel)) {
     cli::cli_abort("The detector rank must be one whole number from 1 to {nrow(sel)}.")
   }
   row <- sel[rank, , drop = FALSE]
-  live <- counts[order(-counts$n_stars, counts$camera, counts$ccd), , drop = FALSE]
+  live <- pilot_order_by_stars(counts)
   if (nrow(live) < rank || !identical(as.character(live$label[rank]), as.character(row$label))) {
     cli::cli_abort(c("x" = "The live target list ranks a different detector at {rank} than the committed table.",
                      "i" = "Committed: {row$label}; live: {if (nrow(live) >= rank) live$label[rank] else 'none'}."))
@@ -60,8 +87,11 @@ pilot_peak_rss_bytes <- function(status_path = "/proc/self/status") {
   if (length(line) != 1L) {
     return(NA_real_)
   }
-  kb <- suppressWarnings(as.numeric(gsub("[^0-9]", "", line)))
-  if (is.na(kb)) NA_real_ else kb * 1024
+  m <- regmatches(line, regexec("^VmHWM:[[:space:]]+([0-9]+)[[:space:]]+kB[[:space:]]*$", line))[[1]]
+  if (length(m) != 2L) {
+    return(NA_real_)
+  }
+  as.numeric(m[2]) * 1024
 }
 
 PILOT_LOG_TAG <- "PILOT_TIMING"
@@ -93,11 +123,13 @@ utc_stamp <- function(now = Sys.time) format(now(), "%Y-%m-%dT%H:%M:%SZ", tz = "
 # ---- phase 1: fetch, reduce, write and search one shard -----------------------------------------------
 
 # Returns the fields of the compute line of the log. The shard's files stay in dirs$stage for the upload phase.
+# `setup_rss_bytes` is the process's peak memory after the setup and before the shard's work (the caller reads it
+# then); peak_rss_bytes is read at the end, so the shard's own increment is the difference.
 # `source_opts` is list(source_tries, source_wait_s, source_timeout_s): the search reads the shard's own staged
 # cadences file (a local base), through search_shard() unchanged, and checks its size and SHA-256 as it does for a
 # hosted file.
 pilot_compute <- function(job, fetch_fn, positions, dirs, row_group, star_columns, cfg_search, source_opts,
-                          search_fn = search_one, setup_seconds = NA_real_, now = Sys.time,
+                          search_fn = search_one, setup_seconds = NA_real_, setup_rss_bytes = NA_real_, now = Sys.time,
                           rss_fn = pilot_peak_rss_bytes) {
   started <- utc_stamp(now)
   res <- process_shard(job, fetch_fn, positions, dirs, row_group, star_columns, now = now)
@@ -122,7 +154,7 @@ pilot_compute <- function(job, fetch_fn, positions, dirs, row_group, star_column
     n_search_error = if (is.null(ss)) 0L else as.integer(ss$n_error),
     n_download_failed = as.integer(sum(res$manifest$status == "download_failed")),
     n_failed_429 = as.integer(pilot_final_429(res$manifest)),
-    setup_seconds = as.numeric(setup_seconds), peak_rss_bytes = rss_fn(),
+    setup_seconds = as.numeric(setup_seconds), setup_rss_bytes = as.numeric(setup_rss_bytes), peak_rss_bytes = rss_fn(),
     started_utc = started, finished_utc = utc_stamp(now)
   )
 }
@@ -160,6 +192,26 @@ pilot_local_row <- function(path, file) {
   list(file = file, rows = info$rows, row_groups = info$row_groups, col_sums = format_col_sums(info$col_sums))
 }
 
+# The local row of a shard's cadences file is taken BEFORE the upload (which deletes the staged files once the Hub's
+# listing confirms them) and kept in the state folder for the read back phase, a separate step of the same job.
+pilot_local_row_path <- function(dirs, id) file.path(dirs$state, paste0(shard_name(id), "-readback-row.json"))
+
+pilot_save_local_row <- function(dirs, id, row) {
+  writeLines(jsonlite::toJSON(row, auto_unbox = TRUE, digits = NA), pilot_local_row_path(dirs, id))
+  invisible(row)
+}
+
+pilot_load_local_row <- function(dirs, id) {
+  path <- pilot_local_row_path(dirs, id)
+  if (!file.exists(path)) {
+    cli::cli_abort("Shard {id} has no saved local row to read back against: run the upload phase first.")
+  }
+  row <- jsonlite::fromJSON(path, simplifyVector = TRUE)
+  row$rows <- as.numeric(row$rows)
+  row$row_groups <- as.numeric(row$row_groups)
+  row
+}
+
 # Read the hosted cadences file back and compare it with the local row. Returns list(state, detail, seconds).
 pilot_readback <- function(base, row, compare_fn = compare_hosted_file, now = proc.time) {
   t0 <- now()[["elapsed"]]
@@ -167,24 +219,30 @@ pilot_readback <- function(base, row, compare_fn = compare_hosted_file, now = pr
   list(state = r$state, detail = r$detail, seconds = now()[["elapsed"]] - t0)
 }
 
-# Upload shard `id` (already staged by the compute phase) as one commit, check the Hub's listing, read the
-# hosted cadences file back. Retries a failed upload (exit status other than 0 or 3) up to `tries` times with a
-# doubling wait; exit 3 (no token, no `hf`, Hub unreadable) is not retried. Counts the HTTP 429s that appear in
-# the upload output (a lower bound: the program's own retries are silent). upload_status is one of: uploaded,
-# already_on_hub, dry_run, upload_failed (every try failed, the Hub readable), listing_mismatch (a file on the Hub
-# differs or is missing after the upload), indeterminate (the token, the program or the Hub could not be used).
-pilot_upload <- function(dirs, id, prefix, upload_fn, list_fn, readback_base, tries, wait_s, apply = TRUE,
-                         readback_fn = pilot_readback, sleep = Sys.sleep, now = Sys.time,
-                         rss_fn = pilot_peak_rss_bytes) {
+# Upload shard `id` (already staged by the compute phase) as one commit and check the Hub's listing. The read back
+# of the hosted file is its own phase (pilot_readback_phase), a separate step that holds no token. Retries a failed
+# upload (exit status other than 0 or 3) up to `tries` times with a doubling wait; exit 3 (no token, no `hf`, Hub
+# unreadable) is not retried. Counts the HTTP 429s that appear in the upload output (reported only: it counts a
+# status echoed on several lines and on every attempt, and misses the program's silent retries). upload_status is
+# one of: uploaded, already_on_hub, dry_run, no_usable_star (the shard wrote no file: nothing to upload; no call is
+# made), upload_failed (every try failed, the Hub readable), listing_mismatch (a file on the Hub differs or is
+# missing after the upload), indeterminate (the token, the program or the Hub could not be used).
+pilot_upload <- function(dirs, id, prefix, upload_fn, list_fn, tries, wait_s, apply = TRUE,
+                         sleep = Sys.sleep, now = Sys.time, rss_fn = pilot_peak_rss_bytes) {
   if (!shard_is_done(dirs, id)) {
     cli::cli_abort("Shard {id} is not finished: run the compute phase first.")
   }
   files <- utils::read.csv(shard_marker_paths(dirs, id)$files, stringsAsFactors = FALSE)
+  out <- list(phase = "upload", shard = as.integer(id), upload_status = NA_character_, upload_attempts = 0L,
+              upload_seconds = 0, verify_seconds = 0, n_files = nrow(files), bytes = sum(files$bytes),
+              n_429_hf = 0L, detail = NA_character_)
   cad_file <- files$file[files$layer == "cadences"]
-  local_row <- if (length(cad_file) == 1L) {
-    pilot_local_row(file.path(dirs$stage, cad_file), cad_file)
-  } else {
-    NULL
+  local_row <- if (length(cad_file) == 1L) pilot_local_row(file.path(dirs$stage, cad_file), cad_file) else NULL
+  if (nrow(files) == 0L) {
+    out$upload_status <- "no_usable_star"
+    out$peak_rss_bytes <- rss_fn()
+    out$finished_utc <- utc_stamp(now)
+    return(out)
   }
   st <- new.env()
   st$status <- NA_integer_
@@ -199,13 +257,9 @@ pilot_upload <- function(dirs, id, prefix, upload_fn, list_fn, readback_base, tr
   wrapped_list <- function(path) {
     tryCatch(list_fn(path), error = function(e) {
       st$list_error <- conditionMessage(e)
-      stop(e)
+      rlang::cnd_signal(e)
     })
   }
-  out <- list(phase = "upload", shard = as.integer(id), upload_status = NA_character_, upload_attempts = 0L,
-              upload_seconds = 0, verify_seconds = 0, n_files = nrow(files), bytes = sum(files$bytes),
-              n_429_hf = 0L, readback_state = NA_character_, readback_seconds = NA_real_,
-              detail = NA_character_)
   row <- NULL
   for (attempt in seq_len(tries)) {
     out$upload_attempts <- attempt
@@ -235,15 +289,36 @@ pilot_upload <- function(dirs, id, prefix, upload_fn, list_fn, readback_base, tr
     out$upload_seconds <- row$upload_seconds
     out$verify_seconds <- row$verify_seconds
     if (row$status %in% c("uploaded", "already_on_hub") && !is.null(local_row)) {
-      rb <- readback_fn(readback_base, local_row)
-      out$readback_state <- rb$state
-      out$readback_seconds <- rb$seconds
-      if (is.character(rb$detail) && length(rb$detail) == 1L && !is.na(rb$detail) && nzchar(rb$detail)) {
-        out$detail <- ccd_search_safe_message(rb$detail)
-      }
+      pilot_save_local_row(dirs, id, local_row)
     }
   }
   out$peak_rss_bytes <- rss_fn()
   out$finished_utc <- utc_stamp(now)
   out
+}
+
+# Phase 3: read the hosted cadences file of an uploaded shard back and compare it with the local one (rows, row groups,
+# column sums). It needs no token: the pilot dataset is public. Returns the fields of the readback line of the log;
+# readback_state is PASS, FAIL or INDETERMINATE as compare_hosted_file() says.
+pilot_readback_phase <- function(dirs, id, readback_base, readback_fn = pilot_readback, now = Sys.time,
+                                 rss_fn = pilot_peak_rss_bytes) {
+  if (!shard_is_done(dirs, id)) {
+    cli::cli_abort("Shard {id} is not finished: run the compute phase first.")
+  }
+  files <- utils::read.csv(shard_marker_paths(dirs, id)$files, stringsAsFactors = FALSE)
+  cad_file <- files$file[files$layer == "cadences"]
+  if (length(cad_file) != 1L) {
+    cli::cli_abort("Shard {id} has no cadences file to read back.")
+  }
+  if (!shard_is_uploaded(dirs, id)) {
+    cli::cli_abort("Shard {id} is not uploaded: there is nothing to read back.")
+  }
+  rb <- readback_fn(readback_base, pilot_load_local_row(dirs, id))
+  detail <- if (is.character(rb$detail) && length(rb$detail) == 1L && !is.na(rb$detail) && nzchar(rb$detail)) {
+    ccd_search_safe_message(rb$detail)
+  } else {
+    NA_character_
+  }
+  list(phase = "readback", shard = as.integer(id), readback_state = rb$state, readback_seconds = rb$seconds,
+       detail = detail, peak_rss_bytes = rss_fn(), finished_utc = utc_stamp(now))
 }

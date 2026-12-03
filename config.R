@@ -900,13 +900,14 @@ CONFIG_PILOT <- utils::modifyList(CONFIG_CCD_SEARCH, list(
   pilot_rss_max_gb = 2,
   pilot_nonok_max_share = 0.02,
   pilot_429_max_share = 0.01,
+  pilot_search_error_max_share = 0.02, # Amendment 1: stars whose search raised an error, of the stars it handled
   pilot_upload_tries = 3L,
   pilot_upload_wait_s = 30, # first wait between upload tries (doubles)
-  pilot_job_timeout_minutes = 150L, # the workflow's timeout-minutes (a test keeps them equal)
-  # reported, not judged: the projected wall time of the sector at these numbers of concurrent jobs
-  # (4 is the pilot; 256 is the matrix limit; 20 is a figure to confirm in GitHub's documentation)
-  pilot_projection_jobs = c(4L, 20L, 256L)
+  pilot_job_timeout_minutes = 150L # the workflow's timeout-minutes (a test keeps them equal)
 ))
+# Reported, not judged: the projected wall time of the sector at these numbers of concurrent jobs. The first is the
+# pilot's own number of shards (one home: pilot_shards); the other two are GitHub limits.
+CONFIG_PILOT$pilot_projection_jobs <- c(CONFIG_PILOT$pilot_shards, 20L, 256L) # MANUAL: no machine-readable source for 20 (free-plan concurrent jobs) or 256 (matrix limit); see #51
 CONFIG_STAGES_PILOT <- list(
   list_file = CONFIG_STAGES$list_file,
   ccd_sample = c("ccd_training_file", "ccd_k"),

@@ -52,6 +52,14 @@ test_that("peak memory is VmHWM in bytes, and NA where there is no such file or 
   expect_true(is.na(pilot_peak_rss_bytes(file.path(dirname(f), "no-such-file"))))
   writeLines("Name:\tR", f)
   expect_true(is.na(pilot_peak_rss_bytes(f)))
+  # a line that is not "VmHWM: <digits> kB" is NA, without a warning (the digits are checked, then converted)
+  for (bad in list("VmHWM:\t  lots kB", "VmHWM:\t  12 34 kB", "VmHWM:\t  1e5 kB", "VmHWM:\t  12 MB", "VmHWM:\t   kB")) {
+    writeLines(bad, f)
+    expect_no_warning(got <- pilot_peak_rss_bytes(f))
+    expect_true(is.na(got), info = bad)
+  }
+  writeLines(c("VmHWM:\t  5 kB", "VmHWM:\t  6 kB"), f) # two lines: not one answer
+  expect_true(is.na(pilot_peak_rss_bytes(f)))
   # on this machine it is a number or NA, never an error
   expect_true(is.numeric(pilot_peak_rss_bytes()))
 })
@@ -75,15 +83,42 @@ test_that("a log line is the tag and one JSON object; NA is null", {
   expect_null(x$peak_rss_bytes)
 })
 
+test_that("a whole number from the command line is digits only, and anything else is NA without a warning", {
+  expect_identical(pilot_whole_number("12"), 12L)
+  expect_identical(pilot_whole_number("007"), 7L)
+  for (bad in c("", "x", "2.5", "-1", "+1", "1e3", " 1", "1 ", "99999999999", NA_character_)) {
+    expect_no_warning(got <- pilot_whole_number(bad))
+    expect_true(is.na(got), info = bad)
+  }
+  expect_true(is.na(pilot_whole_number(c("1", "2"))))
+})
+
+test_that("one function orders detectors and builds the run folder; the detector check and the scripts use it", {
+  sel <- selection()
+  o <- pilot_order_by_stars(sel)
+  expect_identical(o$label, sel$label[order(-sel$n_stars, sel$camera, sel$ccd)])
+  t <- pilot_run_target(CONFIG_PILOT, "p1", sel)
+  expect_identical(t$row$label, o$label[CONFIG_PILOT$pilot_detector_rank])
+  expect_identical(t$prefix, pilot_prefix_for(CONFIG_PILOT$sector, t$row$camera, t$row$ccd, "p1", CONFIG_PILOT$pilot_prefix_root))
+  expect_identical(t$prefix, pilot_run_target(CONFIG_PILOT, "p1", sel[rev(seq_len(nrow(sel))), ])$prefix) # input order is irrelevant
+  expect_error(pilot_run_target(CONFIG_PILOT, "Bad Label", sel), "label")
+  expect_error(pilot_run_target(modifyList(CONFIG_PILOT, list(pilot_detector_rank = nrow(sel) + 1L)), "p1", sel), "rank")
+  # pilot_detector() takes the same ordering (a source check: no second copy of the sort)
+  src <- paste(deparse(body(pilot_detector)), collapse = " ")
+  expect_match(src, "pilot_order_by_stars", fixed = TRUE)
+  expect_false(grepl("order(-", src, fixed = TRUE))
+})
+
 # ---- compute ------------------------------------------------------------------------------------------
 
-compute_one <- function(shard = 1L, fetch_fn = fake_fetch(), rss = 4.2e8, search_fn = fake_search_fn, frame = parent.frame()) {
+compute_one <- function(shard = 1L, fetch_fn = fake_fetch(), rss = 4.2e8, search_fn = fake_search_fn, frame = parent.frame(),
+                        setup_rss = 3.1e8) {
   ids <- fake_ids()
   dirs <- shard_dirs(withr::local_tempdir(.local_envir = frame))
   job <- make_shard_jobs(ids, 10L)[[shard]]
   out <- pilot_compute(job, fetch_fn, fake_positions(ids), dirs, row_group = 1000L, star_columns = c("time", "flux", "flux_err"),
                        cfg_search = list(), source_opts = src_opts(), search_fn = search_fn, setup_seconds = 33,
-                       rss_fn = function() rss)
+                       setup_rss_bytes = setup_rss, rss_fn = function() rss)
   list(out = out, dirs = dirs, job = job)
 }
 
@@ -102,6 +137,7 @@ test_that("the compute phase records the shard's counts, its seconds, memory and
   expect_identical(o$n_search_error, 0L)
   expect_equal(o$setup_seconds, 33)
   expect_equal(o$peak_rss_bytes, 4.2e8)
+  expect_equal(o$setup_rss_bytes, 3.1e8) # the peak after the setup, before the shard's work, is its own field
   expect_true(all(c("fetch_seconds", "write_seconds", "download_seconds", "search_seconds", "rows_kept", "bytes") %in% names(o)))
   expect_gt(o$rows_kept, 0)
   expect_match(o$started_utc, "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$")
@@ -173,35 +209,25 @@ fake_pilot_hub <- function(statuses = 0L, stderr = "", lie_size = FALSE, list_er
   list(st = st, upload_fn = upload_fn, list_fn = list_fn)
 }
 
-upload_one <- function(h, tries = 3L, readback = list(state = "PASS", detail = "", seconds = 0.5), dirs = NULL, apply = TRUE) {
+upload_one <- function(h, tries = 3L, dirs = NULL, apply = TRUE) {
   if (is.null(dirs)) dirs <- compute_one(frame = parent.frame())$dirs
   waits <- numeric()
-  rb_seen <- new.env()
-  out <- pilot_upload(dirs, 1L, "p", h$upload_fn, h$list_fn, "hf://datasets/x/y/p", tries = tries, wait_s = 10, apply = apply,
-                      readback_fn = function(base, row) {
-                        rb_seen$row <- row
-                        rb_seen$base <- base
-                        readback
-                      },
+  out <- pilot_upload(dirs, 1L, "p", h$upload_fn, h$list_fn, tries = tries, wait_s = 10, apply = apply,
                       sleep = function(s) waits <<- c(waits, s), rss_fn = function() 5e8)
-  list(out = out, waits = waits, rb = rb_seen, dirs = dirs)
+  list(out = out, waits = waits, dirs = dirs)
 }
 
-test_that("an upload that works first time is checked against the listing, read back, and counted", {
+test_that("an upload that works first time is checked against the listing and counted; it reads nothing back (own step)", {
   h <- fake_pilot_hub()
   u <- upload_one(h)
   expect_identical(u$out$upload_status, "uploaded")
   expect_identical(u$out$upload_attempts, 1L)
-  expect_identical(u$out$readback_state, "PASS")
   expect_identical(u$out$n_files, 4L)
   expect_identical(u$out$n_429_hf, 0L)
   expect_equal(u$out$peak_rss_bytes, 5e8)
+  expect_false(any(c("readback_state", "readback_seconds") %in% names(u$out)))
+  expect_true(file.exists(pilot_local_row_path(u$dirs, 1L))) # the local row the read back step compares with
   expect_identical(h$st$appended, TRUE) # always append mode: the prefix may already hold another shard
-  # the read back compares the hosted cadences file with the local one by rows, row groups and column sums
-  expect_identical(u$rb$base, "hf://datasets/x/y/p")
-  expect_identical(u$rb$row$file, shard_file_path("cadences", 1L))
-  expect_true(all(c("rows", "row_groups", "col_sums") %in% names(u$rb$row)))
-  expect_gt(u$rb$row$rows, 0)
   expect_true(shard_is_uploaded(u$dirs, 1L))
 })
 
@@ -220,7 +246,6 @@ test_that("when every try fails with the Hub readable, the shard is upload_faile
   expect_identical(u$out$upload_status, "upload_failed")
   expect_identical(u$out$upload_attempts, 2L)
   expect_identical(h$st$calls, 2L)
-  expect_true(is.na(u$out$readback_state))
   expect_false(shard_is_uploaded(u$dirs, 1L))
   expect_true(file.exists(file.path(u$dirs$stage, shard_file_path("cadences", 1L))))
 })
@@ -237,33 +262,104 @@ test_that("exit 3 (no token, no hf program, Hub unreadable) is INDETERMINATE and
 test_that("a listing that cannot be read is INDETERMINATE, a listing that disagrees is a mismatch", {
   u1 <- upload_one(fake_pilot_hub(list_error = "The Hub answered HTTP 503 for the listing"))
   expect_identical(u1$out$upload_status, "indeterminate")
+  expect_match(u1$out$detail, "503") # the listing's own message reaches the record
   u2 <- upload_one(fake_pilot_hub(lie_size = TRUE))
   expect_identical(u2$out$upload_status, "listing_mismatch")
-  expect_true(is.na(u2$out$readback_state))
-})
-
-test_that("the read back state is passed on whatever it is, a FAIL and an INDETERMINATE included", {
-  for (state in c("FAIL", "INDETERMINATE")) {
-    u <- upload_one(fake_pilot_hub(), readback = list(state = state, detail = "rows 5, manifest 6", seconds = 1))
-    expect_identical(u$out$upload_status, "uploaded")
-    expect_identical(u$out$readback_state, state)
-    expect_match(u$out$detail, "rows 5")
-  }
 })
 
 test_that("a shard that is not finished is not uploaded", {
   dirs <- shard_dirs(withr::local_tempdir())
   h <- fake_pilot_hub()
-  expect_error(pilot_upload(dirs, 1L, "p", h$upload_fn, h$list_fn, "b", tries = 1L, wait_s = 0), "not finished")
+  expect_error(pilot_upload(dirs, 1L, "p", h$upload_fn, h$list_fn, tries = 1L, wait_s = 0), "not finished")
   expect_identical(h$st$calls, 0L)
 })
 
-test_that("a dry run uploads nothing, marks nothing and reads nothing back", {
+test_that("a shard with no usable star has its own status: nothing is uploaded, and it is not read as already on the Hub", {
+  none <- function(tic) {
+    list(manifest = manifest_row(tic, "download_failed", seconds = 0.1, download_seconds = 0.1, message = "HTTP 404"),
+         cadences = NULL, quality_bits = NULL, quality_cadences = NULL)
+  }
+  r <- compute_one(fetch_fn = none)
+  h <- fake_pilot_hub()
+  u <- upload_one(h, dirs = r$dirs)
+  expect_identical(u$out$upload_status, "no_usable_star")
+  expect_identical(u$out$n_files, 0L)
+  expect_identical(h$st$calls, 0L)
+  expect_identical(u$out$upload_attempts, 0L)
+  expect_equal(u$out$peak_rss_bytes, 5e8)
+  expect_false(shard_is_uploaded(u$dirs, 1L))
+})
+
+test_that("a dry run uploads nothing and marks nothing", {
   h <- fake_pilot_hub()
   u <- upload_one(h, apply = FALSE)
   expect_identical(u$out$upload_status, "dry_run")
-  expect_true(is.na(u$out$readback_state))
   expect_false(shard_is_uploaded(u$dirs, 1L))
+})
+
+# ---- the read back: its own phase, no token ---------------------------------------------------------------
+
+readback_one <- function(dirs, readback = list(state = "PASS", detail = "", seconds = 0.5), shard = 1L) {
+  seen <- new.env()
+  out <- pilot_readback_phase(dirs, shard, "hf://datasets/x/y/p",
+                              readback_fn = function(base, row) {
+                                seen$row <- row
+                                seen$base <- base
+                                readback
+                              },
+                              rss_fn = function() 4e8)
+  list(out = out, seen = seen)
+}
+
+test_that("the read back phase compares the hosted cadences file with the local one and reports state, seconds and memory", {
+  u <- upload_one(fake_pilot_hub())
+  r <- readback_one(u$dirs)
+  expect_identical(r$out$phase, "readback")
+  expect_identical(r$out$shard, 1L)
+  expect_identical(r$out$readback_state, "PASS")
+  expect_equal(r$out$readback_seconds, 0.5)
+  expect_equal(r$out$peak_rss_bytes, 4e8)
+  expect_match(r$out$finished_utc, "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$")
+  expect_identical(r$seen$base, "hf://datasets/x/y/p")
+  expect_identical(r$seen$row$file, shard_file_path("cadences", 1L))
+  expect_true(all(c("rows", "row_groups", "col_sums") %in% names(r$seen$row)))
+  expect_gt(r$seen$row$rows, 0)
+  # the staged files are gone after the upload; the row came from before it
+  expect_false(file.exists(file.path(u$dirs$stage, shard_file_path("cadences", 1L))))
+})
+
+test_that("the row the read back compares with is the local file's row as it was before the upload", {
+  dirs <- compute_one()$dirs
+  cad <- shard_file_path("cadences", 1L)
+  expected <- pilot_local_row(file.path(dirs$stage, cad), cad)
+  u <- upload_one(fake_pilot_hub(), dirs = dirs)
+  expect_equal(readback_one(u$dirs)$seen$row, expected)
+})
+
+test_that("the read back phase needs the row the upload phase saved", {
+  u <- upload_one(fake_pilot_hub())
+  unlink(pilot_local_row_path(u$dirs, 1L))
+  expect_error(readback_one(u$dirs), "no saved local row")
+})
+
+test_that("the read back state is passed on whatever it is, a FAIL and an INDETERMINATE included", {
+  u <- upload_one(fake_pilot_hub())
+  for (state in c("FAIL", "INDETERMINATE")) {
+    r <- readback_one(u$dirs, readback = list(state = state, detail = "rows 5, manifest 6", seconds = 1))
+    expect_identical(r$out$readback_state, state)
+    expect_match(r$out$detail, "rows 5")
+  }
+})
+
+test_that("the read back phase refuses a shard that was not uploaded, and one with no cadences file", {
+  r <- compute_one()
+  expect_error(readback_one(r$dirs), "not uploaded")
+  none <- function(tic) {
+    list(manifest = manifest_row(tic, "download_failed", seconds = 0.1, download_seconds = 0.1, message = "HTTP 404"),
+         cadences = NULL, quality_bits = NULL, quality_cadences = NULL)
+  }
+  rn <- compute_one(fetch_fn = none)
+  expect_error(readback_one(rn$dirs), "no cadences file")
 })
 
 test_that("the read back function times the comparison and returns its state", {

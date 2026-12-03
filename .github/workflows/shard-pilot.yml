@@ -8,8 +8,9 @@
 #   (2) creates a fine-grained Hugging Face token with write access to THAT dataset only and nothing else, and stores
 #   it as the repository secret ASTRO_PILOT_HF_TOKEN (CONFIG_PILOT$pilot_secret_name). Without them the preflight
 #   stops, and a run that reaches the upload step without the token ends INDETERMINATE (exit 3), writing nothing.
-# - THE TOKEN: passed only as HF_TOKEN to the one step that uploads. The step that fetches and searches never has it;
-#   nothing prints it, no command line holds it and no file stores it.
+# - THE TOKEN: passed only as HF_TOKEN to the one step that uploads. The step that fetches and searches never has it,
+#   and neither has the read back, which is its own step and anonymous (the pilot dataset is public); nothing prints
+#   it, no command line holds it and no file stores it. The checkouts do not keep the repository token either.
 # - THE GUARD: R/pilot_guard.R refuses (exit 3, before any request) the production dataset, any prefix outside
 #   pilot/<one folder>, any prefix that equals, contains or lies inside a folder the project already publishes or
 #   reads, and in preflight a run folder that already exists on the Hub or a Hub that cannot say. A used label is
@@ -64,6 +65,8 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Nix
         uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
@@ -106,6 +109,8 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Nix
         uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
@@ -131,7 +136,11 @@ jobs:
         run: nix-shell default.nix --run 'Rscript --vanilla scripts/pilot_shard.R --shard="$PILOT_SHARD" --phase=compute --label="$PILOT_LABEL"'
 
       # The only step that has the token, as HF_TOKEN. The `hf` program reads it from the environment.
-      - name: Upload the shard to the pilot dataset and read it back
+      - name: Upload the shard to the pilot dataset
         env:
           HF_TOKEN: ${{ secrets.ASTRO_PILOT_HF_TOKEN }}
         run: nix-shell default.nix --run 'Rscript --vanilla scripts/pilot_shard.R --shard="$PILOT_SHARD" --phase=upload --label="$PILOT_LABEL"'
+
+      # No token in this step: it reads the hosted cadences file back anonymously and compares it with the local one.
+      - name: Read the hosted file back
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/pilot_shard.R --shard="$PILOT_SHARD" --phase=readback --label="$PILOT_LABEL"'

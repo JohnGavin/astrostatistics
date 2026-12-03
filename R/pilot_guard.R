@@ -52,13 +52,43 @@ pilot_prefix_for <- function(sector, camera, ccd, label, root) {
 }
 
 # HTTP status of one Hub API path under /api/datasets/ (the repo, or <repo>/tree/main/<prefix>): the code, or NA
-# when no answer came. Reads only; no token is sent. `get_fn(url)` is replaceable for tests.
+# when no answer came; that NA carries the failure's message in attr(, "reason"). Reads only; no token is sent.
+# `get_fn(url)` is replaceable for tests.
 pilot_hub_status <- function(path, api = "https://huggingface.co/api/datasets",
                              get_fn = function(url) {
                                h <- curl::new_handle(followlocation = TRUE, connecttimeout = 30, timeout = 60)
                                as.integer(curl::curl_fetch_memory(url, h)$status_code)
                              }) {
-  tryCatch(as.integer(get_fn(paste0(api, "/", path))), error = function(e) NA_integer_)
+  tryCatch(as.integer(get_fn(paste0(api, "/", path))),
+           error = function(e) structure(NA_integer_, reason = conditionMessage(e)))
+}
+
+# One answer of `hub_fn(path)` as list(code, reason): the status when it is one whole number, else NA and why (the
+# function failed, with its message; returned an NA, with the reason it carried; or returned something else).
+pilot_hub_answer <- function(hub_fn, path) {
+  r <- tryCatch(hub_fn(path), error = function(e) structure(NA_integer_, reason = conditionMessage(e)))
+  reason <- attr(r, "reason", exact = TRUE)
+  if (!is.numeric(r) || length(r) != 1L) {
+    return(list(code = NA_integer_, reason = "the Hub function returned something that is not one status code"))
+  }
+  code <- as.integer(r)
+  if (is.na(code)) {
+    return(list(code = NA_integer_, reason = if (is.character(reason) && length(reason) == 1L) pilot_short(reason) else "no answer"))
+  }
+  list(code = code, reason = "")
+}
+
+# A message on one line, cut to 200 characters.
+pilot_short <- function(msg) {
+  msg <- gsub("[[:space:]]+", " ", msg)
+  if (nchar(msg) > 200L) paste0(substr(msg, 1L, 197L), "...") else msg
+}
+
+# The reason of a Hub question that could not be answered (a code other than 200 and 404, or none).
+pilot_hub_unsure <- function(what, ans) {
+  paste0("the Hub could not say whether the ", what, " exists (HTTP ", if (is.na(ans$code)) "none" else ans$code,
+         if (nzchar(ans$reason)) paste0(": ", ans$reason),
+         if (!is.na(ans$code) && ans$code %in% c(401L, 403L)) "; is the dataset public?", ")")
 }
 
 # The guard. Returns list(state, reasons): state is "PASS", "REFUSE" (a rule is broken: never write) or
@@ -94,19 +124,16 @@ pilot_guard_check <- function(repo, prefix, root, production_repos, published, m
     if (is.null(hub_fn)) {
       unsure <- c(unsure, "no Hub function was given, so the dataset and the prefix could not be checked")
     } else {
-      ask <- function(path) tryCatch(as.integer(hub_fn(path)), error = function(e) NA_integer_)
-      repo_code <- ask(repo)
-      if (is.na(repo_code) || !repo_code %in% c(200L, 404L)) {
-        unsure <- c(unsure, paste0("the Hub could not say whether the dataset exists (HTTP ",
-                                   if (is.na(repo_code)) "none" else repo_code, ")"))
-      } else if (repo_code == 404L) {
+      repo_ans <- pilot_hub_answer(hub_fn, repo)
+      if (is.na(repo_ans$code) || !repo_ans$code %in% c(200L, 404L)) {
+        unsure <- c(unsure, pilot_hub_unsure("dataset", repo_ans))
+      } else if (repo_ans$code == 404L) {
         refuse <- c(refuse, "the pilot dataset does not exist on the Hub: create it (public) first")
       } else {
-        code <- ask(paste0(repo, "/tree/main/", prefix))
-        if (is.na(code) || !code %in% c(200L, 404L)) {
-          unsure <- c(unsure, paste0("the Hub could not say whether the prefix exists (HTTP ",
-                                     if (is.na(code)) "none" else code, ")"))
-        } else if (code == 200L) {
+        ans <- pilot_hub_answer(hub_fn, paste0(repo, "/tree/main/", prefix))
+        if (is.na(ans$code) || !ans$code %in% c(200L, 404L)) {
+          unsure <- c(unsure, pilot_hub_unsure("prefix", ans))
+        } else if (ans$code == 200L) {
           refuse <- c(refuse, paste0("the prefix already exists on the Hub: ", prefix, " (use a new run label)"))
         }
       }
@@ -116,18 +143,17 @@ pilot_guard_check <- function(repo, prefix, root, production_repos, published, m
   list(state = state, reasons = c(refuse, unsure))
 }
 
-# Abort unless the guard passed. The classes let a script map them to its exit code (3 for both).
-pilot_assert_guard <- function(result) {
-  if (identical(result$state, "PASS")) {
-    return(invisible(result))
-  }
-  cls <- if (identical(result$state, "REFUSE")) "pilot_guard_refused" else "pilot_guard_indeterminate"
-  head <- if (cls == "pilot_guard_refused") {
-    "The pilot guard refuses this write."
-  } else {
-    "The pilot guard could not decide, so it does not allow this write."
-  }
-  # a reason may hold a user-supplied prefix: braces are doubled so cli does not read them as markup
-  reasons <- gsub("}", "}}", gsub("{", "{{", result$reasons, fixed = TRUE), fixed = TRUE)
-  cli::cli_abort(c("x" = head, stats::setNames(reasons, rep("i", length(reasons)))), class = cls)
+# The guard of one run, built the same way by every script: the production datasets and the published folders are
+# derived from `configs` (a named list of config lists) and the text of the code files in `code_paths`, the dataset,
+# prefix root and the rest from `cfg` (a CONFIG_PILOT-like list). `hub_fn` is used in preflight mode only.
+pilot_guard_run <- function(cfg, prefix, configs, code_paths, mode = c("shard", "preflight"), hub_fn = NULL) {
+  mode <- match.arg(mode)
+  pilot_guard_check(cfg$pilot_hf_repo, prefix, cfg$pilot_prefix_root, pilot_production_repos(configs),
+                    pilot_published_prefixes(configs, code_paths), mode = mode, hub_fn = hub_fn)
+}
+
+# Print the guard's reasons, one per line, each behind its state (REFUSE or INDETERMINATE). A script then exits 3.
+pilot_guard_report <- function(result) {
+  for (r in result$reasons) cat(result$state, ": ", r, "\n", sep = "")
+  invisible(result)
 }

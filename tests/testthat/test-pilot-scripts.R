@@ -14,15 +14,19 @@ log_lines <- function(n_started = 2L, shards = 1:2, with_plan = TRUE, extra = ch
   fields_c <- function(k) list(phase = "compute", shard = k, n_stars = 250L, n_ok = 250L, n_usable = 145L, rows_kept = 1150000,
                                bytes = 2.5e7, fetch_seconds = 500, write_seconds = 10, download_seconds = 300,
                                manifest_seconds = 490, search_seconds = 100, n_search_ok = 145L, n_search_error = 0L,
-                               n_download_failed = 0L, n_failed_429 = 0L, setup_seconds = 40, peak_rss_bytes = 9e8,
+                               n_download_failed = 0L, n_failed_429 = 0L, setup_seconds = 40, setup_rss_bytes = 3e8,
+                               peak_rss_bytes = 9e8,
                                started_utc = "2026-12-03T10:00:00Z", finished_utc = "2026-12-03T10:15:00Z")
   fields_u <- function(k) list(phase = "upload", shard = k, upload_status = "uploaded", upload_attempts = 1L, upload_seconds = 12,
-                               verify_seconds = 1, n_files = 4L, n_429_hf = 0L, readback_state = "PASS", readback_seconds = 3,
-                               peak_rss_bytes = 5e8, finished_utc = "2026-12-03T10:16:00Z")
+                               verify_seconds = 1, n_files = 4L, n_429_hf = 0L, peak_rss_bytes = 5e8,
+                               finished_utc = "2026-12-03T10:16:00Z")
+  fields_r <- function(k) list(phase = "readback", shard = k, readback_state = "PASS", readback_seconds = 3, peak_rss_bytes = 4e8,
+                               finished_utc = "2026-12-03T10:17:00Z")
   c(if (with_plan) paste0("preflight\tplan\t2026-12-03T09:00:00Z ", pilot_json_line(list(phase = "plan", n_shards = n_started,
                                                                                        label = "p1", detector = "4-4"))),
     unlist(lapply(shards, function(k) c(paste0("shard (", k, ")\tc\tZ ", pilot_json_line(fields_c(k))),
-                                         paste0("shard (", k, ")\tu\tZ ", pilot_json_line(fields_u(k)))))), extra)
+                                         paste0("shard (", k, ")\tu\tZ ", pilot_json_line(fields_u(k))),
+                                         paste0("shard (", k, ")\tr\tZ ", pilot_json_line(fields_r(k)))))), extra)
 }
 
 test_that("every pilot script parses", {
@@ -90,7 +94,78 @@ test_that("the preflight and the shard script refuse bad arguments before any re
     expect_identical(run_script("pilot_preflight.R", a)$status, 2L, info = paste("preflight", a))
   }
   for (a in list(character(), "--phase=compute", "--shard=1", "--shard=0 --phase=compute", "--shard=1 --phase=both",
-                 "--shard=x --phase=upload", "--shard=1 --phase=upload --label=Bad", "--shard=1 --phase=upload --extra")) {
+                 "--shard=x --phase=upload", "--shard=1 --phase=upload --label=Bad", "--shard=1 --phase=upload --extra",
+                 "--shard=1.5 --phase=upload", "--shard=-2 --phase=upload", "--shard=1 --phase=readback --dry-run")) {
     expect_identical(run_script("pilot_shard.R", a)$status, 2L, info = paste("shard", paste(a, collapse = " ")))
   }
+})
+
+# ---- the guard is wired into the scripts: a process test -----------------------------------------------------
+# The scripts run as a copy of the project whose config.R names a production dataset or folder. The guard must stop
+# them with exit 3 and its reasons, before any request: nothing past the guard prints, and nothing is fetched (a
+# script that got past it would try the network and end 1, or hang, never 3 with a REFUSE line).
+
+project_copy <- function(edit = identity, frame = parent.frame()) {
+  d <- withr::local_tempdir(.local_envir = frame)
+  dir.create(file.path(d, "scripts"))
+  dir.create(file.path(d, "plans"))
+  file.copy(file.path(project_root, "R"), d, recursive = TRUE)
+  file.copy(file.path(project_root, "scripts", c("pilot_shard.R", "pilot_preflight.R")), file.path(d, "scripts"))
+  file.copy(file.path(project_root, "plans", "ccd_slice_selection.csv"), file.path(d, "plans"))
+  src <- readLines(file.path(project_root, "config.R"), warn = FALSE)
+  new <- edit(src)
+  stopifnot(!identical(new, src)) # the edit must have changed the config, or the test would be about nothing
+  writeLines(new, file.path(d, "config.R"))
+  d
+}
+run_copy <- function(d, script, args = character()) {
+  out <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+                                  c("--vanilla", shQuote(file.path(d, "scripts", script)), args), stdout = TRUE, stderr = TRUE))
+  list(status = if (is.null(attr(out, "status"))) 0L else attr(out, "status"), out = paste(out, collapse = "\n"))
+}
+production_dataset <- function(src) sub('pilot_hf_repo = "[^"]*"', "pilot_hf_repo = CONFIG$hf_repo", src)
+production_folder <- function(src) {
+  src <- sub('pilot_prefix_root = "[^"]*"', 'pilot_prefix_root = "ccd"', src)
+  sub("pilot_detector_rank = [0-9]+L", "pilot_detector_rank = 1L", src)
+}
+
+test_that("the production folder used below really is the published one (the test is about the guard, not a typo)", {
+  sel <- utils::read.csv(file.path(project_root, CONFIG_PILOT$pilot_selection_csv))
+  top <- sel[order(-sel$n_stars, sel$camera, sel$ccd), ][1, ]
+  label <- sub("^.*-", "", CONFIG_CCD_FULL$hf_prefix)
+  expect_identical(pilot_prefix_for(CONFIG_PILOT$sector, top$camera, top$ccd, label, "ccd"), CONFIG_CCD_FULL$hf_prefix)
+})
+
+test_that("both phases of the shard script exit 3 on the production dataset, before any request", {
+  d <- project_copy(production_dataset)
+  for (phase in c("compute", "upload")) {
+    r <- run_copy(d, "pilot_shard.R", c("--shard=1", paste0("--phase=", phase)))
+    expect_identical(r$status, 3L, info = paste(phase, r$out))
+    expect_match(r$out, "REFUSE: the pilot dataset is a production dataset", info = phase)
+    expect_false(grepl("detector|compute phase failed|upload phase failed|PILOT_TIMING", r$out), info = r$out)
+  }
+})
+
+test_that("the shard script exits 3 on a production folder, in either phase, before any request", {
+  d <- project_copy(production_folder)
+  label <- sub("^.*-", "", CONFIG_CCD_FULL$hf_prefix)
+  for (phase in c("compute", "upload")) {
+    r <- run_copy(d, "pilot_shard.R", c("--shard=1", paste0("--phase=", phase), paste0("--label=", label)))
+    expect_identical(r$status, 3L, info = paste(phase, r$out))
+    expect_match(r$out, "REFUSE: the prefix equals, contains or lies inside a published folder", info = phase)
+    expect_false(grepl("detector|compute phase failed|upload phase failed|PILOT_TIMING", r$out), info = r$out)
+  }
+})
+
+test_that("the preflight exits 3 on the production dataset and on a production folder, before it asks the Hub anything", {
+  r <- run_copy(project_copy(production_dataset), "pilot_preflight.R")
+  expect_identical(r$status, 3L, info = r$out)
+  expect_match(r$out, "REFUSE: the pilot dataset is a production dataset")
+  expect_match(r$out, "guard:\\s+REFUSE")
+  expect_false(grepl("PILOT_TIMING", r$out))
+  label <- sub("^.*-", "", CONFIG_CCD_FULL$hf_prefix)
+  r2 <- run_copy(project_copy(production_folder), "pilot_preflight.R", paste0("--label=", label))
+  expect_identical(r2$status, 3L, info = r2$out)
+  expect_match(r2$out, "REFUSE: the prefix equals, contains or lies inside a published folder")
+  expect_false(grepl("PILOT_TIMING", r2$out))
 })

@@ -17,14 +17,19 @@ wf_steps <- function(wf) {
   }
   out
 }
-# the places a workflow mentions a secret: (job, step) pairs, plus "(workflow)" / "(job)" for env blocks above a step
+# the places a workflow mentions a secret: (job, step) pairs, plus "(workflow)" / "(job)" for env blocks above a step.
+# A secret is reached by `secrets.NAME`, `secrets['NAME']`, the whole context with toJSON(secrets) (or any function of
+# `secrets`), or, for a job that calls another workflow, `secrets: inherit`.
+SECRET_REF <- "\\bsecrets\\s*(\\.|\\[)|[(,]\\s*secrets\\s*[,)]"
 wf_secret_places <- function(wf) {
-  has <- function(x) any(grepl("secrets\\.", unlist(x), perl = TRUE))
+  has <- function(x) any(grepl(SECRET_REF, unlist(x), perl = TRUE))
+  inherits_all <- function(x) identical(x$secrets, "inherit")
   places <- character()
   if (has(wf$env)) places <- c(places, "(workflow)")
   for (job in names(wf$jobs)) {
     j <- wf$jobs[[job]]
     if (has(j$env)) places <- c(places, paste0(job, " / (job)"))
+    if (inherits_all(j)) places <- c(places, paste0(job, " / (secrets: inherit)"))
     for (st in j$steps) {
       if (has(st[c("env", "with", "run", "if")])) places <- c(places, paste0(job, " / ", st$name))
     }
@@ -49,6 +54,7 @@ test_that("every setting the verdict reads is in the plan's table (so a threshol
   lines <- readLines(plan_path, warn = FALSE)
   in_plan <- sub("^\\| `([^`]+)`.*$", "\\1", grep("^\\| `pilot_[a-z0-9_]+` \\|", lines, value = TRUE))
   read_by_verdict <- unique(grep("^pilot_", all.names(body(pilot_verdict)), value = TRUE))
+  read_by_verdict <- Filter(function(n) !exists(n, mode = "function"), read_by_verdict) # the helpers it calls are not settings
   expect_gt(length(read_by_verdict), 4L)
   # pilot_projection_jobs only labels the reported projection rows; it decides nothing, so the plan does not fix it
   expect_identical(setdiff(read_by_verdict, c(in_plan, "pilot_projection_jobs")), character(0))
@@ -106,6 +112,48 @@ test_that("the secret check can fail: a token in the fetch step, a job env or th
   bad3 <- wf
   bad3$env <- list(T = "${{ secrets.X }}")
   expect_true("(workflow)" %in% wf_secret_places(bad3))
+})
+
+test_that("the secret check also finds toJSON(secrets), an index into secrets and `secrets: inherit`", {
+  wf <- read_wf()
+  i <- which(vapply(wf$jobs$shard$steps, function(s) grepl("--phase=compute", s$run %||% "", fixed = TRUE), logical(1)))
+  for (txt in c("${{ toJSON(secrets) }}", "${{ secrets['ASTRO_PILOT_HF_TOKEN'] }}", "${{ format('{0}', secrets) }}",
+                "${{ secrets.ASTRO_PILOT_HF_TOKEN }}")) {
+    bad <- wf
+    bad$jobs$shard$steps[[i]]$env <- list(ALL = txt)
+    expect_length(wf_secret_places(bad), 2L)
+  }
+  inh <- wf
+  inh$jobs$shard$secrets <- "inherit"
+  expect_true("shard / (secrets: inherit)" %in% wf_secret_places(inh))
+  # words that merely contain "secrets" are not a reference
+  ok <- wf
+  ok$jobs$shard$steps[[i]]$env <- list(NOTE = "no_secrets_here and ${{ matrix.shard }}")
+  expect_length(wf_secret_places(ok), 1L)
+})
+
+test_that("the read back is its own step: after the upload, no token, no secret, anonymous", {
+  wf <- read_wf()
+  steps <- wf_steps(wf)
+  names_ <- vapply(steps, function(s) s$name, character(1))
+  rb <- Filter(function(s) grepl("--phase=readback", s$run, fixed = TRUE), steps)
+  expect_length(rb, 1L)
+  expect_null(rb[[1]]$env)
+  expect_false(grepl("TOKEN|secrets", rb[[1]]$run))
+  expect_gt(which(names_ == rb[[1]]$name), which(grepl("Upload the shard", names_)))
+  # and the upload step no longer reads back
+  up <- Filter(function(s) grepl("Upload the shard", s$name), steps)[[1]]
+  expect_false(grepl("readback", up$run, fixed = TRUE))
+})
+
+test_that("no checkout keeps the repository token: persist-credentials is false on every checkout", {
+  wf <- read_wf()
+  co <- list()
+  for (job in names(wf$jobs)) {
+    for (st in wf$jobs[[job]]$steps) if (grepl("^actions/checkout@", st$uses %||% "")) co[[length(co) + 1L]] <- st
+  }
+  expect_length(co, 2L)
+  for (st in co) expect_identical(st$with[["persist-credentials"]], FALSE)
 })
 
 test_that("no workflow input is put into a command as text: inputs travel by env, and run lines never mention inputs.", {

@@ -1,16 +1,18 @@
-# Ingestion of the GitHub Actions pilot's results (plans/0038-actions-shard-pilot.md). The jobs print one JSON line
-# per phase, tagged PILOT_TIMING, into their logs (R/pilot_shard.R); this file turns the log text into
-# plans/actions_pilot_*.csv and the plan's verdict. No result is typed or copied by hand: the lines are parsed
+# Ingestion of the GitHub Actions pilot's results (plans/0038-actions-shard-pilot.md and its Amendment 1). The jobs
+# print one JSON line per phase, tagged PILOT_TIMING, into their logs (R/pilot_shard.R); this file turns the log text
+# into plans/actions_pilot_*.csv and the plan's verdict. No result is typed or copied by hand: the lines are parsed
 # here, the baseline is derived from the laptop run's committed tables, and the verdict is computed from the
 # thresholds the caller passes in (CONFIG_PILOT, kept equal to the plan's table by a test). No function here reads CONFIG.
 
 PILOT_COMPUTE_FIELDS <- c("shard", "n_stars", "n_ok", "n_usable", "rows_kept", "bytes", "fetch_seconds", "write_seconds",
                           "download_seconds", "manifest_seconds", "search_seconds", "n_search_ok", "n_search_error",
-                          "n_download_failed", "n_failed_429", "setup_seconds", "peak_rss_bytes", "started_utc",
-                          "finished_utc")
+                          "n_download_failed", "n_failed_429", "setup_seconds", "setup_rss_bytes", "peak_rss_bytes",
+                          "started_utc", "finished_utc")
 PILOT_UPLOAD_FIELDS <- c("shard", "upload_status", "upload_attempts", "upload_seconds", "verify_seconds", "n_files",
-                         "n_429_hf", "readback_state", "readback_seconds", "peak_rss_bytes", "finished_utc")
+                         "n_429_hf", "peak_rss_bytes", "finished_utc")
+PILOT_READBACK_FIELDS <- c("shard", "readback_state", "readback_seconds", "peak_rss_bytes", "finished_utc")
 PILOT_PLAN_FIELDS <- c("n_shards", "label", "detector")
+PILOT_BYTES_PER_GB <- 1e9 # the bound `pilot_rss_max_gb` is in decimal gigabytes: 2 GB = 2e9 bytes (VmHWM kB x 1024 = bytes)
 
 # ---- the log ----------------------------------------------------------------------------------------------------
 
@@ -18,7 +20,7 @@ PILOT_PLAN_FIELDS <- c("n_shards", "label", "detector")
 pilot_null_to_na <- function(x) lapply(x, function(v) if (is.null(v)) NA else v)
 
 # The PILOT_TIMING lines of a log (any prefix before the tag, as `gh run view --log` adds a job, a step and a time),
-# as list(plan = one list or NULL, compute = data frame, upload = data frame), one row per shard and phase. Stops,
+# as list(plan = one list or NULL, compute, upload, readback = data frames), one row per shard and phase. Stops,
 # naming the line, on a line that is not valid JSON, lacks a field, names an unknown phase, or repeats a
 # phase of a shard (a log of two attempts must not be merged silently).
 pilot_parse_log <- function(lines) {
@@ -26,7 +28,7 @@ pilot_parse_log <- function(lines) {
   pos <- regexpr(tag, lines, fixed = TRUE)
   hit <- which(pos > 0L)
   plan <- NULL
-  rows <- list(compute = list(), upload = list())
+  rows <- list(compute = list(), upload = list(), readback = list())
   for (i in hit) {
     txt <- trimws(substring(lines[i], pos[i] + nchar(tag)))
     x <- tryCatch(jsonlite::fromJSON(txt, simplifyVector = FALSE), error = function(e) NULL)
@@ -35,7 +37,7 @@ pilot_parse_log <- function(lines) {
     }
     x <- pilot_null_to_na(x)
     need <- switch(x$phase, plan = PILOT_PLAN_FIELDS, compute = PILOT_COMPUTE_FIELDS, upload = PILOT_UPLOAD_FIELDS,
-                   cli::cli_abort("Log line {i}: unknown phase {.val {x$phase}}."))
+                   readback = PILOT_READBACK_FIELDS, cli::cli_abort("Log line {i}: unknown phase {.val {x$phase}}."))
     absent <- setdiff(need, names(x))
     if (length(absent) > 0L) {
       cli::cli_abort("Log line {i}: the {x$phase} line lacks {.field {absent}}.")
@@ -59,19 +61,25 @@ pilot_parse_log <- function(lines) {
     rownames(d) <- NULL
     d[order(d$shard), , drop = FALSE]
   }
-  list(plan = plan, compute = as_df(rows$compute, PILOT_COMPUTE_FIELDS), upload = as_df(rows$upload, PILOT_UPLOAD_FIELDS))
+  list(plan = plan, compute = as_df(rows$compute, PILOT_COMPUTE_FIELDS), upload = as_df(rows$upload, PILOT_UPLOAD_FIELDS),
+       readback = as_df(rows$readback, PILOT_READBACK_FIELDS))
 }
 
-# One row per shard that either phase reported: the compute fields, then the upload fields with their own names
-# (the upload phase's peak memory and finish time keep the prefix upload_). A phase that did not report leaves NA.
+# One row per shard that any phase reported: the compute fields, then the upload and the readback fields with their own
+# names (the later phases' peak memory and finish time keep the prefixes upload_ and readback_). A phase that did not
+# report leaves NA.
 pilot_shards_table <- function(parsed) {
-  up <- parsed$upload
-  names(up)[names(up) == "peak_rss_bytes"] <- "upload_peak_rss_bytes"
-  names(up)[names(up) == "finished_utc"] <- "upload_finished_utc"
-  all_ids <- sort(unique(c(parsed$compute$shard, up$shard)))
+  rename <- function(d, prefix) {
+    names(d)[names(d) %in% c("peak_rss_bytes", "finished_utc")] <- paste0(prefix, names(d)[names(d) %in% c("peak_rss_bytes", "finished_utc")])
+    d
+  }
+  up <- rename(parsed$upload, "upload_")
+  rb <- rename(parsed$readback, "readback_")
+  all_ids <- sort(unique(c(parsed$compute$shard, up$shard, rb$shard)))
   d <- data.frame(shard = as.integer(all_ids))
   d <- merge(d, parsed$compute, by = "shard", all.x = TRUE, sort = TRUE)
   d <- merge(d, up, by = "shard", all.x = TRUE, sort = TRUE)
+  d <- merge(d, rb, by = "shard", all.x = TRUE, sort = TRUE)
   d$shard <- as.integer(d$shard)
   d
 }
@@ -81,8 +89,14 @@ pilot_shards_table <- function(parsed) {
 # Medians over the laptop run: seconds per shard branch (plans/ccd_full_branches.csv), search seconds per shard
 # (plans/ccd_search_shards.csv), and the usable share and rows per usable star per shard (plans/ccd_full_shards.csv).
 pilot_baseline <- function(branches, search_shards, full_shards) {
-  stopifnot("seconds" %in% names(branches), "search_seconds" %in% names(search_shards),
-            all(c("n_stars", "n_usable", "rows_kept") %in% names(full_shards)))
+  need <- list(branches = "seconds", search_shards = "search_seconds", full_shards = c("n_stars", "n_usable", "rows_kept"))
+  tabs <- list(branches = branches, search_shards = search_shards, full_shards = full_shards)
+  for (nm in names(need)) {
+    absent <- setdiff(need[[nm]], names(tabs[[nm]]))
+    if (length(absent) > 0L) {
+      cli::cli_abort("The baseline table {.arg {nm}} lacks the column{?s} {.field {absent}}.")
+    }
+  }
   has <- full_shards$n_usable > 0
   list(fetch_seconds = stats::median(branches$seconds),
        search_seconds = stats::median(search_shards$search_seconds),
@@ -97,17 +111,40 @@ pilot_sector_shards <- function(selection, shard_size) {
 
 # ---- the verdict -------------------------------------------------------------------------------------------------
 
-# The checks of plan 0038's decision rules, one row each: check, value, bound, state (PASS, FAIL, INDETERMINATE for
-# the judged checks; REPORTED for the numbers that are shown and not judged), reason. The last row is the verdict:
-# NO-GO when any judged check FAILED, else INDETERMINATE when any could not be decided, else GO. An empty table
-# decides nothing: INDETERMINATE.
+# A column as numbers. A number stays; a logical that is all NA (a JSON null) is NA; text must look like a number, or
+# it is refused with the offending text. Nothing is turned into NA with a warning.
+pilot_num <- function(x) {
+  if (is.numeric(x)) {
+    return(as.numeric(x))
+  }
+  if (is.logical(x) && all(is.na(x))) {
+    return(as.numeric(x))
+  }
+  txt <- as.character(x)
+  ok <- is.na(txt) | grepl("^[-+]?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]+)?$", txt)
+  if (!all(ok)) {
+    cli::cli_abort("A value that should be a number is not a number: {.val {utils::head(txt[!ok], 3L)}}.")
+  }
+  as.numeric(txt)
+}
+
+# The largest known value, or NA when there is none (no warning, no -Inf).
+pilot_max_or_na <- function(x) {
+  x <- x[!is.na(x)]
+  if (length(x) == 0L) NA_real_ else max(x)
+}
+
+# The checks of plan 0038's decision rules and its Amendment 1, one row each: check, value, bound, state (PASS, FAIL,
+# INDETERMINATE for the judged checks; REPORTED for the numbers that are shown and not judged), reason. The last row
+# is the verdict: NO-GO when any judged check FAILED, else INDETERMINATE when any could not be decided, else GO. An
+# empty table decides nothing: INDETERMINATE.
 pilot_verdict <- function(shards, n_planned, baseline, cfg, sector_shards = NA_real_) {
   rows <- list()
   add <- function(check, value, bound, state, reason = "") {
     rows[[length(rows) + 1L]] <<- data.frame(check = check, value = as.numeric(value), bound = as.numeric(bound),
                                              state = state, reason = reason, stringsAsFactors = FALSE)
   }
-  num <- function(x) suppressWarnings(as.numeric(x))
+  num <- pilot_num
   comp <- shards[!is.na(shards$n_stars), , drop = FALSE]
   both <- shards[!is.na(shards$n_stars) & !is.na(shards$upload_status), , drop = FALSE]
 
@@ -123,6 +160,14 @@ pilot_verdict <- function(shards, n_planned, baseline, cfg, sector_shards = NA_r
   add("failed_429_share", f429, cfg$pilot_429_max_share,
       if (is.na(f429)) "INDETERMINATE" else if (f429 < cfg$pilot_429_max_share) "PASS" else "FAIL",
       if (is.na(f429)) "no compute line" else "")
+
+  # Amendment 1, A1: the stars whose search raised an error, of the stars the search handled
+  n_err <- sum(num(comp$n_search_error))
+  n_handled <- sum(num(comp$n_search_ok)) + n_err
+  s_err <- if (nrow(comp) == 0L || is.na(n_handled) || n_handled == 0) NA_real_ else n_err / n_handled
+  add("search_error_share", s_err, cfg$pilot_search_error_max_share,
+      if (is.na(s_err)) "INDETERMINATE" else if (s_err < cfg$pilot_search_error_max_share) "PASS" else "FAIL",
+      if (nrow(comp) == 0L) "no compute line" else if (is.na(s_err)) "the search handled no star" else "")
 
   st <- shards$upload_status
   up_state <- if (nrow(shards) == 0L) {
@@ -150,14 +195,34 @@ pilot_verdict <- function(shards, n_planned, baseline, cfg, sector_shards = NA_r
   add("readback", sum(rb %in% "PASS"), nrow(shards), rb_state,
       if (rb_state == "PASS") "" else paste("readback_state:", paste(unique(ifelse(is.na(rb), "none", rb)), collapse = ", ")))
 
-  rss <- suppressWarnings(max(c(num(shards$peak_rss_bytes), num(shards$upload_peak_rss_bytes)), na.rm = TRUE))
-  limit <- cfg$pilot_rss_max_gb * 1e9
-  add("peak_rss_bytes", if (is.finite(rss)) rss else NA_real_, limit,
-      if (!is.finite(rss)) "INDETERMINATE" else if (rss <= limit) "PASS" else "FAIL",
-      if (!is.finite(rss)) "no peak memory was recorded" else "")
+  # Amendment 1, A2: the bound is on the peak of the WHOLE process, in every phase that reported. A reported phase
+  # (its line was in the log: n_stars, upload_status or readback_state is known) whose peak is NA makes the answer
+  # INDETERMINATE; a known peak over the bound is a FAIL, which outranks that.
+  peaks <- c(num(shards$peak_rss_bytes)[!is.na(shards$n_stars)],
+             num(shards$upload_peak_rss_bytes)[!is.na(shards$upload_status)],
+             num(shards$readback_peak_rss_bytes)[!is.na(shards$readback_state)])
+  limit <- cfg$pilot_rss_max_gb * PILOT_BYTES_PER_GB
+  known <- peaks[!is.na(peaks)]
+  rss_state <- if (length(peaks) == 0L) {
+    "INDETERMINATE"
+  } else if (any(known > limit)) {
+    "FAIL"
+  } else if (length(known) < length(peaks)) {
+    "INDETERMINATE"
+  } else {
+    "PASS"
+  }
+  add("peak_rss_bytes", pilot_max_or_na(peaks), limit, rss_state,
+      if (length(peaks) == 0L) {
+        "no phase line was reported, so no peak memory was recorded"
+      } else if (length(known) < length(peaks)) {
+        paste0(length(peaks) - length(known), " of ", length(peaks), " reported phase lines gave no peak memory")
+      } else {
+        ""
+      })
 
-  secs <- num(comp$fetch_seconds) + num(comp$write_seconds)
-  ratio <- if (length(secs) == 0L || all(is.na(secs))) NA_real_ else stats::median(secs, na.rm = TRUE) / baseline$fetch_seconds
+  secs <- num(shards$fetch_seconds) + num(shards$write_seconds) # NA for a shard whose compute line is missing
+  ratio <- if (all(is.na(secs))) NA_real_ else stats::median(secs, na.rm = TRUE) / baseline$fetch_seconds
   add("fetch_ratio", ratio, cfg$pilot_fetch_ratio_go,
       if (is.na(ratio)) "INDETERMINATE" else if (ratio <= cfg$pilot_fetch_ratio_go) "PASS" else if (ratio > cfg$pilot_fetch_ratio_nogo) "FAIL" else "INDETERMINATE",
       if (is.na(ratio)) "no compute line" else if (ratio > cfg$pilot_fetch_ratio_go && ratio <= cfg$pilot_fetch_ratio_nogo) "above the go bound, not above the no-go bound" else "")
@@ -167,10 +232,13 @@ pilot_verdict <- function(shards, n_planned, baseline, cfg, sector_shards = NA_r
   rep_row("search_ratio", med(num(comp$search_seconds)) / baseline$search_seconds, NA_real_, "median search seconds over the laptop median")
   rep_row("usable_share", med(num(comp$n_usable) / num(comp$n_stars)), baseline$usable_share, "bound is the laptop median")
   rep_row("rows_per_usable_star", med(num(comp$rows_kept) / num(comp$n_usable)), baseline$rows_per_usable, "bound is the laptop median")
+  rep_row("setup_rss_bytes", med(num(comp$setup_rss_bytes)), NA_real_, "median peak memory after the setup, before the shard's work")
+  rep_row("shard_rss_increment_bytes", med(num(comp$peak_rss_bytes) - num(comp$setup_rss_bytes)), NA_real_,
+          "median of the compute peak minus the setup peak: the shard's own memory; not judged")
   rep_row("mast_failed_429_stars", sum(num(comp$n_failed_429)), NA_real_, "exact: stars whose final failure was HTTP 429")
-  rep_row("hf_429_lower_bound", sum(num(shards$n_429_hf), na.rm = TRUE), NA_real_, "lower bound: the hf program's own retries are silent")
-  attempts <- suppressWarnings(max(num(shards$upload_attempts), na.rm = TRUE))
-  rep_row("upload_attempts_max", if (is.finite(attempts)) attempts else NA_real_, cfg$pilot_upload_tries)
+  rep_row("hf_429_text_count", sum(num(shards$n_429_hf), na.rm = TRUE), NA_real_,
+          "reported only: the text 429 in the upload output; may over-count (an echoed line, every attempt) and misses silent retries")
+  rep_row("upload_attempts_max", pilot_max_or_na(num(shards$upload_attempts)), cfg$pilot_upload_tries)
   job_secs <- num(shards$setup_seconds) + secs + num(shards$search_seconds) + num(shards$upload_seconds) +
     num(shards$verify_seconds) + num(shards$readback_seconds)
   rep_row("job_seconds_median", med(job_secs), NA_real_, "setup, fetch, write, search, upload, listing and read back; not the runner start or the Nix restore")

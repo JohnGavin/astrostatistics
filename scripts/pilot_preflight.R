@@ -26,9 +26,8 @@ if (length(bad) > 0L) {
 cfg <- CONFIG_PILOT
 label <- if (nzchar(flag("label"))) flag("label") else cfg$pilot_label
 shards_txt <- if (nzchar(flag("shards"))) flag("shards") else as.character(cfg$pilot_shards)
-n_shards <- suppressWarnings(as.integer(shards_txt))
-if (!pilot_label_ok(label) || is.na(n_shards) || n_shards < 1L || n_shards > cfg$pilot_max_shards ||
-      !grepl("^[0-9]+$", shards_txt)) {
+n_shards <- pilot_whole_number(shards_txt)
+if (!pilot_label_ok(label) || is.na(n_shards) || n_shards < 1L || n_shards > cfg$pilot_max_shards) {
   message("usage: the label is lower case letters, digits and hyphens (at most 24); shards is a whole number from 1 to ",
           cfg$pilot_max_shards)
   quit(save = "no", status = 2L)
@@ -36,18 +35,16 @@ if (!pilot_label_ok(label) || is.na(n_shards) || n_shards < 1L || n_shards > cfg
 
 # the detector, by rank, from the committed table (each shard job checks the live star count against it)
 selection <- utils::read.csv(cfg$pilot_selection_csv)
-sel <- selection[order(-selection$n_stars, selection$camera, selection$ccd), , drop = FALSE]
-row <- sel[cfg$pilot_detector_rank, , drop = FALSE]
-prefix <- pilot_prefix_for(cfg$sector, row$camera, row$ccd, label, cfg$pilot_prefix_root)
+target <- pilot_run_target(cfg, label, selection)
+row <- target$row
+prefix <- target$prefix
 
 configs <- Filter(is.list, mget(grep("^CONFIG", ls(globalenv()), value = TRUE), envir = globalenv()))
-published <- pilot_published_prefixes(configs, c("R", "scripts", "tests"))
-verdict <- pilot_guard_check(cfg$pilot_hf_repo, prefix, cfg$pilot_prefix_root, pilot_production_repos(configs), published,
-                             mode = "preflight", hub_fn = pilot_hub_status)
+verdict <- pilot_guard_run(cfg, prefix, configs, c("R", "scripts", "tests"), mode = "preflight", hub_fn = pilot_hub_status)
 cat("pilot dataset:", cfg$pilot_hf_repo, "\nrun folder:   ", prefix, "\ndetector:     ", row$label, "(", row$n_stars,
     "stars )\nshards:       ", n_shards, "of", cfg$shard_size, "stars\nguard:        ", verdict$state, "\n")
 if (!identical(verdict$state, "PASS")) {
-  for (r in verdict$reasons) cat(verdict$state, ": ", r, "\n", sep = "")
+  pilot_guard_report(verdict)
   quit(save = "no", status = 3L)
 }
 cat(pilot_json_line(list(phase = "plan", n_shards = n_shards, label = label, detector = as.character(row$label))), "\n", sep = "")
