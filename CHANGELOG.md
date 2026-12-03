@@ -8,11 +8,18 @@
 - `_targets.R`: `cfg_s110`; section 10k (`s110_lc` .. `out_s110`) and 10k' (`s110_bph_*`). `config.R`: stage `s110` with `s110_score = FALSE` and `s110_b_posthoc_score = FALSE`; while off every A target returns "off", fetches and writes nothing, and the B gate refuses. Graph tests: no B-period target downstream of an A target; `timing_prepared` and `other_plan` read nothing new and their commands equal origin/main's.
 - `R/s110_watch.R` and `scripts/s110_watch.R`: the release probe (present / absent / INDETERMINATE; exit 0 / 1 / 3). First record in `plans/s110_watch_log.csv`: absent.
 - Red first: both new test files failed with `could not find function` before any code. After green, planted faults (bounds not filled, `>` for `>=` in O3, no reweight update, B gate without the file check, the switch ignored, an unreadable reply called absent, an A target feeding `timing_prepared` and B's timing, a retyped constant) each turned their test red; all restored.
+- Review of PR #50 (plan 0037, dated note of 2026-12-03, committed before the code):
+  - Owner decision "Exact log score of record": `s110_logscore_exact()` computes the mixture log density by log-sum-exp; it fills `log_score` of every Sector 110 row (A, the sensitivity rows, post hoc B). It equals `forecast_logscore()` wherever that is finite and stays finite where that gives `-Inf`; the direct value stays as the labelled check column `log_score_direct_check`. `R/forecast.R` is untouched.
+  - Alias reweight: z and z_frozen per alias; each alias is scored at its own transit nearest the epoch (phase wrap-around, period read from its frozen means); repeated at sigma_obs times the frozen scale s, unjudged.
+  - `s110_fetch()` refuses (INDETERMINATE) unless the last row of `plans/s110_watch_log.csv` says present (`s110_watch_stem` moves into the `s110` stage).
+  - Release probe: a positive control (the star's QLP light curve in the claims file's searched sector, and `paging.rowsTotal` equal to the rows returned) or INDETERMINATE; any uncaught error in `scripts/s110_watch.R` exits 3, never 1.
+  - Timing: only the preparation's known no-data refusals are "no Sector 110 data"; no trial period near A's (`spectrum_at()`) is INDETERMINATE; other errors stop. "S unavailable" reason; an explicit reason for a post hoc B light curve with no manifest; the `# MANUAL` comment cites #51; test 10 checks the pinned hashes instead of a two-dot diff against origin/main.
+  - Red first: 23 of 46 tests in the two files failed before the code (for example `could not find function "s110_logscore_exact"`, `unused argument (present)`, the script exiting 1 instead of 3 on a broken `config.R`); then 0 of 46. Full local suite (`scripts/run_tests.R --all`): `TOTALS failed=0 error=1 skipped=9 passed=17845`; the error is `test-forecast-history.R` test 11 blocked by a global commit-identity hook on this laptop, and the 5 unlisted skips need `data/` or a `_targets` store.
 
 ### Known Limitations
-- The four-outcome rule's constants are hand entries from the record's PDF (`# MANUAL` in `config.R`); a test ties each to the quote in plan 0037. The outcome of record is what the record's own frozen code posts; parsing it is a later change.
+- The four-outcome rule's constants are hand entries from the record's PDF (`# MANUAL` in `config.R`, tracked in #51); a test ties each to the quote in plan 0037. The outcome of record is what the record's own frozen code posts; parsing it is a later change.
 - The unchanged timing preparation computes a full BLS spectrum of the Sector 110 light curve; only the value at A's period is used and the spectrum is not kept.
-- A sharp prereg forecast far (in units of its sd) from the observed time gets a log score of `-Inf` from the unchanged scorer (the test observes at ours' median); it is reported, not hidden.
+- The alias reweight is conditional on the seven frozen components of the cycle (no "none of the above"); the z columns show how far the epoch is from each.
 - Not in this change: the scheduled workflow that runs the probe, and the dashboard page.
 - No root `DESCRIPTION` exists, so there is no `Version:` to bump.
 
