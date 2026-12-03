@@ -10,11 +10,14 @@
 - The stage guards the manifest and files-map writes (exit 3, not an uncaught error) and refuses a build folder that holds `staged_hashes.csv` or `files_map.json` (exit 3).
 - `plans/0029-forecast-history.md` step 5 shows `--record <id> --dest <dir>`.
 - Tests: a real-Rscript test of `--record` (exit 0 / 3 / 2, no record on 3), the stage-time race and unhashable-copy branches, the write guard, malformed and duplicated manifests, messages asserted in the exit-3 tests.
-- Red first: with the old `R/artifact_publish.R` the new file gave `TOTALS failed=23 error=10`; with `staged = dest` dropped from the script the script test gave `TOTALS failed=5 error=1` (exit 2 instead of 0/3).
+- Second review (same day): a live folder that differs from the staged copy (or is missing, or cannot be hashed) is now a `WARNING: ...` line on its own, printed to stderr and in the message, so a wrong `--dest` is seen before the record is committed (plan 0029 step 5); a missing live folder no longer refuses a staged record (only `source = "live"` needs it). The record file is written beside itself and renamed, and a failed write is exit 3 with a message and no partial record; the script maps any uncaught R error to exit 3. A build folder holding `files_map.json` or `staged_hashes.csv` is now exit 1 (a definite finding). `staged` must be one non-empty string (else exit 2). A literal NA hash in the manifest says "the manifest has a missing hash for <file>". `.DS_Store` is ignored when comparing `--dest`, the manifest and the live build, and never recorded. Exit-code headers list the exit-3 causes. Script test added for `--record v --dest D --build` (exit 2; the check already existed, so that test was green from the start).
+- Red first (second review): 16 failures and 3 errors before the code change, `TOTALS failed=16 error=3 passed=154` for the file; after it, the file is green.
+- Red first (first review): with the old `R/artifact_publish.R` the new file gave `TOTALS failed=23 error=10`; with `staged = dest` dropped from the script the script test gave `TOTALS failed=5 error=1` (exit 2 instead of 0/3).
 
 ### Known Limitations
 - The artifact checks run on the live folder, not on the copy (pre-existing).
 - Two exits (copy hash failure, a changed live file during the copy) leave a non-empty `--dest` behind (pre-existing).
+- The stage-time content checks (`artifact_problems()` and the chunk checks) still run on the live folder, not on the copy that is then made: a file that changes in between is caught only by the manifest comparison, not by the content checks (pre-existing; not changed here).
 
 ## 2026-12-01 (artifact publish records the staged copy's hashes; roborev 15222, refs GitHub #1)
 

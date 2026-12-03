@@ -242,7 +242,7 @@ test_that("record with a staged copy records the copy's hashes, exit 0, and name
   rec <- record_artifact_publish("v-one", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
   expect_identical(rec$status, 0L)
   expect_match(rec$message, "from the staged copy")
-  expect_no_match(rec$message, "note:")
+  expect_no_match(rec$message, "WARNING")
   got <- rec_files(fx)
   want <- artifact_hash_table(fx$dest)
   want <- want[!want$file %in% ARTIFACT_DEST_NON_ARTIFACT, ]
@@ -274,7 +274,7 @@ test_that("a live folder that moved on after staging does not block the record: 
   file.remove(file.path(fx$folder, "data", "stars.json"))
   rec <- record_artifact_publish("v-one", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
   expect_identical(rec$status, 0L)
-  expect_match(rec$message, "note: the live folder differs from what was published")
+  expect_match(rec$message, "\nWARNING: the live folder differs from what was published")
   expect_match(rec$message, "lib/a.js differs")
   expect_match(rec$message, "lib/extra.js is in the live folder")
   got <- rec_files(fx)
@@ -368,7 +368,7 @@ test_that("a sha256 failure on the staged copy shows the real error text, not a 
   boom_on_live <- function(path) if (startsWith(path, fx$folder)) stop("live hash boom") else file_sha256(path)
   r2 <- record_artifact_publish("v-2", fx$folder, fx$record, staged = fx$dest, sha_fn = boom_on_live, quiet = TRUE)
   expect_identical(r2$status, 0L)   # the live folder is only compared
-  expect_match(r2$message, "note: the live folder could not be hashed to compare it: .*live hash boom")
+  expect_match(r2$message, "\nWARNING: the live folder could not be hashed to compare it: .*live hash boom")
 })
 
 test_that("a live file that changes while it is copied is exit 3 and names it; an unhashable staged copy is exit 3", {
@@ -405,12 +405,12 @@ test_that("a manifest or map that cannot be written is exit 3, not an uncaught e
   expect_match(r$problems, "could not write the manifest or the files map into")
 })
 
-test_that("a build folder that holds staged_hashes.csv or files_map.json is refused (exit 3) and nothing is copied", {
+test_that("a build folder that holds staged_hashes.csv or files_map.json is refused (exit 1, a definite finding) and nothing is copied", {
   for (name in ARTIFACT_DEST_NON_ARTIFACT) {
     fx <- make_publish_fixture()
     writeLines("planted", file.path(fx$folder, name))
     r <- stage(fx)
-    expect_identical(r$status, 3L)
+    expect_identical(r$status, 1L)
     expect_match(r$problems, paste0("holds ", name, ", a name the stage writes itself"), fixed = FALSE)
     expect_false(dir.exists(fx$dest))
   }
@@ -481,7 +481,95 @@ test_that("the script: --record with --dest records the staged copy (exit 0); a 
   ok <- run_stage_script(root, c("--record", "v", "--dest", dest))
   expect_identical(ok$status, 0L, info = paste(ok$stdout, ok$stderr))
   expect_match(ok$stdout, "from the staged copy")
-  expect_match(ok$stdout, "note: the live folder differs from what was published")
+  expect_match(ok$stdout, "\nWARNING: the live folder differs from what was published")
+  expect_match(ok$stderr, "WARNING: the live folder differs from what was published")
   got <- utils::read.csv(record, stringsAsFactors = FALSE, colClasses = "character")
   expect_identical(got$sha256[got$file == "lib/a.js"], file_sha256(file.path(dest, "lib", "a.js")))
+})
+
+test_that("a differing live folder prints a WARNING line on stderr as well as in the message", {
+  fx <- make_publish_fixture()
+  stage(fx)
+  writeLines("export const a = 999;", file.path(fx$folder, "lib", "a.js"))
+  msgs <- testthat::capture_messages(rec <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = FALSE))
+  expect_identical(rec$status, 0L)
+  expect_true(any(grepl("^WARNING: the live folder differs", msgs)))
+  expect_true(any(grepl("^WARNING: the live folder differs", strsplit(rec$message, "\n")[[1]])))
+})
+
+test_that("a missing live folder does not refuse a staged record: it is a WARNING note; source = 'live' still exits 3", {
+  fx <- make_publish_fixture()
+  stage(fx)
+  unlink(fx$folder, recursive = TRUE)
+  rec <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(rec$status, 0L)
+  expect_match(rec$message, "\nWARNING: the live folder .* does not exist")
+  expect_true(file.exists(fx$record))
+  live <- record_artifact_publish("v-2", fx$folder, fx$record, source = "live", quiet = TRUE)
+  expect_identical(live$status, 3L)
+  expect_match(live$message, "the folder .* does not exist")
+})
+
+test_that("a record file that cannot be written is exit 3 with a message and leaves no partial record", {
+  skip_on_os("windows")
+  skip_if(identical(Sys.info()[["user"]], "root"), "a read-only folder does not stop root")
+  fx <- make_publish_fixture()
+  stage(fx)
+  dir.create(dirname(fx$record))
+  Sys.chmod(dirname(fx$record), "555")
+  withr::defer(Sys.chmod(dirname(fx$record), "755"))
+  r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(r$status, 3L)
+  expect_match(r$message, "INDETERMINATE: could not write the record")
+  expect_identical(list.files(dirname(fx$record), all.files = TRUE, no.. = TRUE), character())
+})
+
+test_that("staged must be one non-empty string, else exit 2", {
+  fx <- make_publish_fixture()
+  for (bad in list("", NA_character_, c("a", "b"), 3, character())) {
+    r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = bad, quiet = TRUE)
+    expect_identical(r$status, 2L)
+    expect_match(r$message, "staged folder")
+  }
+  expect_false(file.exists(fx$record))
+})
+
+test_that("a literal NA hash in the manifest is named as a missing hash, exit 3", {
+  fx <- make_publish_fixture()
+  stage(fx)
+  m <- file.path(fx$dest, ARTIFACT_STAGED_MANIFEST)
+  man <- utils::read.csv(m, colClasses = "character")
+  man$sha256[man$file == "lib/a.js"] <- NA
+  utils::write.csv(man, m, row.names = FALSE)
+  r <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(r$status, 3L)
+  expect_match(r$message, "manifest has a missing hash for lib/a.js")
+  expect_false(file.exists(fx$record))
+})
+
+test_that("a .DS_Store in --dest or in the live build is ignored when comparing, and never recorded", {
+  fx <- make_publish_fixture()
+  expect_identical(stage(fx)$status, 0L)
+  writeLines("junk", file.path(fx$folder, ".DS_Store"))   # Finder adds it to the live build after staging
+  writeLines("finder", file.path(fx$dest, ".DS_Store"))
+  writeLines("finder", file.path(fx$dest, "lib", ".DS_Store"))
+  rec <- record_artifact_publish("v-1", fx$folder, fx$record, staged = fx$dest, quiet = TRUE)
+  expect_identical(rec$status, 0L, info = rec$message)
+  expect_no_match(rec$message, "WARNING")
+  expect_false(any(grepl("DS_Store", rec_files(fx)$file)))
+})
+
+test_that("the script: --record with --dest and --build is exit 2", {
+  root <- scratch_project_with_artifact()
+  r <- run_stage_script(root, c("--record", "v", "--dest", file.path(withr::local_tempdir(), "p"), "--build"))
+  expect_identical(r$status, 2L)
+  expect_match(r$stderr, "--build goes with staging")
+})
+
+test_that("the script maps any uncaught R error to exit 3, never 1", {
+  root <- scratch_project_with_artifact()
+  writeLines("stage_artifact_publish <- function(...) stop(\"boom\")", file.path(root, "R", "zz_boom.R"))
+  r <- run_stage_script(root, c("--dest", file.path(withr::local_tempdir(), "p")))
+  expect_identical(r$status, 3L, info = r$stderr)
+  expect_match(r$stderr, "boom")
 })
