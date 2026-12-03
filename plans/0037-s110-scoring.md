@@ -241,3 +241,55 @@ plan).
 ## Dated notes
 
 Nothing above this heading is edited. Each note is dated and only appended.
+
+### 2026-12-03: review of PR #50 (still before any Sector 110 data; the probe of this day recorded "absent")
+
+1. **The log score of record is exact (owner decision 2026-12-03, "Exact log score of record").** "Scores: one scoring path" above
+   says the log score comes from the unchanged `forecast_score_all()` and that no new code computes it. That value,
+   `forecast_logscore()` in `R/forecast.R`, sums the densities directly, so a sharp forecast many sd from the observed time
+   underflows to -Inf (the prereg row of cycle 903 scored at ours' median does). Amended: the log score **of record** for Sector
+   110 is the mixture's log predictive density computed in log space, log sum_k w_k N(t_obs; mu_k, sqrt(sd_k^2 + sigma_obs^2)) by
+   log-sum-exp (`s110_logscore_exact()`, `R/s110_score.R`), each component widened by sigma_obs exactly as `forecast_logscore()`
+   widens it. It equals `forecast_logscore()` wherever that is finite (a test) and stays finite where it gives -Inf. It fills
+   `log_score` of every Sector 110 score row (A's rows, the sigma_obs sensitivity rows and the post hoc B rows); the direct value
+   is kept beside it as `log_score_direct_check`, a labelled check that is not of record. `R/forecast.R` is not edited; the other
+   columns (`cdf_at_obs`, the absolute error, `inside_68/95`, the outcome) still come from `forecast_score_all()` unchanged.
+2. **Alias reweight.**
+   - The table gives each alias's z-distance, (t_obs - t) / sqrt(sd^2 + sigma_obs^2), against its frozen component of the
+     epoch's cycle (`z_frozen`) and against the transit used (`z`).
+   - **Phase wrap-around.** An alias's frozen component of a cycle is that alias's transit nearest the time the best hypothesis
+     predicts, so the observed epoch can lie nearer another transit of the same alias. Example (a test computes it from the
+     amended file, so no number of that file is typed here): an invented epoch at BTJD 4346.6, cycle 903, is about one period
+     from alias 6's component of cycle 903 but within a few hours of that alias's next transit. The reweight therefore uses, for each alias, its transit nearest t_obs: mean + k P_i with k =
+     round((t_obs - mean) / P_i), where P_i is the alias's period read from its own frozen means ((mean at its last frozen cycle
+     - mean at its first) / (the cycle difference)) and the sd is the frozen sd of the epoch's cycle. With one frozen cycle the
+     period is unknown: k = 0 and `period_alias` is NA in the table.
+   - The posterior is **conditional on the seven frozen components (aliases) of that cycle label**. There is no "none of the
+     above" component: a time far from every alias still puts almost all the weight on the least far one. The z columns show
+     how far that is; the weights alone do not.
+   - The reweight is repeated with sigma_obs multiplied by the frozen scale s (`scale_s`, as in the sensitivity section above),
+     labelled unjudged, beside the factor-1 reweight. The alias reported as top is the factor-1 one.
+3. **The quote of Sections 4.3 and 4.4 is truncated, and two layout changes were not marked.** The quoted paragraph stops at
+   "The sensitivity matters only when d ≤ ddet ." In the PDF the paragraph continues [...] with: "In the dry run on the archival
+   Sector 32 data the sensitivity for A was 0.92, below the 0.95 needed for O3 (Appendix J)." It then has further sentences on
+   B and a paragraph on what O4 and O1 mean, not quoted. The PDF's page header between "Each signal receives exactly one outcome
+   (Table 4)." and Table 4 ("Pre-registered Sector 110 Follow-up of TIC 4206066", page 5) was dropped, and the Table 4 caption,
+   two lines in the PDF, was reflowed onto one line. Re-verified 2026-12-03 by a new read-only GET of the same URL: the sha256
+   of the PDF equals the value the record's `SHA256SUMS.txt` lists for `PREREG_S110_FINAL.pdf` (the value quoted above).
+4. **Two readings of Table 4 are interpretations.** `s110_prereg_outcome()` checks the "cannot decide" conditions (usable
+   cadences, flux column, n, noise pool) before d > d_det, so d above d_det with too few cadences is O4 here; Table 4 lists them
+   under "anything else" and does not order them against O1 and O2. And "d > d_det, d inside [d_lo, d_hi], timing not known"
+   gives O4 here; Table 4 has no row for it. Both are this project's reading; the record's frozen code is of record (its
+   Section 7, point 1, quoted above). When S is not available the reason says "S unavailable", not "S < 0.95".
+5. **The fetch waits for the probe.** With `s110_score` TRUE, `s110_fetch()` still fetches nothing, and Sector 110 is
+   INDETERMINATE with that reason, unless the last row of `plans/s110_watch_log.csv` says "present". This makes the wait rule
+   mechanical as well as a commit rule.
+6. **The probe has a positive control.** Its outcome is INDETERMINATE unless the reply lists a QLP light curve of the star in the
+   sector the pipeline searched (the claims file's `sector`, read, not typed) and the reply's `paging.rowsTotal` equals the
+   rows it returned: an empty or truncated reply can no longer say "absent". The probe row of 2026-12-03 was recorded before
+   this control. Any error the script does not catch now exits 3 (INDETERMINATE), never 1 (absent).
+7. **Timing errors.** Only the preparation's known "no data" refusals (no cadences; fewer binned points than the minimum) become
+   "no Sector 110 data". A BLS grid with no trial period near A's claimed period (`spectrum_at()`, through `timing_seed()`) is
+   INDETERMINATE with that reason. Any other error stops the pipeline instead of being reported as missing data.
+8. The 2027-02-28 date above is read by no code; its one home stays this plan.
+9. A test comment cited "plan 0037 dated note" before any note existed; it now cites note 1.
