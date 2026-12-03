@@ -321,11 +321,11 @@
       [15] "b110_fetch_max_fail_share"
       
       $s110
-      [1] "s110_score"                   "s110_b_posthoc_score"        
-      [3] "s110_b110_result_file"        "s110_stem"                   
-      [5] "s110_bph_stem"                "s110_prereg_timing_k"        
-      [7] "s110_prereg_min_sensitivity"  "s110_prereg_min_cadences"    
-      [9] "s110_prereg_min_pool_windows"
+       [1] "s110_score"                   "s110_b_posthoc_score"        
+       [3] "s110_b110_result_file"        "s110_stem"                   
+       [5] "s110_bph_stem"                "s110_prereg_timing_k"        
+       [7] "s110_prereg_min_sensitivity"  "s110_prereg_min_cadences"    
+       [9] "s110_prereg_min_pool_windows" "s110_watch_stem"             
       
       $control
       [1] "control_claims_file"   "control_alias_factors" "control_cutoff_metric"

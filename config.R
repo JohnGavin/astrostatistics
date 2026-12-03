@@ -381,13 +381,14 @@ CONFIG <- list(
   s110_stem = "s110", # plans/<stem>_{observations,scores,reweight,sensitivity}.csv, written only when switched on
   s110_bph_stem = "s110_b_posthoc", # plans/<stem>_scores.csv: the post hoc B scores, apart from plan 0032's test
   # The pre-registered record's four-outcome rule (Zenodo 23175179 v1.1, PREREG_S110_FINAL.pdf, Table 4 and Section 4.4), quoted
-  # verbatim in plan 0037; a test reads each value back from that quote. MANUAL: no machine-readable source of these four numbers
-  # exists outside the record's PDF and frozen code; the quote in the plan is their home in this repository.
+  # verbatim in plan 0037; a test reads each value back from that quote. The record's PDF and frozen code are their only source;
+  # the quote in the plan is their home in this repository.
+  # MANUAL: no machine-readable source; see #51
   s110_prereg_timing_k = 3, # the timing is consistent if |dt| <= this times sqrt(sigma_pred^2 + sigma_meas^2)
   s110_prereg_min_sensitivity = 0.95, # O3 needs S at or above this
   s110_prereg_min_cadences = 10L, # fewer usable cadences than this: O4
   s110_prereg_min_pool_windows = 100L, # a noise pool of fewer windows than this: O4
-  s110_watch_stem = "s110_watch_log", # plans/<stem>.csv: one row per run of scripts/s110_watch.R (the release probe)
+  s110_watch_stem = "s110_watch_log", # plans/<stem>.csv: one row per run of scripts/s110_watch.R (the release probe); s110_fetch() reads its last row
 
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
@@ -666,7 +667,7 @@ CONFIG_STAGES <- list(
   # the Sector 110 scoring of signal A and the post hoc B rows (plans/0037): its targets also read the fetch, search, timing, epoch,
   # forecast, signal_b, b110 and b_posthoc settings and the plans directory as arguments; the earlier stages read none of these keys
   s110 = c("s110_score", "s110_b_posthoc_score", "s110_b110_result_file", "s110_stem", "s110_bph_stem", "s110_prereg_timing_k",
-           "s110_prereg_min_sensitivity", "s110_prereg_min_cadences", "s110_prereg_min_pool_windows"),
+           "s110_prereg_min_sensitivity", "s110_prereg_min_cadences", "s110_prereg_min_pool_windows", "s110_watch_stem"),
   control =c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
@@ -720,7 +721,6 @@ FROZEN_EVIDENCE <- c(
 
 CONFIG_NOT_IN_TARGETS <- c("n_workers", "hf_repo",
                            "stage", # the label of the main run's rows in plans/run_log.csv: recording scripts only
-                           "s110_watch_stem", # the release probe's log: scripts/s110_watch.R only (plan 0037)
 
                            "hf_stage_dir", "hf_row_group", "hf_star_columns",
                            "read_one_star_target_s", "read_speed_reps",

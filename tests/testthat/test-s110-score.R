@@ -115,9 +115,14 @@ test_that("3. every source of the cycle is scored through forecast_score_all(); 
   expect_setequal(sc$scores$source, c("ours", "ours_naive", "prereg", "exofop"))
   expect_false(anyNA(sc$scores$log_score))
   expect_true(all(is.finite(sc$scores$cdf_at_obs)))
-  # a sharp forecast on the other cycle count: the unchanged log score underflows to -Inf (the prereg time is more than 100 of
-  # its sd from ours' median) -- recorded, not hidden: the per-source comparison must say so (plan 0037 dated note)
-  expect_identical(sc$scores$log_score[sc$scores$source == "prereg"], -Inf)
+  # a sharp forecast on the other cycle count: the direct log score (forecast_logscore()) underflows to -Inf (the prereg time is
+  # more than 100 of its sd from ours' median); the log score of record is the exact one, finite (plan 0037, dated note of
+  # 2026-12-03, item 1), and the direct value stays beside it as a labelled check
+  expect_identical(sc$scores$log_score_direct_check[sc$scores$source == "prereg"], -Inf)
+  expect_true(all(is.finite(sc$scores$log_score)))
+  fin <- is.finite(sc$scores$log_score_direct_check)
+  expect_true(any(fin))
+  expect_equal(sc$scores$log_score[fin], sc$scores$log_score_direct_check[fin], tolerance = 1e-10)
   expect_identical(sum(!is.na(sc$scores$outcome)), 1L)
   expect_identical(sc$scores$source[!is.na(sc$scores$outcome)], "ours")
 })
@@ -151,19 +156,81 @@ test_that("3c. an epoch that did not stack gives ours INDETERMINATE with the sta
   expect_match(e$reason, "no_dip")
 })
 
+# a probe log whose rows have these outcomes (the columns of the committed log)
+watch_log <- function(outcomes) {
+  csv <- withr::local_tempfile(fileext = ".csv", .local_envir = parent.frame())
+  committed <- utils::read.csv(plan_file(paste0(CONFIG$s110_watch_stem, ".csv")), stringsAsFactors = FALSE)
+  x <- committed[rep(1L, length(outcomes)), , drop = FALSE]
+  x$outcome <- outcomes
+  utils::write.csv(x, csv, row.names = FALSE)
+  csv
+}
+
 test_that("3d. the switch: s110_fetch() fetches nothing while s110_score is FALSE, and fetches Sector 110 QLP when TRUE", {
   calls <- 0L
   fake <- function(tic, sector, cfg) {
     calls <<- calls + 1L
     list(manifest = list(status = "ok", sector = sector), cadences = NULL)
   }
-  off <- s110_fetch(4206066, cfg_s1(s110_score = FALSE), stage_cfg(CONFIG, CONFIG_STAGES$fetch), cfg_fc(), fetch_fn = fake)
+  present <- watch_log(c("absent", "present"))
+  off <- s110_fetch(4206066, cfg_s1(s110_score = FALSE), stage_cfg(CONFIG, CONFIG_STAGES$fetch), cfg_fc(), present, fetch_fn = fake)
   expect_identical(off$status, "off")
   expect_identical(calls, 0L)
   expect_false(isTRUE(CONFIG$s110_score)) # the committed value
-  on <- s110_fetch(4206066, cfg_s1(s110_score = TRUE), stage_cfg(CONFIG, CONFIG_STAGES$fetch), cfg_fc(), fetch_fn = fake)
+  on <- s110_fetch(4206066, cfg_s1(s110_score = TRUE), stage_cfg(CONFIG, CONFIG_STAGES$fetch), cfg_fc(), present, fetch_fn = fake)
   expect_identical(calls, 1L)
   expect_identical(on$item$manifest$sector, as.integer(CONFIG$forecast_s110_sector))
+})
+
+test_that("3f. switched on, s110_fetch() refuses (INDETERMINATE, nothing fetched) unless the probe log's last row says present", {
+  calls <- 0L
+  fake <- function(tic, sector, cfg) {
+    calls <<- calls + 1L
+    list(manifest = list(status = "ok", sector = sector), cadences = NULL)
+  }
+  go <- function(csv) s110_fetch(4206066, cfg_s1(s110_score = TRUE), stage_cfg(CONFIG, CONFIG_STAGES$fetch), cfg_fc(), csv, fetch_fn = fake)
+  for (csv in list(watch_log(c("present", "absent")), watch_log("INDETERMINATE"), file.path(withr::local_tempdir(), "none.csv"))) {
+    r <- go(csv)
+    expect_identical(r$status, "not_released")
+    expect_match(r$reason, "^INDETERMINATE")
+    expect_null(r$item)
+  }
+  expect_identical(calls, 0L)
+  # it reaches the score as ours INDETERMINATE with that reason, never FAIL
+  tm <- s110_time(go(watch_log("absent")), list(cadences = tibble::tibble(time = c(0, 200 / 86400))), 3.18, 0.01, 110L,
+                  stage_cfg(CONFIG, CONFIG_STAGES$search), stage_cfg(CONFIG, CONFIG_STAGES$timing),
+                  stage_cfg(CONFIG, CONFIG_STAGES$timing_epoch))
+  expect_identical(tm$status, "no_data")
+  expect_match(tm$reason, "present")
+  sc <- s110_score(real_sources(), s110_observations(tm, eph_fixture(), 1, "A", cfg_fc(), "s110_forward"), real_period(), cfg_fc())
+  expect_identical(sc$scores$outcome, "INDETERMINATE")
+  expect_match(sc$scores$reason, "present")
+})
+
+test_that("3g. only the preparation's known no-data refusals are no data; no trial period near A's is INDETERMINATE; others stop", {
+  args <- list(list(status = "fetched", item = list(manifest = list(status = "ok"), cadences = tibble::tibble(time = 1:5))),
+               list(cadences = tibble::tibble(time = c(0, 200 / 86400))), 3.18, 0.01, 110L,
+               stage_cfg(CONFIG, CONFIG_STAGES$search), stage_cfg(CONFIG, CONFIG_STAGES$timing),
+               stage_cfg(CONFIG, CONFIG_STAGES$timing_epoch))
+  run <- function() do.call(s110_time, args)
+  local_override("timing_prepare_sector", function(item, sector, cfg_search, ref) cli::cli_abort("Sector {sector} has 3 binned points, fewer than 50."))
+  expect_identical(run()$status, "no_data")
+  local_override("timing_prepare_sector", function(item, sector, cfg_search, ref) cli::cli_abort("Sector {sector} has no cadences to time."))
+  expect_identical(run()$status, "no_data")
+  local_override("timing_prepare_sector", function(item, sector, cfg_search, ref) stop("an unrelated bug"))
+  expect_error(run(), "an unrelated bug")
+  # the spectrum has no trial period near the claimed one: the real timing_seed() -> spectrum_at() abort is INDETERMINATE
+  local_override("timing_prepare_sector", function(item, sector, cfg_search, ref) {
+    list(sector = sector, exptime_s = 200, time = 1:10, flux = rep(1, 10), err = rep(1, 10), width = 0.01, sigma = 1,
+         spec = tibble::tibble(period = c(1.1, 11.13), power = c(1, 2), t0 = 1, duration = 0.1, depth = 1e-3, snr = 5))
+  })
+  r <- run()
+  expect_identical(r$status, "no_seed")
+  expect_match(r$reason, "^INDETERMINATE.*no trial period")
+  ob <- s110_observations(r, eph_fixture(), 1, "A", cfg_fc(), "s110_forward")
+  sc <- s110_score(real_sources(), ob, real_period(), cfg_fc())
+  expect_identical(sc$scores$outcome, "INDETERMINATE")
+  expect_match(sc$scores$reason, "no trial period")
 })
 
 test_that("3e. s110_time(): a failed fetch is no data; a timed sector keeps times, epoch and seed but never the spectrum", {
@@ -264,6 +331,11 @@ test_that("5. O4 insufficient: each 'anything else' case", {
   expect_identical(o4(d = 300, d_lo = 250), "O4 insufficient") # d <= d_det and d >= d_lo
   expect_identical(o4(d = 100, S = 0.94), "O4 insufficient")   # d <= d_det, d < d_lo, S < 0.95
   expect_identical(o4(d = NA_real_), "O4 insufficient")
+  # S not available: O4, and the reason says so rather than "S < 0.95"
+  na_s <- s110_prereg_outcome(prereg_q(d = 100, S = NA_real_), cfg_s1())
+  expect_identical(na_s$outcome, "O4 insufficient")
+  expect_match(na_s$reason, "S unavailable")
+  expect_no_match(na_s$reason, "S <")
   # at the registered minimum the data are usable
   expect_identical(o4(usable_cadences = 10L, pool_windows = 100L), "O1 recovered")
 })
@@ -326,6 +398,61 @@ test_that("6b. no sector epoch, or no frozen components for its cycle, is INDETE
   expect_identical(s110_reweight(synthetic_src(), list(status = "off", obs = tibble::tibble()), cfg_fc())$status, "off")
 })
 
+test_that("6d. the table gives each alias's z-distance, against its frozen component and against the transit used", {
+  rw <- s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(7L, 100.5, 0.01)), cfg_fc())
+  t <- rw$table
+  expect_equal(t$z_frozen, (100.5 - c(100.0, 100.5)) / sqrt(0.05^2 + 0.01^2))
+  # one frozen cycle: the alias period is unknown, so the transit used is the frozen one (k = 0)
+  expect_true(all(is.na(t$period_alias)))
+  expect_identical(t$k_shift, c(0L, 0L))
+  expect_equal(t$z, t$z_frozen)
+})
+
+test_that("6e. wrap-around: each alias is scored at its own transit nearest the epoch (epoch 4346.6 vs alias 6's next transit)", {
+  src <- real_sources()
+  cm <- src$components[src$components$source == "ours", , drop = FALSE]
+  a6 <- cm[cm$alias == 6L, , drop = FALSE]
+  a6 <- a6[order(a6$cycle), , drop = FALSE]
+  p6 <- (a6$mean[nrow(a6)] - a6$mean[1]) / (a6$cycle[nrow(a6)] - a6$cycle[1])
+  rw <- s110_reweight(src, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc())
+  expect_identical(rw$status, "ok")
+  t <- rw$table
+  r6 <- t[t$alias == 6L, , drop = FALSE]
+  expect_equal(r6$period_alias, p6)
+  expect_identical(r6$k_shift, 1L)
+  # the transit used is that alias's next transit: its frozen component of cycle 904, up to the period's rounding
+  expect_equal(r6$t_used, a6$mean[a6$cycle == 904L], tolerance = 1e-6)
+  expect_gt(abs(r6$z_frozen), 50)
+  expect_lt(abs(r6$z), abs(r6$z_frozen) / 10)
+  # with the wrap the top alias is 6; scored only at the cycle-903 components it would be another alias
+  expect_identical(rw$top_alias, 6L)
+  c903 <- cm[cm$cycle == 903L, , drop = FALSE]
+  lw <- log(c903$weight) + stats::dnorm(4346.6, c903$mean, sqrt(c903$sd^2 + 0.002^2), log = TRUE)
+  expect_false(c903$alias[which.max(lw)] == 6L)
+  expect_equal(sum(t$weight_posterior), 1)
+})
+
+test_that("6f. the reweight is repeated at sigma_obs times the frozen scale s, labelled unjudged; the top alias is factor 1's", {
+  src <- real_sources()
+  rw <- s110_reweight(src, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc())
+  s <- unique(src$forecasts$scale_s[src$forecasts$source == "ours" & src$forecasts$cycle == 903L])
+  expect_true(all(rw$table$sigma_obs_factor == 1))
+  expect_true(all(rw$table$judged))
+  sens <- rw$sensitivity
+  expect_identical(nrow(sens), nrow(rw$table))
+  expect_true(all(sens$sigma_obs_factor == s))
+  expect_false(any(sens$judged))
+  expect_equal(sum(sens$weight_posterior), 1)
+  d <- withr::local_tempdir()
+  ob <- list(status = "observed", reason = NA_character_, obs = one_epoch_obs(903L, 4346.6))
+  paths <- s110_write_tables(list(scored = s110_score(src, ob, real_period(), cfg_fc()), observed = ob, reweight = rw,
+                                  sensitivity = s110_sensitivity(src, ob, real_period(), cfg_fc())), d, cfg_s1())
+  back <- utils::read.csv(paths[grepl("_reweight\\.csv$", paths)], stringsAsFactors = FALSE)
+  expect_setequal(unique(back$sigma_obs_factor), c(1, s))
+  expect_identical(sum(back$top), 1L)
+  expect_true(back$sigma_obs_factor[back$top] == 1)
+})
+
 test_that("6c. the sigma_obs sensitivity rescores the epoch at factor 1 and at the frozen scale s, labelled unjudged", {
   src <- real_sources()
   t <- src$forecasts$median[src$forecasts$source == "ours" & src$forecasts$cycle == 903L]
@@ -334,6 +461,9 @@ test_that("6c. the sigma_obs sensitivity rescores the epoch at factor 1 and at t
   expect_setequal(unique(s$sigma_obs_factor), c(1, frozen_s))
   expect_true(all(s$label == "unjudged"))
   expect_setequal(unique(s$source), c("ours", "ours_naive", "prereg", "exofop"))
+  # the sensitivity rows carry the exact log score of record too, the direct one as the check
+  expect_true(all(is.finite(s$log_score)))
+  expect_true("log_score_direct_check" %in% names(s))
 })
 
 # ---- 7. the post hoc B scoring ------------------------------------------------------------------------------------------
@@ -381,6 +511,17 @@ test_that("7c. every post hoc B score row is labelled post hoc, matched to the p
   expect_setequal(sc$scores$transit[sc$scores$source == "prereg"], 1L)
   expect_setequal(sc$scores$transit[sc$scores$source == "exofop"], c(1L, 2L))
   expect_true(all(is.finite(sc$scores$log_score)))
+  expect_true("log_score_direct_check" %in% names(sc$scores))
+})
+
+test_that("7d. a post hoc B light curve with no manifest is no data with an explicit reason", {
+  r <- s110_bph_time(TRUE, list(cadences = NULL), NULL, NULL, 0.01, NULL, NULL, NULL, NULL, list(forecast_s110_sector = 110L))
+  expect_identical(r$status, "no_data")
+  expect_length(r$reason, 1L)
+  expect_match(r$reason, "no manifest")
+  r2 <- s110_bph_time(TRUE, list(manifest = list(status = "download_failed")), NULL, NULL, 0.01, NULL, NULL, NULL, NULL,
+                      list(forecast_s110_sector = 110L))
+  expect_match(r2$reason, "download_failed")
 })
 
 # ---- 8. the graph: Sector 110 of A stays out of timing_prepared; nothing at B's period is downstream of it ---------------
@@ -498,16 +639,67 @@ test_that("9b. switched on, the tables are written to plans/s110_*.csv", {
 
 # ---- 10. guards --------------------------------------------------------------------------------------------------------
 
-test_that("10. the switches are committed FALSE, and the protected files are unchanged against origin/main", {
+# The protected code files (R/forecast*.R, R/fetch.R, R/bin.R, R/confirm*.R) are checked against origin/main by
+# test-quiz-pages.R test 18 and test-signal-b-posthoc.R; a second copy of that diff here would be duplicative, so this test
+# checks the pinned hashes instead: R/signal_b.R's (helper-protected-files.R) and each frozen file's own .sha256.
+test_that("10. the switches are committed FALSE; R/signal_b.R and every frozen plans/forecast_s110* file match their pinned hash", {
   expect_false(CONFIG$s110_score)
   expect_false(CONFIG$s110_b_posthoc_score)
   expect_identical(file_sha256(file.path(project_root, "R", "signal_b.R")), SIGNAL_B_R_SHA256)
-  skip_if(!nzchar(Sys.which("git")), "no git")
-  has_main <- system2("git", c("-C", shQuote(project_root), "rev-parse", "--verify", "--quiet", "origin/main"), stdout = FALSE,
-                      stderr = FALSE) == 0L
-  skip_if(!has_main, "no origin/main in this checkout")
-  protected <- c("R/fetch.R", "R/bin.R", "R/confirm.R", "R/confirm_fresh.R", "R/signal_b.R")
-  d <- system2("git", c("-C", shQuote(project_root), "diff", "--no-ext-diff", "--name-only", "origin/main", "--", protected,
-                        "'R/forecast*.R'", "'plans/forecast_s110*'"), stdout = TRUE)
-  expect_identical(d, character(0))
+  frozen <- list.files(file.path(project_root, "plans"), pattern = "^forecast_s110.*\\.csv$", full.names = TRUE)
+  expect_gte(length(frozen), 4L)
+  for (f in frozen) {
+    pin <- forecast_read_hash(sub("\\.csv$", ".sha256", f))
+    expect_false(is.na(pin), info = basename(f))
+    expect_identical(file_sha256(f), pin, info = basename(f))
+  }
+})
+
+# ---- 11. the exact log score of record (plan 0037, dated note of 2026-12-03, item 1; owner decision 2026-12-03) ----------
+
+test_that("11. the exact log score equals forecast_logscore() where that is finite, and is finite where that is -Inf", {
+  cm <- tibble::tibble(weight = c(0.6, 0.4), mean = c(100, 100.3), sd = c(0.01, 0.02))
+  for (x in c(100, 100.005, 100.15, 100.31, 100.4)) {
+    for (so in c(0, 0.003, 0.05)) {
+      ref <- forecast_logscore(x, so, cm)
+      expect_true(is.finite(ref), info = paste(x, so))
+      expect_equal(s110_logscore_exact(x, so, cm), ref, tolerance = 1e-12, info = paste(x, so))
+      # the same value as the mixture density with each sd widened by sigma_obs (R/forecast.R:25-27)
+      expect_equal(s110_logscore_exact(x, so, cm), forecast_mixture_logpdf(x, cm$mean, sqrt(cm$sd^2 + so^2), cm$weight),
+                   tolerance = 1e-12)
+    }
+  }
+  # 50 sd from the nearer component: the direct sum underflows to -Inf; the exact value is finite and correct
+  one <- tibble::tibble(weight = 1, mean = 100, sd = 0.01)
+  expect_identical(forecast_logscore(100.5, 0, one), -Inf)
+  expect_equal(s110_logscore_exact(100.5, 0, one), -0.5 * 50^2 - log(0.01) - 0.5 * log(2 * pi), tolerance = 1e-12)
+  expect_identical(forecast_logscore(99.5, 0, cm), -Inf)
+  v <- s110_logscore_exact(99.5, 0, cm)
+  expect_true(is.finite(v))
+  # 40 sd from the second component and 50 from the first: the second dominates by far more than double precision resolves
+  expect_equal(v, log(0.4) + stats::dnorm(99.5, 100.3, 0.02, log = TRUE), tolerance = 1e-12)
+  # with sigma_obs added the same way
+  expect_equal(s110_logscore_exact(100.5, 0.002, one), stats::dnorm(100.5, 100, sqrt(0.01^2 + 0.002^2), log = TRUE),
+               tolerance = 1e-12)
+  # what forecast_logscore() returns as NA stays NA
+  expect_true(is.na(s110_logscore_exact(NA_real_, 0, cm)))
+  expect_true(is.na(s110_logscore_exact(100, NA_real_, cm)))
+  expect_true(is.na(s110_logscore_exact(100, 0, cm[0, ])))
+})
+
+test_that("11b. every Sector 110 score row: log_score is the exact value, log_score_direct_check the direct one", {
+  src <- real_sources()
+  for (cy in c(903L, 907L)) {
+    t <- src$forecasts$median[src$forecasts$source == "ours" & src$forecasts$cycle == cy]
+    obs <- one_epoch_obs(cy, t + 0.3)
+    sc <- s110_score(src, list(status = "observed", reason = NA_character_, obs = obs), real_period(), cfg_fc())$scores
+    direct <- forecast_score_all(src$forecasts, src$components, obs, cfg_fc(), real_period())
+    expect_identical(sc$log_score_direct_check, direct$log_score)
+    for (i in seq_len(nrow(sc))) {
+      cm <- src$components[src$components$source == sc$source[i] & src$components$cycle == sc$cycle[i], , drop = FALSE]
+      expect_equal(sc$log_score[i], s110_logscore_exact(obs$t_obs, obs$sigma_obs, cm), info = sc$source[i])
+    }
+    # the rest of the row is forecast_score_all()'s, unchanged
+    expect_identical(sc[, setdiff(names(direct), "log_score")], direct[, setdiff(names(direct), "log_score")])
+  }
 })

@@ -4,7 +4,9 @@
 # One scoring path: the pre-registered rows of the amended frozen file have no bounds, so their bounds are filled at scoring time
 # from their single stated-sigma component (forecast_interval_row()), and then the unchanged forecast_score_all() scores every
 # source. Nothing here re-implements the CDF at the observed time, the log score, inside_68/95, the outcome or the too-wide rule,
-# and nothing edits R/forecast*.R, R/signal_b.R, R/fetch.R or a frozen file. The Sector 110 light curve is timed on a prepared list
+# and nothing edits R/forecast*.R, R/signal_b.R, R/fetch.R or a frozen file. One exception, by the owner's decision of 2026-12-03
+# (plan 0037, dated note of that day, item 1): the log score of record is s110_logscore_exact() (log space, never underflows), and
+# forecast_score_all()'s direct value is kept beside it as log_score_direct_check. The Sector 110 light curve is timed on a prepared list
 # of its own, never added to timing_prepared or other_plan, so the signal B search cannot see it; the BLS spectrum the unchanged
 # preparation computes is read at A's claimed period only and is not kept.
 #
@@ -24,39 +26,114 @@ s110_empty_obs <- function() {
 s110_empty_scores <- function() {
   tibble::tibble(example = character(), source = character(), kind = character(), sector = integer(), cycle = integer(),
                  cdf_at_obs = numeric(), log_score = numeric(), abs_error = numeric(), inside_68 = logical(), inside_95 = logical(),
-                 outcome = character(), reason = character(), post_hoc = logical())
+                 outcome = character(), reason = character(), post_hoc = logical(), log_score_direct_check = numeric())
 }
 
 # One INDETERMINATE score row of ours at the sector epoch, with its reason (the shape forecast_backtest() uses).
 s110_indeterminate_row <- function(example, sector, why) {
   tibble::tibble(example = example, source = "ours", kind = "epoch", sector = as.integer(sector), cycle = NA_integer_,
                  cdf_at_obs = NA_real_, log_score = NA_real_, abs_error = NA_real_, inside_68 = NA, inside_95 = NA,
-                 outcome = "INDETERMINATE", reason = why, post_hoc = FALSE)
+                 outcome = "INDETERMINATE", reason = why, post_hoc = FALSE, log_score_direct_check = NA_real_)
+}
+
+# ---- the log score of record (owner decision 2026-12-03; plan 0037, dated note of that day, item 1) ------------------------
+
+# Log predictive density at t_obs of the mixture `comp` (weight, mean, sd) with each component widened by sigma_obs, as
+# forecast_logscore() widens it, computed in log space: log sum_k exp(log w_k + log N(t_obs; mu_k, sqrt(sd_k^2 + sigma_obs^2)))
+# by log-sum-exp, so a time many sd from every component gives a finite value where the direct sum underflows to -Inf. NA in
+# the cases forecast_logscore() gives NA.
+s110_logscore_exact <- function(t_obs, sigma_obs, comp) {
+  if (nrow(comp) == 0L || !is.finite(t_obs) || !is.finite(sigma_obs)) {
+    return(NA_real_)
+  }
+  lw <- log(comp$weight) + stats::dnorm(t_obs, comp$mean, sqrt(comp$sd^2 + sigma_obs^2), log = TRUE)
+  m <- max(lw)
+  if (!is.finite(m)) {
+    return(m)
+  }
+  m + log(sum(exp(lw - m)))
+}
+
+# forecast_score_all() unchanged, then its log score replaced by the exact one of record, row for row (the same loop order:
+# each observation, then each forecast of its cycle); the direct value is kept as log_score_direct_check. A point forecast (no
+# bounds) keeps NA, as in forecast_score_row().
+s110_score_all <- function(fc, comps, obs, cfg, period_d = NA_real_, post_hoc = FALSE) {
+  sc <- forecast_score_all(fc, comps, obs, cfg, period_d, post_hoc)
+  exact <- unlist(lapply(seq_len(nrow(obs)), function(i) {
+    f <- fc[fc$cycle == obs$cycle[i], , drop = FALSE]
+    vapply(seq_len(nrow(f)), function(j) {
+      if (is.na(f$lo68[j])) {
+        return(NA_real_)
+      }
+      cm <- comps[comps$source == f$source[j] & comps$cycle == f$cycle[j], , drop = FALSE]
+      s110_logscore_exact(obs$t_obs[i], obs$sigma_obs[i], cm)
+    }, numeric(1))
+  }))
+  if (length(exact) != nrow(sc)) {
+    cli::cli_abort(c("x" = "The exact log scores ({length(exact)}) do not line up with forecast_score_all()'s rows ({nrow(sc)}).",
+                     "i" = "s110_score_all() must follow forecast_score_all()'s loop order."))
+  }
+  sc$log_score_direct_check <- sc$log_score
+  sc$log_score <- if (nrow(sc) == 0L) numeric() else exact
+  sc
 }
 
 # ---- fetch and time (switched off until s110_score is TRUE) ----------------------------------------------------------------
 
 # The QLP Sector 110 light curve of the star by the existing fetch path (fetch_reduce_sector(), only the sector set), or "off"
-# with no fetch while the switch is FALSE. Returns list(status = "off" | "fetched", reason, item).
-s110_fetch <- function(tic, cfg_s110, cfg_fetch, cfg, fetch_fn = fetch_reduce_sector) {
+# with no fetch while the switch is FALSE. Switched on, it still fetches nothing unless the last row of the release probe's log
+# `watch_csv` (plans/<s110_watch_stem>.csv) says "present": "not_released", INDETERMINATE with the reason (plan 0037, dated note
+# of 2026-12-03, item 5). Returns list(status = "off" | "not_released" | "fetched", reason, item).
+s110_fetch <- function(tic, cfg_s110, cfg_fetch, cfg, watch_csv, fetch_fn = fetch_reduce_sector) {
   if (!isTRUE(cfg_s110$s110_score)) {
     return(c(s110_status("off", "switched off: s110_score is FALSE (plan 0037, wait rule)"), list(item = NULL)))
+  }
+  last <- s110_watch_last_outcome(watch_csv)
+  if (!identical(last, "present")) {
+    return(c(s110_status("not_released", sprintf("INDETERMINATE: the last row of the release probe's log %s says %s, not present; nothing fetched",
+                                                 basename(watch_csv), last)), list(item = NULL)))
   }
   c(s110_status("fetched", NA_character_), list(item = fetch_fn(tic, as.integer(cfg$forecast_s110_sector), cfg_fetch)))
 }
 
+# The outcome of the last row of the probe log, or a phrase saying why there is none.
+s110_watch_last_outcome <- function(csv) {
+  if (!file.exists(csv)) {
+    return("nothing (no such file)")
+  }
+  x <- utils::read.csv(csv, stringsAsFactors = FALSE)
+  if (nrow(x) == 0L || !"outcome" %in% names(x)) {
+    return("nothing (no rows, or no outcome column)")
+  }
+  x$outcome[nrow(x)]
+}
+
 # Time one fetched sector with plan 0024's per-transit timing (real variant) and plan 0025's sector epoch (forecast_sector_epoch()
 # on a list holding this sector only), seeded at `claimed_period`, settings unchanged. The segment minimum is scaled to the cadence
-# of `ref_item` (the searched sector's fetch result), as timing_prepare_all() does. The spectrum is not kept. A light curve the
-# preparation refuses is "no_data" with the preparation's message. Returns list(status = "timed" | "no_data", reason, times, epoch,
-# seed, exptime_s, n_binned).
+# of `ref_item` (the searched sector's fetch result), as timing_prepare_all() does. The spectrum is not kept. The preparation's
+# two known refusals (no cadences; fewer binned points than the minimum) are "no_data" with its message; a spectrum with no trial
+# period near `claimed_period` (spectrum_at(), through timing_seed()) is "no_seed", INDETERMINATE with the reason; any other
+# error propagates (plan 0037, dated note of 2026-12-03, item 7). Returns list(status = "timed" | "no_data" | "no_seed", reason,
+# times, epoch, seed, exptime_s, n_binned).
 s110_time_item <- function(item, ref_item, claimed_period, tol, sector, cfg_search, cfg_timing, cfg_epoch) {
   ref <- stats::median(diff(ref_item$cadences$time)) * 86400
-  p <- tryCatch(timing_prepare_sector(item, sector, cfg_search, ref), error = function(e) e)
+  known <- function(e, pattern) {
+    if (grepl(pattern, conditionMessage(e))) {
+      return(e)
+    }
+    cli::cli_abort(c("x" = "The Sector 110 timing stopped on an error that is not a known no-data case.",
+                     "i" = "Only the known refusals are reported as INDETERMINATE (plan 0037, dated note of 2026-12-03, item 7)."),
+                   parent = e)
+  }
+  p <- tryCatch(timing_prepare_sector(item, sector, cfg_search, ref),
+                error = function(e) known(e, "has no cadences to time|binned points, fewer than"))
   if (inherits(p, "error")) {
     return(s110_status("no_data", paste("no Sector 110 data: the light curve could not be prepared:", conditionMessage(p))))
   }
-  seed <- timing_seed(p, claimed_period, tol)
+  seed <- tryCatch(timing_seed(p, claimed_period, tol), error = function(e) known(e, "has no trial period within"))
+  if (inherits(seed, "error")) {
+    return(s110_status("no_seed", paste("INDETERMINATE: no timing seed in Sector 110:", gsub("\\s+", " ", conditionMessage(seed)))))
+  }
   v <- timing_variant(list(p), list(seed), "real", cfg_timing)
   times <- timing_tag(timing_sector_times(v$lcs[[1L]], v$seeds[[1L]], cfg_timing, variant_index = 1L, sector_index = 1L), "real")
   epoch <- forecast_sector_epoch(list(p), claimed_period, tol, sector, cfg_timing, cfg_epoch)
@@ -64,11 +141,14 @@ s110_time_item <- function(item, ref_item, claimed_period, tol, sector, cfg_sear
     list(times = times, epoch = epoch, seed = tibble::as_tibble(seed), exptime_s = p$exptime_s, n_binned = length(p$time)))
 }
 
-# s110_fetch()'s result timed (signal A, `claimed_period`), or passed through as "off", or "no_data" when the fetch did not give
-# cadences (its status and message are the reason).
+# s110_fetch()'s result timed (signal A, `claimed_period`), or passed through as "off", or "no_data" when nothing was fetched
+# (the probe has not said present: its reason) or the fetch did not give cadences (its status and message are the reason).
 s110_time <- function(lc, ref_item, claimed_period, tol, sector, cfg_search, cfg_timing, cfg_epoch) {
   if (identical(lc$status, "off")) {
     return(s110_status("off", lc$reason))
+  }
+  if (!identical(lc$status, "fetched")) {
+    return(s110_status("no_data", lc$reason))
   }
   m <- lc$item$manifest
   if (!identical(m$status, "ok")) {
@@ -142,7 +222,7 @@ s110_score <- function(src, observed, period_d, cfg) {
   }
   obs <- observed$obs
   have <- is.finite(obs$t_obs)
-  scores <- if (any(have)) forecast_score_all(src$forecasts, src$components, obs[have, , drop = FALSE], cfg, period_d) else s110_empty_scores()
+  scores <- if (any(have)) s110_score_all(src$forecasts, src$components, obs[have, , drop = FALSE], cfg, period_d) else s110_empty_scores()
   ep <- obs[obs$kind == "epoch", , drop = FALSE]
   extra <- list()
   for (i in seq_len(nrow(ep))) {
@@ -172,7 +252,7 @@ s110_sensitivity <- function(src, observed, period_d, cfg) {
   rows <- lapply(factors, function(f) {
     o <- ep[1, , drop = FALSE]
     o$sigma_obs <- o$sigma_obs * f
-    sc <- forecast_score_all(src$forecasts, src$components, o, cfg, period_d)
+    sc <- s110_score_all(src$forecasts, src$components, o, cfg, period_d)
     sc$outcome <- rep(NA_character_, nrow(sc))
     sc$reason <- rep(NA_character_, nrow(sc))
     sc$sigma_obs_factor <- rep(f, nrow(sc))
@@ -184,13 +264,19 @@ s110_sensitivity <- function(src, observed, period_d, cfg) {
 
 # ---- the alias reweight ---------------------------------------------------------------------------------------------------------
 
-# The weights of our frozen aliases updated by the sector epoch: w_i' proportional to w_i N(t_obs; mu_i, sqrt(sd_i^2 +
-# sigma_obs^2)), on the frozen ours components of the epoch's cycle (computed in logs, so a far alias does not underflow). Labels:
-# alias 1 "ours"; the alias nearest the pre-registered time of that cycle "theirs" ("ours and theirs" when it is alias 1); every
-# other "another". Returns list(status = "ok" | "INDETERMINATE" | "off", reason, table, top_alias, top_label).
+# The weights of our frozen aliases updated by the sector epoch: w_i' proportional to w_i N(t_obs; t_i, sqrt(sd_i^2 +
+# sigma_obs^2)), on the frozen ours components of the epoch's cycle (computed in logs, so a far alias does not underflow).
+# t_i is alias i's transit nearest t_obs (plan 0037, dated note of 2026-12-03, item 2): its frozen mean of the cycle plus k_i of
+# its periods, k_i = round((t_obs - mean_i) / P_i), P_i read from that alias's frozen means across cycles; with one frozen cycle
+# P_i is NA and k_i = 0. Each alias's z-distance is given against the transit used (z) and its frozen component (z_frozen). The
+# posterior is conditional on these components (no "none of the above"). Labels: alias 1 "ours"; the alias nearest the
+# pre-registered time of that cycle "theirs" ("ours and theirs" when it is alias 1); every other "another". The same reweight with
+# sigma_obs times the frozen scale s of that cycle is `sensitivity`, unjudged; the top alias is the factor-1 one.
+# Returns list(status = "ok" | "INDETERMINATE" | "off", reason, table, sensitivity, top_alias, top_label).
 s110_reweight <- function(src, observed, cfg) {
   no <- function(status, why) {
-    c(s110_status(status, why), list(table = tibble::tibble(), top_alias = NA_integer_, top_label = NA_character_))
+    c(s110_status(status, why), list(table = tibble::tibble(), sensitivity = tibble::tibble(), top_alias = NA_integer_,
+                                     top_label = NA_character_))
   }
   if (identical(observed$status, "off")) {
     return(no("off", observed$reason))
@@ -208,18 +294,37 @@ s110_reweight <- function(src, observed, cfg) {
     return(no("INDETERMINATE", sprintf("the sector epoch's cycle %d has no frozen component of ours", cy)))
   }
   cm <- cm[order(cm$alias), , drop = FALSE]
-  lw <- log(cm$weight) + stats::dnorm(ep$t_obs[1], cm$mean, sqrt(cm$sd^2 + ep$sigma_obs[1]^2), log = TRUE)
-  post <- exp(lw - max(lw))
-  post <- post / sum(post)
+  all_ours <- src$components[src$components$source == "ours", , drop = FALSE]
+  period <- vapply(cm$alias, function(a) {
+    x <- all_ours[all_ours$alias == a, , drop = FALSE]
+    x <- x[order(x$cycle), , drop = FALSE]
+    n <- nrow(x)
+    if (n < 2L || x$cycle[n] == x$cycle[1]) NA_real_ else (x$mean[n] - x$mean[1]) / (x$cycle[n] - x$cycle[1])
+  }, numeric(1))
+  t_obs <- ep$t_obs[1]
+  k <- ifelse(is.finite(period), as.integer(round((t_obs - cm$mean) / period)), 0L)
+  t_used <- cm$mean + ifelse(k == 0L, 0, k * period)
   pt <- src$forecasts$median[src$forecasts$source == "prereg" & src$forecasts$cycle == cy]
   dist <- if (length(pt) == 1L && is.finite(pt)) abs(cm$mean - pt) * 24 * 60 else rep(NA_real_, nrow(cm))
   theirs <- if (all(is.na(dist))) NA_integer_ else cm$alias[which.min(dist)]
   label <- ifelse(cm$alias == 1L, "ours", "another")
   label[cm$alias %in% theirs] <- if (identical(theirs, 1L)) "ours and theirs" else "theirs"
-  tab <- tibble::tibble(cycle = as.integer(cy), alias = as.integer(cm$alias), weight_prior = cm$weight, mean = cm$mean, sd = cm$sd,
-                        weight_posterior = post, label = label, dist_prereg_min = dist)
-  top <- which.max(post)
-  c(s110_status("ok", NA_character_), list(table = tab, top_alias = tab$alias[top], top_label = tab$label[top]))
+  one <- function(factor, judged) {
+    so <- ep$sigma_obs[1] * factor
+    sd_pred <- sqrt(cm$sd^2 + so^2)
+    lw <- log(cm$weight) + stats::dnorm(t_obs, t_used, sd_pred, log = TRUE)
+    post <- exp(lw - max(lw))
+    tibble::tibble(cycle = as.integer(cy), alias = as.integer(cm$alias), weight_prior = cm$weight, mean = cm$mean, sd = cm$sd,
+                   period_alias = period, k_shift = as.integer(k), t_used = t_used, z = (t_obs - t_used) / sd_pred,
+                   z_frozen = (t_obs - cm$mean) / sd_pred, weight_posterior = post / sum(post), label = label,
+                   dist_prereg_min = dist, sigma_obs_factor = factor, judged = judged)
+  }
+  tab <- one(1, TRUE)
+  s <- src$forecasts$scale_s[src$forecasts$source == "ours" & src$forecasts$cycle == cy]
+  s <- unique(s[is.finite(s)])
+  sens <- if (length(s) == 1L) one(s, FALSE) else tab[0, ]
+  top <- which.max(tab$weight_posterior)
+  c(s110_status("ok", NA_character_), list(table = tab, sensitivity = sens, top_alias = tab$alias[top], top_label = tab$label[top]))
 }
 
 # ---- the pre-registered record's four-outcome rule (quoted in plan 0037) ------------------------------------------------------
@@ -235,6 +340,8 @@ s110_prereg_timing_consistent <- function(dt, sigma_pred, sigma_meas, cfg_s110) 
 
 # Table 4, applied to the record's own quantities `q` (a list: d, d_det, d_lo, d_hi, timing_consistent, S, n, usable_cadences,
 # flux_column_ok, pool_windows). A cross-check of the outcome the record's frozen code posts, never a recomputation of d.
+# Checking the "cannot decide" conditions before d > d_det, and O4 for "d > d_det, in the band, timing not known", are this
+# project's readings of Table 4; the record's frozen code is of record (plan 0037, dated note of 2026-12-03, item 4).
 # Returns list(outcome, reason).
 s110_prereg_outcome <- function(q, cfg_s110) {
   o4 <- function(why) list(outcome = "O4 insufficient", reason = why)
@@ -267,7 +374,13 @@ s110_prereg_outcome <- function(q, cfg_s110) {
   if (q$d < q$d_lo && isTRUE(q$S >= cfg_s110$s110_prereg_min_sensitivity)) {
     return(list(outcome = "O3 excluded", reason = sprintf("d <= d_det, d < d_lo, and S >= %g", cfg_s110$s110_prereg_min_sensitivity)))
   }
-  o4(if (q$d >= q$d_lo) "d <= d_det and d >= d_lo" else sprintf("d <= d_det and S < %g", cfg_s110$s110_prereg_min_sensitivity))
+  if (q$d >= q$d_lo) {
+    return(o4("d <= d_det and d >= d_lo"))
+  }
+  if (is.null(q$S) || length(q$S) != 1L || is.na(q$S)) {
+    return(o4("d <= d_det and d < d_lo, but S unavailable"))
+  }
+  o4(sprintf("d <= d_det and S < %g", cfg_s110$s110_prereg_min_sensitivity))
 }
 
 # ---- signal B, post hoc, after plan 0032 step 3 ------------------------------------------------------------------------------
@@ -291,7 +404,10 @@ s110_bph_time <- function(ok, lc_item, ex, ref_item, tol, cfg_search, cfg_timing
   if (!isTRUE(ok)) {
     cli::cli_abort(c("x" = "The post hoc B timing needs the check of s110_b_posthoc_check() to have passed."))
   }
-  if (is.null(lc_item$manifest) || !identical(lc_item$manifest$status, "ok")) {
+  if (is.null(lc_item$manifest) || is.null(lc_item$manifest$status)) {
+    return(s110_status("no_data", "no Sector 110 data for B: the fetch result has no manifest status"))
+  }
+  if (!identical(lc_item$manifest$status, "ok")) {
     return(s110_status("no_data", sprintf("no Sector 110 data for B: the fetch gave %s", lc_item$manifest$status)))
   }
   keep <- b110_mask_a(lc_item$cadences$time, ex, cfg_signal_b)
@@ -321,7 +437,7 @@ s110_bph_score <- function(timed, ph, cfg, cfg_b, cfg_p) {
   cm <- ph$components
   cm$cycle <- cm$transit
   matched <- obs[!is.na(obs$cycle), , drop = FALSE]
-  sc <- if (nrow(matched) > 0L) forecast_score_all(fc, cm, matched, cfg, period_d = cfg_b$signal_b_period_d, post_hoc = TRUE) else s110_empty_scores()
+  sc <- if (nrow(matched) > 0L) s110_score_all(fc, cm, matched, cfg, period_d = cfg_b$signal_b_period_d, post_hoc = TRUE) else s110_empty_scores()
   sc$example <- rep(cfg_p$b_posthoc_example, nrow(sc))
   sc$transit <- sc$cycle
   sc$label <- rep(cfg_p$b_posthoc_label, nrow(sc))
@@ -362,8 +478,11 @@ s110_write_tables <- function(x, plans_dir, cfg_s110) {
   rw <- x$reweight
   rw_tab <- if (identical(rw$status, "ok")) rw$table else tibble::tibble(status = rw$status, reason = rw$reason)
   if (identical(rw$status, "ok")) {
-    rw_tab$status <- rep("ok", nrow(rw_tab))
     rw_tab$top <- rw_tab$alias == rw$top_alias
+    sens <- rw$sensitivity
+    sens$top <- rep(FALSE, nrow(sens))
+    rw_tab <- dplyr::bind_rows(rw_tab, sens)
+    rw_tab$status <- rep("ok", nrow(rw_tab))
   }
   c(ev_csv(x$observed$obs, path("observations")), ev_csv(x$scored$scores, path("scores")), ev_csv(rw_tab, path("reweight")),
     ev_csv(x$sensitivity, path("sensitivity")))

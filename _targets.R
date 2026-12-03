@@ -959,8 +959,11 @@ list(
   #      Switched on: TIC 4206066's QLP Sector 110 light curve by the existing fetch path, timed on a prepared list of its own
   #      (never added to other_plan or timing_prepared, so signal B's search cannot see it), observations matched to the cycles of
   #      the fit `all`, and every source of record (the amended frozen file, exofop, prereg with its stated sigma) scored by the
-  #      unchanged forecast_score_all(). No B-period target is downstream of these (tests/testthat/test-s110-score.R checks the graph).
-  tar_target(s110_lc, s110_fetch(control_claims$tic_id[1], cfg_s110, cfg_fetch, cfg_forecast)),
+  #      unchanged forecast_score_all() (the log score of record is the exact one, plan 0037 note of 2026-12-03). Switched on, the
+  #      fetch still waits until the release probe's last logged row says present. No B-period target is downstream of these
+  #      (tests/testthat/test-s110-score.R checks the graph).
+  tar_target(s110_lc, s110_fetch(control_claims$tic_id[1], cfg_s110, cfg_fetch, cfg_forecast,
+                                 file.path(cfg_plans$plans_dir, paste0(cfg_s110$s110_watch_stem, ".csv")))),
   tar_target(
     s110_timed,
     s110_time(s110_lc, control_fetched[[1]], control_claims$claimed_period_days, cfg_timing$inj_tolerance,
