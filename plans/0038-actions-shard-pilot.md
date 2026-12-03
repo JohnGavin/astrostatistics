@@ -189,3 +189,55 @@ The owner starts the workflow by hand after creating the pilot dataset and the s
 ## Results
 
 Not yet run.
+
+## Amendment 1 (2026-12-03, before any run)
+
+Written after a review of the code of this pilot and before any workflow run exists. Nothing above is edited. Where this
+amendment and the text above differ, this amendment holds. No shard has run on GitHub Actions; no number below comes from a result.
+
+**A1. A broken search is a NO-GO (P1 gains a clause).** The first version of the verdict never read the search counts, so a
+job whose search (astropy through reticulate) failed for every star could still be GO. P1 now also requires: the stars whose
+search raised an error, `n_search_error`, divided by the stars the search handled, `n_search_ok + n_search_error`, both summed
+over the shard jobs, are under `pilot_search_error_max_share` (0.02). At or over it is a FAIL and so a NO-GO. If the search
+handled no star at all (the denominator is 0) the check is INDETERMINATE, because the 1,000 stars are expected to leave
+usable ones and a search that ran on none is not a result. 0.02 is the bound plan 0020 D1 sets for stars that are not `ok`,
+reused for a star lost in the search; plan 0021 recorded 0 errored branches, so a pass leaves a wide margin. The setting is
+`pilot_search_error_max_share`, in the table below.
+
+**A2. What the 2 GB bound applies to, and an unknown peak.** The bound applies to the WHOLE process: `VmHWM`, the process's
+own peak resident memory, of the compute step and of the upload step, each at most `pilot_rss_max_gb` (2 GB, decimal: 2 x
+10^9 bytes). Why the whole process: plan 0020 D2 bounds the "worker peak RSS", which is a worker process's peak with R,
+reticulate and astropy loaded (about 0.3 to 0.45 GB, plans 0020 and 0021) and a shard's work on top, and plan 0021 measured
+0.96 GB on that basis; a job here is one such process, so its `VmHWM` is the same quantity and the 2 GB bound and the
+measured 0.96 GB stay comparable. The runner's own limit (a hosted runner has more memory than the laptop's 2 GB share per
+worker) is not what the bound protects. To show how much of the peak is the shard's work, the compute step also records
+`setup_rss_bytes`, the `VmHWM` after the setup (target list, classification, detector check, shard choice) and before any
+request for the shard; the increment (peak minus setup) is reported as `shard_rss_increment_bytes`, not judged. A job that
+reported a phase whose peak is missing (`NA`: no `/proc`, a line that did not parse) makes the memory check INDETERMINATE,
+unless another reported peak is over the bound (a FAIL outranks it). The first version dropped a missing peak and judged the
+rest; a job whose peak is unknown cannot be called within the bound.
+
+**A3. What P4 detects.** P4's rate-limit rule detects HTTP 429 only: the share of stars whose final download failure was
+HTTP 429. Other overload signs (HTTP 503, connection resets, timeouts) are not counted by it; they are covered by P1's
+non-ok share (a star that failed to download is not `ok`) and by P2's seconds. `n_429_hf`, the number of times "429" appears
+as a whole number in the upload step's output, is REPORTED ONLY and is neither a lower nor an upper bound: it counts a status
+printed again in an echoed line and again on every attempt, and it misses the `hf` program's silent retries. The text above
+that calls the counts "lower bounds" is read that way for the MAST count only (the exact count of stars that failed on a 429
+is a floor of the 429s met, since retries that succeeded are not recorded).
+
+**A4. Wiring that changes no rule.** (a) The read back of the hosted cadences file runs as its own third step, without
+`HF_TOKEN`: the pilot dataset is public and the read back is anonymous, so the step that holds the token runs less code. It
+prints its own log line (phase `readback`: `readback_state`, `readback_seconds`, its peak memory, its finish time), and the
+memory check of A2 covers its peak too. The upload line no longer carries the read back fields. (b) A shard whose stars gave
+no usable row writes no cadences file; its upload status is the new `no_usable_star` (nothing to upload or read back, the
+step exits 3), which is INDETERMINATE in the verdict, not a pass and not a failure of the Hub. (c) The report of the projected
+sector hours uses the numbers of concurrent jobs 4 (the pilot's `pilot_shards`, read from there), 20 and 256. 256 is GitHub's
+matrix limit. 20 has no machine-readable source in the repository and is a MANUAL figure to confirm in GitHub's
+documentation for the free plan on public repositories (issue 51); the projection is reported and never judged, so it
+decides nothing. (d) The workflow's checkouts do not persist the repository token (`persist-credentials: false`).
+
+Settings added by this amendment (the earlier table is unchanged; a test keeps this row equal to `CONFIG_PILOT`):
+
+| config key | value |
+|---|---|
+| `pilot_search_error_max_share` | 0.02 |
