@@ -90,6 +90,7 @@ list(
   tar_target(cfg_confirm, CFG_CONFIRM),
   tar_target(cfg_confirm_fresh, CFG_CONFIRM_FRESH),
   tar_target(cfg_b110, CFG_B110),
+  tar_target(cfg_s110, CFG_S110),
   tar_target(cfg_output, CFG_OUTPUT),
   tar_target(cfg_control, CFG_CONTROL),
   tar_target(cfg_prereg, CFG_PREREG),
@@ -791,12 +792,13 @@ list(
   ),
   tar_target(
     forecast_db,
-    forecast_db_write(b_posthoc_add_tables(forecast_tables(forecast_amended_frozen, forecast_bt_gated, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
+    forecast_db_write(s110_add_tables(b_posthoc_add_tables(forecast_tables(forecast_amended_frozen, forecast_bt_gated, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
                                       superseded = forecast_frozen, extra = exofop_frozen,
                                       frozen_b = if (length(signal_b_frozen) > 0L) signal_b_frozen, cfg_b = cfg_signal_b,
                                       prereg_b = prereg_ephemeris_b, prereg_unc = prereg_uncertainty,
                                       history = forecast_history_read(forecast_history_file)),
                                       bph_frozen, cfg_forecast, cfg_b_posthoc),
+                                      s110_scored, s110_observed, cfg_forecast),
                       file.path(cfg_output$data_dir, cfg_forecast$forecast_db_file)),
     format = "file",
     cue = tar_cue(mode = "always")
@@ -951,6 +953,45 @@ list(
                 b110_gate_cfg(cfg_confirm, cfg_b110), cfg_b110, cfg_search, b110_pooled_read(b110_report_file))
   ),
   tar_target(out_b110_result, confirm_gate_write(b110_result$table, b110_result_path), format = "file"),
+
+  # 10k. the Sector 110 scoring of signal A (plans/0037-s110-scoring.md; GitHub #11 item 1). Switched off: while
+  #      cfg_s110$s110_score is FALSE every target here returns "off", fetches nothing and writes nothing (forecast_db gets no row).
+  #      Switched on: TIC 4206066's QLP Sector 110 light curve by the existing fetch path, timed on a prepared list of its own
+  #      (never added to other_plan or timing_prepared, so signal B's search cannot see it), observations matched to the cycles of
+  #      the fit `all`, and every source of record (the amended frozen file, exofop, prereg with its stated sigma) scored by the
+  #      unchanged forecast_score_all(). No B-period target is downstream of these (tests/testthat/test-s110-score.R checks the graph).
+  tar_target(s110_lc, s110_fetch(control_claims$tic_id[1], cfg_s110, cfg_fetch, cfg_forecast)),
+  tar_target(
+    s110_timed,
+    s110_time(s110_lc, control_fetched[[1]], control_claims$claimed_period_days, cfg_timing$inj_tolerance,
+              as.integer(cfg_forecast$forecast_s110_sector), cfg_search, cfg_timing, cfg_timing_epoch)
+  ),
+  tar_target(
+    s110_observed,
+    s110_observations(s110_timed, forecast_fit_all, control_claims$tic_id[1], cfg_forecast$forecast_signal, cfg_forecast,
+                      forecast_amended_frozen$forecasts$example[1])
+  ),
+  tar_target(s110_sources_tbl, s110_sources(forecast_amended_frozen, exofop_frozen, prereg_uncertainty, cfg_forecast)),
+  tar_target(s110_scored, s110_score(s110_sources_tbl, s110_observed, forecast_fit_all$period, cfg_forecast)),
+  tar_target(s110_reweighted, s110_reweight(s110_sources_tbl, s110_observed, cfg_forecast)),
+  tar_target(s110_sensitive, s110_sensitivity(s110_sources_tbl, s110_observed, forecast_fit_all$period, cfg_forecast)),
+  tar_target(
+    out_s110,
+    s110_write_tables(list(scored = s110_scored, observed = s110_observed, reweight = s110_reweighted, sensitivity = s110_sensitive),
+                      cfg_plans$plans_dir, cfg_s110),
+    format = "file"
+  ),
+  # 10k'. the post hoc B rows (plan 0036's frozen forecast), only after plan 0032 step 3: s110_bph_gate refuses while
+  #       cfg_s110$s110_b_posthoc_score is FALSE and while step 3's result file is absent. B's light curve is step 3's own fetch
+  #       (b110_b_lc), never a target of 10k; every row says post hoc, in its own file.
+  tar_target(s110_bph_gate, s110_b_posthoc_check(cfg_s110, file.path(cfg_plans$plans_dir, cfg_s110$s110_b110_result_file))),
+  tar_target(
+    s110_bph_timed,
+    s110_bph_time(s110_bph_gate, b110_b_lc, b110_ex, control_fetched[[1]], cfg_timing$inj_tolerance, cfg_search, cfg_timing,
+                  cfg_timing_epoch, cfg_signal_b, cfg_forecast)
+  ),
+  tar_target(s110_bph_scored, s110_bph_score(s110_bph_timed, bph_frozen, cfg_forecast, cfg_signal_b, cfg_b_posthoc)),
+  tar_target(out_s110_bph, s110_bph_write(s110_bph_scored, cfg_plans$plans_dir, cfg_s110), format = "file"),
 
   # 10h. the ExoFOP-TESS request (plans/0027-exofop-request.md, ISSUES.md #35): at most three GETs, each made once, by
   #      code, cached under data/exofop/ (a rerun reads the cache) and logged in plans/run_log.csv with the reply's

@@ -161,3 +161,16 @@ out_b110_tables_power
 out_b110_tables_report
 out_b110_tables_stats
 cadences_check
+cfg_s110
+out_s110
+out_s110_bph
+s110_bph_gate
+s110_bph_scored
+s110_bph_timed
+s110_lc
+s110_observed
+s110_reweighted
+s110_scored
+s110_sensitive
+s110_sources_tbl
+s110_timed
