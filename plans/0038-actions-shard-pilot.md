@@ -1,0 +1,191 @@
+# Plan 0038: a GitHub Actions pilot of the shard run (GitHub issue #10)
+
+Written 2026-12-03, branch `feat/actions-shard-pilot`, BEFORE any workflow, guard, parser or setting for it exists and
+before any shard has run on GitHub Actions. This plan is committed alone. The predictions, the decision rules and the
+settings table below are not edited afterwards; results go in a separate commit, under "Results".
+
+Terms used. MAST is the Mikulski Archive for Space Telescopes, where the light-curve files are fetched from. HF is
+Hugging Face, where the derived tables are hosted. HTTP 429 is the server's "too many requests" answer. RSS is the
+resident set size of a process, the memory it holds in RAM. A matrix is a GitHub Actions job that is started once per
+value of a list (here once per shard), each copy on its own machine.
+
+## Question
+
+Plans 0020 and 0021 showed that one detector (camera 1, CCD 3, 63,412 stars, 254 shards of 250 stars) can be fetched,
+reduced, hosted and searched in shards, and that fetching is the bottleneck of a whole sector: 4.31 h at 8 workers for
+one detector, about 42.7 h for the sector (plan 0020, "Sector extrapolation"), which is more than the laptop may be asked to
+run (the laptop runs short jobs only). Issue #10 asks for a sector-scale plan. Before that plan is written, one question
+decides its shape:
+
+**Can a shard run as one job of a GitHub Actions matrix (fetch, reduce, write, search, upload, read back), on a hosted
+runner, within its limits and at a rate close enough to the laptop's that a whole sector is worth running that way?**
+
+Nothing here runs a sector. It runs a few shards of one detector to a NEW dataset, to measure what a hosted runner does
+that the laptop did not show: MAST and HF behaviour from a data-centre address, time and memory per shard, several jobs
+uploading to one prefix at once.
+
+## Design
+
+**Scope: 4 shards, 1,000 stars, of the second detector.** The pilot detector is the second row, by number of target-list
+stars, of `plans/ccd_slice_selection.csv` (camera 4, CCD 4, 53,503 stars; the first row, camera 1 CCD 3, is the detector of
+plans 0020 and 0021). It is taken from that table by rank (`pilot_detector_rank`), not named by hand, and the run
+recomputes the table's star count for it and stops if it differs. Why a second detector and not the first: nothing the
+pilot writes can then collide with, or be confused with, the hosted production shards, and the run shows that the shard
+path is not specific to one detector. Why 4 shards: the matrix is then 4 jobs started together, enough to see jobs
+overlap in time and upload to one prefix at once, and small enough that a failure costs little (4 shards x 250 stars,
+`shard_size` of `CONFIG_CCD_FULL`, unchanged; the shards are the first 4 runs of consecutive `tic_id`s of that detector, as
+`make_shard_jobs()` cuts them). Because the first shards hold the lowest `tic_id`s, the 1,000 stars are not a random
+sample: the pilot measures throughput and behaviour, and no result about the stars is drawn from it.
+
+**One job = one shard**, the same functions as plans 0020 and 0021, unchanged: `fetch_reduce_sector()` and
+`process_shard()` (plan 0020), then `search_shard()` (plan 0021) on the shard's cadences file, then the batch upload and
+Hub listing check of plan 0020 (`shard_upload_batch()`). No targets store and no crew workers: a job is one R process, so
+its peak RSS is one number. Protected files are not edited.
+
+**Two workflow jobs, `workflow_dispatch` only.** `preflight` (checks the settings and the guard, prints the plan, makes the
+list of shards) and `shard` (the matrix, one job per shard, `fail-fast: false` so a failed shard does not hide the
+others). There is no merge or compaction step in the pilot. The workflow has no `schedule`, `push` or `pull_request`
+trigger.
+
+**The new HF location.** A new, public dataset created by the owner, named in `CONFIG_PILOT$pilot_hf_repo`, and inside it
+the folder `pilot/<detector>-<label>` (one folder per run, the label an input of the run). It holds only derived public
+QLP light-curve tables, like the hosted production dataset; no personal data. Public because the uploader's Hub listing
+check sends no token (plan 0020).
+
+**The guard** (`R/pilot_guard.R`, a code check, not a convention): before any request or write the pilot refuses (exit 3 for
+a refusal that is not a test result, and nothing is written) when
+- the pilot dataset is the production dataset (`CONFIG$hf_repo`) or is not set;
+- the pilot prefix does not match the pilot pattern (`pilot/` then letters, digits, `.`, `_`, `-`, one folder deep), or is
+  empty, or equals, contains or lies inside any prefix the project already publishes or reads, which is derived from every
+  `hf_prefix` and `hf_source_prefix` in `config.R` and every `ccd/...` path literal in `R/`, `scripts/` and the tests, not a
+  typed list;
+- in `preflight`, the prefix already exists on the Hub (a 200 answer), or the Hub cannot say (neither 200 nor 404:
+  INDETERMINATE, refuse). The matrix jobs check the first two rules only, because the first shard to upload creates the
+  prefix and the others append to it; the append mode of `scripts/upload_hf.sh` still refuses any single path that exists.
+
+**Secret.** A fine-grained HF token, write access to the one pilot dataset and nothing else, created by the owner and set
+as the repository secret `ASTRO_PILOT_HF_TOKEN`. The workflow passes it as the environment variable `HF_TOKEN` to the
+upload step only, never to the step that fetches and searches, never in a command line, never printed. No file holds it.
+Without the secret the upload step fails with the uploader's INDETERMINATE exit (3) and nothing is written.
+
+**The `hf` command line.** Not in the project's Nix shell. The upload step runs `scripts/upload_hf.sh` inside
+`nix/pilot-hf.nix`, a small shell on the same pinned package set as `default.nix` that provides it (checked 2026-12-03: the
+pinned set holds `huggingface-hub` 0.35.3 with the `hf` program). The project's shell, and so its cache key, is untouched.
+
+**Triggers, costs and limits.** `workflow_dispatch` only; started by the owner or on the owner's word. The repository is
+public, so hosted minutes are free; the structural rules of `tests/testthat/test-ci-budget.R` still apply (a timeout, a
+cancelling concurrency group, the `# hosted-ok: public repo` line). GitHub limits one job to 6 h and one matrix to 256
+jobs; the pilot uses neither: its job timeout is `pilot_job_timeout_minutes` (150), sized as the longest the plan allows
+(a cold Nix build of up to 68 minutes, from the note in `.github/workflows/tests.yml`; the fetch at 4 times the laptop
+median, about 30 minutes; the search about 4 minutes; the upload and read back at most 10 minutes: 112 minutes, with a
+third of margin). The concurrent-job limit of the owner's GitHub plan is NOT assumed: 4 jobs cannot show it, and it is read
+from GitHub's documentation before a sector plan.
+
+## What is measured
+
+Per shard job, one line `PILOT_TIMING {json}` in the job log per phase, parsed by committed, tested code
+(`R/pilot_record.R`, `scripts/record_actions_pilot.R`) into `plans/actions_pilot_shards.csv`; nothing is copied by hand.
+
+| Quantity | How | Compared with |
+|---|---|---|
+| fetch, reduce and write seconds | `fetch_seconds` + `write_seconds` of `process_shard()` | the median of `seconds` over `plans/ccd_full_branches.csv` (254 shards; plan 0020 reports 452) |
+| the download part | `download_seconds` (sum of the manifest's per-star downloads) | the same file's shards table, `plans/ccd_full_shards.csv` |
+| search seconds | `search_seconds` of `search_shard()` | the median of `search_seconds` over `plans/ccd_search_shards.csv` |
+| usable stars and rows | `n_usable`, `rows_kept` | rows per usable star and usable share of `plans/ccd_full_shards.csv` (a different detector: a sanity band, not an equality) |
+| setup seconds | target list download, detector classification | reported, not judged |
+| peak memory | `VmHWM` of the job's R process (Linux), bytes | the 2 GB bound of plan 0020 D2 (`pilot_rss_max_gb`) |
+| MAST 429 | the number of stars whose final download failure is HTTP 429 | see "A lower bound" |
+| HF 429 | the number of times "429" appears in the upload step's output, and the number of upload attempts | see "A lower bound" |
+| upload seconds, read-back seconds | `shard_upload_batch()` and the read back of the hosted cadences file | plan 0020's 13 to 33 s per batch (a batch there was 8 shards) |
+| job start and end time | `started_utc`, `finished_utc` | whether the 4 jobs overlapped |
+
+**A lower bound.** `R/fetch.R` is protected and records only the last failure of a star's download, not the retries that
+succeeded, so a MAST 429 that a retry got past is not counted, and the same holds for the `hf` program's own retries. The
+counts are lower bounds; the pilot reports them as such and the decision uses the share of stars that FAILED on a 429, which
+is exact. A silent retry storm shows up in the seconds, not in the counts.
+
+**Predictions** (from plans 0020 and 0021, written now): fetch, reduce and write between 0.5 and 2 times the laptop
+median; peak RSS under 1.5 GB (plan 0020 measured a maximum of 1.25 GB); no star failed on a 429; usable share about
+0.58 and about 7,900 rows per usable star (the medians of `plans/ccd_full_shards.csv`); all 4 shards uploaded at the first
+try; the hosted read back equal to what was written.
+
+## Decision rules (fixed before running)
+
+Quantities, for one dispatch of the workflow with all its shard jobs. B_fetch is the median of `seconds` in
+`plans/ccd_full_branches.csv`; the ratio is the median over the shard jobs of (fetch + write seconds) divided by B_fetch.
+
+**GO** (a sector run as a job matrix is worth a full-sector plan) iff ALL hold:
+
+- **P1, complete.** Every shard job finished and printed its upload line; every one of the pilot's stars has a manifest row;
+  stars that are not `ok` are under `pilot_nonok_max_share` (2 %, as plan 0020 D1); the Hub listing shows every file of
+  every shard with its local size (and SHA-256 where the Hub reports one); the read back of every shard's hosted cadences
+  file has the rows, row groups and column sums that were written.
+- **P2, rate.** The ratio is at most `pilot_fetch_ratio_go` (2).
+- **P3, memory.** Every job's peak RSS is at most `pilot_rss_max_gb` (2 GB).
+- **P4, rate limits.** Stars that failed on a MAST 429 are under `pilot_429_max_share` (1 %), and every shard uploaded
+  within `pilot_upload_tries` (3) attempts.
+
+**NO-GO** iff ANY holds: a read back disagrees with what was written; a Hub listing shows a file with the wrong size or
+SHA-256; non-ok stars are `pilot_nonok_max_share` or more; the share of stars failed on a 429 is
+`pilot_429_max_share` or more; any peak RSS is over the bound; the ratio is over `pilot_fetch_ratio_nogo` (4); a shard did
+not upload within the tries although the Hub and the token were readable.
+
+**INDETERMINATE** otherwise, which is: fewer shard jobs reported than were started (a cancelled or timed-out job, a lost
+runner); the Hub or the token could not be read (the uploader's exit 3, a read back that could not be made); or the ratio is
+above 2 and at most 4, which is measured but neither a go nor a no-go by the thresholds above. An INDETERMINATE result is
+never counted as a pass; it is repeated, or the owner decides whether the slower rate is acceptable, and the decision is
+written down with its date.
+
+The verdict is computed by code from `plans/actions_pilot_shards.csv` and the thresholds in `CONFIG_PILOT`
+(`pilot_verdict()`), written to `plans/actions_pilot_verdict.csv`; a test keeps the thresholds in the table below equal to
+`CONFIG_PILOT`.
+
+| config key | value |
+|---|---|
+| `pilot_detector_rank` | 2 |
+| `pilot_shards` | 4 |
+| `pilot_max_shards` | 8 |
+| `pilot_fetch_ratio_go` | 2 |
+| `pilot_fetch_ratio_nogo` | 4 |
+| `pilot_rss_max_gb` | 2 |
+| `pilot_nonok_max_share` | 0.02 |
+| `pilot_429_max_share` | 0.01 |
+| `pilot_upload_tries` | 3 |
+| `pilot_job_timeout_minutes` | 150 |
+
+## Verification
+
+1. **The Hub's listing** of the new prefix, checked in every job by `shard_upload_batch()` (plan 0020): each of the 4
+   files of a shard present with the local byte size and, where the Hub reports it, the SHA-256.
+2. **A read back of the hosted cadences file** of every shard with `compare_hosted_file()` (the check behind
+   `scripts/verify_hf.R`): rows, row groups and the sum of every numeric column against the file that was written.
+   `scripts/verify_hf.R` itself cannot be pointed at the new prefix: it reads one `cadences.parquet`, a README and a
+   MANIFEST with row groups and column sums, the layout of plan 0019's single-file slice, and the sharded layout has none of
+   them. Running it there would end INDETERMINATE for a reason unrelated to the data. The function it calls is used
+   instead, on the shard layout.
+3. **A comparison with the laptop run**: the seconds, usable share and rows per usable star against
+   `plans/ccd_full_branches.csv` and `plans/ccd_full_shards.csv` (the rows above).
+4. **The guard** has tests that fail first (a production prefix, an empty prefix, a prefix inside a published one, the
+   production dataset, an unreachable Hub) and then pass.
+
+## What is left for a full-sector plan
+
+Whatever the verdict, this pilot does not settle: the concurrent-job limit of the owner's plan and so the wall time of
+2,515 shards (reported as a table for stated numbers of concurrent jobs, not judged); how a whole sector is cut into
+matrices of at most 256 jobs, or into jobs of several shards; the layout (shards split into per-detector folders and a
+sector index, plan 0020 "What would need to change") and the 53 GB on HF's free tier; compaction; the dataset's HF storage
+limits; MAST's behaviour under 256 simultaneous clients, which 4 cannot show; and what to do about a Nix cold start on every
+job. If the verdict is GO, those are the contents of that plan; if NO-GO, the numbers say whether the laptop with more
+workers or another host is the next option.
+
+## Reproduce
+
+    Rscript --vanilla scripts/pilot_preflight.R --label=<label>              # the guard and the plan, no write
+    Rscript --vanilla scripts/pilot_shard.R --shard=1 --phase=compute        # one shard, locally: needs network
+    Rscript --vanilla scripts/record_actions_pilot.R <log file> <run id>     # the parser of the job logs
+
+The owner starts the workflow by hand after creating the pilot dataset and the secret; nothing here triggers it.
+
+## Results
+
+Not yet run.

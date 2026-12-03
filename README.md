@@ -193,7 +193,7 @@ tracked files below each folder.
     glossary/  (6 files)
     issues/  (6 files)
     nix/  (1 file)
-    plans/  (313 files)
+    plans/  (314 files)
     quiz/  (3 files)
     scripts/  (84 files)
     tests/  (182 files)
