@@ -351,7 +351,8 @@ test_that("_targets.R parses, freezes through forecast_freeze with the cached pr
   code <- paste(sub("#.*$", "", strsplit(txt, "\n")[[1]]), collapse = "\n")
   expect_true(grepl("b_posthoc_freeze\\(bph_table[^;]*s110_cached = forecast_s110_cached\\(", code))
   expect_false(grepl("s110_cached = FALSE", code, fixed = TRUE))
-  expect_true(grepl("forecast_db_write\\(b_posthoc_add_tables\\(forecast_tables\\(", code))
+  # the Sector 110 rows (plan 0037) wrap the post hoc B rows: both wrappers, in this order
+  expect_true(grepl("forecast_db_write\\(s110_add_tables\\(b_posthoc_add_tables\\(forecast_tables\\(", code))
   expect_equal(lengths(regmatches(code, gregexpr("forecast_db_write\\(", code))), 1L)
   # the stem comes from the setting and the report is written under plans/ as signal_b_posthoc_*.csv
   expect_true(grepl("cfg_b_posthoc\\$b_posthoc_stem", code))

@@ -352,7 +352,6 @@ test_that("7. the post hoc B scoring refuses with its switch off, and with the s
 })
 
 test_that("7b. the result file name is the one plan 0032 step 3 writes (_targets.R, b110_result_path)", {
-  skip_if_not(file.exists(file.path(project_root, "_targets.R")))
   man <- withr::with_dir(project_root, targets::tar_manifest(fields = c("name", "command")))
   cmd <- man$command[man$name == "b110_result_path"]
   expect_match(cmd, CONFIG$s110_b110_result_file, fixed = TRUE)
@@ -409,7 +408,6 @@ s110_a_targets <- function(names) {
 
 test_that("8. no B-period target is downstream of a Sector 110 target of A", {
   skip_if_not_installed("targets")
-  skip_if_not(file.exists(file.path(project_root, "_targets.R")))
   ed <- targets_graph()
   nodes <- unique(c(ed$from, ed$to))
   a <- s110_a_targets(nodes)
@@ -440,7 +438,6 @@ find_command <- function(exprs, name) {
 
 test_that("8b. timing_prepared and other_plan read no Sector 110 target, and their commands equal origin/main's", {
   skip_if_not_installed("targets")
-  skip_if_not(file.exists(file.path(project_root, "_targets.R")))
   ed <- targets_graph()
   for (t in c("timing_prepared", "other_plan", "forecast_fit_all")) {
     expect_identical(grep("^(out_)?s110_", walk_graph(ed, t, "up"), value = TRUE), character(0), info = t)
