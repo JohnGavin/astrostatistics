@@ -1,11 +1,27 @@
 # Changelog
 
+## 2026-12-03 (review of the staged-hash record; refs GitHub #1)
+
+### Completed
+- `record_artifact_publish()` has no silent default: it needs `staged` (the `--dest` folder), or the named opt-in `source = "live"` for the old live-folder path (used by the existing tests); the success message names the source ("from the staged copy ..." or "from the live folder"). Neither given, or both, is exit 2.
+- Decision: what was published is the staged copy, so the record holds the copy's hashes once the copy agrees with `staged_hashes.csv`. A live folder that has moved on since staging no longer blocks the record; it is a `note:` in the message (the next stage then lists those files as CHANGED/NEW). A staged copy that disagrees with its manifest is still exit 3, with "stage and publish again".
+- Rows come from the freshly hashed copy (not the manifest's unchecked `bytes`). A manifest that lists a file twice, has the wrong columns, is unreadable, or an empty staged copy with a header-only manifest is exit 3 with a message.
+- A sha256 failure now shows the real error text (it was flattened by `c(copy, live)`).
+- The stage guards the manifest and files-map writes (exit 3, not an uncaught error) and refuses a build folder that holds `staged_hashes.csv` or `files_map.json` (exit 3).
+- `plans/0029-forecast-history.md` step 5 shows `--record <id> --dest <dir>`.
+- Tests: a real-Rscript test of `--record` (exit 0 / 3 / 2, no record on 3), the stage-time race and unhashable-copy branches, the write guard, malformed and duplicated manifests, messages asserted in the exit-3 tests.
+- Red first: with the old `R/artifact_publish.R` the new file gave `TOTALS failed=23 error=10`; with `staged = dest` dropped from the script the script test gave `TOTALS failed=5 error=1` (exit 2 instead of 0/3).
+
+### Known Limitations
+- The artifact checks run on the live folder, not on the copy (pre-existing).
+- Two exits (copy hash failure, a changed live file during the copy) leave a non-empty `--dest` behind (pre-existing).
+
 ## 2026-12-01 (artifact publish records the staged copy's hashes; roborev 15222, refs GitHub #1)
 
 ### Completed
 - `stage_artifact_publish.R --dest` now writes `staged_hashes.csv` (file, bytes, sha256 of every copied file) into the dest folder, taken from the copy itself; a live file that changes during the copy is exit 3.
-- `--record VERSION_ID` now needs `--dest DIR` (the folder that was published) and records the staged copy's hashes from that manifest, not a fresh hash of the live `dashboard/_artifact/`. If the live folder or the staged copy no longer matches the manifest (a file changed, added or removed), it exits 3 (INDETERMINATE) and records nothing; stage again. Exit codes are unchanged: 0 / 1 / 2 / 3.
-- `record_artifact_publish()` has a `staged` argument; without it the old behaviour (hash the live folder) remains for direct callers.
+- `--record VERSION_ID` now needs `--dest DIR` (the folder that was published) and records the staged copy's hashes from that manifest, not a fresh hash of the live `dashboard/_artifact/`. If the staged copy no longer matches the manifest it exits 3 (INDETERMINATE) and records nothing (changed on 2026-12-03: a moved-on live folder is now only a note). Exit codes are unchanged: 0 / 1 / 2 / 3.
+- `record_artifact_publish()` has a `staged` argument (see 2026-12-03: the live-folder path is now the named opt-in `source = "live"`).
 - Red first: the four new tests in `test-artifact-publish.R` failed (`unused argument (staged = ...)`, `object 'ARTIFACT_STAGED_MANIFEST' not found`).
 
 ### Known Limitations
