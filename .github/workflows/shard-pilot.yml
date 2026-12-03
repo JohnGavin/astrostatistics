@@ -1,0 +1,137 @@
+# Shard pilot: a few shards of the second detector as the jobs of a matrix on GitHub-hosted runners, uploaded to a NEW
+# public Hugging Face dataset. Plan 0038 (plans/0038-actions-shard-pilot.md) holds the question, the measurements, the
+# decision rules and what the owner must do first; this file is only the wiring. Read the plan before starting it.
+#
+# - STARTED BY HAND ONLY (workflow_dispatch). It has no schedule, push or pull_request trigger, and
+#   tests/testthat/test-ci-budget.R fails if one is added. Nothing in the repository starts it.
+# - BEFORE THE FIRST RUN the owner (1) creates the public dataset named in config.R (CONFIG_PILOT$pilot_hf_repo) and
+#   (2) creates a fine-grained Hugging Face token with write access to THAT dataset only and nothing else, and stores
+#   it as the repository secret ASTRO_PILOT_HF_TOKEN (CONFIG_PILOT$pilot_secret_name). Without them the preflight
+#   stops, and a run that reaches the upload step without the token ends INDETERMINATE (exit 3), writing nothing.
+# - THE TOKEN: passed only as HF_TOKEN to the one step that uploads. The step that fetches and searches never has it;
+#   nothing prints it, no command line holds it and no file stores it.
+# - THE GUARD: R/pilot_guard.R refuses (exit 3, before any request) the production dataset, any prefix outside
+#   pilot/<one folder>, any prefix that equals, contains or lies inside a folder the project already publishes or
+#   reads, and in preflight a run folder that already exists on the Hub or a Hub that cannot say. A used label is
+#   therefore refused: start a new run with a new label. Cancelling a run leaves its folder; it is not reused.
+# - TIMEOUTS: the shard job's timeout-minutes is CONFIG_PILOT$pilot_job_timeout_minutes (a test keeps them equal; plan
+#   0038 sizes it: a cold Nix build of up to 68 minutes, the fetch at 4 times the laptop median, the search and the
+#   upload). The preflight job builds the same shell, so it gets the cold-build allowance plus a margin. GitHub's own
+#   limits (6 h a job, 256 jobs a matrix) are not approached.
+# - The Nix store is restored from the cache that .github/workflows/tests.yml saves (same key). This workflow only
+#   restores: four jobs saving the same key at once would only race. On a miss each job builds the shell (up to 68
+#   minutes, inside the timeout).
+# - The `hf` program is not in the project's shell. The upload runs scripts/upload_hf.sh inside nix/pilot-hf.nix (same
+#   pinned package set); the "Check the hf shell" step builds it before the fetch starts, so a broken pin fails early.
+# - Every action is pinned to the same full commit SHA as in tests.yml; the comment gives its version.
+# - Results: the jobs print PILOT_TIMING lines. After the run:
+#     gh run view <run id> --log > run.log
+#     Rscript --vanilla scripts/record_actions_pilot.R run.log <run id>
+#   writes plans/actions_pilot_shards.csv and plans/actions_pilot_verdict.csv (never by hand).
+
+name: shard-pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_label:
+        description: "Run label: lower case letters, digits and hyphens, at most 24. The run folder is new for each label. Empty: the default in config.R."
+        required: false
+        default: ""
+        type: string
+      shards:
+        description: "Number of shards, from 1 to the limit in config.R. Empty: the default in config.R."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shard-pilot
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    name: preflight
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      label: ${{ steps.plan.outputs.label }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
+      - name: Build the Nix shell
+        run: nix-shell default.nix --run "Rscript --vanilla -e 'print(R.version.string)'"
+
+      # The inputs reach the script as environment variables, not as text in the command, so a label cannot be read
+      # by the shell as code. The script validates both and prints the plan; it writes nothing to the Hub.
+      - name: Preflight - settings, guard and plan
+        id: plan
+        env:
+          INPUT_LABEL: ${{ inputs.run_label }}
+          INPUT_SHARDS: ${{ inputs.shards }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/pilot_preflight.R --label="$INPUT_LABEL" --shards="$INPUT_SHARDS"'
+
+  shard:
+    name: shard ${{ matrix.shard }}
+    needs: preflight
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.preflight.outputs.shards) }}
+    env:
+      PILOT_LABEL: ${{ needs.preflight.outputs.label }}
+      PILOT_SHARD: ${{ matrix.shard }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          extra_nix_config: |
+            extra-substituters = https://rstats-on-nix.cachix.org
+            extra-trusted-public-keys = rstats-on-nix.cachix.org-1:vdiiVgocg6WeJrODIqdprZRUrhi1JzhBnXv7aWI6+F0=
+
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('default.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
+      - name: Build the Nix shell
+        run: nix-shell default.nix --run "Rscript --vanilla -e 'print(R.version.string)'"
+
+      - name: Check the hf shell
+        run: nix-shell nix/pilot-hf.nix --run "hf upload --help > /dev/null"
+
+      # No token in this step: it fetches from MAST, writes the shard's files and searches its stars.
+      - name: Fetch, reduce, write and search the shard
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/pilot_shard.R --shard="$PILOT_SHARD" --phase=compute --label="$PILOT_LABEL"'
+
+      # The only step that has the token, as HF_TOKEN. The `hf` program reads it from the environment.
+      - name: Upload the shard to the pilot dataset and read it back
+        env:
+          HF_TOKEN: ${{ secrets.ASTRO_PILOT_HF_TOKEN }}
+        run: nix-shell default.nix --run 'Rscript --vanilla scripts/pilot_shard.R --shard="$PILOT_SHARD" --phase=upload --label="$PILOT_LABEL"'

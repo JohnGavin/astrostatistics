@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-03 (GitHub Actions shard pilot: plan 0038, workflow, prefix guard; refs GitHub #10)
+
+### Completed
+- `plans/0038-actions-shard-pilot.md`, committed alone before any code: can a shard run as one job of a GitHub Actions matrix. Pre-registers the scope (4 shards, 1,000 stars, of the second detector by star count in `plans/ccd_slice_selection.csv`, camera 4 CCD 4, taken by rank and not named by hand), what is measured (seconds against the medians of `plans/ccd_full_branches.csv` and `plans/ccd_search_shards.csv`, peak memory, 429 counts, upload time), the decision rules (GO, NO-GO, INDETERMINATE), the verification and what is left for a full-sector plan.
+- `R/pilot_guard.R`: the guard. Refuses, before any request or write, the production dataset, an empty prefix, a prefix outside `pilot/<one folder>`, a prefix that equals, contains or lies inside any folder the project publishes or reads (derived from every `hf_prefix` and `hf_source_prefix` of `config.R` and every `ccd/...` literal in `R/`, `scripts/` and `tests/`), and, in preflight, a prefix already on the Hub, a dataset that does not exist, or a Hub that cannot say (INDETERMINATE). `CONFIG_PILOT` drops `hf_repo`, `hf_prefix` and `hf_source_prefix`, so nothing can inherit them. Red first: 13 errors (`could not find function`) with the file moved away, then 96 expectations pass.
+- `R/pilot_shard.R`, `scripts/pilot_shard.R`, `scripts/pilot_preflight.R`: one shard as one job, using the functions of plans 0020 and 0021 unchanged (`fetch_reduce_sector`, `process_shard`, `search_shard`, `shard_upload_batch`). The compute phase has no token. The upload phase retries a failed upload with a doubling wait, counts the 429s in its output, checks the Hub listing, and reads the hosted cadences file back (`compare_hosted_file`). Red first: 21 errors with the file moved away.
+- `R/pilot_record.R`, `scripts/record_actions_pilot.R`: the parser of the jobs' `PILOT_TIMING` log lines into `plans/actions_pilot_shards.csv` and the verdict of the plan's rules into `plans/actions_pilot_verdict.csv` (refuses to overwrite). The baseline is computed from the laptop run's committed tables, not typed. Tested on synthetic logs only; no real result exists. Red first: 12 errors with the file moved away; each rule shown to fail the verdict on its own, each bound at its edge.
+- `.github/workflows/shard-pilot.yml`: `workflow_dispatch` only; `preflight` and a `shard` matrix; the token (`ASTRO_PILOT_HF_TOKEN`, passed as `HF_TOKEN`) only in the upload step; actions pinned to the SHAs of `tests.yml`; `timeout-minutes` 150 for a shard job (the config's value, with the sizing in the plan). `nix/pilot-hf.nix` provides the `hf` program on the same pinned package set as `default.nix` (its address is read from that file); `default.nix` and its cache key are unchanged.
+- `config.R`: `CONFIG_PILOT` and `CONFIG_STAGES_PILOT`. `tests/testthat/test-pilot-plan.R` keeps the settings table of the plan equal to the config (checked red by changing a bound) and checks the workflow (checked red by putting the token in the fetch step).
+- `README.md` structure counts updated.
+
+### Known Limitations
+- The pilot has NOT been run, and nothing was uploaded or triggered. The owner must first create the public dataset `CONFIG_PILOT$pilot_hf_repo`, create a fine-grained Hugging Face token with write access to that dataset only, store it as the repository secret `ASTRO_PILOT_HF_TOKEN`, merge the workflow, and start it by hand.
+- `scripts/verify_hf.R` is not applied to the new prefix: it reads the single-file layout of plan 0019 (`cadences.parquet`, a README, a MANIFEST with row groups and column sums), which the sharded layout does not have, so it would end INDETERMINATE for a reason that has nothing to do with the data. The plan says so and uses the function it calls (`compare_hosted_file`) on the shard layout instead.
+- The 429 counts are lower bounds: `R/fetch.R` (protected) records only a star's last download failure, and the `hf` program's own retries are silent. The decision uses the exact part (stars that FAILED on a 429).
+- The pilot dataset must be public: the uploader's Hub listing check sends no token.
+- The concurrent-job limit of the owner's GitHub plan is not assumed; 4 jobs cannot show it.
+
 ## 2026-11-30 (Signal B first freeze takes the cached-data probe; the drift table reports the amended forecast; refs GitHub #42)
 
 ### Completed
