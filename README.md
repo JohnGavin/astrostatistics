@@ -184,7 +184,7 @@ tracked files below each folder.
 
     .claude/  (1 file)
     .github/  (1 file)
-    R/  (84 files)
+    R/  (86 files)
     bench/  (1 file)
     browser/  (1 file)
     controls/  (1 file)
@@ -193,10 +193,10 @@ tracked files below each folder.
     glossary/  (6 files)
     issues/  (6 files)
     nix/  (1 file)
-    plans/  (313 files)
+    plans/  (315 files)
     quiz/  (3 files)
-    scripts/  (84 files)
-    tests/  (182 files)
+    scripts/  (85 files)
+    tests/  (185 files)
     .Rprofile
     .gitignore
     CHANGELOG.md
