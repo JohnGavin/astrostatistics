@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-03 (Sector 110 scoring of signal A: plan 0037, switched off; release probe; refs GitHub #11)
+
+### Completed
+- `plans/0037-s110-scoring.md`, committed alone before any code: QLP is the product of record, the wait rule, one scoring path, the sources of record (ours from the amended frozen file, ours_naive, prereg, exofop), INDETERMINATE reasons, the pre-registered record's four-outcome rule quoted verbatim from the Zenodo PDF (its sha256 in the plan), the alias reweight, the sigma_obs sensitivity, the post hoc B rows after plan 0032, and the release watch.
+- `R/s110_score.R`: the prereg rows get bounds from their single stated-sigma component (`forecast_interval_row()`), then every source is scored by the unchanged `forecast_score_all()`. Also the observation builder (over `forecast_backtest_observations()`), the reweight, the sensitivity, the four-outcome rule as a cross-check, the post hoc B gate / timing / scoring, and `s110_add_tables()` (the database wrapper, outside `R/forecast.R`). No protected file is edited.
+- `_targets.R`: `cfg_s110`; section 10k (`s110_lc` .. `out_s110`) and 10k' (`s110_bph_*`). `config.R`: stage `s110` with `s110_score = FALSE` and `s110_b_posthoc_score = FALSE`; while off every A target returns "off", fetches and writes nothing, and the B gate refuses. Graph tests: no B-period target downstream of an A target; `timing_prepared` and `other_plan` read nothing new and their commands equal origin/main's.
+- `R/s110_watch.R` and `scripts/s110_watch.R`: the release probe (present / absent / INDETERMINATE; exit 0 / 1 / 3). First record in `plans/s110_watch_log.csv`: absent.
+- Red first: both new test files failed with `could not find function` before any code. After green, planted faults (bounds not filled, `>` for `>=` in O3, no reweight update, B gate without the file check, the switch ignored, an unreadable reply called absent, an A target feeding `timing_prepared` and B's timing, a retyped constant) each turned their test red; all restored.
+
+### Known Limitations
+- The four-outcome rule's constants are hand entries from the record's PDF (`# MANUAL` in `config.R`); a test ties each to the quote in plan 0037. The outcome of record is what the record's own frozen code posts; parsing it is a later change.
+- The unchanged timing preparation computes a full BLS spectrum of the Sector 110 light curve; only the value at A's period is used and the spectrum is not kept.
+- A sharp prereg forecast far (in units of its sd) from the observed time gets a log score of `-Inf` from the unchanged scorer (the test observes at ours' median); it is reported, not hidden.
+- Not in this change: the scheduled workflow that runs the probe, and the dashboard page.
+- No root `DESCRIPTION` exists, so there is no `Version:` to bump.
+
 ## 2026-11-30 (Signal B first freeze takes the cached-data probe; the drift table reports the amended forecast; refs GitHub #42)
 
 ### Completed
