@@ -1,0 +1,2 @@
+"checked_utc","tic_id","sector","provenance","mast_status","n_product","other_products","target_list_http","target_list","outcome","reason"
+"2026-12-03T19:50:11Z",4206066,110,"QLP","ok",0,"",404,"absent","absent","MAST lists no QLP light curve of TIC 4206066 in sector 110"

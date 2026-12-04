@@ -1,4 +1,4 @@
-# 177 targets outdated in the store clone before any quiz target existed (plan 0035, test 18); the clone is of the main checkout's store, so these are unbuilt or stale there and nothing to do with the quiz.
+# 190 targets outdated in the store clone before any quiz target existed (plan 0035, test 18); the clone is of the main checkout's store, so these are unbuilt or stale there and nothing to do with the quiz.
 b110_b_lc
 b110_b_obs
 b110_cand
@@ -32,6 +32,7 @@ cfg_faq
 cfg_forecast
 cfg_forecast_history
 cfg_prereg_zip
+cfg_s110
 cfg_signal_b
 confirm_claims_file
 confirm_cutoffs
@@ -144,6 +145,8 @@ out_prereg_zip_tables_check
 out_prereg_zip_tables_fields
 out_quality_flag_findings_by_camera
 out_quality_flag_findings_findings
+out_s110
+out_s110_bph
 out_signal_b_report_outcome
 out_signal_b_report_search
 out_timing_epoch_result_ephemeris
@@ -164,6 +167,16 @@ prereg_zip_file
 prereg_zip_json
 prereg_zip_tables
 quality_flag_findings
+s110_bph_gate
+s110_bph_scored
+s110_bph_timed
+s110_lc
+s110_observed
+s110_reweighted
+s110_scored
+s110_sensitive
+s110_sources_tbl
+s110_timed
 signal_b_cutoff_snr
 signal_b_fc
 signal_b_freeze_files

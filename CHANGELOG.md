@@ -30,6 +30,58 @@
 - The pilot dataset must be public: the uploader's Hub listing check sends no token.
 - The concurrent-job limit of the owner's GitHub plan is not assumed; 4 jobs cannot show it.
 
+## 2026-12-03 (Sector 110 scoring of signal A: plan 0037, switched off; release probe; refs GitHub #11)
+
+### Completed
+- `plans/0037-s110-scoring.md`, committed alone before any code: QLP is the product of record, the wait rule, one scoring path, the sources of record (ours from the amended frozen file, ours_naive, prereg, exofop), INDETERMINATE reasons, the pre-registered record's four-outcome rule quoted verbatim from the Zenodo PDF (its sha256 in the plan), the alias reweight, the sigma_obs sensitivity, the post hoc B rows after plan 0032, and the release watch.
+- `R/s110_score.R`: the prereg rows get bounds from their single stated-sigma component (`forecast_interval_row()`), then every source is scored by the unchanged `forecast_score_all()`. Also the observation builder (over `forecast_backtest_observations()`), the reweight, the sensitivity, the four-outcome rule as a cross-check, the post hoc B gate / timing / scoring, and `s110_add_tables()` (the database wrapper, outside `R/forecast.R`). No protected file is edited.
+- `_targets.R`: `cfg_s110`; section 10k (`s110_lc` .. `out_s110`) and 10k' (`s110_bph_*`). `config.R`: stage `s110` with `s110_score = FALSE` and `s110_b_posthoc_score = FALSE`; while off every A target returns "off", fetches and writes nothing, and the B gate refuses. Graph tests: no B-period target downstream of an A target; `timing_prepared` and `other_plan` read nothing new and their commands equal origin/main's.
+- `R/s110_watch.R` and `scripts/s110_watch.R`: the release probe (present / absent / INDETERMINATE; exit 0 / 1 / 3). First record in `plans/s110_watch_log.csv`: absent.
+- Red first: both new test files failed with `could not find function` before any code. After green, planted faults (bounds not filled, `>` for `>=` in O3, no reweight update, B gate without the file check, the switch ignored, an unreadable reply called absent, an A target feeding `timing_prepared` and B's timing, a retyped constant) each turned their test red; all restored.
+- Review of PR #50 (plan 0037, dated note of 2026-12-03, committed before the code):
+  - Owner decision "Exact log score of record": `s110_logscore_exact()` computes the mixture log density by log-sum-exp; it fills `log_score` of every Sector 110 row (A, the sensitivity rows, post hoc B). It equals `forecast_logscore()` wherever that is finite and stays finite where that gives `-Inf`; the direct value stays as the labelled check column `log_score_direct_check`. `R/forecast.R` is untouched.
+  - Alias reweight: z and z_frozen per alias; each alias is scored at its own transit nearest the epoch (phase wrap-around, period read from its frozen means); repeated at sigma_obs times the frozen scale s, unjudged.
+  - `s110_fetch()` refuses (INDETERMINATE) unless the last row of `plans/s110_watch_log.csv` says present (`s110_watch_stem` moves into the `s110` stage).
+  - Release probe: a positive control (the star's QLP light curve in the claims file's searched sector, and `paging.rowsTotal` equal to the rows returned) or INDETERMINATE; any uncaught error in `scripts/s110_watch.R` exits 3, never 1.
+  - Timing: only the preparation's known no-data refusals are "no Sector 110 data"; no trial period near A's (`spectrum_at()`) is INDETERMINATE; other errors stop. "S unavailable" reason; an explicit reason for a post hoc B light curve with no manifest; the `# MANUAL` comment cites #51; test 10 checks the pinned hashes instead of a two-dot diff against origin/main.
+  - Red first: 23 of 46 tests in the two files failed before the code (for example `could not find function "s110_logscore_exact"`, `unused argument (present)`, the script exiting 1 instead of 3 on a broken `config.R`); then 0 of 46. Full local suite (`scripts/run_tests.R --all`): `TOTALS failed=0 error=1 skipped=9 passed=17845`; the error is `test-forecast-history.R` test 11 blocked by a global commit-identity hook on this laptop, and the 5 unlisted skips need `data/` or a `_targets` store.
+
+### Known Limitations
+- The four-outcome rule's constants are hand entries from the record's PDF (`# MANUAL` in `config.R`, tracked in #51); a test ties each to the quote in plan 0037. The outcome of record is what the record's own frozen code posts; parsing it is a later change.
+- The unchanged timing preparation computes a full BLS spectrum of the Sector 110 light curve; only the value at A's period is used and the spectrum is not kept.
+- The alias reweight is conditional on the seven frozen components of the cycle (no "none of the above"); the z columns show how far the epoch is from each.
+- Not in this change: the scheduled workflow that runs the probe, and the dashboard page.
+
+## 2026-12-03 (review of the staged-hash record; refs GitHub #1)
+
+### Completed
+- `record_artifact_publish()` has no silent default: it needs `staged` (the `--dest` folder), or the named opt-in `source = "live"` for the old live-folder path (used by the existing tests); the success message names the source ("from the staged copy ..." or "from the live folder"). Neither given, or both, is exit 2.
+- Decision: what was published is the staged copy, so the record holds the copy's hashes once the copy agrees with `staged_hashes.csv`. A live folder that has moved on since staging no longer blocks the record; it is a `note:` in the message (the next stage then lists those files as CHANGED/NEW). A staged copy that disagrees with its manifest is still exit 3, with "stage and publish again".
+- Rows come from the freshly hashed copy (not the manifest's unchecked `bytes`). A manifest that lists a file twice, has the wrong columns, is unreadable, or an empty staged copy with a header-only manifest is exit 3 with a message.
+- A sha256 failure now shows the real error text (it was flattened by `c(copy, live)`).
+- The stage guards the manifest and files-map writes (exit 3, not an uncaught error) and refuses a build folder that holds `staged_hashes.csv` or `files_map.json` (exit 3).
+- `plans/0029-forecast-history.md` step 5 shows `--record <id> --dest <dir>`.
+- Tests: a real-Rscript test of `--record` (exit 0 / 3 / 2, no record on 3), the stage-time race and unhashable-copy branches, the write guard, malformed and duplicated manifests, messages asserted in the exit-3 tests.
+- Second review (same day): a live folder that differs from the staged copy (or is missing, or cannot be hashed) is now a `WARNING: ...` line on its own, printed to stderr and in the message, so a wrong `--dest` is seen before the record is committed (plan 0029 step 5); a missing live folder no longer refuses a staged record (only `source = "live"` needs it). The record file is written beside itself and renamed, and a failed write is exit 3 with a message and no partial record; the script maps any uncaught R error to exit 3. A build folder holding `files_map.json` or `staged_hashes.csv` is now exit 1 (a definite finding). `staged` must be one non-empty string (else exit 2). A literal NA hash in the manifest says "the manifest has a missing hash for <file>". `.DS_Store` is ignored when comparing `--dest`, the manifest and the live build, and never recorded. Exit-code headers list the exit-3 causes. Script test added for `--record v --dest D --build` (exit 2; the check already existed, so that test was green from the start).
+- Red first (second review): 16 failures and 3 errors before the code change, `TOTALS failed=16 error=3 passed=154` for the file; after it, the file is green.
+- Red first (first review): with the old `R/artifact_publish.R` the new file gave `TOTALS failed=23 error=10`; with `staged = dest` dropped from the script the script test gave `TOTALS failed=5 error=1` (exit 2 instead of 0/3).
+
+### Known Limitations
+- The artifact checks run on the live folder, not on the copy (pre-existing).
+- Two exits (copy hash failure, a changed live file during the copy) leave a non-empty `--dest` behind (pre-existing).
+- The stage-time content checks (`artifact_problems()` and the chunk checks) still run on the live folder, not on the copy that is then made: a file that changes in between is caught only by the manifest comparison, not by the content checks (pre-existing; not changed here).
+
+## 2026-12-01 (artifact publish records the staged copy's hashes; roborev 15222, refs GitHub #1)
+
+### Completed
+- `stage_artifact_publish.R --dest` now writes `staged_hashes.csv` (file, bytes, sha256 of every copied file) into the dest folder, taken from the copy itself; a live file that changes during the copy is exit 3.
+- `--record VERSION_ID` now needs `--dest DIR` (the folder that was published) and records the staged copy's hashes from that manifest, not a fresh hash of the live `dashboard/_artifact/`. If the staged copy no longer matches the manifest it exits 3 (INDETERMINATE) and records nothing (changed on 2026-12-03: a moved-on live folder is now only a note). Exit codes are unchanged: 0 / 1 / 2 / 3.
+- `record_artifact_publish()` has a `staged` argument (see 2026-12-03: the live-folder path is now the named opt-in `source = "live"`).
+- Red first: the four new tests in `test-artifact-publish.R` failed (`unused argument (staged = ...)`, `object 'ARTIFACT_STAGED_MANIFEST' not found`).
+
+### Known Limitations
+- No root `DESCRIPTION` exists, so there is no `Version:` to bump.
+
 ## 2026-11-30 (Signal B first freeze takes the cached-data probe; the drift table reports the amended forecast; refs GitHub #42)
 
 ### Completed
