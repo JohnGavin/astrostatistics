@@ -372,6 +372,24 @@ CONFIG <- list(
   b110_fetch_max_hours = 4, # the run stops if the first 50 timed fetches project more than this
   b110_fetch_max_fail_share = 0.2, # more failed fetches (or fetched stars without a TESSMAG) than this share: not scored
 
+  # --- the Sector 110 scoring of signal A (plans/0037-s110-scoring.md, GitHub #11 item 1) ---
+  # Written in the plan before any Sector 110 data exist. The timing, epoch and forecast settings are unchanged (cfg_timing,
+  # cfg_timing_epoch, cfg_forecast); these say whether the stage may run, where it writes, and the pre-registered record's rule.
+  s110_score = FALSE, # the switch: every Sector 110 target of A is "switched off" and fetches nothing until a commit sets it TRUE after the release probe records "present"
+  s110_b_posthoc_score = FALSE, # the post hoc B scoring refuses while FALSE, and also unless plan 0032 step 3's result file exists
+  s110_b110_result_file = "b110_result.csv", # under plans_dir: the file plan 0032 step 3 writes (the b110_result_path target; a test keeps them equal)
+  s110_stem = "s110", # plans/<stem>_{observations,scores,reweight,sensitivity}.csv, written only when switched on
+  s110_bph_stem = "s110_b_posthoc", # plans/<stem>_scores.csv: the post hoc B scores, apart from plan 0032's test
+  # The pre-registered record's four-outcome rule (Zenodo 23175179 v1.1, PREREG_S110_FINAL.pdf, Table 4 and Section 4.4), quoted
+  # verbatim in plan 0037; a test reads each value back from that quote. The record's PDF and frozen code are their only source;
+  # the quote in the plan is their home in this repository.
+  # MANUAL: no machine-readable source; see #51
+  s110_prereg_timing_k = 3, # the timing is consistent if |dt| <= this times sqrt(sigma_pred^2 + sigma_meas^2)
+  s110_prereg_min_sensitivity = 0.95, # O3 needs S at or above this
+  s110_prereg_min_cadences = 10L, # fewer usable cadences than this: O4
+  s110_prereg_min_pool_windows = 100L, # a noise pool of fewer windows than this: O4
+  s110_watch_stem = "s110_watch_log", # plans/<stem>.csv: one row per run of scripts/s110_watch.R (the release probe); s110_fetch() reads its last row
+
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
   # They go through the same fetch and search settings as the sample but never
@@ -646,6 +664,10 @@ CONFIG_STAGES <- list(
   b110 = c("b110_sector", "b110_n", "b110_seed", "b110_mask_seed", "b110_min_sectors", "b110_n_sectors", "b110_min_transits",
            "b110_transit_min_share", "b110_mask_ratio", "b110_step3", "b110_prereg_stem", "b110_exofop_id_b",
            "b110_exofop_id_a", "b110_fetch_max_hours", "b110_fetch_max_fail_share"),
+  # the Sector 110 scoring of signal A and the post hoc B rows (plans/0037): its targets also read the fetch, search, timing, epoch,
+  # forecast, signal_b, b110 and b_posthoc settings and the plans directory as arguments; the earlier stages read none of these keys
+  s110 = c("s110_score", "s110_b_posthoc_score", "s110_b110_result_file", "s110_stem", "s110_bph_stem", "s110_prereg_timing_k",
+           "s110_prereg_min_sensitivity", "s110_prereg_min_cadences", "s110_prereg_min_pool_windows", "s110_watch_stem"),
   control =c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),
