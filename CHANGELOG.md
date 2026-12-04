@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-04 (weekly Sector 110 release watch on GitHub Actions; scoring guards before switch-on; refs GitHub #11)
+
+### Completed
+- `.github/workflows/s110-watch.yml`: a weekly (and on-demand) run of the release probe `scripts/s110_watch.R` through `scripts/s110_watch_ci.sh`. Exit mapping: present opens ONE issue (found by its exact title, open or closed) and is green; absent is green with nothing to report; INDETERMINATE, any other status, or a failure to open the issue is red. It commits and pushes nothing (`contents: read`, `issues: write` for the one job), every action is pinned to a full SHA, `persist-credentials: false`. It runs on plain R with five packages from a dated package snapshot, not Nix (a cold Nix build is about an hour); a test checks that the probe's code path loads nothing else. The issue text is `s110_watch_issue_text()` (`R/s110_watch.R`) through `scripts/s110_watch_issue.R`. The workflow file needs an explicit "merge" from the owner.
+- `tests/testthat/helper-ci-budget.R`: a `schedule` trigger is allowed only in a file with a comment line `# schedule-ok: <reason>` (a non-empty reason); every other rule is unchanged. New fixtures: `pass-schedule-ok.yml`, `fail-schedule-ok-empty-reason.yml`, `fail-schedule-ok-blank-reason.yml`; `fail-schedule.yml` still fails.
+- Review of PR #50, second round (plan 0037, dated note of 2026-12-04):
+  - S6: `plans/s110_watch_log.csv` is a tracked file target (`s110_watch_file`) passed into `s110_fetch()`, so a new row invalidates `s110_lc`; a test reads the target graph.
+  - N1: `s110_alias_period_check()` (setting `s110_alias_step_tol`): an alias whose per-cycle step changes across the frozen cycles makes the reweight INDETERMINATE. Tested on the frozen amended file and on a fixture with one middle cycle of one alias shifted, which the first-to-last reading does not see. `s110_reweight()` takes `cfg_s110`.
+  - N2: row-wise equality of `log_score` with `s110_logscore_exact()` on the sensitivity rows and the post hoc B rows.
+  - N3, N4: dated note on which log score the database holds, and that a later non-present probe row closes the fetch gate again.
+- Red first: `Rscript scripts/run_tests.R ci-budget` gave failed=3 before the helper change; the two new Sector 110 test files gave failed=5 error=20 before the code.
+
+### Known Limitations
+- The workflow has not run on GitHub yet: its first run is a manual `workflow_dispatch` after the owner merges it. The tests check the file's structure, the job script with stubbed `Rscript` and `gh`, and the package set, not a real runner.
+- A present result still needs a session to run `scripts/s110_watch.R` and open a pull request with the log row before `s110_score` can be switched on.
+
 ## 2026-12-03 (Sector 110 scoring of signal A: plan 0037, switched off; release probe; refs GitHub #11)
 
 ### Completed

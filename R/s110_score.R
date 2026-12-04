@@ -264,6 +264,33 @@ s110_sensitivity <- function(src, observed, period_d, cfg) {
 
 # ---- the alias reweight ---------------------------------------------------------------------------------------------------------
 
+# Each alias's per-cycle step from its frozen means (`ours`: the ours components of every frozen cycle): the steps between its
+# consecutive frozen cycles, (mean difference) / (cycle difference). period is (last mean - first mean) / (cycle difference) (NA with
+# fewer than two cycles); spread is the largest distance of a step from the first. ok is TRUE when every alias's spread is at most
+# `tol`; otherwise reason names the aliases whose step changes. Returns list(ok, reason, table(alias, n_cycles, period, spread)).
+s110_alias_period_check <- function(ours, tol) {
+  one <- function(a) {
+    x <- ours[ours$alias == a, , drop = FALSE]
+    x <- x[order(x$cycle), , drop = FALSE]
+    n <- nrow(x)
+    if (n < 2L || x$cycle[n] == x$cycle[1]) {
+      return(tibble::tibble(alias = a, n_cycles = n, period = NA_real_, spread = NA_real_))
+    }
+    st <- diff(x$mean) / diff(x$cycle)
+    tibble::tibble(alias = a, n_cycles = n, period = (x$mean[n] - x$mean[1]) / (x$cycle[n] - x$cycle[1]),
+                   spread = max(abs(st - st[1])))
+  }
+  tab <- dplyr::bind_rows(lapply(sort(unique(ours$alias)), one))
+  bad <- tab[!is.na(tab$spread) & tab$spread > tol, , drop = FALSE]
+  reason <- if (nrow(bad) == 0L) {
+    NA_character_
+  } else {
+    sprintf("the per-cycle step of alias %s changes across the frozen cycles (spread %s d per cycle, above %g): the alias period is not defined",
+            paste(bad$alias, collapse = ", "), paste(format(bad$spread, digits = 3), collapse = ", "), tol)
+  }
+  list(ok = nrow(bad) == 0L, reason = reason, table = tab)
+}
+
 # The weights of our frozen aliases updated by the sector epoch: w_i' proportional to w_i N(t_obs; t_i, sqrt(sd_i^2 +
 # sigma_obs^2)), on the frozen ours components of the epoch's cycle (computed in logs, so a far alias does not underflow).
 # t_i is alias i's transit nearest t_obs (plan 0037, dated note of 2026-12-03, item 2): its frozen mean of the cycle plus k_i of
@@ -272,8 +299,11 @@ s110_sensitivity <- function(src, observed, period_d, cfg) {
 # posterior is conditional on these components (no "none of the above"). Labels: alias 1 "ours"; the alias nearest the
 # pre-registered time of that cycle "theirs" ("ours and theirs" when it is alias 1); every other "another". The same reweight with
 # sigma_obs times the frozen scale s of that cycle is `sensitivity`, unjudged; the top alias is the factor-1 one.
+# Each alias's period is read as (last mean - first mean) / (cycle difference), which is its per-cycle step only if that step is
+# the same between every pair of consecutive frozen cycles: s110_alias_period_check() tests that (spread of the steps at most
+# `cfg_s110$s110_alias_step_tol`), and an alias that fails it makes the reweight INDETERMINATE (plan 0037, dated note of 2026-12-04).
 # Returns list(status = "ok" | "INDETERMINATE" | "off", reason, table, sensitivity, top_alias, top_label).
-s110_reweight <- function(src, observed, cfg) {
+s110_reweight <- function(src, observed, cfg, cfg_s110) {
   no <- function(status, why) {
     c(s110_status(status, why), list(table = tibble::tibble(), sensitivity = tibble::tibble(), top_alias = NA_integer_,
                                      top_label = NA_character_))
@@ -295,12 +325,11 @@ s110_reweight <- function(src, observed, cfg) {
   }
   cm <- cm[order(cm$alias), , drop = FALSE]
   all_ours <- src$components[src$components$source == "ours", , drop = FALSE]
-  period <- vapply(cm$alias, function(a) {
-    x <- all_ours[all_ours$alias == a, , drop = FALSE]
-    x <- x[order(x$cycle), , drop = FALSE]
-    n <- nrow(x)
-    if (n < 2L || x$cycle[n] == x$cycle[1]) NA_real_ else (x$mean[n] - x$mean[1]) / (x$cycle[n] - x$cycle[1])
-  }, numeric(1))
+  steps <- s110_alias_period_check(all_ours[all_ours$alias %in% cm$alias, , drop = FALSE], cfg_s110$s110_alias_step_tol)
+  if (!steps$ok) {
+    return(no("INDETERMINATE", steps$reason))
+  }
+  period <- steps$table$period[match(cm$alias, steps$table$alias)]
   t_obs <- ep$t_obs[1]
   k <- ifelse(is.finite(period), as.integer(round((t_obs - cm$mean) / period)), 0L)
   t_used <- cm$mean + ifelse(k == 0L, 0, k * period)
