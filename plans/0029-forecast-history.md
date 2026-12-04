@@ -224,7 +224,7 @@ The artifact was last published on the last version in `plans/artifact_published
 4. `Rscript --vanilla scripts/stage_artifact_publish.R --dest <scratch dir>`; read every file in its files map (`scores.json`
    has `cdf_at_obs` and no `pit`; `forecast_history.json` row count equals the CSV's); list the files read in the
    CHANGELOG entry.
-5. The orchestrator publishes to the same address with the Artifact tool, then `stage_artifact_publish.R --record <id>`.
+5. The orchestrator publishes to the same address with the Artifact tool, then `stage_artifact_publish.R --record <id> --dest <the same scratch dir>`.
 
 ## Done when
 
