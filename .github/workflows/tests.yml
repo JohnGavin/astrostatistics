@@ -19,8 +19,8 @@
 #   request from a stranger could run code on it.
 #   tests/testthat/test-ci-budget.R still requires, for every job in .github/workflows/: a
 #   timeout-minutes, a concurrency group that cancels in-progress runs, triggers limited to
-#   pull_request and push on main plus workflow_dispatch (no schedule, no push to other
-#   branches), and, for a hosted job, the line `# hosted-ok: public repo` directly above its
+#   pull_request and push on main plus workflow_dispatch (a schedule only with a `# schedule-ok:
+#   <reason>` line, as in s110-watch.yml; no push to other branches), and, for a hosted job, the line `# hosted-ok: public repo` directly above its
 #   `runs-on:`. Remove that line, and the test fails.
 # - The Nix store (/nix) is cached between runs with nix-community/cache-nix-action, keyed on
 #   the hash of default.nix. Without it the shell's ~60 derivations (R, duckdb, targets,

@@ -1,0 +1,75 @@
+# Weekly Sector 110 release watch (plans/0037-s110-scoring.md, "Release watch"; GitHub #11).
+#
+# What it does: once a week (and on demand) it runs scripts/s110_watch.R, the same R code a session runs, which asks MAST whether a
+# QLP Sector 110 light curve of the star exists. When the answer is present it opens ONE issue (found by its exact title, so a
+# later run opens no second one, open or closed). The scoring of Sector 110 stays switched off until the owner switches it on.
+#
+# Exit mapping of the probe (scripts/s110_watch_ci.sh): 0 present -> issue, green; 1 absent -> green, nothing to report;
+# 3 INDETERMINATE (or any other status, or a failure to write, search or open the issue) -> the run is red. A red run means "could
+# not decide", never "absent".
+#
+# The workflow commits nothing and pushes nothing (no push to main; contents is read-only). The probe's log row is written in the
+# runner's checkout only and is discarded. A "present" result becomes the committed log row the fetch gate (s110_fetch(), which reads
+# the last row of plans/s110_watch_log.csv) needs in this way: a session runs `Rscript --vanilla scripts/s110_watch.R` and opens a
+# pull request with the appended row; the owner then switches s110_score on in config.R through a pull request.
+#
+# Why this is a scheduled workflow at all: the laptop is not on or online all week, and the release date is not known (the repo's
+# rule is that a job that must run on time runs on a free remote service). The test tests/testthat/test-ci-budget.R allows a
+# `schedule` trigger only with the `# schedule-ok:` line below.
+#
+# Why it runs without Nix: a cold Nix build of the project shell takes about an hour (see tests.yml), far over this job's limit.
+# The probe needs five R packages (jsonlite, curl, tibble, dplyr, cli); a test (test-s110-watch.R) checks that the probe's code
+# path loads nothing else. They are installed as binaries from a dated package snapshot, so a later release of a package cannot
+# change the result.
+#
+# Runs on a GitHub-hosted runner (public repo, free minutes), every action pinned to a full commit SHA, no stored credentials in
+# the checkout, the only token is GITHUB_TOKEN with `issues: write` for the one job. GitHub switches a scheduled workflow off
+# after 60 days without repository activity; a manual run (workflow_dispatch) or any commit switches it on again.
+
+name: s110-watch
+
+on:
+  # schedule-ok: the release date of Sector 110 data is not known and the laptop is not on all week; a weekly probe that commits nothing replaces checking by hand
+  schedule:
+    - cron: "43 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s110-watch
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    name: watch
+    permissions:
+      contents: read
+      issues: write
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install R
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: "4.5.2"
+          use-public-rspm: false
+
+      - name: Install the R packages the probe loads
+        run: |
+          options(repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-30"))
+          install.packages(c("jsonlite", "curl", "tibble", "dplyr", "cli"))
+        shell: Rscript {0}
+
+      - name: Probe Sector 110 and open the issue when present
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/s110_watch_ci.sh

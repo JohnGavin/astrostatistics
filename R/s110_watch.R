@@ -168,3 +168,37 @@ s110_watch_run <- function(tic_id, control_sector, cfg, csv, probe = s110_watch_
     3L
   })
 }
+
+# The issue the weekly workflow opens when the probe says present (.github/workflows/s110-watch.yml): list(title, body) from one
+# probe row (the last row of the log, whose repository path is `log_path`). The title carries the sector, the star and the product but no date: it is the dedupe key,
+# so a second run that still says present finds the issue and opens no other. Stops for a row that is not present, or no row.
+s110_watch_issue_text <- function(row, log_path) {
+  if (nrow(row) != 1L) {
+    cli::cli_abort(c("x" = "There is no probe row to report ({nrow(row)} rows given)."))
+  }
+  if (!identical(row$outcome, "present")) {
+    cli::cli_abort(c("x" = "The probe row says {row$outcome}, not present: no issue text.",
+                     "i" = "Only a present result opens an issue."))
+  }
+  title <- sprintf("Sector %d release watch: a %s light curve of TIC %.0f is on MAST", as.integer(row$sector), row$provenance,
+                   row$tic_id)
+  body <- c(
+    sprintf("The weekly release watch (plan 0037, \"Release watch\") found a %s light curve of TIC %.0f in Sector %d on MAST.",
+            row$provenance, row$tic_id, as.integer(row$sector)),
+    "",
+    "Probe result:",
+    sprintf("- checked (UTC): %s", row$checked_utc),
+    sprintf("- outcome: %s (%d %s light curve(s) listed)", row$outcome, as.integer(row$n_product), row$provenance),
+    sprintf("- reason: %s", row$reason),
+    sprintf("- Sector %d QLP target list HTTP status: %s (%s), reported unjudged", as.integer(row$sector), row$target_list_http,
+            row$target_list),
+    sprintf("- other products of that sector, unjudged: %s", if (is.na(row$other_products) || !nzchar(row$other_products)) "none" else row$other_products),
+    "",
+    "Next step:",
+    "The workflow commits nothing (no push to main). The scoring is still switched off until two reviewed changes land:",
+    sprintf("1. A session runs `Rscript --vanilla scripts/s110_watch.R`, which appends the present row to `%s`, and opens a pull request with that row. The fetch gate (`s110_fetch()`) reads the last row of that committed file.", log_path),
+    "2. After that pull request merges, the owner switches `s110_score` on in `config.R` through a pull request.",
+    "",
+    "This issue is opened once: the workflow finds it by its exact title and opens no second one, open or closed.")
+  list(title = title, body = paste(body, collapse = "\n"))
+}

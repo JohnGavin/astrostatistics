@@ -14,7 +14,8 @@ test_that("every workflow in .github/workflows follows the hosted-minutes rules"
 })
 
 test_that("the fixtures that follow the rules pass", {
-  for (name in c("pass-baseline.yml", "pass-quoted-on-key.yml", "pass-dispatch-only.yml", "pass-hosted-ok-public.yml")) {
+  for (name in c("pass-baseline.yml", "pass-quoted-on-key.yml", "pass-dispatch-only.yml", "pass-hosted-ok-public.yml",
+               "pass-schedule-ok.yml")) {
     v <- ci_budget_check(fx(name))
     expect_equal(nrow(v), 0L, info = paste(name, ci_budget_report(v), sep = ": "))
   }
@@ -34,6 +35,8 @@ test_that("each failing fixture breaks exactly its one rule", {
     "fail-push-all-branches.yml" = "triggers",
     "fail-push-no-branches.yml" = "triggers",
     "fail-schedule.yml" = "triggers",
+    "fail-schedule-ok-empty-reason.yml" = "triggers",
+    "fail-schedule-ok-blank-reason.yml" = "triggers",
     "fail-no-concurrency.yml" = "concurrency",
     "fail-concurrency-no-cancel.yml" = "concurrency",
     "fail-two-jobs-one-hosted.yml" = "runs-on"
@@ -62,4 +65,18 @@ test_that("a workflow with no trigger block or no jobs is reported, not passed",
   expect_true("triggers" %in% v$rule)
   writeLines(c("name: x", "on:", "  workflow_dispatch:"), f)
   expect_true("runs-on" %in% ci_budget_check(f)$rule)
+})
+
+test_that("a schedule trigger is allowed only with a `# schedule-ok: <reason>` comment line that has a reason", {
+  expect_equal(nrow(ci_budget_check(fx("pass-schedule-ok.yml"))), 0L)
+  none <- ci_budget_check(fx("fail-schedule.yml"))
+  expect_match(none$message, "schedule", fixed = TRUE)
+  expect_match(none$message, "# schedule-ok: <reason>", fixed = TRUE)
+  f <- withr::local_tempfile(fileext = ".yml")
+  txt <- readLines(fx("pass-schedule-ok.yml"))
+  # the other rules still apply to a scheduled workflow: no timeout, a push to every branch
+  writeLines(sub("    timeout-minutes: 10\n", "", paste(txt, collapse = "\n")), f)
+  expect_true("timeout-minutes" %in% ci_budget_check(f)$rule)
+  writeLines(sub("workflow_dispatch:", "workflow_dispatch:\n  push:", paste(txt, collapse = "\n")), f)
+  expect_true("triggers" %in% ci_budget_check(f)$rule)
 })

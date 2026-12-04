@@ -11,11 +11,19 @@
 #   runs-on          a job's runs-on includes `self-hosted`, unless the line directly above that job's `runs-on:` is
 #                    exactly `# hosted-ok: public repo` (per job; any other reason does not count)
 #   timeout-minutes  every job sets timeout-minutes
-#   triggers         only pull_request (branches exactly main), push (branches exactly main), workflow_dispatch
+#   triggers         only pull_request (branches exactly main), push (branches exactly main), workflow_dispatch, and
+#                    schedule only when a comment line `# schedule-ok: <reason>` (a non-empty reason) is in the file
+#                    (owner decision: a scheduled run is a decision with a stated reason, not a default)
 #   concurrency      the workflow or the job sets concurrency with cancel-in-progress: true
 
 CI_BUDGET_HOSTED_OK <- "# hosted-ok: public repo"
 CI_BUDGET_TRIGGERS <- c("pull_request", "push", "workflow_dispatch")
+CI_BUDGET_SCHEDULE_OK <- "# schedule-ok: <reason>"
+
+# TRUE when a comment line of the raw text is `# schedule-ok:` followed by a non-blank reason.
+ci_budget_schedule_ok <- function(lines) {
+  any(grepl("^\\s*#\\s*schedule-ok:\\s*\\S", lines))
+}
 
 ci_budget_row <- function(file, job, rule, message) {
   data.frame(file = file, job = job, rule = rule, message = message, stringsAsFactors = FALSE)
@@ -68,10 +76,13 @@ ci_budget_check <- function(path) {
   if (!trig$found) {
     add("(workflow)", "triggers", "no trigger block (`on`) found")
   } else {
-    extra <- setdiff(trig$names, CI_BUDGET_TRIGGERS)
+    allowed <- if (ci_budget_schedule_ok(lines)) c(CI_BUDGET_TRIGGERS, "schedule") else CI_BUDGET_TRIGGERS
+    extra <- setdiff(trig$names, allowed)
     if (length(extra) > 0L) {
       add("(workflow)", "triggers", paste0("trigger not allowed: ", paste(extra, collapse = ", "),
-                                           " (allowed: ", paste(CI_BUDGET_TRIGGERS, collapse = ", "), ")"))
+                                           " (allowed: ", paste(allowed, collapse = ", "),
+                                           if ("schedule" %in% extra) paste0("; schedule needs a comment line `", CI_BUDGET_SCHEDULE_OK,
+                                                                              "` with a reason") else "", ")"))
     }
     for (ev in intersect(trig$names, c("pull_request", "push"))) {
       branches <- if (is.list(trig$block)) as.character(unlist(trig$block[[ev]]$branches)) else character()
