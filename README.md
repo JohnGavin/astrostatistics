@@ -9,6 +9,9 @@ A reusable pipeline for finding periodic transit-like dips in large sets
 of public stellar light curves, with statistical vetting and a
 drill-down dashboard.
 
+This is the TESS transit-search subproject of an astrostatistics
+umbrella of projects, kept fully separate from its siblings.
+
 Status: research prototype. The main pipeline has been run on a sample
 of 1000 stars of TESS (the Transiting Exoplanet Survey Satellite, a NASA
 space telescope) Sector 98 (a sector is one pointing of the telescope;
@@ -19,11 +22,12 @@ reduced, hosted and searched in shards; no whole sector has been run. No
 detection is claimed: the signals found so far are candidates, and the
 test that could confirm them waits for the release of Sector 110 data.
 Results and the noise cutoff may still change. The open work is in
-[GitHub Issues](https://github.com/JohnGavin/astrostatistics/issues),
-the numbered plans and their evidence tables are in [plans/](plans/),
-and what changed last is at the top of [CHANGELOG.md](CHANGELOG.md).
+[GitHub
+Issues](https://github.com/JohnGavin/tess-transit-search/issues), the
+numbered plans and their evidence tables are in [plans/](plans/), and
+what changed last is at the top of [CHANGELOG.md](CHANGELOG.md).
 
-Version: 0.1.0 (the `VERSION` file is its only home).
+Version: 0.1.2 (the `VERSION` file is its only home).
 
 ## Installation / setup with Nix
 
@@ -162,10 +166,10 @@ is a `runs` row.
 
 ## Public by design
 
-This repo is public. It must hold no personal, private or
-confidential information: no personal notes, contacts, credentials,
-health or financial data. Any such file stays outside the repo or is
-listed in `.gitignore`.
+This repo is public. It must hold no personal, private or confidential
+information: no personal notes, contacts, credentials, health or
+financial data. Any such file stays outside the repo or is listed in
+`.gitignore`.
 
 ## Data policy
 

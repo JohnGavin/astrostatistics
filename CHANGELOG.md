@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-05 (repo renamed to tess-transit-search; refs GitHub #34)
+
+### Completed
+- The GitHub repo `astrostatistics` was renamed `tess-transit-search` (owner decision on #34; GitHub redirects the old URLs). The local checkout moved to `astrostatistics/tess-transit-search/`, one subproject of an umbrella folder that is not a repo. Subprojects share nothing directly: no relative-path imports, no shared store, config or data; they meet only through published APIs, public data or a read-only clone of a public repo.
+- `README.qmd` (and the rendered `README.md`): the GitHub Issues link points at the new repo; one sentence says this is the TESS transit-search subproject of an astrostatistics umbrella, kept separate from its siblings.
+- `.claude/CLAUDE.md`: title, Visibility row (renamed from `astrostatistics` on 2026-12-05, public since 2026-11-29) and a new Location row. The file is on the auto-merge exclusion list, so the PR needs an explicit "merge".
+- `VERSION` 0.1.1 to 0.1.2 (patch, chore).
+
+### Deliberately left
+- Dated records keep the old name: `ISSUES.md`, `plans/issues_md_github_map.csv`, earlier CHANGELOG entries, plan 0035, `scripts/migrate_issues_to_github.R` (a completed one-off), `tests/expected_skips.csv` and test header comments.
+- `config.R` is untouched: changing a value would make the targets outdated.
+
 ## 2026-12-05 (review of the weekly Sector 110 watch, PR #52; merged origin/main; refs GitHub #11)
 
 ### Completed
