@@ -1,0 +1,16 @@
+# schedule-ok: a weekly probe of a public catalogue; it commits nothing
+name: fixture
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+concurrency:
+  group: x
+  cancel-in-progress: true
+jobs:
+  probe:
+    # hosted-ok: public repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: echo ok

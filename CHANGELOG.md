@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-05 (review of the weekly Sector 110 watch, PR #52; merged origin/main; refs GitHub #11)
+
+### Completed
+- Merged `origin/main`: CHANGELOG kept both sides' entries; `config.R` auto-merged with both sides' keys; the config-deps snapshot needed no change (the snapshot test passes on the merged tree and `tests/testthat/_snaps/config-deps.md` is identical to main's); README structure counts refreshed.
+- S1 `scripts/s110_watch_ci.sh` duplicate check: no `--search`; `gh issue list --state all --limit 1000` and an exact-title match; a list as long as the limit is exit 3 (the title cannot be shown absent). The test stub answers `gh issue list` as the real one does for its arguments (state, limit, 30 rows by default) and refuses `--search`, so a `--search` regression fails the tests.
+- S2 the script runs with `set -euo pipefail`; the probe's expected non-zero exit is captured explicitly; an empty title is exit 3; a failed `gh issue create` prints `::error::could not open the issue` and is exit 3 (the test now expects exactly 3).
+- S3 the workflow is two steps: `probe` (no token, no `gh`; writes `result=` to `$GITHUB_OUTPUT` and the issue text to `$RUNNER_TEMP`) and `issue` (the only step with `GH_TOKEN`; runs only on `result == 'present'`). Absent: green; INDETERMINATE: the probe step is red; present: the issue step runs. Tests check the step layout and that no other step, nor the workflow or job `env`, mentions a token.
+- S4 a static test walks from the functions `scripts/s110_watch.R` names through the `R/` files and checks the `pkg::` namespaces of what it reaches are within the five packages, base and utils (the walker is itself tested on a synthetic table); the workflow's install list is now one `pkgs <- c(...)` that a test requires to equal `watch_packages` exactly.
+- S5 the install step checks `installed.packages()` after `install.packages()` and ends with exit 1 and `::error::these R packages did not install: <names>`; a test runs that check against an invented package name.
+- S6 `s110_alias_period_check()`: an alias with two or more cycles and a spread that is not finite (an NA middle mean, a cycle listed twice) is not ok (INDETERMINATE), with its own reason; one frozen cycle is still ok. Test `6i`.
+- S7 `helper-ci-budget.R`: `# schedule-ok:` must be directly above `schedule:`, with a reason of at least three words; the placeholder `<reason>` and a marker elsewhere fail. New fixtures `fail-schedule-ok-elsewhere.yml`, `fail-schedule-ok-placeholder-reason.yml`, `fail-schedule-ok-short-reason.yml`. Header prose updated.
+- Nits: plan 0037 dated note of 2026-12-05 (second environment: setup-r with the Posit snapshot `https://packagemanager.posit.co/cran/__linux__/noble/2026-11-30`); the issue next steps say to disable the `s110-watch` workflow; the other products of the sector are in backticks in the issue body.
+- Red first: `ci-budget` failed=6; `s110-score` failed=7 (test 6i); `s110-watch` failed=27 error=3 before the script, workflow and issue-text changes. A planted `readr::` call in a reached function made the namespace test, the loaded-packages test and four others fail, then was reverted.
+- Full suite (`--all`, local, after all changes): `TOTALS failed=0 error=1 skipped=9 passed=19159`. The one error is `test-forecast-history.R` test 11 (blocked by the global identity hook, not bypassed); the 5 unlisted skips are the local ones (no `data/`, no `_targets` store). The no-mode test goes through the stubbed `PATH`: an earlier version ran the real probe against MAST when the script ignored its mode, and appended a row to the committed log; that row was removed.
+
+### Known Limitations
+- The workflow has still not run on GitHub; the job script is tested with stubbed `Rscript` and `gh`. `gh`'s `--jq` does the title listing, so the exact-title match is `grep -Fx` in the script rather than `jq` (so the tests do not need `jq`).
+
 ## 2026-12-04 (weekly Sector 110 release watch on GitHub Actions; scoring guards before switch-on; refs GitHub #11)
 
 ### Completed

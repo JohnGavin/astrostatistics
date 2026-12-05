@@ -37,6 +37,9 @@ test_that("each failing fixture breaks exactly its one rule", {
     "fail-schedule.yml" = "triggers",
     "fail-schedule-ok-empty-reason.yml" = "triggers",
     "fail-schedule-ok-blank-reason.yml" = "triggers",
+    "fail-schedule-ok-placeholder-reason.yml" = "triggers",
+    "fail-schedule-ok-short-reason.yml" = "triggers",
+    "fail-schedule-ok-elsewhere.yml" = "triggers",
     "fail-no-concurrency.yml" = "concurrency",
     "fail-concurrency-no-cancel.yml" = "concurrency",
     "fail-two-jobs-one-hosted.yml" = "runs-on"

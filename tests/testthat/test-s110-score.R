@@ -491,6 +491,37 @@ test_that("6h. an alias whose per-cycle step changes across the frozen cycles ma
   expect_identical(s110_reweight(src, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())$status, "ok")
 })
 
+test_that("6i. an alias with two or more cycles and a step that cannot be computed (an NA middle mean, a duplicated cycle) is INDETERMINATE, not ok (S6)", {
+  src <- real_sources()
+  ours_of <- function(comp) comp[comp$source == "ours", , drop = FALSE]
+  tol <- cfg_s1()$s110_alias_step_tol
+  # an NA mean in a middle cycle: the first and last means are finite, so the old reading saw nothing wrong
+  na_mid <- src
+  i <- which(na_mid$components$source == "ours" & na_mid$components$alias == 3L & na_mid$components$cycle == 907L)
+  expect_length(i, 1L)
+  na_mid$components$mean[i] <- NA_real_
+  chk <- s110_alias_period_check(ours_of(na_mid$components), tol)
+  expect_false(chk$ok)
+  expect_match(chk$reason, "alias 3")
+  expect_match(chk$reason, "cannot be computed")
+  rw <- s110_reweight(na_mid, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())
+  expect_identical(rw$status, "INDETERMINATE")
+  # a cycle listed twice for one alias: a step with a zero cycle difference
+  dup <- src
+  dup$components <- rbind(dup$components, dup$components[i, , drop = FALSE])
+  chk2 <- s110_alias_period_check(ours_of(dup$components), tol)
+  expect_false(chk2$ok)
+  expect_match(chk2$reason, "alias 3")
+  expect_identical(s110_reweight(dup, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())$status,
+                   "INDETERMINATE")
+  # one frozen cycle only: no step to compare, still ok (the period is NA and the shift is 0), as before
+  one <- ours_of(src$components)
+  one <- one[one$cycle == one$cycle[1], , drop = FALSE]
+  chk3 <- s110_alias_period_check(one, tol)
+  expect_true(chk3$ok)
+  expect_true(all(is.na(chk3$table$period)))
+})
+
 test_that("6c. the sigma_obs sensitivity rescores the epoch at factor 1 and at the frozen scale s, labelled unjudged", {
   src <- real_sources()
   t <- src$forecasts$median[src$forecasts$source == "ours" & src$forecasts$cycle == 903L]

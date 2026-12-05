@@ -326,3 +326,29 @@ Nothing above this heading is edited. Each note is dated and only appended.
    (`forecast_logscore()`) for the Sector 98 backtest rows, and the exact value (`s110_logscore_exact()`) for the Sector 110 rows;
    the two are equal wherever the direct value is finite. The database has no column for the direct value of a Sector 110 row; the
    file `plans/<s110_stem>_scores.csv` keeps it as `log_score_direct_check`. The two kinds of row are told apart by their `example`.
+
+### 2026-12-05: review of the weekly watch (PR #52); a second environment for the same probe code
+
+1. **A second environment.** The weekly job does not run the project's Nix shell. It runs R from `r-lib/actions/setup-r` (R 4.5.2) and
+   installs `jsonlite`, `curl`, `tibble`, `dplyr` and `cli` as binaries from the dated Posit package snapshot
+   `https://packagemanager.posit.co/cran/__linux__/noble/2026-11-30`. That is a second environment for the same probe code
+   (`scripts/s110_watch.R` and the R files it sources), next to the pinned Nix environment in which the tests and sessions run it.
+   The package versions can differ between the two, so three tests tie them together: the workflow's install list equals the five
+   packages exactly; a static walk from the probe's functions finds no `pkg::` namespace outside those five, base and utils; and a
+   fresh R process running the probe loads no namespace outside them and their dependencies. The install step fails, naming the
+   package, when one did not install.
+2. **Token only where it is used.** The job has two steps with different rights: `probe` (no token, no `gh`) writes its result to the step
+   output and the issue text to the runner's temporary folder; `issue` is the only step with `GH_TOKEN` and runs only on a `present`
+   result. Absent leaves the job green; INDETERMINATE fails the probe step.
+3. **The duplicate check lists, it does not search.** `gh issue list` is asked for every state with a large limit (1000), the titles are
+   compared exactly, and a list as long as the limit ends the step as INDETERMINATE (the title cannot be shown absent). The earlier
+   `--search` form depends on a search index and can answer for a different title. The job script runs with `set -euo pipefail` and
+   a failed issue creation is red.
+4. **The alias check refuses what it cannot compute.** An alias with two or more frozen cycles whose per-cycle steps cannot be computed
+   (an NA mean in a middle cycle, a cycle listed twice) is INDETERMINATE in `s110_alias_period_check()`; before, the NA spread was
+   read as "no change". One frozen cycle still has no step and is not refused.
+5. **The `schedule` marker is tied to the trigger.** `# schedule-ok: <reason>` must be the line directly above `schedule:` (as
+   `# hosted-ok: public repo` is above `runs-on:`), with a reason of at least three words; the placeholder `<reason>` and a marker
+   elsewhere in the file do not count.
+6. **The issue text** now says to disable the `s110-watch` workflow once the scoring is on, and shows the other products of the sector in
+   backticks.

@@ -267,7 +267,8 @@ s110_sensitivity <- function(src, observed, period_d, cfg) {
 # Each alias's per-cycle step from its frozen means (`ours`: the ours components of every frozen cycle): the steps between its
 # consecutive frozen cycles, (mean difference) / (cycle difference). period is (last mean - first mean) / (cycle difference) (NA with
 # fewer than two cycles); spread is the largest distance of a step from the first. ok is TRUE when every alias's spread is at most
-# `tol`; otherwise reason names the aliases whose step changes. Returns list(ok, reason, table(alias, n_cycles, period, spread)).
+# `tol` (an alias with one cycle has no step and is ok); an alias with two or more cycles whose spread is not a finite number (an NA
+# mean, a cycle listed twice) is not ok; otherwise reason names the aliases whose step changes or cannot be computed. Returns list(ok, reason, table(alias, n_cycles, period, spread)).
 s110_alias_period_check <- function(ours, tol) {
   one <- function(a) {
     x <- ours[ours$alias == a, , drop = FALSE]
@@ -281,13 +282,21 @@ s110_alias_period_check <- function(ours, tol) {
                    spread = max(abs(st - st[1])))
   }
   tab <- dplyr::bind_rows(lapply(sort(unique(ours$alias)), one))
-  bad <- tab[!is.na(tab$spread) & tab$spread > tol, , drop = FALSE]
-  reason <- if (nrow(bad) == 0L) {
-    NA_character_
-  } else {
-    sprintf("the per-cycle step of alias %s changes across the frozen cycles (spread %s d per cycle, above %g): the alias period is not defined",
-            paste(bad$alias, collapse = ", "), paste(format(bad$spread, digits = 3), collapse = ", "), tol)
-  }
+  # two or more cycles and a spread that is not a finite number (an NA mean, a cycle listed twice): the steps cannot be compared,
+  # which is INDETERMINATE and not "no change" (plan 0037, dated note of 2026-12-05)
+  broken <- tab$n_cycles >= 2L & !is.finite(tab$spread)
+  moved <- !broken & !is.na(tab$spread) & tab$spread > tol
+  reason <- c(
+    if (any(moved)) {
+      sprintf("the per-cycle step of alias %s changes across the frozen cycles (spread %s d per cycle, above %g): the alias period is not defined",
+              paste(tab$alias[moved], collapse = ", "), paste(format(tab$spread[moved], digits = 3), collapse = ", "), tol)
+    },
+    if (any(broken)) {
+      sprintf("the per-cycle step of alias %s cannot be computed across its %s frozen cycles (an NA mean or a cycle listed twice): the alias period is not defined",
+              paste(tab$alias[broken], collapse = ", "), paste(tab$n_cycles[broken], collapse = ", "))
+    })
+  bad <- tab[moved | broken, , drop = FALSE]
+  reason <- if (length(reason) == 0L) NA_character_ else paste(reason, collapse = "; ")
   list(ok = nrow(bad) == 0L, reason = reason, table = tab)
 }
 

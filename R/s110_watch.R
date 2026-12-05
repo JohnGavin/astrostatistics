@@ -192,12 +192,14 @@ s110_watch_issue_text <- function(row, log_path) {
     sprintf("- reason: %s", row$reason),
     sprintf("- Sector %d QLP target list HTTP status: %s (%s), reported unjudged", as.integer(row$sector), row$target_list_http,
             row$target_list),
-    sprintf("- other products of that sector, unjudged: %s", if (is.na(row$other_products) || !nzchar(row$other_products)) "none" else row$other_products),
+    sprintf("- other products of that sector, unjudged: %s",
+            if (is.na(row$other_products) || !nzchar(row$other_products)) "none" else paste0("`", gsub("`", "'", row$other_products, fixed = TRUE), "`")),
     "",
     "Next step:",
     "The workflow commits nothing (no push to main). The scoring is still switched off until two reviewed changes land:",
     sprintf("1. A session runs `Rscript --vanilla scripts/s110_watch.R`, which appends the present row to `%s`, and opens a pull request with that row. The fetch gate (`s110_fetch()`) reads the last row of that committed file.", log_path),
     "2. After that pull request merges, the owner switches `s110_score` on in `config.R` through a pull request.",
+    "3. When the scoring is on, the owner can disable the s110-watch workflow (Actions tab, s110-watch, Disable workflow): it has nothing left to watch.",
     "",
     "This issue is opened once: the workflow finds it by its exact title and opens no second one, open or closed.")
   list(title = title, body = paste(body, collapse = "\n"))

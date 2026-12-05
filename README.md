@@ -196,7 +196,7 @@ tracked files below each folder.
     plans/  (316 files)
     quiz/  (3 files)
     scripts/  (90 files)
-    tests/  (193 files)
+    tests/  (196 files)
     .Rprofile
     .gitignore
     CHANGELOG.md
