@@ -183,7 +183,7 @@ README is rendered: one line per top-level entry, with the number of
 tracked files below each folder.
 
     .claude/  (1 file)
-    .github/  (2 files)
+    .github/  (3 files)
     R/  (89 files)
     bench/  (1 file)
     browser/  (1 file)
@@ -195,8 +195,8 @@ tracked files below each folder.
     nix/  (2 files)
     plans/  (316 files)
     quiz/  (3 files)
-    scripts/  (88 files)
-    tests/  (190 files)
+    scripts/  (90 files)
+    tests/  (196 files)
     .Rprofile
     .gitignore
     CHANGELOG.md

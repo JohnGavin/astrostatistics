@@ -389,6 +389,7 @@ CONFIG <- list(
   s110_prereg_min_cadences = 10L, # fewer usable cadences than this: O4
   s110_prereg_min_pool_windows = 100L, # a noise pool of fewer windows than this: O4
   s110_watch_stem = "s110_watch_log", # plans/<stem>.csv: one row per run of scripts/s110_watch.R (the release probe); s110_fetch() reads its last row
+  s110_alias_step_tol = 1e-6, # days per cycle: the largest allowed spread of an alias's per-cycle step across the frozen cycles; above it the reweight is INDETERMINATE (plan 0037, dated note of 2026-12-04)
 
   # --- positive controls (plans/0011): published signals the pipeline should find ---
   # Stars and their claimed values live in this file only (hand-typed, ISSUES.md #9).
@@ -667,7 +668,7 @@ CONFIG_STAGES <- list(
   # the Sector 110 scoring of signal A and the post hoc B rows (plans/0037): its targets also read the fetch, search, timing, epoch,
   # forecast, signal_b, b110 and b_posthoc settings and the plans directory as arguments; the earlier stages read none of these keys
   s110 = c("s110_score", "s110_b_posthoc_score", "s110_b110_result_file", "s110_stem", "s110_bph_stem", "s110_prereg_timing_k",
-           "s110_prereg_min_sensitivity", "s110_prereg_min_cadences", "s110_prereg_min_pool_windows", "s110_watch_stem"),
+           "s110_prereg_min_sensitivity", "s110_prereg_min_cadences", "s110_prereg_min_pool_windows", "s110_watch_stem", "s110_alias_step_tol"),
   control =c("control_claims_file", "control_alias_factors", "control_cutoff_metric",
               "control_radius_nsigma", "tic_api_url", "inj_tolerance", "sector",
               "download_tries", "download_timeout_s"),

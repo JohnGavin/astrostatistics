@@ -960,10 +960,11 @@ list(
   #      (never added to other_plan or timing_prepared, so signal B's search cannot see it), observations matched to the cycles of
   #      the fit `all`, and every source of record (the amended frozen file, exofop, prereg with its stated sigma) scored by the
   #      unchanged forecast_score_all() (the log score of record is the exact one, plan 0037 note of 2026-12-03). Switched on, the
-  #      fetch still waits until the release probe's last logged row says present. No B-period target is downstream of these
-  #      (tests/testthat/test-s110-score.R checks the graph).
-  tar_target(s110_lc, s110_fetch(control_claims$tic_id[1], cfg_s110, cfg_fetch, cfg_forecast,
-                                 file.path(cfg_plans$plans_dir, paste0(cfg_s110$s110_watch_stem, ".csv")))),
+  #      fetch still waits until the release probe's last logged row says present. The probe's log is a tracked file target
+  #      (s110_watch_file), so a new row invalidates s110_lc and what follows it (a test reads the graph). No B-period target is
+  #      downstream of these (tests/testthat/test-s110-score.R checks the graph).
+  tar_target(s110_watch_file, file.path(cfg_plans$plans_dir, paste0(cfg_s110$s110_watch_stem, ".csv")), format = "file"),
+  tar_target(s110_lc, s110_fetch(control_claims$tic_id[1], cfg_s110, cfg_fetch, cfg_forecast, s110_watch_file)),
   tar_target(
     s110_timed,
     s110_time(s110_lc, control_fetched[[1]], control_claims$claimed_period_days, cfg_timing$inj_tolerance,
@@ -976,7 +977,7 @@ list(
   ),
   tar_target(s110_sources_tbl, s110_sources(forecast_amended_frozen, exofop_frozen, prereg_uncertainty, cfg_forecast)),
   tar_target(s110_scored, s110_score(s110_sources_tbl, s110_observed, forecast_fit_all$period, cfg_forecast)),
-  tar_target(s110_reweighted, s110_reweight(s110_sources_tbl, s110_observed, cfg_forecast)),
+  tar_target(s110_reweighted, s110_reweight(s110_sources_tbl, s110_observed, cfg_forecast, cfg_s110)),
   tar_target(s110_sensitive, s110_sensitivity(s110_sources_tbl, s110_observed, forecast_fit_all$period, cfg_forecast)),
   tar_target(
     out_s110,

@@ -11,11 +11,34 @@
 #   runs-on          a job's runs-on includes `self-hosted`, unless the line directly above that job's `runs-on:` is
 #                    exactly `# hosted-ok: public repo` (per job; any other reason does not count)
 #   timeout-minutes  every job sets timeout-minutes
-#   triggers         only pull_request (branches exactly main), push (branches exactly main), workflow_dispatch
+#   triggers         only pull_request (branches exactly main), push (branches exactly main), workflow_dispatch, and
+#                    schedule only when the line directly above `schedule:` is `# schedule-ok: <reason>` with a real
+#                    reason of at least CI_BUDGET_SCHEDULE_MIN_WORDS words (the literal placeholder `<reason>` does not
+#                    count; a marker elsewhere in the file does not count), like `hosted-ok` above `runs-on`
+#                    (owner decision: a scheduled run is a decision with a stated reason, not a default)
 #   concurrency      the workflow or the job sets concurrency with cancel-in-progress: true
 
 CI_BUDGET_HOSTED_OK <- "# hosted-ok: public repo"
 CI_BUDGET_TRIGGERS <- c("pull_request", "push", "workflow_dispatch")
+CI_BUDGET_SCHEDULE_OK <- "# schedule-ok: <reason>"
+CI_BUDGET_SCHEDULE_MIN_WORDS <- 3L
+
+# TRUE when the line directly above the (first) `schedule:` line of the raw text is `# schedule-ok:` followed by a reason of at
+# least CI_BUDGET_SCHEDULE_MIN_WORDS words that is not the placeholder `<reason>`. No `schedule:` line: FALSE.
+ci_budget_schedule_ok <- function(lines) {
+  at <- grep("^\\s+schedule:\\s*(#.*)?$", lines)
+  if (length(at) == 0L || at[1L] < 2L) {
+    return(FALSE)
+  }
+  above <- lines[at[1L] - 1L]
+  if (!grepl("^\\s*#\\s*schedule-ok:", above)) {
+    return(FALSE)
+  }
+  reason <- trimws(sub("^\\s*#\\s*schedule-ok:", "", above))
+  words <- strsplit(reason, "\\s+")[[1L]]
+  words <- words[nzchar(words)]
+  length(words) >= CI_BUDGET_SCHEDULE_MIN_WORDS && !grepl("<reason>", reason, fixed = TRUE)
+}
 
 ci_budget_row <- function(file, job, rule, message) {
   data.frame(file = file, job = job, rule = rule, message = message, stringsAsFactors = FALSE)
@@ -68,10 +91,14 @@ ci_budget_check <- function(path) {
   if (!trig$found) {
     add("(workflow)", "triggers", "no trigger block (`on`) found")
   } else {
-    extra <- setdiff(trig$names, CI_BUDGET_TRIGGERS)
+    allowed <- if (ci_budget_schedule_ok(lines)) c(CI_BUDGET_TRIGGERS, "schedule") else CI_BUDGET_TRIGGERS
+    extra <- setdiff(trig$names, allowed)
     if (length(extra) > 0L) {
       add("(workflow)", "triggers", paste0("trigger not allowed: ", paste(extra, collapse = ", "),
-                                           " (allowed: ", paste(CI_BUDGET_TRIGGERS, collapse = ", "), ")"))
+                                           " (allowed: ", paste(allowed, collapse = ", "),
+                                           if ("schedule" %in% extra) paste0("; schedule needs a comment line `", CI_BUDGET_SCHEDULE_OK,
+                                                                              "` directly above `schedule:`, with a reason of at least ", CI_BUDGET_SCHEDULE_MIN_WORDS,
+                                                                              " words") else "", ")"))
     }
     for (ev in intersect(trig$names, c("pull_request", "push"))) {
       branches <- if (is.list(trig$block)) as.character(unlist(trig$block[[ev]]$branches)) else character()

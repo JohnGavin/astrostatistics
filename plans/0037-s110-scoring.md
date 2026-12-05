@@ -293,3 +293,62 @@ Nothing above this heading is edited. Each note is dated and only appended.
    INDETERMINATE with that reason. Any other error stops the pipeline instead of being reported as missing data.
 8. The 2027-02-28 date above is read by no code; its one home stays this plan.
 9. A test comment cited "plan 0037 dated note" before any note existed; it now cites note 1.
+
+### 2026-12-04: the weekly watch on GitHub Actions, and the scoring guards that land before `s110_score` is switched on
+
+1. **A scheduled release watch (owner decision: a scheduled workflow is allowed only with a `# schedule-ok: <reason>` line).**
+   "Release watch" above left the scheduled workflow to a separate decision; the owner has allowed one. `.github/workflows/s110-watch.yml`
+   runs once a week and on demand: it runs `scripts/s110_watch.R` (the same R code a session runs, not a second parser) through
+   `scripts/s110_watch_ci.sh`. Exit mapping: probe exit 0 (present) opens ONE issue and the run is green; exit 1 (absent) is a green run that
+   reports nothing; exit 3 (INDETERMINATE), any other status, or a failure to write, search or open the issue makes the run red, so
+   "could not decide" is never shown as "absent". The issue is found by its exact title (sector, star and product, no date), counting open
+   and closed issues, so no second issue is opened. The guard test `tests/testthat/test-ci-budget.R` now allows a `schedule` trigger
+   only in a file that carries a comment line `# schedule-ok:` followed by a reason; every other rule (timeout, cancel-in-progress, the
+   `# hosted-ok: public repo` line above `runs-on`, triggers limited to main) is unchanged.
+2. **It runs without Nix.** A cold build of the project's Nix shell takes about an hour, so the job installs plain R and the five
+   packages the probe's code path loads (a test checks that nothing else is loaded), as binaries from a dated package snapshot.
+3. **How a "present" result becomes the committed row the fetch gate reads.** The workflow commits and pushes nothing (no push to
+   main; `contents: read`), and the row the probe appends exists only in the runner's checkout. When the issue appears, a session
+   runs `Rscript --vanilla scripts/s110_watch.R`, which appends the present row to `plans/s110_watch_log.csv`, and opens a pull
+   request with that row. After it merges, the owner switches `s110_score` on in `config.R` through a pull request. The fetch gate
+   (`s110_fetch()`) still reads only the last row of the committed log.
+4. **The probe log is a tracked input (review S6).** `plans/s110_watch_log.csv` is a `tar_target(..., format = "file")`
+   (`s110_watch_file`) passed into `s110_fetch()`, so a new row invalidates `s110_lc` and everything after it; a test reads the
+   target graph. A later row that is not "present" closes the gate again, deliberately: the fetch gate follows the last row.
+5. **The alias period needs equal per-cycle steps (review N1).** The reweight reads each alias's period from its first and last frozen
+   cycles. That is that alias's per-cycle step only if the step is the same between every pair of consecutive frozen cycles, so the
+   reweight now checks it (`s110_alias_period_check()`, the spread of the steps at most `s110_alias_step_tol` in `config.R`) and is
+   INDETERMINATE, with the alias named, when it is not. A test checks the steps of the frozen amended file by consecutive
+   differences, and a fixture that shifts one middle cycle of one alias, which the first-to-last reading would not see.
+6. **Row-wise checks of the exact log score (review N2).** The sensitivity rows and the post hoc B rows are each compared with
+   `s110_logscore_exact()` for their own source, cycle and sigma_obs, as the rows of A already were.
+7. **Which log score is in the database (reviews N3, N4).** The `log_score` column of the database holds the direct value
+   (`forecast_logscore()`) for the Sector 98 backtest rows, and the exact value (`s110_logscore_exact()`) for the Sector 110 rows;
+   the two are equal wherever the direct value is finite. The database has no column for the direct value of a Sector 110 row; the
+   file `plans/<s110_stem>_scores.csv` keeps it as `log_score_direct_check`. The two kinds of row are told apart by their `example`.
+
+### 2026-12-05: review of the weekly watch (PR #52); a second environment for the same probe code
+
+1. **A second environment.** The weekly job does not run the project's Nix shell. It runs R from `r-lib/actions/setup-r` (R 4.5.2) and
+   installs `jsonlite`, `curl`, `tibble`, `dplyr` and `cli` as binaries from the dated Posit package snapshot
+   `https://packagemanager.posit.co/cran/__linux__/noble/2026-11-30`. That is a second environment for the same probe code
+   (`scripts/s110_watch.R` and the R files it sources), next to the pinned Nix environment in which the tests and sessions run it.
+   The package versions can differ between the two, so three tests tie them together: the workflow's install list equals the five
+   packages exactly; a static walk from the probe's functions finds no `pkg::` namespace outside those five, base and utils; and a
+   fresh R process running the probe loads no namespace outside them and their dependencies. The install step fails, naming the
+   package, when one did not install.
+2. **Token only where it is used.** The job has two steps with different rights: `probe` (no token, no `gh`) writes its result to the step
+   output and the issue text to the runner's temporary folder; `issue` is the only step with `GH_TOKEN` and runs only on a `present`
+   result. Absent leaves the job green; INDETERMINATE fails the probe step.
+3. **The duplicate check lists, it does not search.** `gh issue list` is asked for every state with a large limit (1000), the titles are
+   compared exactly, and a list as long as the limit ends the step as INDETERMINATE (the title cannot be shown absent). The earlier
+   `--search` form depends on a search index and can answer for a different title. The job script runs with `set -euo pipefail` and
+   a failed issue creation is red.
+4. **The alias check refuses what it cannot compute.** An alias with two or more frozen cycles whose per-cycle steps cannot be computed
+   (an NA mean in a middle cycle, a cycle listed twice) is INDETERMINATE in `s110_alias_period_check()`; before, the NA spread was
+   read as "no change". One frozen cycle still has no step and is not refused.
+5. **The `schedule` marker is tied to the trigger.** `# schedule-ok: <reason>` must be the line directly above `schedule:` (as
+   `# hosted-ok: public repo` is above `runs-on:`), with a reason of at least three words; the placeholder `<reason>` and a marker
+   elsewhere in the file do not count.
+6. **The issue text** now says to disable the `s110-watch` workflow once the scoring is on, and shows the other products of the sector in
+   backticks.

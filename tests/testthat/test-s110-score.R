@@ -372,7 +372,7 @@ synthetic_src <- function(prereg_time = 100.49) {
 }
 
 test_that("6. an observation at one alias moves the weight to it; the labels say ours and theirs", {
-  rw <- s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(7L, 100.5, 0.01)), cfg_fc())
+  rw <- s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(7L, 100.5, 0.01)), cfg_fc(), cfg_s1())
   expect_identical(rw$status, "ok")
   t <- rw$table
   expect_equal(sum(t$weight_posterior), 1)
@@ -383,23 +383,23 @@ test_that("6. an observation at one alias moves the weight to it; the labels say
   expect_identical(rw$top_label, "theirs")
   expect_equal(t$dist_prereg_min[t$alias == 2L], abs(100.5 - 100.49) * 24 * 60)
   # the observation at alias 1 keeps the weight there
-  rw1 <- s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(7L, 100.0, 0.01)), cfg_fc())
+  rw1 <- s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(7L, 100.0, 0.01)), cfg_fc(), cfg_s1())
   expect_identical(rw1$top_alias, 1L)
   # when the pre-registered time is nearest alias 1, it is "ours and theirs"
-  rw2 <- s110_reweight(synthetic_src(prereg_time = 100.02), list(status = "observed", obs = one_epoch_obs(7L, 100.0, 0.01)), cfg_fc())
+  rw2 <- s110_reweight(synthetic_src(prereg_time = 100.02), list(status = "observed", obs = one_epoch_obs(7L, 100.0, 0.01)), cfg_fc(), cfg_s1())
   expect_identical(rw2$table$label, c("ours and theirs", "another"))
 })
 
 test_that("6b. no sector epoch, or no frozen components for its cycle, is INDETERMINATE", {
   o <- one_epoch_obs(7L, NA_real_)
-  expect_identical(s110_reweight(synthetic_src(), list(status = "observed", obs = o), cfg_fc())$status, "INDETERMINATE")
-  expect_identical(s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(8L, 100)), cfg_fc())$status,
+  expect_identical(s110_reweight(synthetic_src(), list(status = "observed", obs = o), cfg_fc(), cfg_s1())$status, "INDETERMINATE")
+  expect_identical(s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(8L, 100)), cfg_fc(), cfg_s1())$status,
                    "INDETERMINATE")
-  expect_identical(s110_reweight(synthetic_src(), list(status = "off", obs = tibble::tibble()), cfg_fc())$status, "off")
+  expect_identical(s110_reweight(synthetic_src(), list(status = "off", obs = tibble::tibble()), cfg_fc(), cfg_s1())$status, "off")
 })
 
 test_that("6d. the table gives each alias's z-distance, against its frozen component and against the transit used", {
-  rw <- s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(7L, 100.5, 0.01)), cfg_fc())
+  rw <- s110_reweight(synthetic_src(), list(status = "observed", obs = one_epoch_obs(7L, 100.5, 0.01)), cfg_fc(), cfg_s1())
   t <- rw$table
   expect_equal(t$z_frozen, (100.5 - c(100.0, 100.5)) / sqrt(0.05^2 + 0.01^2))
   # one frozen cycle: the alias period is unknown, so the transit used is the frozen one (k = 0)
@@ -414,7 +414,7 @@ test_that("6e. wrap-around: each alias is scored at its own transit nearest the 
   a6 <- cm[cm$alias == 6L, , drop = FALSE]
   a6 <- a6[order(a6$cycle), , drop = FALSE]
   p6 <- (a6$mean[nrow(a6)] - a6$mean[1]) / (a6$cycle[nrow(a6)] - a6$cycle[1])
-  rw <- s110_reweight(src, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc())
+  rw <- s110_reweight(src, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())
   expect_identical(rw$status, "ok")
   t <- rw$table
   r6 <- t[t$alias == 6L, , drop = FALSE]
@@ -434,7 +434,7 @@ test_that("6e. wrap-around: each alias is scored at its own transit nearest the 
 
 test_that("6f. the reweight is repeated at sigma_obs times the frozen scale s, labelled unjudged; the top alias is factor 1's", {
   src <- real_sources()
-  rw <- s110_reweight(src, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc())
+  rw <- s110_reweight(src, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())
   s <- unique(src$forecasts$scale_s[src$forecasts$source == "ours" & src$forecasts$cycle == 903L])
   expect_true(all(rw$table$sigma_obs_factor == 1))
   expect_true(all(rw$table$judged))
@@ -453,6 +453,75 @@ test_that("6f. the reweight is repeated at sigma_obs times the frozen scale s, l
   expect_true(back$sigma_obs_factor[back$top] == 1)
 })
 
+test_that("6g. the alias period is read from the steps between the frozen cycles; the steps of the amended file are equal (N1)", {
+  src <- real_sources()
+  ours <- src$components[src$components$source == "ours", , drop = FALSE]
+  chk <- s110_alias_period_check(ours, cfg_s1()$s110_alias_step_tol)
+  expect_true(chk$ok)
+  expect_identical(nrow(chk$table), length(unique(ours$alias)))
+  # computed here from the file by consecutive differences, not by the function's formula
+  for (a in unique(ours$alias)) {
+    x <- ours[ours$alias == a, , drop = FALSE]
+    x <- x[order(x$cycle), , drop = FALSE]
+    steps <- diff(x$mean) / diff(x$cycle)
+    expect_lt(max(abs(steps - steps[1])), cfg_s1()$s110_alias_step_tol, label = paste("alias", a))
+    expect_equal(chk$table$period[chk$table$alias == a], steps[1], tolerance = cfg_s1()$s110_alias_step_tol)
+  }
+  # the tolerance is tight enough to see a 10-minute shift of one cycle of one alias
+  expect_gt(10 / 1440 / diff(range(ours$cycle)), cfg_s1()$s110_alias_step_tol)
+})
+
+test_that("6h. an alias whose per-cycle step changes across the frozen cycles makes the reweight INDETERMINATE, not a wrong period (N1)", {
+  src <- real_sources()
+  bad <- src
+  i <- which(bad$components$source == "ours" & bad$components$alias == 3L & bad$components$cycle == 907L)
+  expect_length(i, 1L)
+  bad$components$mean[i] <- bad$components$mean[i] + 10 / 1440 # one cycle of one alias shifted by 10 minutes
+  # first-to-last cycles alone (the old reading) would not see it: the first and last means are untouched
+  ours <- bad$components[bad$components$source == "ours" & bad$components$alias == 3L, , drop = FALSE]
+  ours <- ours[order(ours$cycle), , drop = FALSE]
+  expect_true(is.finite((ours$mean[nrow(ours)] - ours$mean[1]) / (ours$cycle[nrow(ours)] - ours$cycle[1])))
+  chk <- s110_alias_period_check(bad$components[bad$components$source == "ours", , drop = FALSE], cfg_s1()$s110_alias_step_tol)
+  expect_false(chk$ok)
+  expect_match(chk$reason, "alias 3")
+  rw <- s110_reweight(bad, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())
+  expect_identical(rw$status, "INDETERMINATE")
+  expect_match(rw$reason, "step")
+  # the unchanged amended file is not refused
+  expect_identical(s110_reweight(src, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())$status, "ok")
+})
+
+test_that("6i. an alias with two or more cycles and a step that cannot be computed (an NA middle mean, a duplicated cycle) is INDETERMINATE, not ok (S6)", {
+  src <- real_sources()
+  ours_of <- function(comp) comp[comp$source == "ours", , drop = FALSE]
+  tol <- cfg_s1()$s110_alias_step_tol
+  # an NA mean in a middle cycle: the first and last means are finite, so the old reading saw nothing wrong
+  na_mid <- src
+  i <- which(na_mid$components$source == "ours" & na_mid$components$alias == 3L & na_mid$components$cycle == 907L)
+  expect_length(i, 1L)
+  na_mid$components$mean[i] <- NA_real_
+  chk <- s110_alias_period_check(ours_of(na_mid$components), tol)
+  expect_false(chk$ok)
+  expect_match(chk$reason, "alias 3")
+  expect_match(chk$reason, "cannot be computed")
+  rw <- s110_reweight(na_mid, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())
+  expect_identical(rw$status, "INDETERMINATE")
+  # a cycle listed twice for one alias: a step with a zero cycle difference
+  dup <- src
+  dup$components <- rbind(dup$components, dup$components[i, , drop = FALSE])
+  chk2 <- s110_alias_period_check(ours_of(dup$components), tol)
+  expect_false(chk2$ok)
+  expect_match(chk2$reason, "alias 3")
+  expect_identical(s110_reweight(dup, list(status = "observed", obs = one_epoch_obs(903L, 4346.6)), cfg_fc(), cfg_s1())$status,
+                   "INDETERMINATE")
+  # one frozen cycle only: no step to compare, still ok (the period is NA and the shift is 0), as before
+  one <- ours_of(src$components)
+  one <- one[one$cycle == one$cycle[1], , drop = FALSE]
+  chk3 <- s110_alias_period_check(one, tol)
+  expect_true(chk3$ok)
+  expect_true(all(is.na(chk3$table$period)))
+})
+
 test_that("6c. the sigma_obs sensitivity rescores the epoch at factor 1 and at the frozen scale s, labelled unjudged", {
   src <- real_sources()
   t <- src$forecasts$median[src$forecasts$source == "ours" & src$forecasts$cycle == 903L]
@@ -464,6 +533,14 @@ test_that("6c. the sigma_obs sensitivity rescores the epoch at factor 1 and at t
   # the sensitivity rows carry the exact log score of record too, the direct one as the check
   expect_true(all(is.finite(s$log_score)))
   expect_true("log_score_direct_check" %in% names(s))
+  # row by row (N2): each sensitivity row's log score is the exact value for its own source, cycle and sigma_obs
+  o <- one_epoch_obs(903L, t)
+  for (i in seq_len(nrow(s))) {
+    cm <- src$components[src$components$source == s$source[i] & src$components$cycle == s$cycle[i], , drop = FALSE]
+    expect_gt(nrow(cm), 0L)
+    expect_equal(s$log_score[i], s110_logscore_exact(o$t_obs, o$sigma_obs * s$sigma_obs_factor[i], cm),
+                 info = paste(s$source[i], s$sigma_obs_factor[i]))
+  }
 })
 
 # ---- 7. the post hoc B scoring ------------------------------------------------------------------------------------------
@@ -512,6 +589,14 @@ test_that("7c. every post hoc B score row is labelled post hoc, matched to the p
   expect_setequal(sc$scores$transit[sc$scores$source == "exofop"], c(1L, 2L))
   expect_true(all(is.finite(sc$scores$log_score)))
   expect_true("log_score_direct_check" %in% names(sc$scores))
+  # row by row (N2): each post hoc B row's log score is the exact value for its own source, transit and observation
+  for (i in seq_len(nrow(sc$scores))) {
+    r <- sc$scores[i, , drop = FALSE]
+    cm <- ph$components[ph$components$source == r$source & ph$components$transit == r$transit, , drop = FALSE]
+    expect_gt(nrow(cm), 0L)
+    expect_equal(r$log_score, s110_logscore_exact(timed$times$mid[r$transit], timed$times$sigma_d[r$transit], cm),
+                 info = paste(r$source, r$transit))
+  }
 })
 
 test_that("7d. a post hoc B light curve with no manifest is no data with an explicit reason", {
@@ -595,6 +680,24 @@ test_that("8b. timing_prepared and other_plan read no Sector 110 target, and the
   }
 })
 
+test_that("8c. the probe log is a tracked file target upstream of s110_lc, so a new row invalidates it (S6)", {
+  skip_if_not_installed("targets")
+  ed <- targets_graph()
+  expect_true("s110_watch_file" %in% unique(c(ed$from, ed$to)))
+  expect_true("s110_watch_file" %in% walk_graph(ed, "s110_lc", "up"))
+  expect_true("s110_lc" %in% walk_graph(ed, "s110_watch_file", "down"))
+  # it is a file target, and what it tracks is the committed log
+  here <- parse(file.path(project_root, "_targets.R"))
+  expect_match(find_command(here, "s110_watch_file"), "s110_watch_stem", fixed = TRUE)
+  man <- withr::with_dir(project_root, targets::tar_manifest(names = "s110_watch_file", fields = c("name", "format")))
+  expect_identical(man$format, "file")
+  expect_true(file.exists(file.path(project_root, "plans", paste0(CONFIG$s110_watch_stem, ".csv"))))
+  # s110_lc reads the log only through that target (no second path built inside its command)
+  cmd <- find_command(here, "s110_lc")
+  expect_match(cmd, "s110_watch_file", fixed = TRUE)
+  expect_false(grepl("s110_watch_stem", cmd, fixed = TRUE))
+})
+
 # ---- 9. the database rows ------------------------------------------------------------------------------------------------
 
 test_that("9. the database wrapper adds the Sector 110 rows, and nothing while switched off", {
@@ -631,7 +734,7 @@ test_that("9b. switched on, the tables are written to plans/s110_*.csv", {
   ob <- list(status = "observed", reason = NA_character_, obs = one_epoch_obs(903L, t))
   d <- withr::local_tempdir()
   paths <- s110_write_tables(list(scored = s110_score(src, ob, real_period(), cfg_fc()), observed = ob,
-                                  reweight = s110_reweight(src, ob, cfg_fc()),
+                                  reweight = s110_reweight(src, ob, cfg_fc(), cfg_s1()),
                                   sensitivity = s110_sensitivity(src, ob, real_period(), cfg_fc())), d, cfg_s1())
   expect_setequal(basename(paths), paste0(CONFIG$s110_stem, "_", c("observations", "scores", "reweight", "sensitivity"), ".csv"))
   expect_true(all(file.exists(paths)))
