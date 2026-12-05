@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-05 (GitHub Actions shard pilot: result of run 47533762038, verdict GO; refs GitHub #10)
+
+### Completed
+- The pilot of plan 0038 ran once, [run 47533762038](https://github.com/JohnGavin/tess-transit-search/actions/runs/47533762038) (`workflow_dispatch`, default inputs, 4 shard jobs). `scripts/record_actions_pilot.R` wrote `plans/actions_pilot_shards.csv` and `plans/actions_pilot_verdict.csv` from the job logs (not edited by hand). The verdict is GO: all 4 jobs reported, no non-ok star, no search error, no star failed on a 429, 4 of 4 uploaded at the first try and read back equal, fetch ratio 1.04 (bound 2), peak memory 0.975 x 10^9 bytes (bound 2 x 10^9).
+- Plan 0038 has a dated section "Result of run 47533762038" (appended; nothing above it is edited): each judged check against its bound, the Hub check, and the reported-only findings.
+- Hub check, anonymous: the pilot dataset's `pilot` folder holds one run folder, `s0098-cam4-ccd4-p1`, with 16 files, 4 per shard, as the upload rows record.
+- `VERSION` 0.1.2 to 0.1.3 (patch, docs); the rendered `README.md` shows it.
+
+### Findings that shape the next plan (reported, not judged)
+- The search is about 6.4 times slower per shard on the runner than the laptop median, while fetch, reduce and write ran at about the laptop rate: search dominates a runner job.
+- Usable share and rows per usable star are above the laptop baseline (a different CCD, and the first 4 shards hold the lowest `tic_id`s, not a random sample); the plan predicted the laptop's values, so this prediction missed. Nothing about the stars is concluded.
+- Projected sector wall time depends on the concurrent-job limit, which 4 jobs cannot show.
+
+### Deliberately left
+- GO allows a full-sector PLAN, not a full-sector run. Nothing started one.
+
+### Known Limitations
+- The `hf_429_text_count` is reported only (it can over- and under-count). The concurrent-job figure of 20 is a manual figure to confirm in GitHub's documentation.
+
 ## 2026-12-05 (repo renamed to tess-transit-search; refs GitHub #34)
 
 ### Completed

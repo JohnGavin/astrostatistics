@@ -241,3 +241,68 @@ Settings added by this amendment (the earlier table is unchanged; a test keeps t
 | config key | value |
 |---|---|
 | `pilot_search_error_max_share` | 0.02 |
+
+## Result of run 47533762038 (2026-12-05)
+
+Appended after the run; nothing above is edited. The run is
+[47533762038](https://github.com/JohnGavin/tess-transit-search/actions/runs/47533762038): `workflow_dispatch`, the
+workflow's default inputs, 4 shard jobs of one dispatch. The tables are written by `scripts/record_actions_pilot.R` from
+the job logs and are the source of every number here: `plans/actions_pilot_shards.csv` (one row per shard job) and
+`plans/actions_pilot_verdict.csv` (one row per check, computed by `pilot_verdict()` from the thresholds of the table
+above). The values below are copied from the verdict table, rounded; where they differ, the CSV holds.
+
+**Verdict: GO.** Every judged check passed.
+
+| check (P rule) | value | bound | state |
+|---|---|---|---|
+| reported (P1) | 4 of 4 shard jobs | 4 | PASS |
+| nonok_share (P1) | 0 | under 0.02 | PASS |
+| search_error_share (P1, amendment A1) | 0 | under 0.02 | PASS |
+| upload (P1) | 4 of 4 | 4 | PASS |
+| readback (P1) | 4 of 4 | 4 | PASS |
+| fetch_ratio (P2) | 1.04 | at most 2 | PASS |
+| peak_rss_bytes (P3) | 0.975 x 10^9 | at most 2 x 10^9 | PASS |
+| failed_429_share (P4) | 0 | under 0.01 | PASS |
+| upload_attempts_max (P4) | 1 | at most 3 | reported, within the bound |
+
+Against the predictions: fetch, reduce and write at 1.04 times the laptop median (predicted 0.5 to 2); peak memory 0.975 x
+10^9 bytes (predicted under 1.5 x 10^9); no star failed on a 429; all 4 shards uploaded at the first try; every read back
+equal to what was written. One prediction missed, a reported-only one: the usable share (see below).
+
+**The Hub, read anonymously after the run (2026-12-05).** The listing of the pilot dataset's `pilot` folder
+(`https://huggingface.co/api/datasets/JohnGavin/tess-qlp-actions-pilot/tree/main/pilot`, no token) shows one run folder,
+`s0098-cam4-ccd4-p1`, with 4 subfolders (`by_star`, `cadences`, `cadences_10min`, `cadences_30min`) and 16 files, 4 per
+shard, which is the `n_files` of the 4 upload rows in `plans/actions_pilot_shards.csv` (4 jobs, 4 files each). For
+shards 1 and 2 the Hub sizes of the shard's 4 files add up to that table's `bytes` for the shard (checked by hand: 60023197
+and 60749181), so the hosted files have the written size; the Hub listing check of every job (`shard_upload_batch()`) is
+the judged check, and it passed.
+
+**Reported only, and what they mean for the next plan.**
+
+- **Search, not fetch, dominates a runner job.** `search_ratio` is 6.36: the median search seconds per shard on the
+  4-core hosted runner is about 6.4 times the laptop median of plan 0021. Fetch, reduce and write (P2) ran at about the
+  laptop rate, so the search is the slow part of a job. A full-sector plan has to plan for the search seconds per star on
+  a runner, not assume the laptop's median of plan 0021.
+- **Usable share and rows per usable star differ from the laptop baseline, as the plan allowed.** The baseline (plans 0020
+  and 0021) is camera 1, CCD 3; the pilot detector is camera 4, CCD 4, a different CCD, and the plan called these two rows a
+  sanity band, not an equality. The pilot's usable share is 0.976 against the laptop median of 0.576 and its rows per
+  usable star 12062 against 7892; the plan predicted about 0.58 and about 7,900, so this prediction missed by a wide margin.
+  The pilot's 1,000 stars are the lowest `tic_id`s of the detector, not a random sample, so the table does not say which of
+  detector, sample or setting explains the gap; it is not judged and nothing about the stars is concluded from it.
+- **Memory**: the median peak after setup is 0.35 x 10^9 bytes and the shard's own increment 0.61 x 10^9, so one shard
+  leaves about 1 x 10^9 bytes of the 2 x 10^9 bound.
+- **Time**: the median job takes 1315 s (about 22 minutes; setup, fetch, write, search, upload, listing and read back, not
+  the runner start or the Nix restore); the 4 jobs overlapped in time (their recorded starts are within about 1.5
+  minutes of each other, so they uploaded to one prefix at once); the longest shard job ran about 28 minutes between its
+  recorded start and the end of its read back.
+- **Rate limits**: `mast_failed_429_stars` 0 (exact); `hf_429_text_count` 0 (reported only, A3).
+- **Projected sector hours** (shards of the sector divided over the jobs, times the median job; reported, never judged,
+  and 20 concurrent jobs is the MANUAL figure of amendment A4c): 230 hours at 4 jobs, 46 at 20, 3.7 at 256. They use the
+  median job of these 4 shards, and MAST under 256 simultaneous clients is not shown by 4.
+
+**What GO allows.** Per the plan: a GO means a sector run as a job matrix is worth a full-sector PLAN. It is not a
+full-sector run, and nothing here starts one. That plan has still to settle what the pilot said it does not: the
+concurrent-job limit of the owner's plan and so the wall time of the sector's shards; how a sector is cut into matrices of
+at most 256 jobs or into jobs of several shards; the layout and the dataset's storage on HF's free tier; compaction;
+MAST's behaviour under many simultaneous clients; the Nix cold start on every job; and, from this result, the search time
+per star on a runner.
