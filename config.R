@@ -888,6 +888,58 @@ CONFIG_CCD_SEARCH_SMOKE <- utils::modifyList(CONFIG_CCD_SEARCH, list(
   hf_prefix = "ccd/s0098-cam1-ccd3-full-search-smoke"
 ))
 
+# ---- the GitHub Actions shard pilot (plans/0038-actions-shard-pilot.md, GitHub issue #10) ------------
+# A few shards of the SECOND detector, each as one job of a workflow matrix, uploaded to a NEW public
+# dataset. It starts from CONFIG_CCD_SEARCH (the fetch, shard and search settings), and drops
+# hf_repo, hf_prefix and hf_source_prefix (a NULL removes a key), so no code path of the pilot can name
+# the production dataset or one of its folders by inheriting it: the pilot's own location is
+# pilot_hf_repo and pilot_prefix_root. R/pilot_guard.R refuses anything else. There is no targets project:
+# scripts/pilot_preflight.R and scripts/pilot_shard.R call the functions of plans 0020 and 0021 directly.
+# The thresholds below are the table of plan 0038 ("Decision rules"); tests/testthat/test-pilot-plan.R keeps
+# the two equal, so a threshold changed here without a new plan fails.
+CONFIG_PILOT <- utils::modifyList(CONFIG_CCD_SEARCH, list(
+  stage = "actions-pilot",
+  data_dir = "data/actions_pilot", # work, stage and state folders of one job; gitignored
+  hf_stage_dir = "data/actions_pilot/final",
+  hf_repo = NULL, hf_prefix = NULL, hf_source_prefix = NULL,
+  # where the pilot writes: a NEW public dataset (the owner creates it) and one folder per run in it
+  pilot_hf_repo = "JohnGavin/tess-qlp-actions-pilot",
+  pilot_prefix_root = "pilot",
+  pilot_label = "p1", # default run label; the workflow can pass another, and a used label is refused
+  pilot_secret_name = "ASTRO_PILOT_HF_TOKEN", # the repository secret the upload step reads (as HF_TOKEN)
+  pilot_hf_nix = "nix/pilot-hf.nix", # the shell that provides the hf program
+  # the detector: the pilot_detector_rank-th row, by star count, of pilot_selection_csv
+  pilot_detector_rank = 2L,
+  pilot_selection_csv = "plans/ccd_slice_selection.csv",
+  pilot_shards = 4L, # shards of one run by default (the first runs of consecutive tic_ids)
+  pilot_max_shards = 8L, # the most one dispatch may ask for
+  # the laptop run the pilot is compared with (derived from these files, never typed)
+  pilot_baseline_branches = "plans/ccd_full_branches.csv",
+  pilot_baseline_search = "plans/ccd_search_shards.csv",
+  pilot_baseline_shards = "plans/ccd_full_shards.csv",
+  # decision rules (plan 0038)
+  pilot_fetch_ratio_go = 2,
+  pilot_fetch_ratio_nogo = 4,
+  pilot_rss_max_gb = 2,
+  pilot_nonok_max_share = 0.02,
+  pilot_429_max_share = 0.01,
+  pilot_search_error_max_share = 0.02, # Amendment 1: stars whose search raised an error, of the stars it handled
+  pilot_upload_tries = 3L,
+  pilot_upload_wait_s = 30, # first wait between upload tries (doubles)
+  pilot_job_timeout_minutes = 150L # the workflow's timeout-minutes (a test keeps them equal)
+))
+# Reported, not judged: the projected wall time of the sector at these numbers of concurrent jobs. The first is the
+# pilot's own number of shards (one home: pilot_shards); the other two are GitHub limits.
+CONFIG_PILOT$pilot_projection_jobs <- c(CONFIG_PILOT$pilot_shards, 20L, 256L) # MANUAL: no machine-readable source for 20 (free-plan concurrent jobs) or 256 (matrix limit); see #51
+CONFIG_STAGES_PILOT <- list(
+  list_file = CONFIG_STAGES$list_file,
+  ccd_sample = c("ccd_training_file", "ccd_k"),
+  fetch = CONFIG_STAGES$fetch,
+  shard = c("shard_size", "hf_row_group", "hf_star_columns", "data_dir"),
+  search = SEARCH_KEYS,
+  source = c("source_tries", "source_wait_s", "source_timeout_s")
+)
+
 # ---- the flipped tail of the detector search (plans/0022-flipped-tail.md, ISSUES.md #24) ----------
 # EVERY parameter of the #24 work lives here and nowhere else: limits, tolerances, cone and aperture
 # radii, filter values, request budgets, seeds, thresholds, alphas, bars and window ranks. Functions in R/
