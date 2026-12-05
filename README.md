@@ -27,7 +27,7 @@ Issues](https://github.com/JohnGavin/tess-transit-search/issues), the
 numbered plans and their evidence tables are in [plans/](plans/), and
 what changed last is at the top of [CHANGELOG.md](CHANGELOG.md).
 
-Version: 0.1.2 (the `VERSION` file is its only home).
+Version: 0.1.3 (the `VERSION` file is its only home).
 
 ## Installation / setup with Nix
 
