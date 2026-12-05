@@ -18,6 +18,9 @@ A reusable pipeline for finding periodic transit-like dips in large sets of
 public stellar light curves, with statistical vetting and a drill-down
 dashboard.
 
+This is the TESS transit-search subproject of an astrostatistics umbrella of
+projects, kept fully separate from its siblings.
+
 Status: research prototype. The main pipeline has been run on a sample of
 `r CONFIG$n_stars` stars of TESS (the Transiting Exoplanet Survey Satellite,
 a NASA space telescope) Sector `r CONFIG$sector` (a sector is one pointing of the telescope; the dashboard's FAQ page says how long and how that is found). The scale-up work has been run
@@ -26,7 +29,7 @@ detector chips), fetched, reduced, hosted and searched in shards; no whole
 sector has been run. No detection is claimed: the signals found so far are
 candidates, and the test that could confirm them waits for the release of
 Sector 110 data. Results and the noise cutoff may still change. The open work is
-in [GitHub Issues](https://github.com/JohnGavin/astrostatistics/issues), the numbered
+in [GitHub Issues](https://github.com/JohnGavin/tess-transit-search/issues), the numbered
 plans and their evidence tables are in [plans/](plans/), and what changed last
 is at the top of [CHANGELOG.md](CHANGELOG.md).
 
